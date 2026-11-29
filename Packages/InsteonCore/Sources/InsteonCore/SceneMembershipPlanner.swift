@@ -361,7 +361,7 @@ private struct Planning {
 
     /// The data bytes, the device's group that answers, and the data byte (1 through 3) that holds
     /// that group, or `nil` when the catalog gives the record no such byte.
-    case bytes([UInt8], group: UInt8, groupPosition: Int?)
+    case bytes([UInt8], group: UInt8, groupPosition: Int?, unlisted: [Int])
     case refused(SceneMembershipFinding.Code, String)
 
   }
@@ -415,12 +415,14 @@ private struct Planning {
     let data: [UInt8]
     let deviceGroup: UInt8
     let groupPosition: Int?
+    let unlisted: [Int]
 
     switch Self.responderData(addition, of: registered) {
-    case let .bytes(held, group, position):
+    case let .bytes(held, group, position, missing):
       data = held
       deviceGroup = group
       groupPosition = position
+      unlisted = missing
     case let .refused(code, detail):
       refuse(code, detail)
 
@@ -457,6 +459,15 @@ private struct Planning {
       guard addDeviceRecord(data, to: address, records: eligible.records) else {
 
         return
+
+      }
+
+      // What the catalog doesn't list is written as 0x00 and is not verified: a device that made its own record may hold more.
+      if !unlisted.isEmpty {
+
+        let names: String = unlisted.map { (position: Int) -> String in "Data \(position)" }.joined(separator: " and ")
+
+        warnings.append(SceneMembershipFinding(code: .unverifiedLinkData, device: address, detail: "The Insteon device catalog says nothing about \(names) of the device's responder record, so 0x00 is written for it. What the device keeps there is unverified."))
 
       }
 
@@ -632,6 +643,7 @@ private struct Planning {
 
     var data: [UInt8] = [0x00, 0x00, 0x00]
     var used: Set<String> = []
+    var listed: Set<Int> = []
     var groupPosition: Int?
 
     for byte in type.linkData.responder where (1...3).contains(byte.position) {
@@ -682,6 +694,7 @@ private struct Planning {
       }
 
       used.insert(name)
+      listed.insert(byte.position)
 
     }
 
@@ -697,7 +710,7 @@ private struct Planning {
 
     }
 
-    return .bytes(data, group: main.number.rawValue, groupPosition: groupPosition)
+    return .bytes(data, group: main.number.rawValue, groupPosition: groupPosition, unlisted: (1...3).filter { (position: Int) -> Bool in !listed.contains(position) })
 
   }
 

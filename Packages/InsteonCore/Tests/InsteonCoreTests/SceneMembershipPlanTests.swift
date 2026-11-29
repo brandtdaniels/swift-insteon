@@ -706,6 +706,29 @@ struct SceneMembershipPlanTests {
 
   }
 
+  @Test func writesTheGroupAsTheThirdByteWhenTheCatalogMarksItPerGroupAndWarnsOfNothing() async throws {
+
+    let main = await plan(change([add(lamp)]))
+
+    #expect(main.steps.first?.record.data == [0xFF, 0x1F, 0x01])
+    #expect(main.warnings.map(\.code).contains(.unverifiedLinkData) == false)
+
+  }
+
+  @Test func warnsWhichByteTheCatalogSaysNothingAboutInsteadOfWritingZeroSilently() async throws {
+
+    let plan = await plan(change([add(lamp)]), identities: [lamp: Self.singleGroupIdentity])
+    let warning = plan.warnings.first { $0.code == .unverifiedLinkData }
+
+    #expect(plan.isApplicable)
+    // The catalog gives this product's responder record an on-level and a ramp rate and nothing for Data 3, which is written as 0x00.
+    #expect(plan.steps.first?.record.data == [0xFF, 0x1F, 0x00])
+    #expect(warning?.device == lamp)
+    #expect(warning?.detail?.contains("Data 3") == true)
+    #expect(warning?.detail?.contains("0x00") == true)
+
+  }
+
   @Test func refusesAGroupThatCannotRespond() async throws {
 
     let backup = backup(modemRecords: [], [device(sensor, Self.sensorIdentity, records: slots([record(.responder, group: 9, modem)]))])

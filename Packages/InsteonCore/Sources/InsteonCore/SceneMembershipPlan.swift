@@ -200,6 +200,10 @@ public struct SceneMembershipFinding: Hashable, Sendable {
     /// The device is a member of the scene already, with the record asked for, so no step is planned.
     case alreadyMember
 
+    /// The catalog says nothing about one of the three data bytes of the device's responder record, so the plan writes
+    /// 0x00 for it. What the device keeps there is unverified: a device that wrote its own record may hold another value.
+    case unverifiedLinkData
+
     /// The device isn't a member of the scene, so no step is planned to remove it.
     case notAMember
 

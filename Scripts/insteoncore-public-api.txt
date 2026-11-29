@@ -323,6 +323,7 @@ case SceneMembershipFinding.Code.unexpectedDatabaseLayout
 case SceneMembershipFinding.Code.unknownGroup
 case SceneMembershipFinding.Code.unknownLinkDataByte
 case SceneMembershipFinding.Code.unsupportedEngine
+case SceneMembershipFinding.Code.unverifiedLinkData
 case SceneMembershipFinding.Code.valueNotTaken
 case SceneMembershipFinding.Code.valueOutOfRange
 case SceneMembershipRefusal.consentMismatch
