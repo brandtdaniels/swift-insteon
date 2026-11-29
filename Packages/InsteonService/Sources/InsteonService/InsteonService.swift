@@ -366,6 +366,9 @@ public actor InsteonService: InsteonServiceAPI {
       // again says so again, not that the plan was applied.
       close(plan, as: .stale)
       throw ServiceControlError.planStale
+    } catch SceneMembershipRefusal.unexpectedDatabaseLayout {
+      // Nothing was sent. The plan stays open: the refusal says only that this copy of it doesn't fit.
+      throw ServiceControlError.planNotApplicable
     } catch SceneMembershipRefusal.notApplicable, SceneMembershipRefusal.wouldOverwriteRecord {
       close(plan, as: .notApplicable)
       throw ServiceControlError.planNotApplicable

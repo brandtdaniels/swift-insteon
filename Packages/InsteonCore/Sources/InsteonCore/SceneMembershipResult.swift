@@ -27,6 +27,10 @@ public enum SceneMembershipRefusal: Error, Hashable, Sendable {
   /// answering after a step was written is the cause inside ``SceneMembershipInterrupted`` instead.
   case deviceNotAnswering(InsteonAddress)
 
+  /// A step on a device's endpoint has no slot of the device's database to write, or one on the modem's has one, so the
+  /// plan was changed after it was made. Nothing was sent.
+  case unexpectedDatabaseLayout
+
 }
 
 extension SceneMembershipRefusal: CustomStringConvertible, LocalizedError {
@@ -41,6 +45,8 @@ extension SceneMembershipRefusal: CustomStringConvertible, LocalizedError {
       "Writing ALL-Link records needs consent that agrees to the writes. Nothing was written."
     case .consentMismatch:
       "The consent names another plan than the one that was shown. Nothing was written."
+    case .unexpectedDatabaseLayout:
+      "A step of the plan doesn't fit the database it names: a device's has no slot, or the modem's has one. Nothing was written."
     case let .deviceNotAnswering(device):
       "\(device) didn't answer the read of the slot the first step writes. Nothing was written; try again."
     case let .wouldOverwriteRecord(device):

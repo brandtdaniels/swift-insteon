@@ -330,6 +330,7 @@ case SceneMembershipRefusal.consentRequired
 case SceneMembershipRefusal.deviceNotAnswering(_:)
 case SceneMembershipRefusal.notApplicable
 case SceneMembershipRefusal.planStale(_:)
+case SceneMembershipRefusal.unexpectedDatabaseLayout
 case SceneMembershipRefusal.wouldOverwriteRecord(_:)
 case SceneMembershipStep.Kind.addDeviceRecord
 case SceneMembershipStep.Kind.addModemRecord

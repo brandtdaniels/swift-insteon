@@ -378,6 +378,32 @@ struct SceneMembershipApplyTests {
     #expect(await recording.calls.isEmpty)
   }
 
+  // MARK: A plan whose steps don't fit their endpoints
+
+  @Test func refusesAPlanWithADeviceStepWithNoSlotOrAModemStepWithOneAndSendsNothing() async throws {
+    let memory = await modem()
+    let recording = RecordingModem(memory)
+    let network = network(recording)
+    let plan = try await plan(add(lamp), on: network)
+    var noSlot = plan
+    let deviceIndex = try #require(noSlot.steps.firstIndex { $0.kind == .addDeviceRecord })
+    noSlot.steps[deviceIndex].record.memoryAddress = nil
+    var slotted = plan
+    let modemIndex = try #require(slotted.steps.firstIndex { $0.kind == .addModemRecord })
+    slotted.steps[modemIndex].record.memoryAddress = 0x0FF7
+    await recording.clear()
+
+    for tampered in [noSlot, slotted] {
+      let error = await #expect(throws: SceneMembershipRefusal.self) { try await network.linking.apply(tampered, consent: consent(tampered)) }
+      #expect(error == .unexpectedDatabaseLayout)
+    }
+
+    // Nothing was read or sent, and the modem holds no record that came of a device step sent as a modem write.
+    #expect(await recording.calls.isEmpty)
+    #expect(await memory.writes.isEmpty)
+    #expect(await memory.modemRecords.contains(controller(group: 4, lamp)) == false)
+  }
+
   // MARK: A database that changed
 
   @Test func writesNothingWhenTheModemsDatabaseChangedSinceThePlan() async throws {

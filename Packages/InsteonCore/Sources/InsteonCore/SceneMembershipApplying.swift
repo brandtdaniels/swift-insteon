@@ -47,6 +47,23 @@ extension DeviceLinkingCoordinator {
 
     }
 
+    // A step on a device's endpoint writes a slot of its database and one on the modem's has none, as the planner makes
+    // them. Anything else was changed after the plan was made, and is never sent as the other kind of write.
+    guard plan.steps.allSatisfy({ (step: SceneMembershipStep) -> Bool in
+
+      switch step.endpoint {
+      case .device:
+        step.record.memoryAddress != nil
+      case .modem:
+        step.record.memoryAddress == nil
+      }
+
+    }) else {
+
+      throw SceneMembershipRefusal.unexpectedDatabaseLayout
+
+    }
+
     guard consent.writeLinkRecords else {
 
       throw SceneMembershipRefusal.consentRequired
@@ -389,7 +406,14 @@ extension DeviceLinkingCoordinator {
         let outcome: DatabaseLinkStepOutcome
         let linkStep: DatabaseLinkStep = Self.linkStep(step, reading: reading)
 
-        if case let .device(device) = step.endpoint, let address = step.record.memoryAddress {
+        switch step.endpoint {
+        case let .device(device):
+
+          guard let address = step.record.memoryAddress else {
+
+            throw SceneMembershipRefusal.unexpectedDatabaseLayout
+
+          }
 
           let engine: InsteonEngine = engines[device] ?? .i2cs
 
@@ -465,7 +489,7 @@ extension DeviceLinkingCoordinator {
 
           }
 
-        } else {
+        case .modem:
 
           outcome = try await writeModemRecord(linkStep, of: step.record.address)
 
