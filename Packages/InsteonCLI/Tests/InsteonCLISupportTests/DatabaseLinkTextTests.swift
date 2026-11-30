@@ -212,7 +212,23 @@ struct DatabaseLinkTextTests {
     ])
     #expect(DatabaseLinkText.failure(result) == CommandFailure(description: "Every write to the ALL-Link databases was made, but reading them again didn't finish, so they aren't confirmed."))
     #expect(DatabaseLinkText.report(result).unverified == true)
+    #expect(DatabaseLinkText.report(result).readingFailure == "The connection to the modem closed.")
     #expect(DatabaseLinkText.report(result).complete == false)
+
+  }
+
+  @Test func saysTheDeviceWasNotReadAgainWhenTheReadFailedForAnotherReason() {
+
+    let steps: [DatabaseLinkStep] = linkSteps
+    let result = DatabaseLinkResult(
+      plan: plan(steps: steps),
+      steps: steps.map { (step: DatabaseLinkStep) -> DatabaseLinkResult.StepResult in DatabaseLinkResult.StepResult(step: step, outcome: .written) },
+      mismatches: [],
+      deviceCheck: .notRead
+    )
+
+    #expect(DatabaseLinkText.result(result).contains("The device's database wasn't read again, so it wasn't checked."))
+    #expect(!DatabaseLinkText.result(result).contains("The device didn't answer when its database was read again, so it wasn't checked."))
 
   }
 

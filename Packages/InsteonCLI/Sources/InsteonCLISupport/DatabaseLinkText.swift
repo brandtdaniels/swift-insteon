@@ -281,6 +281,8 @@ public enum DatabaseLinkText {
       lines.append("The device rejects the modem without a record of it, as an i2CS device does, so its database wasn't read again.")
     case .unanswered:
       lines.append("The device didn't answer when its database was read again, so it wasn't checked.")
+    case .notRead:
+      lines.append("The device's database wasn't read again, so it wasn't checked.")
     }
 
     if !result.isModemChecked {
@@ -489,6 +491,9 @@ public enum DatabaseLinkText {
     /// when the plan wasn't carried out.
     public var unverified: Bool?
 
+    /// Why reading the databases again didn't finish, when a read failed, or `nil`.
+    public var readingFailure: String?
+
     /// The relay state asked for with `--relay-state`, `"on"` or `"off"`, or `nil`.
     public var relayState: String?
 
@@ -532,6 +537,7 @@ public enum DatabaseLinkText {
       deviceCheck: nil,
       complete: nil,
       unverified: nil,
+      readingFailure: nil,
       relayState: plan.relayState?.rawValue,
       relayData1: plan.relayState.map { (state: RelayState) -> String in Hex.byte(state.data1) },
       relayFlagsOn: plan.relayHolding?.flagsOn.map(\.name),
@@ -565,6 +571,7 @@ public enum DatabaseLinkText {
     report.deviceCheck = result.deviceCheck.rawValue
     report.complete = result.isComplete
     report.unverified = result.isUnverified
+    report.readingFailure = result.readingFailure
 
     return report
 
