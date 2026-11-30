@@ -172,6 +172,47 @@ enum OpenAPIDocument {
         "writeLinkRecords": ["type": "boolean", "const": true],
         "readFingerprint": Schema.string(pattern: "^sha256:[0-9a-f]{64}$", description: "Names the steps and the records they were made from.")
       ], required: ["writeLinkRecords", "readFingerprint"], description: "What applying the plan will need: the consent that applying a database link plan takes."),
+      "LinkPlanRequest": Schema.object([
+        "action": Schema.string(enum: LinkChange.Action.allCases.map(\.rawValue), description: "`add` links the device to the modem; `remove` removes every link between the device and the modem."),
+        "device": address,
+        "method": Schema.string(enum: LinkChange.Method.allCases.map(\.rawValue), description: "`database` writes the ALL-Link records of the device and the modem directly, for a device that answers the modem and whose database can be read and written remotely. The SET button and linking mode are not methods of this route.")
+      ], required: ["action", "device", "method"], description: "All three fields are needed, and any other field is refused as `invalidLinkRequest`."),
+      "LinkPlan": Schema.object([
+        "version": version,
+        "action": Schema.string(enum: LinkChange.Action.allCases.map(\.rawValue)),
+        "method": Schema.string(enum: LinkChange.Method.allCases.map(\.rawValue)),
+        "device": address,
+        "planId": Schema.nullable(Schema.string(pattern: "^sha256:[0-9a-f]{64}$", description: "A hash of the device, the steps and the records they were made from, the same as the consent's `readFingerprint`. The service keeps a plan it could apply in memory by this id until `expiresAt`. Null when the plan could not be made (it has a refusal).")),
+        "expiresAt": ["type": "string", "format": "date-time", "description": "Five minutes after the plan was made."],
+        "isApplicable": ["type": "boolean", "description": "Whether the plan has steps and no refusal."],
+        "isEmpty": ["type": "boolean", "description": "Whether the plan writes nothing."],
+        "steps": Schema.array(of: Schema.ref("LinkPlanStep")),
+        "devices": Schema.array(of: Schema.ref("LinkPlanDevice")),
+        "linksInPlace": Schema.array(of: Schema.ref("SceneMembershipRecord")),
+        "orphans": Schema.array(of: Schema.ref("SceneMembershipRecord")),
+        "warnings": Schema.array(of: Schema.ref("LinkPlanFinding")),
+        "refusals": Schema.array(of: Schema.ref("LinkPlanFinding")),
+        "consent": Schema.nullable(Schema.ref("SceneMembershipConsent"))
+      ], required: ["version", "action", "method", "device", "planId", "expiresAt", "isApplicable", "isEmpty", "steps", "devices", "linksInPlace", "orphans", "warnings", "refusals", "consent"], description: "What adding a device to the network or removing it would write, made from the cached databases and the catalog. Nothing was written or sent."),
+      "LinkPlanStep": Schema.object([
+        "order": Schema.integer(minimum: 1),
+        "kind": Schema.string(enum: DatabaseLinkStep.Kind.allCases.map(\.rawValue), description: "What the step writes. The device's records go into a free slot, or into the end's with the end marked one slot below first; the modem's records are added or deleted; a removal clears the in-use bit of the device's record. A record in use is never written over."),
+        "target": Schema.string(description: "`modem`, or the address of the device whose database the step writes."),
+        "effect": Schema.string(enum: ["write", "delete"]),
+        "record": Schema.ref("SceneMembershipRecord"),
+        "risks": Schema.array(of: Schema.string(enum: LinkPlanStep.Risk.allCases.map(\.rawValue), description: "What can go wrong with the step beyond a write that does not read back. `removesLink` is every step of a removal. `rejectsModemOnceUnlinked` is the last step of a removal for an i2CS device, which rejects the modem once its last record of it is gone, so that write cannot be read back."))
+      ], required: ["order", "kind", "target", "effect", "record", "risks"]),
+      "LinkPlanDevice": Schema.object([
+        "address": address,
+        "product": Schema.nullable(Schema.string()),
+        "engine": Schema.nullable(Schema.string(enum: ["i1", "i2", "i2cs"])),
+        "acceptsRemoteWrite": ["type": "boolean", "description": "Whether the plan could be made: the device's engine takes a remote write of its ALL-Link database, it does not reject the modem, and its cached database was read whole."]
+      ], required: ["address", "product", "engine", "acceptsRemoteWrite"]),
+      "LinkPlanFinding": Schema.object([
+        "code": Schema.string(enum: LinkPlanFinding.Code.allCases.map(\.rawValue)),
+        "device": Schema.nullable(address),
+        "detail": Schema.nullable(Schema.string())
+      ], required: ["code", "device", "detail"], description: "A warning, or a reason the plan can't be applied. A null `device` is the modem."),
       "SceneMembershipApplyRequest": Schema.object([
         "consent": Schema.object([
           "writeLinkRecords": ["type": "boolean", "const": true, "description": "Agrees that ALL-Link records are written. A missing or false value is `consentRequired`."],

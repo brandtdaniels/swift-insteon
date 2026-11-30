@@ -162,6 +162,7 @@ scope, command all devices known by this service. Per-device permissions aren't 
 | POST | `/api/v1/scenes/{number}/commands` | Turn a scene the modem controls on or off (`control`; see Scenes) |
 | POST | `/api/v1/scenes/{number}/plans` | Plan adding and removing a scene's members from the cache; writes and sends nothing (`admin`; see Scenes) |
 | POST | `/api/v1/scenes/{number}/plans/{id}/apply` | Write a plan's ALL-Link records, with consent that names the plan (`admin`; see Scenes) |
+| POST | `/api/v1/links/plans` | Plan adding a device to the network or removing it from the cache; writes and sends nothing (`admin`; see Linking) |
 | POST | `/api/v1/scenes/refresh` | Read the ALL-Link databases from the hardware, then list the scenes (`control`; see Scenes) |
 | GET | `/devices/1A.2B.3C` | Authenticated card fragment from cached state; no hardware polling |
 
@@ -796,6 +797,30 @@ These tune how long a scene run waits and how often a Hub is polled. The standar
 
 `GET /api/v1/health` lists every value in use as `tuning`: an array of `{name, value, unit, source}` with the unit `ms` and a source of `default`, `flag` or `environment`, for example `scenes.echoWaitMs`. A client ignores a name it doesn't know. The settings are grouped by who uses them, so other groups of settings can be added in the same way.
 
+## Linking
+
+A client with the `admin` scope can ask what adding a device to the network or removing it would write, before anything is written. This is the planning half of linking: the route reads the cache and the catalog and writes and sends nothing, so it never takes the admission gate and works while the modem is away. Applying a plan is not part of it, and will need consent that names the plan.
+
+### Planning a device's addition or removal
+
+`POST /api/v1/links/plans` (`admin`, with `X-Insteon-Request: 1` and `Content-Type: application/json`) takes `{"action": "add", "device": "1A.2B.3C", "method": "database"}` and nothing else, at most 8 KiB. `action` is `add` or `remove`, and `device` is the device's address. `method` says how the links are made: `database` writes the ALL-Link records of the device and the modem directly, for a device that answers the modem and whose database can be read and written remotely, as `insteon link ADDRESS --database --dry-run` plans them. The SET button and linking mode are not methods of this route. Any other body is `invalidLinkRequest` (400), and an address that is not an Insteon address is `invalidAddress`. A Hub Pro gives out no ALL-Link databases, so a plan on one is `databasesUnavailable` (422).
+
+The service plans from the ALL-Link databases it has cached, which `POST /api/v1/scenes/refresh` reads, so a device that was never read is a refusal in the plan (`databaseNotCached`), not an error. The planner is the one the command line uses on databases it reads from the devices, so the steps, the records in place and the fingerprint are the ones a plan read from the devices would hold if the cache were current. Applying a plan reads both databases again and writes nothing if either changed.
+
+The answer is a plan, in the shape of a scene's:
+
+- `planId` is the plan's SHA-256 fingerprint, over the device, the modem, the direction, the steps and the records they were made from, the same as the consent's `readFingerprint`. `expiresAt` is five minutes after the plan was made, on the service's clock. The service keeps a plan that can be applied in memory by its `planId` until then, and a restart forgets it. A plan with no steps, or with a refusal, is not kept. A refused plan has a null `planId`, because no plan was made.
+- `steps` lists each write in the order it would be made: `order`, `kind`, `target` (`modem` or the device's address), `effect` (`write` or `delete`), the `record` with its `role`, `group`, `address`, the three `data` bytes and the `memoryAddress` in the device's database (null for the modem's), and `risks`. An `add` writes the records the catalog gives the device's links to a Hub that are missing and leaves the others as they are: a record in use is never written over, a device with no free slot gets `markEndOfDatabase` first (risk `movesEndOfDatabase`), and the records the catalog's links need that are already in place are listed in `linksInPlace`. A `remove` deletes every record of a link between the device and the modem, the modem's first and the device's last, so an i2CS device keeps its record of the modem until its last write. Every one of those steps carries the risk `removesLink`, and the last device step of an i2CS device also carries `rejectsModemOnceUnlinked`: the device rejects the modem from then on, so that write can't be read back. The device's records that name a device the modem does not know are listed as `orphans` and left in place.
+- `devices` says whether the device takes a remote write (`acceptsRemoteWrite`), with its `engine` and `product`. An i1 device doesn't, an i2 device does only when the catalog confirms it runs i2, and an i2CS device rejects a modem it isn't linked to, which the plan reads from its cached database holding no record of the modem.
+- `warnings` and `refusals` are lists of `{code, device, detail}`. Warnings: `alreadyLinked` and `notLinked` (no steps), `partlyLinked`, `removesEveryLink` (how many records go) and `orphansLeftInPlace`. A refusal means the plan can't be applied as it is: `notIdentified` (the service holds no identity for the address), `notInCatalog`, `noCatalogLinks`, `undescribedLinkData`, `unknownLinkDataByte`, `unsupportedEngine`, `rejectsModem`, `damagedRecords`, `noEndOfDatabase`, `databaseFull`, `databaseNotCached` (a null `device` is the modem's), `unexpectedDatabaseLayout` (the cached records are not in descending order with the end last, so nothing is written over them) and `wouldOverwriteRecord`.
+- `isApplicable` is true when the plan has steps and no refusal, and `consent` is then `{"writeLinkRecords": true, "readFingerprint": "sha256:..."}`, the consent that applying a database link plan takes. A plan that can't be applied has a null `consent`.
+
+A removal of a device the catalog doesn't describe is planned from the records alone, as `insteon unlink ADDRESS --database` does. An addition needs the device's identity and the catalog's links.
+
+```sh
+curl -s -X POST -H "Authorization: Bearer $(cat admin.token)" -H "X-Insteon-Request: 1" -H "Content-Type: application/json" -d '{"action":"add","device":"1A.2B.3C","method":"database"}' $BASE/api/v1/links/plans
+```
+
 ## Persistence and lifecycle
 
 The service writes its own network snapshot at
@@ -917,6 +942,7 @@ same status for the same failure.
 | `unknownDevice` | 404 | false | The service doesn't know the device. |
 | `invalidScene` | 400 | false | The scene number is not a group from 1 through 254. |
 | `invalidMembership` | 400 | false | A membership change needs `add` and `remove` lists of at most 32 devices each, at least one in all, with an `onLevel` and `rampRate` of 0 through 255, and no other field. |
+| `invalidLinkRequest` | 400 | false | A link plan needs `action` (`add` or `remove`), `device` (an Insteon address), `method` (`database`) and no other field. |
 | `unknownScene` | 404 | false | The service holds no scene of that number that the modem controls. |
 | `sceneEmpty` | 422 | false | The scene has no members, so nothing was sent. |
 | `routeNotFound` | 404 | false | No such route. |

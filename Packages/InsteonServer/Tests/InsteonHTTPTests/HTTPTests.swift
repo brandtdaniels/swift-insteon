@@ -538,6 +538,10 @@ actor FakeService: InsteonServiceAPI {
   let sceneFailure: (any Error)?
   /// The membership changes the service was asked to plan, what it answers and the error it answers with instead.
   private(set) var membershipRequests: [SceneMembershipChange] = []
+  /// The link changes the service was asked to plan, what it answers and the error it answers with instead.
+  private(set) var linkRequests: [LinkChange] = []
+  let linkReceipt: LinkPlanReceipt?
+  let linkFailure: (any Error)?
   let membershipReceipt: SceneMembershipPlanReceipt?
   let membershipFailure: (any Error)?
   /// What the catalog says each member's bytes mean, and what the service was asked.
@@ -557,7 +561,9 @@ actor FakeService: InsteonServiceAPI {
   private var openSources: [AsyncStream<ServiceEvent>.Continuation] = []
   var reported = ServiceHealth(readiness: .ready, modem: .connected, lastHardwareExchange: nil, deviceInformationUpdated: nil, persistence: .saved, checkedAt: Date(timeIntervalSince1970: 1_800_000_000))
   let address = InsteonAddress(0x1A, 0x2B, 0x3C)
-  init(persistence: PersistenceOutcome = .saved, fails: Bool = false, refusal: ServiceControlError? = nil, failure: (any Error)? = nil, reading: DeviceStatus.Reading = .percent(50), eventStream: AsyncStream<ServiceEvent>? = nil, endlessEvents: Bool = false, scriptedItems: [SequencedItem] = [], ruleFailure: NotificationRuleError? = nil, scenes: SceneListing = SceneListing(scenes: []), memberMeanings: [InsteonAddress: LinkDataMeaning] = [:], refreshFailure: (any Error)? = nil, sceneReceipt: SceneReceipt? = nil, sceneFailure: (any Error)? = nil, membershipReceipt: SceneMembershipPlanReceipt? = nil, membershipFailure: (any Error)? = nil) {
+  init(persistence: PersistenceOutcome = .saved, fails: Bool = false, refusal: ServiceControlError? = nil, failure: (any Error)? = nil, reading: DeviceStatus.Reading = .percent(50), eventStream: AsyncStream<ServiceEvent>? = nil, endlessEvents: Bool = false, scriptedItems: [SequencedItem] = [], ruleFailure: NotificationRuleError? = nil, scenes: SceneListing = SceneListing(scenes: []), memberMeanings: [InsteonAddress: LinkDataMeaning] = [:], refreshFailure: (any Error)? = nil, sceneReceipt: SceneReceipt? = nil, sceneFailure: (any Error)? = nil, membershipReceipt: SceneMembershipPlanReceipt? = nil, membershipFailure: (any Error)? = nil, linkReceipt: LinkPlanReceipt? = nil, linkFailure: (any Error)? = nil) {
+    self.linkReceipt = linkReceipt
+    self.linkFailure = linkFailure
     self.membershipReceipt = membershipReceipt
     self.membershipFailure = membershipFailure
     self.sceneReceipt = sceneReceipt
@@ -602,6 +608,12 @@ actor FakeService: InsteonServiceAPI {
     sceneCommands.append(command)
     if let sceneFailure { throw sceneFailure }
     return sceneReceipt ?? SceneReceipt(scene: command.number, action: command.action, acknowledged: [], unacknowledged: [], isComplete: true, responderCount: 0, persistence: persistence)
+  }
+  func planLink(_ change: LinkChange) async throws -> LinkPlanReceipt {
+    linkRequests.append(change)
+    if let linkFailure { throw linkFailure }
+    guard let linkReceipt else { throw ServiceControlError.databasesUnavailable }
+    return linkReceipt
   }
   func planSceneMembership(_ change: SceneMembershipChange) async throws -> SceneMembershipPlanReceipt {
     membershipRequests.append(change)
