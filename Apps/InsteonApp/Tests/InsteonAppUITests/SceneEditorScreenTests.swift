@@ -518,6 +518,30 @@ struct SceneEditorScreenTests {
     #expect(screen.phase == .editing)
   }
 
+  @Test func aSceneWhoseLastMemberWasRemovedShowsNoMembersAfterTheRefreshAndStillTakesAdditions() async throws {
+    let network = AppNetwork(.demo)
+    _ = try await network.refreshScenes()
+    let scene = try #require(try await network.scenes().scenes.first { $0.number == 20 })
+    let screen = SceneEditorScreen(
+      network: network, scene: 20, members: scene.members, unavailableReason: nil, reload: {},
+      refresh: { do { _ = try await network.refreshScenes(); return nil } catch { return "failed" } })
+    await screen.load()
+    screen.toggleRemoval(of: DemoNetwork.lamp)
+    screen.toggleRemoval(of: DemoNetwork.ceiling)
+    await screen.plan()
+    screen.setConsent(true)
+    await screen.apply()
+    #expect(screen.result?.kind == .applied)
+
+    await screen.refreshAndEditAgain()
+
+    #expect(screen.members.isEmpty)
+    #expect(screen.notice == nil && !screen.membersAreStale)
+    #expect(screen.phase == .editing)
+    screen.add(DemoNetwork.lamp)
+    #expect(screen.additions.map(\.id) == [DemoNetwork.lamp])
+  }
+
   @Test func aRefreshOfferedByAFindingThatFailsStaysOnTheReviewAndDoesNotPlanAgain() async throws {
     let network = ScriptedEditorNetwork()
     await network.queuePlan(.success(Fixtures.refused(.databaseNotCached, device: nil)))

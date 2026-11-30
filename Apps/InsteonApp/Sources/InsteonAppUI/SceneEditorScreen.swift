@@ -359,9 +359,9 @@ public final class SceneEditorScreen<Network: SceneManaging & DeviceQuerying & D
     if failure == nil {
       do {
         let list = try await network.scenes()
-        if let found = list.scenes.first(where: { $0.number == scene }) {
-          members = found.members.map { EditorMemberRow(id: $0.address, title: names[$0.address] ?? $0.address.description, detail: Self.detail($0), isRemoved: false) }
-        }
+        // A scene whose last member is gone is not listed, so no such scene means no members.
+        let found = list.scenes.first(where: { $0.number == scene })?.members ?? []
+        members = found.map { EditorMemberRow(id: $0.address, title: names[$0.address] ?? $0.address.description, detail: Self.detail($0), isRemoved: false) }
       } catch {
         failure = Self.text(for: error)
       }

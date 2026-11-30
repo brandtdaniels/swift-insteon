@@ -65,7 +65,7 @@ public struct SceneEditorView<Network: SceneManaging & DeviceQuerying & DeviceCo
     List {
       if let notice = screen.notice { Section { Text(notice).foregroundStyle(.red) } }
       Section {
-        if screen.members.isEmpty { Text("No members yet.").foregroundStyle(.secondary) }
+        if screen.members.isEmpty { Text("This scene has no members.").foregroundStyle(.secondary) }
         ForEach(screen.members) { member in
           HStack {
             VStack(alignment: .leading) {
