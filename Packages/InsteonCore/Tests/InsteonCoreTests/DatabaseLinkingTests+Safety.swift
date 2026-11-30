@@ -468,7 +468,7 @@ extension DatabaseLinkingTests {
 
     let result: DatabaseLinkResult = try await linking.apply(plan)
 
-    #expect(result.readingFailure == "an error this package doesn't describe")
+    #expect(result.readingFailure == "an error that has no description here")
 
   }
 

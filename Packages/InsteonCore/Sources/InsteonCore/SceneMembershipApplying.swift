@@ -565,6 +565,13 @@ extension DeviceLinkingCoordinator {
 
     var verification: Verification = Verification()
 
+    // Every device the plan writes has an entry, even when the reading never ran.
+    for device in Self.devices(writtenBy: plan) {
+
+      verification.deviceChecks[device] = .notRead
+
+    }
+
     // When any step was tried the databases are read again, and the reading runs to its end even if the request is
     // canceled meanwhile: the writes were made, and a result without the comparison would say nothing about them. A
     // plan no step of which was tried wrote nothing, so there is nothing to compare.

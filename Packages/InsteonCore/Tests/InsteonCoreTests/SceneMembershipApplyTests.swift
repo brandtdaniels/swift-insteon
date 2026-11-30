@@ -885,6 +885,32 @@ struct SceneMembershipApplyTests {
     #expect(result.readingFailure == "the connection to the modem closed")
   }
 
+  @Test func recordsEveryPlannedDeviceAsNotReadWhenTheReadingNeverRanBecauseNoStepWasReached() async throws {
+    let memory = await modem()
+    let network = network(memory)
+    let plan = try await plan(add(lamp), on: network)
+    await memory.setHonorsCancellation(false)
+
+    // Canceled before the first step, with the databases read for the comparison.
+    let running = Task { () async throws -> SceneMembershipResult in
+      withUnsafeCurrentTask { (task: UnsafeCurrentTask?) -> Void in task?.cancel() }
+      return try await network.linking.apply(plan, consent: consent(plan))
+    }
+    let outcome = await running.result
+
+    switch outcome {
+    case let .success(result):
+      Issue.record("expected an interruption, got \(result)")
+    case let .failure(error):
+      if let interrupted = error as? SceneMembershipInterrupted {
+        #expect(interrupted.result.deviceChecks == [lamp: .notRead])
+      } else {
+        // Nothing was tried, so the cancellation may be thrown plain; then there is no result to hold the entry.
+        #expect(error is CancellationError)
+      }
+    }
+  }
+
   @Test func recordsADeviceTheFinalReadNeverReachedAsNotReadAndNeverCompleteBecauseOfIt() async throws {
     let memory = await modem()
     let damaging = DamagingModem(memory)

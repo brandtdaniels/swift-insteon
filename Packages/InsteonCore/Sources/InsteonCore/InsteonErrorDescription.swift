@@ -45,7 +45,7 @@ public enum InsteonErrorDescription {
     case .rejected?:
       "the modem refused a request"
     case nil:
-      error is CancellationError ? "the request was canceled" : "an error this package doesn't describe"
+      error is CancellationError ? "the request was canceled" : "an error that has no description here"
     }
 
   }
