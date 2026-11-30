@@ -197,10 +197,21 @@ private struct ServiceCalls: ConnectionCalls {
     let body = try JSONSerialization.data(withJSONObject: object, options: [.sortedKeys])
     var request = try path.request("POST", "/api/v1/scenes/\(scene)/plans/\(planId)/apply", body: body)
     request.setValue(idempotencyKey, forHTTPHeaderField: "Idempotency-Key")
-    let response = try await path.send(request)
+    // Once the request may have reached the service, a lost connection says nothing about what it wrote.
+    let response: HTTPResponse
+    do {
+      response = try await path.send(request)
+    } catch ConnectionPathError.interrupted {
+      throw ConnectionError.outcomeUnknown(sent: true)
+    }
     // A plan that stopped partway answers 502 with its steps: it wrote, so it is an outcome, not a refusal.
     if response.statusCode == 502, WireApplication.isApplication(response.body) { return try outcome(response) }
-    guard (200..<300).contains(response.statusCode) else { throw try failure(response) }
+    guard (200..<300).contains(response.statusCode) else {
+      let error = try failure(response)
+      // A server error that isn't the service's own refusal, such as a gateway's page, may follow a write.
+      if let error = error as? ConnectionPathError, error == .interrupted { throw ConnectionError.outcomeUnknown(sent: true) }
+      throw error
+    }
     return try outcome(response)
   }
 

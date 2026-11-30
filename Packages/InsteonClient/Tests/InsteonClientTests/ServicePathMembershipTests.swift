@@ -481,8 +481,26 @@ struct ServicePathMembershipApplyTests {
     await #expect(throws: ConnectionError.outcomeUnknown(sent: false)) { _ = try await unsent.applySceneMembership(scene: 4, planId: planId, consent: consent, idempotencyKey: "apply-1") }
   }
 
-  @Test func anApplyLostAfterItWasSentIsInterruptedNeverNotReached() async throws {
-    await #expect(throws: ConnectionPathError.interrupted) { _ = try await lost().applySceneMembership(scene: 4, planId: planId, consent: consent, idempotencyKey: "apply-1") }
+  @Test func anApplyLostAfterItWasSentIsAnUnknownOutcomeThatSaysItWasSent() async throws {
+    await #expect(throws: ConnectionError.outcomeUnknown(sent: true)) { _ = try await lost().applySceneMembership(scene: 4, planId: planId, consent: consent, idempotencyKey: "apply-1") }
+  }
+
+  @Test func aGatewayAnswerThatIsNotTheServicesAfterTheRequestWasSentIsAnUnknownOutcomeNotARefusal() async throws {
+    let answers = [
+      HTTPResponse(statusCode: 502, body: Data("<html>Bad Gateway</html>".utf8)), HTTPResponse(statusCode: 504, body: Data("<html>Gateway Timeout</html>".utf8)),
+      HTTPResponse(statusCode: 503, body: Data()), json(#"{"error":"bad gateway"}"#, status: 502), json(#"{"version":1,"code":"x"}"#, status: 504)
+    ]
+    for answer in answers {
+      let (c, _) = try await calls(answer)
+
+      await #expect(throws: ConnectionError.outcomeUnknown(sent: true), "\(answer.statusCode)") { _ = try await c.applySceneMembership(scene: 4, planId: planId, consent: consent, idempotencyKey: "apply-1") }
+    }
+  }
+
+  @Test func aTypedRefusalThatSentNothingStaysARefusalEvenOn504() async throws {
+    let (c, _) = try await calls(refusal("deviceNotAnswering", sent: false, status: 504))
+
+    await #expect(throws: ServiceControlError.deviceNotAnswering) { _ = try await c.applySceneMembership(scene: 4, planId: planId, consent: consent, idempotencyKey: "apply-1") }
   }
 
   // MARK: Refusals
