@@ -17,7 +17,7 @@ public enum DatabaseLinkDirection: String, Hashable, Sendable {
 public struct DatabaseLinkStep: Hashable, Sendable {
 
   /// What a step writes.
-  public enum Kind: String, Hashable, Sendable {
+  public enum Kind: String, Hashable, Sendable, CaseIterable {
 
     /// Writes a record of a link into a slot of the device's database that isn't in use, or
     /// into the slot of the record that marks the database's end.
