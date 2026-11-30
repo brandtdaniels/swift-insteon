@@ -59,11 +59,22 @@ struct WireStep: Decodable {
   let record: WireRecord
   let updateInPlace: Bool
   let risks: [String]
+  let dataFields: [Field]?
+
+  struct Field: Decodable {
+    let position: Int
+    let name: String
+    let label: String?
+    let value: UInt8
+    let valueName: String?
+    let perGroup: Bool
+  }
 
   func step() throws -> SceneMembershipPlan.Step {
     SceneMembershipPlan.Step(
       order: order, kind: SceneMembershipPlan.StepKind(kind), target: try WireTarget.read(target), effect: try WireTarget.effect(effect),
-      record: try record.record(), updatesInPlace: updateInPlace, risks: risks.map(SceneMembershipPlan.Risk.init))
+      record: try record.record(), updatesInPlace: updateInPlace, risks: risks.map(SceneMembershipPlan.Risk.init),
+      dataFields: (dataFields ?? []).map { SceneMembershipPlan.DataField(position: $0.position, name: $0.name, label: $0.label, value: $0.value, valueName: $0.valueName, isPerGroup: $0.perGroup) })
   }
 }
 

@@ -54,9 +54,15 @@ struct SceneAPI<Service: SceneProviding>: Sendable {
       // A plan only reads the cache, so a failure is classified as a read: nothing was sent.
       throw CommandFailure(action: .status, underlying: error)
     }
+    // What the catalog says each byte of a member's record is, so a client names what it writes and learns no layout.
+    var meanings: [Int: LinkDataMeaning] = [:]
+    for (index, step) in receipt.plan.steps.enumerated() where !step.isRemoval && !step.record.isController {
+      guard case let .device(address) = step.endpoint else { continue }
+      meanings[index] = await service.meaning(ofMemberData: step.record.data, of: address, group: receipt.plan.scene)
+    }
     let encoder = JSONEncoder()
     encoder.outputFormatting = [.sortedKeys]
-    return Response(status: .ok, headers: [.contentType: "application/json"], body: .init(byteBuffer: ByteBuffer(bytes: try encoder.encode(SceneMembershipPlanDTO(receipt)))))
+    return Response(status: .ok, headers: [.contentType: "application/json"], body: .init(byteBuffer: ByteBuffer(bytes: try encoder.encode(SceneMembershipPlanDTO(receipt, meanings: meanings)))))
   }
 
   /// Writes a plan's ALL-Link records. It needs the `admin` scope, which the authentication middleware has
@@ -519,8 +525,11 @@ struct SceneMembershipPlanDTO: Encodable {
     let record: RecordDTO
     let updateInPlace: Bool
     let risks: [String]
+    /// What the catalog says each byte of a member's responder record is, or empty when it doesn't describe them.
+    let dataFields: [DataFieldDTO]
 
-    init(_ step: SceneMembershipStep, order: Int) {
+    init(_ step: SceneMembershipStep, order: Int, meaning: LinkDataMeaning?) {
+      dataFields = (meaning?.bytes ?? []).map(DataFieldDTO.init)
       self.order = order
       kind = step.kind.rawValue
       target = SceneWire.name(step.endpoint)
@@ -528,6 +537,24 @@ struct SceneMembershipPlanDTO: Encodable {
       record = RecordDTO(step.record)
       updateInPlace = step.isUpdateInPlace
       risks = step.risks.map(\.rawValue)
+    }
+  }
+
+  struct DataFieldDTO: Encodable {
+    let position: Int
+    let name: String
+    let label: String?
+    let value: Int
+    let valueName: String?
+    let perGroup: Bool
+
+    init(_ field: LinkDataField) {
+      position = field.position
+      name = field.name
+      label = field.label
+      value = Int(field.value)
+      valueName = field.valueName
+      perGroup = field.isPerGroup
     }
   }
 
@@ -616,14 +643,14 @@ struct SceneMembershipPlanDTO: Encodable {
     let readFingerprint: String
   }
 
-  init(_ receipt: SceneMembershipPlanReceipt) {
+  init(_ receipt: SceneMembershipPlanReceipt, meanings: [Int: LinkDataMeaning] = [:]) {
     let plan = receipt.plan
     scene = Int(plan.scene)
     planId = plan.id
     expiresAt = ISO8601DateFormatter().string(from: receipt.expiresAt)
     isApplicable = plan.isApplicable
     isEmpty = plan.isEmpty
-    steps = plan.steps.enumerated().map { StepDTO($1, order: $0 + 1) }
+    steps = plan.steps.enumerated().map { StepDTO($1, order: $0 + 1, meaning: meanings[$0]) }
     devices = plan.devices.map(DeviceDTO.init)
     warnings = plan.warnings.map(FindingDTO.init)
     refusals = plan.refusals.map(FindingDTO.init)

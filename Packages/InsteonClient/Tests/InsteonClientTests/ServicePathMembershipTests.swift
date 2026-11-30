@@ -24,7 +24,7 @@ private let applicablePlan = json(
   {"acceptsRemoteWrite":false,"address":"4D.5E.6F","engine":null,"product":null}],\#
   "expiresAt":"2026-11-29T12:05:00Z","isApplicable":true,"isEmpty":false,"planId":"\#(planId)","refusals":[],"scene":4,"steps":[\#
   {"effect":"write","kind":"markEndOfDatabase","order":1,"record":{"address":"00.00.00","data":[0,0,0],"group":0,"memoryAddress":"0x0FE7","role":"responder"},"risks":["movesEndOfDatabase"],"target":"1A.2B.3C","updateInPlace":false},\#
-  {"effect":"write","kind":"addDeviceRecord","order":2,"record":{"address":"11.22.33","data":[128,31,1],"group":4,"memoryAddress":"0x0FEF","role":"responder"},"risks":[],"target":"1A.2B.3C","updateInPlace":false},\#
+  {"dataFields":[{"label":"On-level","name":"onLevel","perGroup":false,"position":1,"value":128,"valueName":null},{"label":null,"name":"rampRate","perGroup":false,"position":2,"value":31,"valueName":"0.5 s"},{"label":null,"name":"group","perGroup":true,"position":3,"value":1,"valueName":null}],"effect":"write","kind":"addDeviceRecord","order":2,"record":{"address":"11.22.33","data":[128,31,1],"group":4,"memoryAddress":"0x0FEF","role":"responder"},"risks":[],"target":"1A.2B.3C","updateInPlace":false},\#
   {"effect":"write","kind":"addModemRecord","order":3,"record":{"address":"1A.2B.3C","data":[0,0,0],"group":4,"memoryAddress":null,"role":"controller"},"risks":[],"target":"modem","updateInPlace":false},\#
   {"effect":"delete","kind":"removeModemRecord","order":4,"record":{"address":"4D.5E.6F","data":[0,0,0],"group":4,"memoryAddress":null,"role":"controller"},"risks":[],"target":"modem","updateInPlace":false},\#
   {"effect":"delete","kind":"removeDeviceRecord","order":5,"record":{"address":"11.22.33","data":[255,31,1],"group":4,"memoryAddress":"0x0FF7","role":"responder"},"risks":["rejectsModemOnceUnlinked"],"target":"4D.5E.6F","updateInPlace":false}],\#
@@ -169,6 +169,22 @@ struct ServicePathMembershipPlanTests {
     #expect(steps[0].risks == [.movesEndOfDatabase])
     #expect(steps[4].risks == [.rejectsModemOnceUnlinked])
     #expect(steps[1].risks.isEmpty)
+  }
+
+  @Test func aStepNamesEachByteOfTheRecordItWritesFromTheCatalogAndAServerThatSendsNoneGivesNone() async throws {
+    let (c, _) = try await calls(applicablePlan)
+
+    let steps = try await c.planSceneMembership(scene: 4, add: [SceneMembershipAddition(device: lamp)], remove: []).steps
+
+    #expect(steps[1].dataFields == [
+      SceneMembershipPlan.DataField(position: 1, name: "onLevel", label: "On-level", value: 128, valueName: nil, isPerGroup: false),
+      SceneMembershipPlan.DataField(position: 2, name: "rampRate", label: nil, value: 31, valueName: "0.5 s", isPerGroup: false),
+      SceneMembershipPlan.DataField(position: 3, name: "group", label: nil, value: 1, valueName: nil, isPerGroup: true)
+    ])
+    #expect(steps.map(\.dataFields.count) == [0, 3, 0, 0, 0])
+    let older = #"{"consent":null,"devices":[],"expiresAt":"2026-11-29T12:05:00Z","isApplicable":false,"isEmpty":false,"planId":"\#(planId)","refusals":[],"scene":4,"steps":[{"effect":"write","kind":"addModemRecord","order":1,"record":{"address":"11.22.33","data":[1,2,3],"group":4,"memoryAddress":null,"role":"controller"},"risks":[],"target":"modem","updateInPlace":false}],"version":1,"warnings":[]}"#
+    let (old, _) = try await calls(json(older))
+    #expect(try await old.planSceneMembership(scene: 4, add: [SceneMembershipAddition(device: lamp)], remove: []).steps.first?.dataFields == [])
   }
 
   @Test func aStepKindOrRiskTheClientDoesNotKnowIsKeptByName() async throws {

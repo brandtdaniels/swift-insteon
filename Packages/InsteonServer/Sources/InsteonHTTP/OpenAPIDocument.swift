@@ -148,8 +148,17 @@ enum OpenAPIDocument {
         "effect": Schema.string(enum: ["write", "delete"]),
         "record": Schema.ref("SceneMembershipRecord"),
         "updateInPlace": ["type": "boolean", "description": "Whether the step rewrites a record in use. The plan refuses such a step as `notYetSupported`."],
-        "risks": Schema.array(of: Schema.string(enum: SceneMembershipStep.Risk.allCases.map(\.rawValue), description: "What can go wrong with the step beyond a write that does not read back."))
-      ], required: ["order", "kind", "target", "effect", "record", "updateInPlace", "risks"]),
+        "risks": Schema.array(of: Schema.string(enum: SceneMembershipStep.Risk.allCases.map(\.rawValue), description: "What can go wrong with the step beyond a write that does not read back.")),
+        "dataFields": Schema.array(of: Schema.ref("SceneMembershipDataField"))
+      ], required: ["order", "kind", "target", "effect", "record", "updateInPlace", "risks", "dataFields"], description: "One write. `dataFields` says, for a member's responder record, what the catalog says each of its data bytes is, so a client names what it writes without knowing the record's layout. It is empty when the catalog does not describe the bytes, and for the modem's records."),
+      "SceneMembershipDataField": Schema.object([
+        "position": Schema.integer(minimum: 1, maximum: 3),
+        "name": Schema.string(description: "The catalog's name for the byte, such as `onLevel`."),
+        "label": Schema.nullable(Schema.string(description: "A name for a person, when the catalog has one.")),
+        "value": Schema.integer(minimum: 0, maximum: 255),
+        "valueName": Schema.nullable(Schema.string(description: "The catalog's name for the value, when it has one.")),
+        "perGroup": ["type": "boolean", "description": "Whether the byte names the member's own group."]
+      ], required: ["position", "name", "label", "value", "valueName", "perGroup"]),
       "SceneMembershipRecord": Schema.object([
         "role": Schema.string(enum: ["controller", "responder"]),
         "group": Schema.integer(minimum: 0, maximum: 255),

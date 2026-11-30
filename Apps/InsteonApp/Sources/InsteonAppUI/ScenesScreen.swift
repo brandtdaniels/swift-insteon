@@ -30,6 +30,10 @@ public struct SceneRow: Identifiable, Equatable, Sendable {
   public let canRun: Bool
   /// Why the scene can't be run, or `nil` when it can.
   public let note: String?
+  /// Whether the scene's members can be changed from here: the modem starts it and the network gives out its databases.
+  public let canEdit: Bool
+  /// Why the members can't be changed, or `nil` when they can.
+  public let editNote: String?
 }
 
 /// How a run of a scene ended, in words for a person.
@@ -90,8 +94,10 @@ public final class ScenesScreen<Network: SceneManaging> {
   /// Whether a read of the hardware is out.
   public private(set) var isRefreshing = false
 
+  private var editUnavailable: String?
   private var running: (scene: Int, action: SceneAction)?
   private var settled: State = .idle
+  private var listed: [SceneList.Scene] = []
   private let network: Network
 
   /// Whether a load is out.
@@ -173,18 +179,26 @@ public final class ScenesScreen<Network: SceneManaging> {
     }
   }
 
+  var networkForEditing: Network { network }
+
+  /// The members of a scene as the network last listed them, or `nil` for a scene it doesn't list.
+  func members(of scene: Int) -> [SceneList.Member]? { listed.first { $0.number == scene }?.members }
+
   /// Clears the outcome once it has been shown.
   public func dismissOutcome() { outcome = nil }
 
   // MARK: Mapping the answers
 
   private func show(_ list: SceneList) {
-    rows = list.scenes.map(Self.row)
+    editUnavailable = list.unreadable.contains { $0.reason == .unavailableFromSource }
+      ? "This network doesn't give out its ALL-Link databases, so scenes can't be changed here." : nil
+    rows = list.scenes.map { Self.row($0, editUnavailable: editUnavailable) }
+    listed = list.scenes
     isWhole = list.isWhole
     gaps = Self.gaps(in: list)
   }
 
-  private static func row(_ scene: SceneList.Scene) -> SceneRow {
+  private static func row(_ scene: SceneList.Scene, editUnavailable: String?) -> SceneRow {
     let canRun = scene.isWritable && !scene.members.isEmpty
     let note: String? = if !scene.isWritable {
       "A device starts this scene, so it can't be run from here."
@@ -193,8 +207,14 @@ public final class ScenesScreen<Network: SceneManaging> {
     } else {
       nil
     }
+    let editNote: String? = if !scene.isWritable {
+      "A device starts this scene, so its members can't be changed from here."
+    } else {
+      editUnavailable
+    }
     return SceneRow(
-      id: scene.number, title: "Scene \(scene.number)", source: source(scene.source), members: scene.members.map(member), canRun: canRun, note: note)
+      id: scene.number, title: "Scene \(scene.number)", source: source(scene.source), members: scene.members.map(member), canRun: canRun, note: note,
+      canEdit: editNote == nil, editNote: editNote)
   }
 
   private static func source(_ source: SceneList.Source) -> String {
@@ -326,5 +346,20 @@ public final class ScenesScreen<Network: SceneManaging> {
       if case ConnectionError.outcomeUnknown = error { return "The service couldn't finish the request." }
       return "The service gave an answer this app couldn't read."
     }
+  }
+}
+
+extension ScenesScreen where Network: DeviceQuerying & DeviceCommanding {
+  /// An editor for a scene's members, or `nil` for a row the network doesn't list. It reloads this list after an
+  /// apply and reads the hardware when the editor asks.
+  public func editor(for row: SceneRow) -> SceneEditorScreen<Network>? {
+    guard let current = members(of: row.id) else { return nil }
+    return SceneEditorScreen(
+      network: networkForEditing, scene: row.id, members: current, unavailableReason: row.editNote,
+      reload: { [weak self] in await self?.load() },
+      refresh: { [weak self] in
+        await self?.refresh()
+        return self?.failure
+      })
   }
 }

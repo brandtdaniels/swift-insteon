@@ -1,10 +1,13 @@
+import Foundation
 import InsteonClient
+import InsteonService
 import SwiftUI
 
 /// The scenes screen's view: a list of scenes with their members, a run button for each scene the
 /// modem starts, and a refresh that reads the network.
-public struct ScenesView<Network: SceneManaging>: View {
+public struct ScenesView<Network: SceneManaging & DeviceQuerying & DeviceCommanding>: View {
   @State private var screen: ScenesScreen<Network>
+  @State private var editing: EditingScene<Network>?
 
   /// Creates the view over a screen that already exists.
   public init(screen: ScenesScreen<Network>) {
@@ -29,6 +32,9 @@ public struct ScenesView<Network: SceneManaging>: View {
             }
           }
           if let note = row.note {
+            Text(note).font(.footnote).foregroundStyle(.secondary)
+          }
+          if let note = row.editNote {
             Text(note).font(.footnote).foregroundStyle(.secondary)
           }
         } header: {
@@ -79,6 +85,9 @@ public struct ScenesView<Network: SceneManaging>: View {
     } message: {
       Text(screen.outcome?.message ?? "")
     }
+    .sheet(item: $editing) { item in
+      SceneEditorView(screen: item.screen) { editing = nil }
+    }
     .navigationTitle("Scenes")
     .task { await screen.load() }
   }
@@ -90,6 +99,9 @@ public struct ScenesView<Network: SceneManaging>: View {
         Text(row.source).font(.caption)
       }
       Spacer()
+      if row.canEdit {
+        Button("Edit") { if let screen = screen.editor(for: row) { editing = EditingScene(screen: screen) } }.buttonStyle(.borderless).disabled(screen.isBusy)
+      }
       if row.canRun {
         if screen.isRunning(row) { ProgressView() }
         // Two plain buttons in one row both fire on a tap anywhere in the row on iOS, so each is borderless.
@@ -99,4 +111,10 @@ public struct ScenesView<Network: SceneManaging>: View {
     }
     .textCase(nil)
   }
+}
+
+/// An editor presented in a sheet.
+private struct EditingScene<Network: SceneManaging & DeviceQuerying & DeviceCommanding>: Identifiable {
+  let id = UUID()
+  let screen: SceneEditorScreen<Network>
 }

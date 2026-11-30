@@ -196,6 +196,32 @@ public struct SceneMembershipPlan: Equatable, Sendable {
     }
   }
 
+  /// What the catalog says one data byte of a member's record is.
+  public struct DataField: Equatable, Sendable {
+    /// Which data byte of the record it is, from 1 through 3.
+    public let position: Int
+    /// The catalog's name for the byte, such as `onLevel`.
+    public let name: String
+    /// A name for a person, when the catalog has one.
+    public let label: String?
+    /// The byte's value.
+    public let value: UInt8
+    /// The catalog's name for the value, when it has one.
+    public let valueName: String?
+    /// Whether the byte names the member's own group.
+    public let isPerGroup: Bool
+
+    /// Creates a field.
+    public init(position: Int, name: String, label: String?, value: UInt8, valueName: String?, isPerGroup: Bool) {
+      self.position = position
+      self.name = name
+      self.label = label
+      self.value = value
+      self.valueName = valueName
+      self.isPerGroup = isPerGroup
+    }
+  }
+
   /// One write, in the order the service would make it.
   public struct Step: Equatable, Sendable {
     /// The step's place in the order, from 1.
@@ -212,9 +238,13 @@ public struct SceneMembershipPlan: Equatable, Sendable {
     public let updatesInPlace: Bool
     /// What else can go wrong with the step.
     public let risks: [Risk]
+    /// What the catalog says each data byte of a member's responder record is, or empty when it doesn't describe them.
+    /// A client names what it writes from these and never from the record's layout.
+    public let dataFields: [DataField]
 
     /// Creates a step.
-    public init(order: Int, kind: StepKind, target: Target, effect: Effect, record: Record, updatesInPlace: Bool, risks: [Risk]) {
+    public init(order: Int, kind: StepKind, target: Target, effect: Effect, record: Record, updatesInPlace: Bool, risks: [Risk], dataFields: [DataField] = []) {
+      self.dataFields = dataFields
       self.order = order
       self.kind = kind
       self.target = target
