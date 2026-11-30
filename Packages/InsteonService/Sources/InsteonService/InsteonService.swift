@@ -316,12 +316,8 @@ public actor InsteonService: InsteonServiceAPI {
     let plan = try LinkPlan.planned(change, from: backup, registered: registered, modemLinkData: modemLinkData)
     let moment = now()
     let expiresAt = moment.addingTimeInterval(Self.planLifetime)
-    if plan.isApplicable {
-      linkPlans.keep(plan, expiresAt: expiresAt, now: moment)
-    } else if let id = plan.id {
-      // Nothing to write, so there is nothing to apply.
-      linkPlans.close(id, as: .notApplicable)
-    }
+    // A plan with a refusal or no steps has no identifier and is not kept: there is nothing to apply.
+    if plan.isApplicable { linkPlans.keep(plan, expiresAt: expiresAt, now: moment) }
     return LinkPlanReceipt(plan: plan, expiresAt: expiresAt)
   }
 

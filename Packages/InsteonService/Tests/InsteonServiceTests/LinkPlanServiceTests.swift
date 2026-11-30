@@ -189,7 +189,8 @@ struct LinkPlanServiceTests {
     #expect(!again.plan.isApplicable)
     #expect(again.plan.requiredConsent == nil)
     #expect(again.plan.linksInPlace.count == 4)
-    #expect(await linked.openLinkPlan(again.plan.id ?? "") == nil)
+    // A plan with no steps has no identifier, so nothing names it to apply.
+    #expect(again.plan.id == nil)
 
     let unlinked = service(await modem(), clock: clock)
     _ = try await unlinked.refreshScenes()
@@ -197,6 +198,24 @@ struct LinkPlanServiceTests {
     let gone = try await unlinked.planLink(remove(lamp))
 
     #expect(gone.plan.steps.map(\.kind) == [.removeModemRecord, .removeDeviceRecord, .removeDeviceRecord])
+  }
+
+  @Test func removingADeviceThatHoldsNoRecordOfTheModemGivesAnEmptyPlanWithTheWarningNotLinked() async throws {
+    let clock = WallClock("2026-11-30T10:00:00Z")
+    let modem = InMemoryModem()
+    // The lamp's database holds a record of another device only, and the modem holds none for the lamp.
+    await modem.setModemRecords([controller(3, naming: stranger)])
+    await modem.setDatabase([0x0FFF: controller(1, naming: stranger)], of: lamp)
+    let service = service(modem, clock: clock)
+    _ = try await service.refreshScenes()
+
+    let receipt = try await service.planLink(remove(lamp))
+
+    #expect(receipt.plan.refusals.isEmpty)
+    #expect(receipt.plan.isEmpty)
+    #expect(receipt.plan.warnings.map(\.code) == [.notLinked])
+    #expect(receipt.plan.id == nil)
+    #expect(!receipt.plan.isApplicable)
   }
 
   @Test func expiresThePlanFiveMinutesAfterItWasMadeByTheInjectedClock() async throws {

@@ -182,7 +182,7 @@ enum OpenAPIDocument {
         "action": Schema.string(enum: LinkChange.Action.allCases.map(\.rawValue)),
         "method": Schema.string(enum: LinkChange.Method.allCases.map(\.rawValue)),
         "device": address,
-        "planId": Schema.nullable(Schema.string(pattern: "^sha256:[0-9a-f]{64}$", description: "A hash of the device, the steps and the records they were made from, the same as the consent's `readFingerprint`. The service keeps a plan it could apply in memory by this id until `expiresAt`. Null when the plan could not be made (it has a refusal).")),
+        "planId": Schema.nullable(Schema.string(pattern: "^sha256:[0-9a-f]{64}$", description: "A hash of the device, the steps and the records they were made from, the same as the consent's `readFingerprint`. The service keeps a plan it could apply in memory by this id until `expiresAt`. Null when the plan has a refusal or no steps, since nothing can be applied.")),
         "expiresAt": ["type": "string", "format": "date-time", "description": "Five minutes after the plan was made."],
         "isApplicable": ["type": "boolean", "description": "Whether the plan has steps and no refusal."],
         "isEmpty": ["type": "boolean", "description": "Whether the plan writes nothing."],

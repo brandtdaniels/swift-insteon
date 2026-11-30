@@ -8,6 +8,7 @@ import InsteonProtocol
 import InsteonService
 import Testing
 @testable import InsteonHTTP
+@testable import InsteonService
 
 /// Link plans made from a made-up catalog and cached databases, as the service would answer them.
 enum LinkPlanExample {
@@ -69,8 +70,8 @@ enum LinkPlanExample {
     return try LinkPlan.planned(change, from: backup, registered: await registry.device(change.device), modemLinkData: nil)
   }
 
-  static func receipt(_ change: LinkChange, lampRecords: [BackupRecord]? = nil, modemRecords: [BackupRecord] = []) async throws -> LinkPlanReceipt {
-    LinkPlanReceipt(plan: try await plan(change, lampRecords: lampRecords, modemRecords: modemRecords), expiresAt: expiresAt)
+  static func receipt(_ change: LinkChange, lampRecords: [BackupRecord]? = nil, modemRecords: [BackupRecord] = [], engine: BackupEngine? = .i2cs) async throws -> LinkPlanReceipt {
+    LinkPlanReceipt(plan: try await plan(change, lampRecords: lampRecords, modemRecords: modemRecords, engine: engine), expiresAt: expiresAt)
   }
 
   static func add(_ device: InsteonAddress = lamp) -> LinkChange { LinkChange(action: .add, device: device, method: .database) }
@@ -242,7 +243,7 @@ struct LinkPlanRoutesTests {
     #expect((body["steps"] as? [Any])?.isEmpty == true)
     #expect(body["isEmpty"] as? Bool == true)
     #expect(body["consent"] is NSNull)
-    #expect(body["planId"] is String)
+    #expect(body["planId"] is NSNull)
     #expect(warnings.map { $0["code"] as? String } == ["alreadyLinked"])
   }
 
@@ -358,6 +359,79 @@ struct LinkPlanRoutesTests {
 
     #expect(response.status == .contentTooLarge)
     #expect(await setup.service.linkRequests.isEmpty)
+  }
+
+  // MARK: Refusals are answers, and only real failures are errors
+
+  private static func refusedReceipts() async throws -> [(code: String, receipt: LinkPlanReceipt)] {
+    let strangers: [BackupRecord] = [
+      BackupRecord(state: .inUse, role: .controller, group: 1, address: LinkPlanExample.stale, data: [0, 0, 0], memoryAddress: 0x0FFF),
+      BackupRecord(state: .end, role: .responder, group: 0, address: InsteonAddress(0, 0, 0), data: [0, 0, 0], memoryAddress: 0x0FF7)
+    ]
+    var swapped = LinkPlanExample.lampRecords
+    swapped.swapAt(0, 1)
+    let overwrite = LinkPlan(
+      change: LinkPlanExample.add(), id: nil, steps: [], devices: [],
+      warnings: [], refusals: [LinkPlanFinding(code: .wouldOverwriteRecord, device: LinkPlanExample.lamp)], linksInPlace: [], orphans: []
+    )
+    return [
+      ("databaseNotCached", try await LinkPlanExample.receipt(LinkPlanExample.add(LinkPlanExample.stale))),
+      ("notIdentified", try await LinkPlanExample.receipt(LinkPlanExample.add(InsteonAddress(0x7A, 0x8B, 0x9C)))),
+      ("unsupportedEngine", try await LinkPlanExample.receipt(LinkPlanExample.add(), engine: .i1)),
+      ("rejectsModem", try await LinkPlanExample.receipt(LinkPlanExample.add(), lampRecords: strangers)),
+      ("unexpectedDatabaseLayout", try await LinkPlanExample.receipt(LinkPlanExample.add(), lampRecords: swapped)),
+      ("wouldOverwriteRecord", LinkPlanReceipt(plan: overwrite, expiresAt: LinkPlanExample.expiresAt))
+    ]
+  }
+
+  @Test func answersEveryKindOfRefusalAs200WithTheTypedRefusalNoPlanIdAndNoConsent() async throws {
+    for (code, receipt) in try await Self.refusedReceipts() {
+      let setup = try setup(receipt)
+      let response = try await plan(setup, authorization: basic)
+      let body = try object(response)
+
+      #expect(response.status == .ok, "\(code)")
+      #expect((body["refusals"] as? [[String: Any]])?.map { $0["code"] as? String } == [code])
+      #expect(body["isApplicable"] as? Bool == false)
+      #expect(body["planId"] is NSNull)
+      #expect(body["consent"] is NSNull)
+      #expect((body["steps"] as? [Any])?.isEmpty == true)
+    }
+  }
+
+  @Test func answersAnUnexpectedFailureAsAnErrorAndNotAPlan() async throws {
+    struct Broken: Error {}
+    let setup = try Setup(password: password, service: FakeService(linkFailure: Broken()))
+    let response = try await plan(setup, authorization: basic)
+
+    #expect(response.status != .ok)
+    #expect(try object(response)["code"] is String)
+    #expect(try object(response)["planId"] == nil)
+  }
+
+  // MARK: The plan's identifier
+
+  @Test func theIdIsNullExactlyWhenThePlanHasARefusalOrNoStepsAndTheFingerprintOtherwise() async throws {
+    var receipts = try await Self.refusedReceipts().map(\.receipt)
+    receipts.append(try await LinkPlanExample.receipt(LinkPlanExample.add()))
+    receipts.append(try await LinkPlanExample.receipt(LinkPlanExample.add(), lampRecords: LinkPlanExample.linkedLampRecords, modemRecords: LinkPlanExample.linkedModemRecords))
+    receipts.append(try await LinkPlanExample.receipt(LinkPlanExample.remove(), lampRecords: LinkPlanExample.linkedLampRecords, modemRecords: LinkPlanExample.linkedModemRecords))
+    var applicable = 0
+    for receipt in receipts {
+      let setup = try setup(receipt)
+      let body = try object(try await plan(setup, authorization: basic))
+      let plan = receipt.plan
+      if !plan.refusals.isEmpty || plan.steps.isEmpty {
+        #expect(body["planId"] is NSNull)
+        #expect(plan.id == nil)
+      } else {
+        applicable += 1
+        let fingerprint = try #require(plan.databasePlan?.fingerprint)
+        #expect(body["planId"] as? String == fingerprint)
+        #expect((body["consent"] as? [String: Any])?["readFingerprint"] as? String == fingerprint)
+      }
+    }
+    #expect(applicable == 2)
   }
 
   // MARK: Failures

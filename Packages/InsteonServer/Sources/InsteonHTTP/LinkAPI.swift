@@ -61,7 +61,7 @@ struct LinkPlanDTO: Encodable {
   let method: String
   let device: String
   /// A hash of the steps and the records they were made from, which names the plan until it expires, or null for
-  /// a plan that could not be made.
+  /// a plan with a refusal or no steps.
   let planId: String?
   let expiresAt: String
   /// Whether the plan has steps and no refusal.

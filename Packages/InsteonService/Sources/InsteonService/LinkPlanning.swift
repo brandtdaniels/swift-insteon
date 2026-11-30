@@ -167,7 +167,7 @@ public struct LinkPlan: Hashable, Sendable {
   public var change: LinkChange
 
   /// The plan's name: the fingerprint of the plan the core planner made, as `sha256:` and 64 hexadecimal
-  /// digits, or `nil` for a plan that could not be made. The same change on the same databases gives the
+  /// digits, or `nil` for a plan with a refusal or no steps, which nothing can apply. The same change on the same databases gives the
   /// same identifier, and databases that differ give another.
   public var id: String?
 
@@ -278,7 +278,7 @@ public struct LinkPlan: Hashable, Sendable {
       }
     }
 
-    return LinkPlan(change: change, id: core.fingerprint, steps: steps, devices: [fact], warnings: warnings, refusals: [], linksInPlace: core.linksInPlace, orphans: core.orphans, databasePlan: core)
+    return LinkPlan(change: change, id: steps.isEmpty ? nil : core.fingerprint, steps: steps, devices: [fact], warnings: warnings, refusals: [], linksInPlace: core.linksInPlace, orphans: core.orphans, databasePlan: core)
   }
 
   private static func finding(_ refusal: DatabaseLinkRefusal) -> LinkPlanFinding {
