@@ -182,10 +182,10 @@ struct LinkApplyServiceTests {
 
     await #expect(throws: ServiceControlError.planStale) { try await service.applyLink(planId: plan.id ?? "", consent: consent(plan)) }
 
-    // The next thing published is the scene's run, not a change.
-    _ = try await service.runScene(SceneCommand(number: 3, action: .on))
+    // The next thing published is the status read's completion, not a change.
+    _ = try await service.execute(ServiceCommand(address: lamp, action: .status))
     var reader = events.makeAsyncIterator()
-    guard case .scene? = try await reader.next() else { Issue.record("expected the run's event first"); return }
+    guard case .commandCompleted? = try await reader.next() else { Issue.record("expected the command's event first"); return }
   }
 
   @Test func removesALinkWithTheModemsRecordsFirstAndTheDevicesLast() async throws {
@@ -222,6 +222,57 @@ struct LinkApplyServiceTests {
 
     #expect(await modem.writes.isEmpty)
     #expect(try await service.applyLink(planId: plan.id ?? "", consent: consent(plan)).isComplete)
+  }
+
+  @Test func judgesConsentBeforeAnythingAboutThePlanSoAnExpiredOrUsedOrUnknownPlanIsNeverToldToARequestThatDidNotAgree() async throws {
+    let (service, _, plan, clock) = try await planned()
+    let id = plan.id ?? ""
+    let unknown = "sha256:" + String(repeating: "c", count: 64)
+    let refusals = [DatabaseLinkConsent(writeLinkRecords: false, readFingerprint: id), DatabaseLinkConsent(writeLinkRecords: true, readFingerprint: "")]
+
+    // Used.
+    _ = try await service.applyLink(planId: id, consent: consent(plan))
+    for refusal in refusals {
+      await #expect(throws: ServiceControlError.consentRequired) { try await service.applyLink(planId: id, consent: refusal) }
+    }
+    // Unknown.
+    for refusal in refusals {
+      await #expect(throws: ServiceControlError.consentRequired) { try await service.applyLink(planId: unknown, consent: refusal) }
+    }
+    // Expired.
+    let (other, _, otherPlan, otherClock) = try await planned()
+    otherClock.advance(by: 301)
+    for refusal in [DatabaseLinkConsent(writeLinkRecords: false, readFingerprint: otherPlan.id ?? ""), DatabaseLinkConsent(writeLinkRecords: true, readFingerprint: "")] {
+      await #expect(throws: ServiceControlError.consentRequired) { try await other.applyLink(planId: otherPlan.id ?? "", consent: refusal) }
+    }
+    _ = clock
+  }
+
+  @Test func forgetsItsCopyOfTheDatabasesWhenAPlanGoesStaleSoThePlanIsNotMadeAgainFromThem() async throws {
+    let (service, modem, plan, _) = try await planned()
+    await modem.setModemRecords(await modem.modemRecords + [controller(9, naming: InsteonAddress(0x7A, 0x8B, 0x9C))])
+
+    await #expect(throws: ServiceControlError.planStale) { try await service.applyLink(planId: plan.id ?? "", consent: consent(plan)) }
+
+    let again = try await service.planLink(add(lamp)).plan
+    #expect(again.id != plan.id)
+    #expect(!again.isApplicable)
+  }
+
+  @Test func callsAnApplyWhoseFinalReadOfTheModemFailedAppliedUnverifiedNotIncomplete() async throws {
+    let (service, modem, plan, _) = try await planned()
+    let reads = Counter()
+    // The modem's database is read before the writes (first) and for the comparison afterward (second), which fails.
+    await modem.setBeforeOperation { operation in
+      if case .readModemDatabase = operation, await reads.next() == 2 { throw ModemError.connectionClosed }
+    }
+
+    let application = try await service.applyLink(planId: plan.id ?? "", consent: consent(plan))
+
+    #expect(application.outcome == .appliedUnverified)
+    #expect(application.interruption == nil)
+    #expect(application.result.steps.map(\.outcome) == [.written, .written, .written, .written])
+    #expect(application.result.isModemChecked == false)
   }
 
   @Test func refusesAPlanItNeverMade() async throws {
