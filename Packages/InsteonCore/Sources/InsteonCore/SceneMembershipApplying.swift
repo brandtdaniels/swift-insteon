@@ -587,7 +587,7 @@ extension DeviceLinkingCoordinator {
 
     var result = SceneMembershipResult(plan: plan, steps: results, mismatches: verification.mismatches, deviceChecks: verification.deviceChecks, isModemChecked: verification.isModemChecked)
 
-    result.readingFailure = verification.failure.map(Self.readingFailureText)
+    result.readingFailure = verification.failure.map(InsteonErrorDescription.scrubbedReason)
 
     if let interruption {
 
@@ -638,6 +638,13 @@ extension DeviceLinkingCoordinator {
   private func verify(_ plan: SceneMembershipPlan, reading: Reading, results: [SceneMembershipResult.StepResult], into found: inout Verification) async throws {
 
     let modem: any LinkingModem = network.modem
+
+    // A device the reading doesn't reach is recorded as not read, so a client can tell it from one the plan never named.
+    for device in Self.devices(writtenBy: plan) {
+
+      found.deviceChecks[device] = .notRead
+
+    }
 
     for device in Self.devices(writtenBy: plan) {
 

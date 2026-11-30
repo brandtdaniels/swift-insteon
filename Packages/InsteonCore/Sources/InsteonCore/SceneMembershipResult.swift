@@ -146,10 +146,31 @@ public struct SceneMembershipResult: Hashable, Sendable {
 
   }
 
+  /// The devices whose databases the plan's steps write, each of which the reading afterward has to have checked.
+  private var plannedDevices: Set<InsteonAddress> {
+
+    Set(plan.steps.compactMap { (step: SceneMembershipStep) -> InsteonAddress? in
+
+      if case let .device(address) = step.endpoint {
+
+        return address
+
+      }
+
+      return nil
+
+    })
+
+  }
+
   /// Whether every step was made and every database read back as expected.
   public var isComplete: Bool {
 
-    steps.allSatisfy(\.outcome.isDone) && mismatches.isEmpty && isModemChecked && !deviceChecks.values.contains(.unanswered)
+    steps.allSatisfy(\.outcome.isDone) && mismatches.isEmpty && isModemChecked && plannedDevices.allSatisfy { (device: InsteonAddress) -> Bool in
+
+      deviceChecks[device] == .checked || deviceChecks[device] == .rejectsModemAfterUnlinking
+
+    } && !deviceChecks.values.contains(.unanswered)
 
   }
 

@@ -427,8 +427,7 @@ public struct DatabaseLinkResult: Hashable, Sendable {
     /// removed, as unlinking does, so its database can't be read again.
     case rejectsModemAfterUnlinking
 
-    /// The device didn't answer, or rejected the modem, or the databases couldn't be read
-    /// again, so the device's database wasn't compared.
+    /// The device didn't answer, or rejected the modem, when its database was read again, so it wasn't compared.
     case unanswered
 
     /// The device's database wasn't read again because a read failed for a reason that isn't the device's, such as the

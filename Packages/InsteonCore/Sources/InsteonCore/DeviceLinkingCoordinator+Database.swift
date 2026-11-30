@@ -945,7 +945,7 @@ extension DeviceLinkingCoordinator {
 
     var result = DatabaseLinkResult(plan: plan, steps: results, mismatches: verification.mismatches, deviceCheck: verification.deviceCheck, isModemChecked: verification.isModemChecked)
 
-    result.readingFailure = verification.failure.map(Self.readingFailureText)
+    result.readingFailure = verification.failure.map(InsteonErrorDescription.scrubbedReason)
 
     if let interruption {
 
@@ -1022,25 +1022,6 @@ extension DeviceLinkingCoordinator {
     var isModemChecked: Bool = false
 
     var failure: (any Error)?
-
-  }
-
-  /// Why a read after the steps failed, in a fixed phrase for each kind of error: never the error's own text, which can
-  /// carry an address.
-  static func readingFailureText(_ error: any Error) -> String {
-
-    switch error as? ModemError {
-    case .deviceTimedOut?, .timedOut?:
-      "a device or the modem did not answer"
-    case .connectionClosed?:
-      "the connection to the modem closed"
-    case .deviceRejected?:
-      "a device rejected a request"
-    case .rejected?:
-      "the modem refused a request"
-    case nil:
-      error is CancellationError ? "the request was canceled" : "an error this package doesn't describe"
-    }
 
   }
 

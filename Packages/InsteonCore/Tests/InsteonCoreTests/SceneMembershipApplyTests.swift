@@ -885,6 +885,21 @@ struct SceneMembershipApplyTests {
     #expect(result.readingFailure == "the connection to the modem closed")
   }
 
+  @Test func recordsADeviceTheFinalReadNeverReachedAsNotReadAndNeverCompleteBecauseOfIt() async throws {
+    let memory = await modem()
+    let damaging = DamagingModem(memory)
+    let network = network(damaging)
+    let plan = try await plan(add(lamp), on: network)
+    // The final read of the lamp's database fails because the connection closed, not because the lamp is silent.
+    await damaging.setFailingDatabaseReads([nil, ModemError.connectionClosed], of: lamp)
+
+    let result = try await network.linking.apply(plan, consent: consent(plan))
+
+    #expect(result.deviceChecks == [lamp: .notRead])
+    #expect(!result.isComplete)
+    #expect(result.isUnverified)
+  }
+
   @Test func throwsCancellationWhenTheFinalReadIsCanceledAfterEveryStepWasMade() async throws {
     let modem = await modem()
     let network = network(modem)
