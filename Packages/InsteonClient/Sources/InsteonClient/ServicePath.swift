@@ -161,6 +161,8 @@ private struct ServiceCalls: ConnectionCalls {
   }
 
   func planSceneMembership(scene: Int, add: [SceneMembershipAddition], remove: [SceneMembershipRemoval]) async throws -> SceneMembershipPlan {
+    try SceneMembershipRequest.check(scene: scene)
+    try SceneMembershipRequest.check(add: add, remove: remove)
     var object: [String: Any] = [:]
     if !add.isEmpty {
       object["add"] = add.map { addition -> [String: Any] in
@@ -189,6 +191,8 @@ private struct ServiceCalls: ConnectionCalls {
   }
 
   func applySceneMembership(scene: Int, planId: String, consent: SceneMembershipConsent, idempotencyKey: String) async throws -> SceneMembershipOutcome {
+    try SceneMembershipRequest.check(scene: scene)
+    try SceneMembershipRequest.check(planId: planId)
     let object: [String: Any] = ["consent": ["writeLinkRecords": consent.writeLinkRecords, "readFingerprint": consent.readFingerprint] as [String: Any]]
     let body = try JSONSerialization.data(withJSONObject: object, options: [.sortedKeys])
     var request = try path.request("POST", "/api/v1/scenes/\(scene)/plans/\(planId)/apply", body: body)

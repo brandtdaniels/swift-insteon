@@ -248,4 +248,25 @@ struct ServiceScenesMembershipTests {
       _ = try await scenes.planSceneMembership(scene: 20, add: [SceneMembershipAddition(device: DemoNetwork.outlet, group: 0)], remove: [])
     }
   }
+
+  @Test func anEmptyChangeAndAPlanIdThatIsNotAPlainTokenAreRefusedBeforeTheServiceIsAsked() async throws {
+    let scenes = try await readyScenes()
+
+    await #expect(throws: ConnectionError.invalidMembership) { _ = try await scenes.planSceneMembership(scene: 20, add: [], remove: []) }
+    for id in ["", "a/b", "a?b", "..", "a b"] {
+      await #expect(throws: ConnectionError.invalidBody, "\(id)") {
+        _ = try await scenes.applySceneMembership(scene: 20, planId: id, consent: SceneMembershipConsent(writeLinkRecords: true, readFingerprint: "x"), idempotencyKey: nil)
+      }
+    }
+  }
+
+  @Test func planningTheSameChangeTwiceGivesTheSamePlanId() async throws {
+    let scenes = try await readyScenes()
+    let add = [SceneMembershipAddition(device: DemoNetwork.outlet, onLevelPercent: 50)]
+
+    let first = try await scenes.planSceneMembership(scene: 20, add: add, remove: [])
+    let second = try await scenes.planSceneMembership(scene: 20, add: add, remove: [])
+
+    #expect(first.id == second.id)
+  }
 }

@@ -104,22 +104,22 @@ public struct ServiceScenes<Service: SceneProviding>: SceneManaging {
   ///   ``ConnectionError/invalidMembership`` for a device group outside 1 through 255, each before anything is
   ///   planned, then the service's own errors.
   public func planSceneMembership(scene: Int, add: [SceneMembershipAddition], remove: [SceneMembershipRemoval]) async throws -> SceneMembershipPlan {
-    guard let number = UInt8(exactly: scene), (1...254).contains(number) else { throw ConnectionError.invalidScene }
-    func group(_ value: Int?) throws -> UInt8? {
-      guard let value else { return nil }
-      guard let byte = UInt8(exactly: value), byte >= 1 else { throw ConnectionError.invalidMembership }
-      return byte
-    }
-    let additions = try add.map { SceneMembershipChange.Addition(device: $0.device, onLevel: $0.onLevel, rampRate: $0.rampRate, group: try group($0.group)) }
-    let removals = try remove.map { SceneMembershipChange.Removal(device: $0.device, group: try group($0.group)) }
-    guard !additions.isEmpty || !removals.isEmpty, let change = SceneMembershipChange(scene: number, additions: additions, removals: removals) else { throw ConnectionError.invalidMembership }
+    try SceneMembershipRequest.check(scene: scene)
+    try SceneMembershipRequest.check(add: add, remove: remove)
+    guard let number = UInt8(exactly: scene) else { throw ConnectionError.invalidScene }
+    func group(_ value: Int?) -> UInt8? { value.flatMap { UInt8(exactly: $0) } }
+    let additions = add.map { SceneMembershipChange.Addition(device: $0.device, onLevel: $0.onLevel, rampRate: $0.rampRate, group: group($0.group)) }
+    let removals = remove.map { SceneMembershipChange.Removal(device: $0.device, group: group($0.group)) }
+    guard let change = SceneMembershipChange(scene: number, additions: additions, removals: removals) else { throw ConnectionError.invalidMembership }
     let receipt = try await service.planSceneMembership(change)
     return Self.plan(receipt)
   }
 
   /// A service writes each plan once and has no use for a key: an apply in this process has no answer to lose.
   public func applySceneMembership(scene: Int, planId: String, consent: SceneMembershipConsent, idempotencyKey: String? = nil) async throws -> SceneMembershipOutcome {
-    guard let number = UInt8(exactly: scene), (1...254).contains(number) else { throw ConnectionError.invalidScene }
+    try SceneMembershipRequest.check(scene: scene)
+    try SceneMembershipRequest.check(planId: planId)
+    guard let number = UInt8(exactly: scene) else { throw ConnectionError.invalidScene }
     let application = try await service.applySceneMembership(scene: number, planId: planId, consent: DatabaseLinkConsent(writeLinkRecords: consent.writeLinkRecords, readFingerprint: consent.readFingerprint))
     return Self.outcome(application)
   }

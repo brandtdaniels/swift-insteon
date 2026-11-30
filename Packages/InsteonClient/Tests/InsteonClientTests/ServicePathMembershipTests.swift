@@ -465,3 +465,64 @@ struct ServicePathMembershipApplyTests {
     }
   }
 }
+
+@Suite("A scene membership request is checked before anything is sent", .timeLimit(.minutes(1)))
+struct MembershipRequestValidationTests {
+  private let add = [SceneMembershipAddition(device: lamp)]
+
+  /// How many requests reached the service beyond the health check that opens the path.
+  private func sent(_ http: FakeHTTPClient) async -> Int { await http.requests.count - 1 }
+
+  @Test func aPlanIdThatIsNotAPlainTokenIsRefusedAndNothingIsSent() async throws {
+    let bad = ["", "a/b", "a?x=1", "a#b", "..", "../x", "a b", "sha256:ab\n", "é", String(repeating: "a", count: 129), "a%2Fb"]
+    for id in bad {
+      let (c, http) = try await calls(json(applied(outcome: "applied", isComplete: true)))
+
+      await #expect(throws: ConnectionError.invalidBody, "\(id)") { _ = try await c.applySceneMembership(scene: 4, planId: id, consent: consent, idempotencyKey: "k") }
+      #expect(await sent(http) == 0, "\(id)")
+    }
+  }
+
+  @Test func theIdOfARealPlanAndOtherPlainTokensAreAccepted() async throws {
+    for id in [planId, "abc-DEF_123", String(repeating: "a", count: 128)] {
+      let (c, http) = try await calls(json(applied(outcome: "applied", isComplete: true)))
+
+      _ = try await c.applySceneMembership(scene: 4, planId: id, consent: consent, idempotencyKey: "k")
+
+      #expect(await sent(http) == 1, "\(id)")
+    }
+  }
+
+  @Test func aSceneOutsideOneThrough254IsInvalidSceneForBothCallsAndNothingIsSent() async throws {
+    for number in [0, 255, -1, 1000] {
+      let (c, http) = try await calls(applicablePlan)
+
+      await #expect(throws: ConnectionError.invalidScene, "\(number)") { _ = try await c.planSceneMembership(scene: number, add: add, remove: []) }
+      await #expect(throws: ConnectionError.invalidScene, "\(number)") { _ = try await c.applySceneMembership(scene: number, planId: planId, consent: consent, idempotencyKey: "k") }
+      #expect(await sent(http) == 0)
+    }
+  }
+
+  @Test func aGroupOutsideOneThrough255AnEmptyChangeAndTooLongAListAreInvalidMembership() async throws {
+    let many = (0..<33).map { _ in SceneMembershipAddition(device: lamp) }
+    let changes: [([SceneMembershipAddition], [SceneMembershipRemoval])] = [
+      ([SceneMembershipAddition(device: lamp, group: 0)], []), ([SceneMembershipAddition(device: lamp, group: 256)], []),
+      ([], [SceneMembershipRemoval(device: lamp, group: 0)]), ([], [SceneMembershipRemoval(device: lamp, group: -1)]),
+      ([], []), (many, []), ([], many.map { SceneMembershipRemoval(device: $0.device) })
+    ]
+    for (add, remove) in changes {
+      let (c, http) = try await calls(applicablePlan)
+
+      await #expect(throws: ConnectionError.invalidMembership) { _ = try await c.planSceneMembership(scene: 4, add: add, remove: remove) }
+      #expect(await sent(http) == 0)
+    }
+  }
+
+  @Test func theGroupsAtTheEdgesOfTheRangeAreSent() async throws {
+    let (c, http) = try await calls(applicablePlan)
+
+    _ = try await c.planSceneMembership(scene: 254, add: [SceneMembershipAddition(device: lamp, group: 255)], remove: [SceneMembershipRemoval(device: keypad, group: 1)])
+
+    #expect(await sent(http) == 1)
+  }
+}
