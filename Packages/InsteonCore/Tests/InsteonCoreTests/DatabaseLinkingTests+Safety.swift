@@ -351,22 +351,82 @@ extension DatabaseLinkingTests {
 
     }
 
+    // Every step was made, so a read that fails afterward is not an interruption: the result says what was gathered.
+    let result: DatabaseLinkResult = try await linking.apply(plan)
+
+    #expect(result.steps.map { $0.outcome } == [.written, .written, .written])
+    // The device's database was read and compared before the modem's read failed, and that is kept.
+    #expect(result.deviceCheck == .checked)
+    #expect(result.isModemChecked == false)
+    #expect(result.mismatches == [])
+    #expect(result.isComplete == false)
+    #expect(result.isUnverified == true)
+
+  }
+
+  @Test func stillThrowsTheCauseWhenAStepFailedAndTheReadingAfterwardFailedToo() async throws {
+
+    let modem: InMemoryModem = await partlyLinked()
+    let linking: DeviceLinkingCoordinator = network(modem).linking
+    let plan: DatabaseLinkPlan = try await linking.planDatabaseLink(device)
+
+    await modem.setBeforeOperation { (operation: InMemoryModem.Operation) async throws -> Void in
+
+      if case .send = operation {
+
+        throw ModemError.timedOut(.manageAllLinkRecord)
+
+      }
+
+      if case .readModemDatabase = operation, await modem.writes.count == 1 {
+
+        throw ModemError.connectionClosed
+
+      }
+
+    }
+
     let error: DatabaseLinkInterrupted? = await #expect(throws: DatabaseLinkInterrupted.self) {
 
       try await linking.apply(plan)
 
     }
 
-    let result: DatabaseLinkResult? = error?.result
+    #expect(error?.cause as? ModemError == .timedOut(.manageAllLinkRecord))
+    #expect(error?.result.isUnverified == false)
 
-    #expect(error?.cause as? ModemError == .connectionClosed)
-    #expect(result?.steps.map { $0.outcome } == [.written, .written, .written])
-    // The device's database was read and compared before the modem's read failed, and that is kept.
-    #expect(result?.deviceCheck == .checked)
-    #expect(result?.isModemChecked == false)
-    #expect(result?.mismatches == [])
-    #expect(result?.isComplete == false)
-    #expect(result?.isUnverified == true)
+  }
+
+  @Test func forgetsTheNetworksCopyOfTheDatabasesWhenAPlanIsFoundStale() async throws {
+
+    let modem: InMemoryModem = await partlyLinked()
+    let network: DeviceNetwork = network(modem)
+    let linking: DeviceLinkingCoordinator = network.linking
+    let plan: DatabaseLinkPlan = try await linking.planDatabaseLink(device)
+
+    _ = try await network.allLinkDatabase(of: device)
+
+    let cached: Int = await modem.databaseReads[device] ?? 0
+
+    _ = try await network.allLinkDatabase(of: device)
+
+    // A second read of the cache sends nothing.
+    #expect(await modem.databaseReads[device] == cached)
+
+    await modem.setModemRecords([controller(0x07, naming: DatabaseLinkingExample.lamp)])
+
+    await #expect(throws: DatabaseLinkRefusal.self) {
+
+      try await linking.apply(plan)
+
+    }
+
+    let afterRefusal: Int = await modem.databaseReads[device] ?? 0
+
+    _ = try await network.allLinkDatabase(of: device)
+
+    // The copy was forgotten, so the device is read again.
+    #expect(await modem.databaseReads[device] == afterRefusal + 1)
 
   }
 

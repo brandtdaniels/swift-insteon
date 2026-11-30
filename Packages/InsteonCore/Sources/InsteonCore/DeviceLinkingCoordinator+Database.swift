@@ -695,6 +695,19 @@ extension DeviceLinkingCoordinator {
 
         throw DatabaseLinkInterrupted(result: await self.finish(interrupted.result, reloadingCache: reloadingCache), cause: interrupted.cause)
 
+      } catch let refusal as DatabaseLinkRefusal {
+
+        // The databases are not as the plan read them, so the network's copies are old too: forget them, so a plan made
+        // from them is not the same plan again.
+        switch refusal {
+        case .changedSincePlanned, .damagedRecords, .noEndOfDatabase:
+          await self.network.recordLinkChange(of: plan.device, answered: false)
+        default:
+          break
+        }
+
+        throw refusal
+
       }
 
     }
@@ -913,8 +926,9 @@ extension DeviceLinkingCoordinator {
     let steps: [DatabaseLinkResult.StepResult] = results
 
     let verification: Verification = await Self.runToEnd { () async -> Verification in await coordinator.verify(plan, results: steps) }
-    interruption = interruption ?? verification.failure
 
+    // A read that fails after the writes is not what stopped them: the result says what was gathered, and whether every
+    // step was made says whether the writes are unverified (``DatabaseLinkResult/isUnverified``) or incomplete.
     let result = DatabaseLinkResult(plan: plan, steps: results, mismatches: verification.mismatches, deviceCheck: verification.deviceCheck, isModemChecked: verification.isModemChecked)
 
     if let interruption {
@@ -1018,14 +1032,21 @@ extension DeviceLinkingCoordinator {
   /// Whether the modem's records in use are those a plan read, in any order, by the link each holds.
   static func isPlanned(_ records: [AllLinkRecord], _ planned: [AllLinkRecord]) -> Bool {
 
-    let found: [BackupRecord] = records.map { (record: AllLinkRecord) -> BackupRecord in BackupRecord(LinkRecord(record)) }
-    let expected: [BackupRecord] = planned.map { (record: AllLinkRecord) -> BackupRecord in BackupRecord(LinkRecord(record)) }
+    var counts: [BackupRecord: Int] = [:]
 
-    return found.count == expected.count && found.allSatisfy { (record: BackupRecord) -> Bool in
+    for record in records {
 
-      found.filter { (other: BackupRecord) -> Bool in other == record }.count == expected.filter { (other: BackupRecord) -> Bool in other == record }.count
+      counts[BackupRecord(LinkRecord(record)), default: 0] += 1
 
     }
+
+    for record in planned {
+
+      counts[BackupRecord(LinkRecord(record)), default: 0] -= 1
+
+    }
+
+    return records.count == planned.count && counts.values.allSatisfy { (count: Int) -> Bool in count == 0 }
 
   }
 
