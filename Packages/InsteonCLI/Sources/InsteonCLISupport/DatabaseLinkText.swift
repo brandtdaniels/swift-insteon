@@ -282,12 +282,15 @@ public enum DatabaseLinkText {
     case .unanswered:
       lines.append("The device didn't answer when its database was read again, so it wasn't checked.")
     case .notRead:
-      lines.append("The device's database wasn't read again, so it wasn't checked.")
+      lines.append("The device's database wasn't read again, so it wasn't checked" + (result.readingFailure.map { (reason: String) -> String in ": \(reason)." } ?? "."))
     }
 
     if !result.isModemChecked {
 
-      lines.append("The modem's database wasn't read again, so it wasn't checked" + (result.readingFailure.map { (reason: String) -> String in ": \(reason)" } ?? "."))
+      // When the device's read failed, the modem's was never attempted, so the reason is the device's and said once.
+      lines.append(result.deviceCheck == .notRead
+        ? "The modem's database wasn't read again either."
+        : "The modem's database wasn't read again, so it wasn't checked" + (result.readingFailure.map { (reason: String) -> String in ": \(reason)" } ?? "."))
 
     }
 
@@ -479,8 +482,8 @@ public enum DatabaseLinkText {
     public var mismatches: [Mismatch]?
 
     /// What reading the device's database again found: `"checked"`,
-    /// `"rejectsModemAfterUnlinking"` or `"unanswered"`, or `nil` when the plan wasn't
-    /// carried out.
+    /// `"rejectsModemAfterUnlinking"`, `"unanswered"` or `"notRead"` (a read failed for a reason that isn't the
+    /// device's), or `nil` when the plan wasn't carried out.
     public var deviceCheck: String?
 
     /// Whether every write was made and read back as expected, or `nil` when the plan wasn't

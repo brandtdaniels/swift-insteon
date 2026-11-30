@@ -217,18 +217,23 @@ struct DatabaseLinkTextTests {
 
   }
 
-  @Test func saysTheDeviceWasNotReadAgainWhenTheReadFailedForAnotherReason() {
+  @Test func saysWhichReadFailedAndNeverThatTheModemReadFailedWhenItWasNotAttempted() {
 
     let steps: [DatabaseLinkStep] = linkSteps
     let result = DatabaseLinkResult(
       plan: plan(steps: steps),
       steps: steps.map { (step: DatabaseLinkStep) -> DatabaseLinkResult.StepResult in DatabaseLinkResult.StepResult(step: step, outcome: .written) },
       mismatches: [],
-      deviceCheck: .notRead
+      deviceCheck: .notRead,
+      isModemChecked: false,
+      readingFailure: "the connection to the modem closed"
     )
+    let lines: [String] = DatabaseLinkText.result(result)
 
-    #expect(DatabaseLinkText.result(result).contains("The device's database wasn't read again, so it wasn't checked."))
-    #expect(!DatabaseLinkText.result(result).contains("The device didn't answer when its database was read again, so it wasn't checked."))
+    #expect(lines.contains("The device's database wasn't read again, so it wasn't checked: the connection to the modem closed."))
+    #expect(lines.contains("The modem's database wasn't read again either."))
+    #expect(!lines.contains { (line: String) -> Bool in line.hasPrefix("The modem's database wasn't read again, so it wasn't checked") })
+    #expect(!lines.contains("The device didn't answer when its database was read again, so it wasn't checked."))
 
   }
 
