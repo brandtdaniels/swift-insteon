@@ -89,6 +89,24 @@ actor ScriptedCalls: ConnectionCalls {
     return SceneRunReceipt(scene: number, action: action, acknowledged: [], unacknowledged: [], isComplete: true, responderCount: 0, persistence: .notConfigured)
   }
 
+  /// The key each membership apply carried, in order.
+  private(set) var applyKeys: [String] = []
+
+  func planSceneMembership(scene: Int, add: [SceneMembershipAddition], remove: [SceneMembershipRemoval]) async throws -> SceneMembershipPlan {
+    asked.append("planSceneMembership")
+    try failIfScripted()
+    return SceneMembershipPlan(scene: scene, id: label, expiresAt: Date(timeIntervalSince1970: 0), isApplicable: false, isEmpty: true, steps: [], devices: [], warnings: [], refusals: [], consent: nil)
+  }
+
+  func applySceneMembership(scene: Int, planId: String, consent: SceneMembershipConsent, idempotencyKey: String) async throws -> SceneMembershipOutcome {
+    asked.append("applySceneMembership")
+    applyKeys.append(idempotencyKey)
+    try failIfScripted()
+    return SceneMembershipOutcome(
+      scene: scene, planId: planId, result: .applied, isComplete: true, written: 0, notWritten: 0, steps: [], mismatches: [], isModemChecked: true, deviceChecks: [],
+      interruption: nil, cacheReload: .reloaded, expectedUnreadable: [], persistence: .notConfigured, message: nil)
+  }
+
   private func failIfScripted() throws {
     switch next() {
     case .answer: return

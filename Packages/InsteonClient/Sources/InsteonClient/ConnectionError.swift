@@ -50,6 +50,13 @@ public enum ConnectionError: Error, Equatable, Sendable {
   /// The service refused a scene number: it isn't a group from 1 through 254. Nothing was sent.
   case invalidScene
 
+  /// The service refused a scene membership change: it names no device, names more than it takes, or has a field it doesn't
+  /// read. Nothing was sent.
+  case invalidMembership
+
+  /// The service refused a request body: a field is of the wrong type. Nothing was sent.
+  case invalidBody
+
   /// The idempotency key was already used for a different command, so the service sent nothing. Use a
   /// new key for a new command.
   case idempotencyKeyReused

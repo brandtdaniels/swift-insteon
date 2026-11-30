@@ -125,4 +125,17 @@ struct AppModelTests {
 
     #expect(model.devices != nil && model.scenes != nil)
   }
+
+  @Test func aRetryOfAnApplyWithTheSameKeyThroughTheDemoNetworkReplaysItsAnswer() async throws {
+    let network = AppNetwork(.demo)
+    _ = try await network.refreshScenes()
+    let plan = try await network.planSceneMembership(scene: 20, add: [], remove: [SceneMembershipRemoval(device: DemoNetwork.lamp)])
+    let consent = try #require(plan.consent)
+
+    let first = try await network.applySceneMembership(scene: 20, planId: plan.id, consent: consent, idempotencyKey: "apply-1")
+    let again = try await network.applySceneMembership(scene: 20, planId: plan.id, consent: consent, idempotencyKey: "apply-1")
+
+    #expect(first.result == .applied)
+    #expect(again == first)
+  }
 }

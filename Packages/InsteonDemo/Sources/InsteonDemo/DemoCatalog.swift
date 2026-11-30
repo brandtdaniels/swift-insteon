@@ -36,6 +36,14 @@ enum DemoCatalog {
     effect: .readOnly, isIdempotent: true
   )
 
+  /// What a member's responder record holds for a scene: the level and the ramp rate it answers with,
+  /// and the member's own group.
+  private static let responderData = GroupType.LinkData(responder: [
+    LinkDataByte(position: 1, name: "onLevel", label: "On-level", summary: "The level the member goes to.", unit: .percent, scale: 100.0 / 255.0),
+    LinkDataByte(position: 2, name: "rampRate", label: "Ramp rate", summary: "How fast the member gets there."),
+    LinkDataByte(position: 3, name: "group", summary: "The member's own group.", isPerGroup: true)
+  ])
+
   private static let dimming = GroupType(
     name: "dimming",
     label: "Light",
@@ -44,7 +52,8 @@ enum DemoCatalog {
     actions: [
       GroupType.Action(name: "on", label: "On", command: "lightOn"),
       GroupType.Action(name: "off", label: "Off", command: "lightOff")
-    ]
+    ],
+    linkData: responderData
   )
 
   private static let switching = GroupType(
@@ -61,7 +70,8 @@ enum DemoCatalog {
     actions: [
       GroupType.Action(name: "on", label: "On", command: "lightOn", value: 0xFF),
       GroupType.Action(name: "off", label: "Off", command: "lightOff")
-    ]
+    ],
+    linkData: responderData
   )
 
   private static let dimmerCommands = CommandSet(
@@ -86,6 +96,7 @@ enum DemoCatalog {
       model: ProductModel(rawValue: model),
       name: name,
       identities: [DeviceIdentity(category: identity.category, subcategory: identity.subcategory)],
+      engines: [DeviceEngine(engine: .i2cs, category: identity.category, subcategory: identity.subcategory)],
       commandSets: [CommandSetEntry(commandSet: commands.id, category: identity.category, subcategory: identity.subcategory)],
       groups: [DeviceProfile.Group(number: 1, name: "Load", role: .both, type: type)]
     )

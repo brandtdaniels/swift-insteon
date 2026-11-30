@@ -58,7 +58,7 @@ struct WireSceneList: Decodable {
       unlisted: try unlisted.map(Self.address), isModemUnread: modemUnread, undescribedMembers: try undescribedMembers.map(Self.address), isWhole: whole)
   }
 
-  fileprivate static func address(_ text: String) throws -> InsteonAddress {
+  static func address(_ text: String) throws -> InsteonAddress {
     guard let address = InsteonAddress(text) else { throw ConnectionPathError.badResponse }
     return address
   }

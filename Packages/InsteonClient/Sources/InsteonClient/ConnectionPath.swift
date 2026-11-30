@@ -34,6 +34,16 @@ public protocol ConnectionCalls: DeviceQuerying, DeviceCommanding {
   /// The default throws ``ConnectionPathError/unsupported``.
   func runScene(_ number: Int, action: SceneAction, idempotencyKey: String) async throws -> SceneRunReceipt
 
+  /// Asks what adding and removing a scene's members would write. The call writes nothing and sends
+  /// nothing to hardware. It needs the `admin` scope. The default throws
+  /// ``ConnectionPathError/unsupported``.
+  func planSceneMembership(scene: Int, add: [SceneMembershipAddition], remove: [SceneMembershipRemoval]) async throws -> SceneMembershipPlan
+
+  /// Writes a plan's ALL-Link records, with consent that names the plan. The key makes a repeat of the
+  /// same apply return the answer recorded for it and write nothing. It needs the `admin` scope. The
+  /// default throws ``ConnectionPathError/unsupported``.
+  func applySceneMembership(scene: Int, planId: String, consent: SceneMembershipConsent, idempotencyKey: String) async throws -> SceneMembershipOutcome
+
 }
 
 extension ConnectionCalls {
@@ -49,6 +59,14 @@ extension ConnectionCalls {
   public func refreshScenes() async throws -> SceneList { throw ConnectionPathError.unsupported }
 
   public func runScene(_ number: Int, action: SceneAction, idempotencyKey: String) async throws -> SceneRunReceipt {
+    throw ConnectionPathError.unsupported
+  }
+
+  public func planSceneMembership(scene: Int, add: [SceneMembershipAddition], remove: [SceneMembershipRemoval]) async throws -> SceneMembershipPlan {
+    throw ConnectionPathError.unsupported
+  }
+
+  public func applySceneMembership(scene: Int, planId: String, consent: SceneMembershipConsent, idempotencyKey: String) async throws -> SceneMembershipOutcome {
     throw ConnectionPathError.unsupported
   }
 

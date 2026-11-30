@@ -1,5 +1,6 @@
 import InsteonClient
 import InsteonCore
+import InsteonDemo
 import InsteonLinking
 import InsteonProtocol
 import InsteonService
@@ -15,6 +16,13 @@ private actor FakeSceneService: SceneProviding {
   var meanings: [InsteonAddress: LinkDataMeaning]
   var receipt: SceneReceipt
   var failure: ServiceControlError?
+  var application: SceneMembershipApplication?
+  var applyError: (any Error)?
+  var holdsApply = false
+  private var heldApply: CheckedContinuation<Void, Never>?
+  private var heldWatcher: CheckedContinuation<Void, Never>?
+  private var isHeld = false
+  private(set) var applyCount = 0
   private(set) var calls: [String] = []
   private(set) var commands: [SceneCommand] = []
 
@@ -50,10 +58,25 @@ private actor FakeSceneService: SceneProviding {
 
   func applySceneMembership(scene: UInt8, planId: String, consent: DatabaseLinkConsent) async throws -> SceneMembershipApplication {
     calls.append("applySceneMembership")
+    applyCount += 1
+    if holdsApply {
+      isHeld = true
+      heldWatcher?.resume()
+      heldWatcher = nil
+      await withCheckedContinuation { heldApply = $0 }
+    }
+    if let applyError { throw applyError }
+    if let application { return application }
     throw failure ?? ServiceControlError.unknownPlan
   }
 
   func meaning(ofMemberData data: [UInt8], of device: InsteonAddress, group: UInt8) async -> LinkDataMeaning? { meanings[device] }
+
+  func answer(with application: SceneMembershipApplication) { self.application = application }
+  func failApply(with error: any Error) { applyError = error }
+  func holdApply() { holdsApply = true }
+  func waitUntilHeld() async { if !isHeld { await withCheckedContinuation { heldWatcher = $0 } } }
+  func letGo() { holdsApply = false; heldApply?.resume(); heldApply = nil }
 }
 
 private let onLevel = LinkDataMeaning(bytes: [
@@ -174,5 +197,230 @@ struct ServiceScenesTests {
 
     accepts(ClientConnection(paths: []))
     accepts(ServiceScenes(FakeSceneService(listing: listing)))
+  }
+}
+
+@Suite("A service's scenes plan and apply a membership in the client's shapes", .timeLimit(.minutes(1)))
+struct ServiceScenesMembershipTests {
+  private func readyScenes() async throws -> ServiceScenes<InsteonService> {
+    let service = DemoNetwork.make()
+    _ = try await service.refreshScenes()
+    return ServiceScenes(service)
+  }
+
+  @Test func aPlanMapsStepsDevicesAndTheConsentThatNamesIt() async throws {
+    let scenes = try await readyScenes()
+
+    let plan = try await scenes.planSceneMembership(scene: 20, add: [SceneMembershipAddition(device: DemoNetwork.outlet, onLevelPercent: 50)], remove: [])
+
+    #expect(plan.scene == 20 && plan.isApplicable)
+    #expect(plan.steps.map(\.kind).contains(.addDeviceRecord) && plan.steps.map(\.kind).contains(.addModemRecord))
+    #expect(plan.steps.map(\.order) == Array(1...plan.steps.count))
+    let written = try #require(plan.steps.first { $0.kind == .addDeviceRecord })
+    #expect(written.target == .device(DemoNetwork.outlet) && written.effect == .write && written.record.role == .responder)
+    #expect(written.record.data.first == 128)
+    #expect(plan.devices.map(\.address) == [DemoNetwork.outlet])
+    #expect(plan.devices.first?.acceptsRemoteWrite == true)
+    #expect(plan.consent == SceneMembershipConsent(writeLinkRecords: true, readFingerprint: plan.id))
+  }
+
+  @Test func aRefusalIsATypedFindingAndThePlanHasNoConsent() async throws {
+    let plan = try await ServiceScenes(DemoNetwork.make()).planSceneMembership(scene: 20, add: [SceneMembershipAddition(device: DemoNetwork.outlet)], remove: [])
+
+    #expect(!plan.isApplicable && plan.consent == nil)
+    #expect(plan.refusals.map(\.code).contains(.databaseNotCached))
+  }
+
+  @Test func anAppliedPlanIsAnAppliedOutcomeAndTheScenesShowIt() async throws {
+    let scenes = try await readyScenes()
+    let plan = try await scenes.planSceneMembership(scene: 20, add: [], remove: [SceneMembershipRemoval(device: DemoNetwork.lamp)])
+
+    let outcome = try await scenes.applySceneMembership(scene: 20, planId: plan.id, consent: try #require(plan.consent), idempotencyKey: nil)
+
+    #expect(outcome.result == .applied && outcome.isComplete && outcome.cacheReload == .reloaded)
+    #expect(outcome.steps.allSatisfy { $0.outcome.isDone } && outcome.written == plan.steps.count)
+    #expect(try await scenes.scenes().scenes.first { $0.number == 20 }?.members.map(\.address) == [DemoNetwork.ceiling])
+  }
+
+  @Test func consentThatDoesNotAgreeIsRefusedByTheService() async throws {
+    let scenes = try await readyScenes()
+    let plan = try await scenes.planSceneMembership(scene: 20, add: [], remove: [SceneMembershipRemoval(device: DemoNetwork.lamp)])
+
+    await #expect(throws: ServiceControlError.consentRequired) {
+      _ = try await scenes.applySceneMembership(scene: 20, planId: plan.id, consent: SceneMembershipConsent(writeLinkRecords: false, readFingerprint: plan.id), idempotencyKey: nil)
+    }
+  }
+
+  @Test func aNumberThatIsNotAGroupIsInvalidSceneAndAnUnknownPlanIsRefused() async throws {
+    let scenes = try await readyScenes()
+    let add = [SceneMembershipAddition(device: DemoNetwork.outlet)]
+
+    for number in [0, 255, 300] {
+      await #expect(throws: ConnectionError.invalidScene, "\(number)") { _ = try await scenes.planSceneMembership(scene: number, add: add, remove: []) }
+    }
+    await #expect(throws: ServiceControlError.unknownPlan) {
+      _ = try await scenes.applySceneMembership(scene: 20, planId: "sha256:" + String(repeating: "0", count: 64), consent: SceneMembershipConsent(writeLinkRecords: true, readFingerprint: "x"), idempotencyKey: nil)
+    }
+  }
+
+  @Test func aGroupOutsideOneThrough255IsInvalidMembership() async throws {
+    let scenes = try await readyScenes()
+
+    await #expect(throws: ConnectionError.invalidMembership) {
+      _ = try await scenes.planSceneMembership(scene: 20, add: [SceneMembershipAddition(device: DemoNetwork.outlet, group: 0)], remove: [])
+    }
+  }
+
+  @Test func anEmptyChangeAndAPlanIdThatIsNotAPlainTokenAreRefusedBeforeTheServiceIsAsked() async throws {
+    let scenes = try await readyScenes()
+
+    await #expect(throws: ConnectionError.invalidMembership) { _ = try await scenes.planSceneMembership(scene: 20, add: [], remove: []) }
+    for id in ["", "a/b", "a?b", "..", "a b"] {
+      await #expect(throws: ServiceControlError.unknownPlan, "\(id)") {
+        _ = try await scenes.applySceneMembership(scene: 20, planId: id, consent: SceneMembershipConsent(writeLinkRecords: true, readFingerprint: "x"), idempotencyKey: nil)
+      }
+    }
+  }
+
+  @Test func planningTheSameChangeTwiceGivesTheSamePlanId() async throws {
+    let scenes = try await readyScenes()
+    let add = [SceneMembershipAddition(device: DemoNetwork.outlet, onLevelPercent: 50)]
+
+    let first = try await scenes.planSceneMembership(scene: 20, add: add, remove: [])
+    let second = try await scenes.planSceneMembership(scene: 20, add: add, remove: [])
+
+    #expect(first.id == second.id)
+  }
+
+  @Test func aRepeatOfAnApplyWithTheSameKeyReplaysTheRecordedAnswerAndWritesNothingMore() async throws {
+    let scenes = try await readyScenes()
+    let plan = try await scenes.planSceneMembership(scene: 20, add: [], remove: [SceneMembershipRemoval(device: DemoNetwork.lamp)])
+    let consent = try #require(plan.consent)
+
+    let first = try await scenes.applySceneMembership(scene: 20, planId: plan.id, consent: consent, idempotencyKey: "apply-1")
+    let again = try await scenes.applySceneMembership(scene: 20, planId: plan.id, consent: consent, idempotencyKey: "apply-1")
+
+    #expect(first.result == .applied)
+    #expect(again == first)
+    #expect(try await scenes.scenes().scenes.first { $0.number == 20 }?.members.map(\.address) == [DemoNetwork.ceiling])
+  }
+
+  @Test func anotherKeyForTheSamePlanIsRefusedAsAlreadyAppliedAndTheSameKeyForAnotherPlanAsReused() async throws {
+    let scenes = try await readyScenes()
+    let plan = try await scenes.planSceneMembership(scene: 20, add: [], remove: [SceneMembershipRemoval(device: DemoNetwork.lamp)])
+    let consent = try #require(plan.consent)
+    _ = try await scenes.applySceneMembership(scene: 20, planId: plan.id, consent: consent, idempotencyKey: "apply-1")
+
+    await #expect(throws: ServiceControlError.planAlreadyApplied) { _ = try await scenes.applySceneMembership(scene: 20, planId: plan.id, consent: consent, idempotencyKey: "apply-2") }
+    await #expect(throws: ServiceControlError.planAlreadyApplied) { _ = try await scenes.applySceneMembership(scene: 20, planId: plan.id, consent: consent, idempotencyKey: nil) }
+    let other = "sha256:" + String(repeating: "1", count: 64)
+    await #expect(throws: ConnectionError.idempotencyKeyReused) { _ = try await scenes.applySceneMembership(scene: 20, planId: other, consent: consent, idempotencyKey: "apply-1") }
+  }
+
+  @Test func aRefusalThatWroteNothingIsNotRecordedSoTheKeyCanBeUsedAgain() async throws {
+    let scenes = try await readyScenes()
+    let plan = try await scenes.planSceneMembership(scene: 20, add: [], remove: [SceneMembershipRemoval(device: DemoNetwork.lamp)])
+    let consent = try #require(plan.consent)
+
+    await #expect(throws: ServiceControlError.consentRequired) {
+      _ = try await scenes.applySceneMembership(scene: 20, planId: plan.id, consent: SceneMembershipConsent(writeLinkRecords: false, readFingerprint: plan.id), idempotencyKey: "apply-1")
+    }
+    let outcome = try await scenes.applySceneMembership(scene: 20, planId: plan.id, consent: consent, idempotencyKey: "apply-1")
+
+    #expect(outcome.result == .applied)
+  }
+
+  /// An application of the demo's plan whose steps ended as given, over a read that did or did not finish.
+  private func application(_ outcomes: [DatabaseLinkStepOutcome], mismatches: Int = 0, finished: Bool = true) async throws -> SceneMembershipApplication {
+    let service = DemoNetwork.make()
+    _ = try await service.refreshScenes()
+    let change = try #require(SceneMembershipChange(scene: 20, additions: [], removals: [.init(device: DemoNetwork.lamp)]))
+    let plan = try await service.planSceneMembership(change).plan
+    let steps = zip(plan.steps, outcomes).map { SceneMembershipResult.StepResult(step: $0, outcome: $1) }
+    let found = (0..<mismatches).map { _ in SceneMembershipResult.Mismatch(device: DemoNetwork.lamp, mismatch: DatabaseMismatch(isDevice: true, memoryAddress: 0x0FFF, expected: nil, found: nil)) }
+    let result = SceneMembershipResult(plan: plan, steps: steps, mismatches: found, deviceChecks: [:], isModemChecked: finished)
+    return SceneMembershipApplication(scene: 20, planId: plan.id, result: result)
+  }
+
+  private func outcome(_ application: SceneMembershipApplication) async throws -> SceneMembershipOutcome {
+    let service = FakeSceneService(listing: listing)
+    await service.answer(with: application)
+    return try await ServiceScenes(service).applySceneMembership(scene: 20, planId: application.planId, consent: SceneMembershipConsent(writeLinkRecords: true, readFingerprint: application.planId), idempotencyKey: nil)
+  }
+
+  @Test func theInProcessMessagesAreTheWordsTheServicesJSONCarries() async throws {
+    let applied = try await outcome(try await application([.written, .written]))
+    #expect(applied.result == .applied && applied.message == nil)
+
+    let unverified = try await outcome(try await application([.written, .written], finished: false))
+    #expect(unverified.result == .appliedUnverified)
+    #expect(unverified.message == "Every step was made, but reading the databases again did not finish, so what was written is not confirmed. Nothing says a record is wrong. Refresh the scenes and check them.")
+
+    let partial = try await outcome(try await application([.written, .unanswered]))
+    #expect(partial.result == .incomplete)
+    #expect(partial.message == "1 of 2 steps were made and 1 were not (failed or not reached). `steps` says which, and `mismatches` says what was found. Nothing was undone and no step was repeated beyond its one retry. Refresh the scenes and plan again.")
+
+    let mismatched = try await outcome(try await application([.written, .written], mismatches: 1))
+    #expect(mismatched.message == "Every step was made, but reading the databases again found 1 record other than the steps should have left. `steps` says which, and `mismatches` says what was found. Nothing was undone and no step was repeated beyond its one retry. Refresh the scenes and plan again.")
+  }
+
+  private struct Lost: Error {}
+
+  private func consent(_ application: SceneMembershipApplication) -> SceneMembershipConsent {
+    SceneMembershipConsent(writeLinkRecords: true, readFingerprint: application.planId)
+  }
+
+  @Test func twoAppliesWithOneKeyAtTheSameTimeWriteOnceAndBothGetTheAnswer() async throws {
+    let application = try await application([.written, .written])
+    let service = FakeSceneService(listing: listing)
+    await service.answer(with: application)
+    await service.holdApply()
+    let scenes = ServiceScenes(service)
+    let consent = consent(application)
+
+    async let first = scenes.applySceneMembership(scene: 20, planId: application.planId, consent: consent, idempotencyKey: "apply-1")
+    await service.waitUntilHeld()
+    async let second = scenes.applySceneMembership(scene: 20, planId: application.planId, consent: consent, idempotencyKey: "apply-1")
+    for _ in 0..<50 { await Task.yield() }
+    await service.letGo()
+
+    let (one, two) = try await (first, second)
+    #expect(one == two && one.result == .applied)
+    #expect(await service.applyCount == 1)
+  }
+
+  @Test func anApplyThatFailsAfterItMayHaveWrittenIsRecordedAsUnknownAndARetryDoesNotApplyAgain() async throws {
+    let application = try await application([.written, .written])
+    let service = FakeSceneService(listing: listing)
+    await service.failApply(with: Lost())
+    let scenes = ServiceScenes(service)
+
+    await #expect(throws: Lost.self) { _ = try await scenes.applySceneMembership(scene: 20, planId: application.planId, consent: consent(application), idempotencyKey: "apply-1") }
+    await #expect(throws: ConnectionError.outcomeUnknown(sent: true)) { _ = try await scenes.applySceneMembership(scene: 20, planId: application.planId, consent: consent(application), idempotencyKey: "apply-1") }
+
+    #expect(await service.applyCount == 1)
+  }
+
+  @Test func aCanceledApplyIsAlsoAnUnknownOutcomeForItsKey() async throws {
+    let application = try await application([.written, .written])
+    let service = FakeSceneService(listing: listing)
+    await service.failApply(with: CancellationError())
+    let scenes = ServiceScenes(service)
+
+    await #expect(throws: CancellationError.self) { _ = try await scenes.applySceneMembership(scene: 20, planId: application.planId, consent: consent(application), idempotencyKey: "apply-1") }
+    await #expect(throws: ConnectionError.outcomeUnknown(sent: true)) { _ = try await scenes.applySceneMembership(scene: 20, planId: application.planId, consent: consent(application), idempotencyKey: "apply-1") }
+  }
+
+  @Test func aTypedRefusalBeforeAnyWriteIsNotRecordedSoARetryAsksTheServiceAgain() async throws {
+    let application = try await application([.written, .written])
+    let service = FakeSceneService(listing: listing)
+    await service.failApply(with: ServiceControlError.planStale)
+    let scenes = ServiceScenes(service)
+
+    for _ in 0..<2 {
+      await #expect(throws: ServiceControlError.planStale) { _ = try await scenes.applySceneMembership(scene: 20, planId: application.planId, consent: consent(application), idempotencyKey: "apply-1") }
+    }
+
+    #expect(await service.applyCount == 2)
   }
 }

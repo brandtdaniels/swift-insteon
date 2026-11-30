@@ -102,6 +102,16 @@ actor ScriptedScenes: SceneManaging {
     if let runFailure { throw runFailure }
     return receipt ?? SceneRunReceipt(scene: number, action: action, acknowledged: [], unacknowledged: [], isComplete: true, responderCount: 0, persistence: .notConfigured)
   }
+
+  func planSceneMembership(scene: Int, add: [SceneMembershipAddition], remove: [SceneMembershipRemoval]) async throws -> InsteonClient.SceneMembershipPlan {
+    calls.append("planSceneMembership")
+    throw ServiceControlError.databasesUnavailable
+  }
+
+  func applySceneMembership(scene: Int, planId: String, consent: SceneMembershipConsent, idempotencyKey: String?) async throws -> SceneMembershipOutcome {
+    calls.append("applySceneMembership")
+    throw ServiceControlError.unknownPlan
+  }
 }
 
 /// Invented scenes and members for the scenes screen's tests.

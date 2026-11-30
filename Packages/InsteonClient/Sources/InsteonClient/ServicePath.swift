@@ -160,6 +160,70 @@ private struct ServiceCalls: ConnectionCalls {
     }
   }
 
+  func planSceneMembership(scene: Int, add: [SceneMembershipAddition], remove: [SceneMembershipRemoval]) async throws -> SceneMembershipPlan {
+    try SceneMembershipRequest.check(scene: scene)
+    try SceneMembershipRequest.check(add: add, remove: remove)
+    var object: [String: Any] = [:]
+    if !add.isEmpty {
+      object["add"] = add.map { addition -> [String: Any] in
+        var item: [String: Any] = ["device": Self.dotted(addition.device)]
+        if let onLevel = addition.onLevel { item["onLevel"] = Int(onLevel) }
+        if let rampRate = addition.rampRate { item["rampRate"] = Int(rampRate) }
+        if let group = addition.group { item["group"] = group }
+        return item
+      }
+    }
+    if !remove.isEmpty {
+      object["remove"] = remove.map { removal -> Any in
+        guard let group = removal.group else { return Self.dotted(removal.device) }
+        return ["device": Self.dotted(removal.device), "group": group] as [String: Any]
+      }
+    }
+    let body = try JSONSerialization.data(withJSONObject: object, options: [.sortedKeys])
+    let response = try await path.send(try path.request("POST", "/api/v1/scenes/\(scene)/plans", body: body))
+    guard (200..<300).contains(response.statusCode) else { throw try failure(response) }
+    do {
+      return try JSONDecoder().decode(WirePlan.self, from: response.body).plan()
+    } catch {
+      // A plan writes nothing, so an answer that can't be read says nothing happened.
+      throw ConnectionPathError.badResponse
+    }
+  }
+
+  func applySceneMembership(scene: Int, planId: String, consent: SceneMembershipConsent, idempotencyKey: String) async throws -> SceneMembershipOutcome {
+    try SceneMembershipRequest.check(scene: scene)
+    try SceneMembershipRequest.check(planId: planId)
+    let object: [String: Any] = ["consent": ["writeLinkRecords": consent.writeLinkRecords, "readFingerprint": consent.readFingerprint] as [String: Any]]
+    let body = try JSONSerialization.data(withJSONObject: object, options: [.sortedKeys])
+    var request = try path.request("POST", "/api/v1/scenes/\(scene)/plans/\(planId)/apply", body: body)
+    request.setValue(idempotencyKey, forHTTPHeaderField: "Idempotency-Key")
+    // Once the request may have reached the service, a lost connection says nothing about what it wrote.
+    let response: HTTPResponse
+    do {
+      response = try await path.send(request)
+    } catch ConnectionPathError.interrupted {
+      throw ConnectionError.outcomeUnknown(sent: true)
+    }
+    // A plan that stopped partway answers 502 with its steps: it wrote, so it is an outcome, not a refusal.
+    if response.statusCode == 502, WireApplication.isApplication(response.body) { return try outcome(response) }
+    guard (200..<300).contains(response.statusCode) else {
+      let error = try failure(response)
+      // A server error that isn't the service's own refusal, such as a gateway's page, may follow a write.
+      if let error = error as? ConnectionPathError, error == .interrupted { throw ConnectionError.outcomeUnknown(sent: true) }
+      throw error
+    }
+    return try outcome(response)
+  }
+
+  /// An apply's answer. One that can't be read may have written, so it is an unknown outcome, never a bad response.
+  private func outcome(_ response: HTTPResponse) throws -> SceneMembershipOutcome {
+    do {
+      return try JSONDecoder().decode(WireApplication.self, from: response.body).result()
+    } catch {
+      throw ConnectionError.outcomeUnknown(sent: true)
+    }
+  }
+
   /// A listing's answer, or the refusal it stands for.
   private func readList(_ response: HTTPResponse) throws -> SceneList {
     guard (200..<300).contains(response.statusCode) else { throw try failure(response) }
@@ -235,6 +299,16 @@ private struct ServiceCalls: ConnectionCalls {
     case "unknownScene": return ServiceControlError.unknownScene
     case "sceneEmpty": return ServiceControlError.sceneEmpty
     case "databasesUnavailable": return ServiceControlError.databasesUnavailable
+    case "unknownPlan": return ServiceControlError.unknownPlan
+    case "planExpired": return ServiceControlError.planExpired
+    case "planAlreadyApplied": return ServiceControlError.planAlreadyApplied
+    case "planNotApplicable": return ServiceControlError.planNotApplicable
+    case "planStale": return ServiceControlError.planStale
+    case "consentRequired": return ServiceControlError.consentRequired
+    case "consentMismatch": return ServiceControlError.consentMismatch
+    case "deviceNotAnswering": return ServiceControlError.deviceNotAnswering
+    case "invalidMembership": return ConnectionError.invalidMembership
+    case "invalidBody": return ConnectionError.invalidBody
     case "invalidScene": return ConnectionError.invalidScene
     case "idempotencyKeyReused": return ConnectionError.idempotencyKeyReused
     case "outcomeUnknown": return ConnectionError.outcomeUnknown(sent: refusal.sent ?? true)
