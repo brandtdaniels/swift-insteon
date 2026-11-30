@@ -401,9 +401,6 @@ struct ServicePathMembershipApplyTests {
     let good = applied(outcome: "applied", isComplete: true)
     let bodies = [
       "{}", "not json",
-      good.replacingOccurrences(of: #""outcome":"applied""#, with: #""outcome":"finished""#),
-      good.replacingOccurrences(of: #""cacheReload":"reloaded""#, with: #""cacheReload":"someday""#),
-      good.replacingOccurrences(of: #""persistence":"saved""#, with: #""persistence":"someday""#),
       good.replacingOccurrences(of: #""target":"modem""#, with: #""target":"nonsense""#)
     ]
     for body in bodies {
@@ -411,6 +408,33 @@ struct ServicePathMembershipApplyTests {
 
       await #expect(throws: ConnectionError.outcomeUnknown(sent: true), "\(body)") { _ = try await c.applySceneMembership(scene: 4, planId: planId, consent: consent, idempotencyKey: "apply-1") }
     }
+  }
+
+  @Test func aNewNameInAnAnswerAfterWritesKeepsTheRealOutcomeAndIsKeptByName() async throws {
+    let body = incompleteBody
+      .replacingOccurrences(of: #""interruption":"failed""#, with: #""interruption":"powerLost""#)
+      .replacingOccurrences(of: #""cacheReload":"failed""#, with: #""cacheReload":"partial""#)
+      .replacingOccurrences(of: #""persistence":"notConfigured""#, with: #""persistence":"someday""#)
+      .replacingOccurrences(of: #""check":"unanswered""#, with: #""check":"slow""#)
+    let (c, _) = try await calls(json(body, status: 502))
+
+    let outcome = try await c.applySceneMembership(scene: 4, planId: planId, consent: consent, idempotencyKey: "apply-1")
+
+    #expect(outcome.result == .incomplete)
+    #expect(outcome.steps.map(\.outcome) == [.written, .unanswered])
+    #expect(outcome.interruption == .other("powerLost"))
+    #expect(outcome.cacheReload == .other("partial"))
+    #expect(outcome.persistence == nil)
+    #expect(outcome.deviceChecks.map(\.check) == [.other("slow"), .rejectsModemAfterUnlinking])
+  }
+
+  @Test func anOutcomeNameTheClientDoesNotKnowIsKeptByNameWithTheRestOfTheAnswer() async throws {
+    let (c, _) = try await calls(json(applied(outcome: "finishedLater", isComplete: false)))
+
+    let outcome = try await c.applySceneMembership(scene: 4, planId: planId, consent: consent, idempotencyKey: "apply-1")
+
+    #expect(outcome.result == .other("finishedLater"))
+    #expect(outcome.written == 2 && outcome.steps.count == 2)
   }
 
   @Test func aFailureAnswerThatCannotBeReadAsAnOutcomeIsAnUnknownOutcomeThatSaysItWasSent() async throws {

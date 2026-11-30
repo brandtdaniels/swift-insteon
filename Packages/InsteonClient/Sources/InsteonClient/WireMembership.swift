@@ -169,22 +169,21 @@ struct WireApplication: Decodable {
     case "applied": result = .applied
     case "appliedUnverified": result = .appliedUnverified
     case "incomplete": result = .incomplete
-    default: throw ConnectionPathError.badResponse
+    default: result = .other(outcome)
     }
     let reload: SceneMembershipOutcome.CacheReload
     switch cacheReload {
     case "reloaded": reload = .reloaded
     case "failed": reload = .failed
-    default: throw ConnectionPathError.badResponse
+    default: reload = .other(cacheReload)
     }
     let stopped: SceneMembershipOutcome.Interruption?
     switch interruption {
     case nil: stopped = nil
     case "canceled": stopped = .canceled
     case "failed": stopped = .failed(interruptionDetail)
-    default: throw ConnectionPathError.badResponse
+    case let name?: stopped = .other(name)
     }
-    guard let persistence = PersistenceOutcome(wireName: persistence) else { throw ConnectionPathError.badResponse }
     return SceneMembershipOutcome(
       scene: scene, planId: planId, result: result, isComplete: isComplete, written: written, notWritten: notWritten,
       steps: try steps.map {
@@ -198,7 +197,7 @@ struct WireApplication: Decodable {
       },
       isModemChecked: modemChecked,
       deviceChecks: try deviceChecks.map { SceneMembershipOutcome.DeviceCheck(device: try WireSceneList.address($0.device), check: SceneMembershipOutcome.Check($0.check)) },
-      interruption: stopped, cacheReload: reload, expectedUnreadable: try expectedUnreadable.map(WireSceneList.address), persistence: persistence, message: message)
+      interruption: stopped, cacheReload: reload, expectedUnreadable: try expectedUnreadable.map(WireSceneList.address), persistence: PersistenceOutcome(wireName: persistence), message: message)
   }
 
   private static func slot(_ text: String) throws -> Int {
