@@ -1066,6 +1066,7 @@ var DatabaseLinkResult.isUnverified
 var DatabaseLinkResult.madeSteps
 var DatabaseLinkResult.mismatches
 var DatabaseLinkResult.plan
+var DatabaseLinkResult.readingFailure
 var DatabaseLinkResult.steps
 var DatabaseLinkResult.unmadeSteps
 var DatabaseLinkSlotChanged.description

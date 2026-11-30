@@ -665,7 +665,8 @@ extension DeviceLinkingCoordinator {
   ///   tried: nothing was written. ``DatabaseLinkInterrupted`` when steps were tried and then stop for anything
   ///   but a step's own failure: the modem's error, a slot that changed (``DatabaseLinkSlotChanged``), a device
   ///   that didn't answer the read of the slot of a later step, or `CancellationError`. It carries the outcome of
-  ///   each step, and what reading the databases again found. A step's own timeouts and rejections of a write
+  ///   each step, and what reading the databases again found; `CancellationError` also when the request is canceled during
+  ///   that reading after every step was made. Any other read that fails then doesn't throw: the result is unverified. A step's own timeouts and rejections of a write
   ///   or its read back don't throw; the step's outcome says so.
   public func apply(_ plan: DatabaseLinkPlan) async throws -> DatabaseLinkResult {
 
@@ -694,19 +695,6 @@ extension DeviceLinkingCoordinator {
       } catch let interrupted as DatabaseLinkInterrupted {
 
         throw DatabaseLinkInterrupted(result: await self.finish(interrupted.result, reloadingCache: reloadingCache), cause: interrupted.cause)
-
-      } catch let refusal as DatabaseLinkRefusal {
-
-        // The databases are not as the plan read them, so the network's copies are old too: forget them, so a plan made
-        // from them is not the same plan again.
-        switch refusal {
-        case .changedSincePlanned, .damagedRecords, .noEndOfDatabase:
-          await self.network.recordLinkChange(of: plan.device, answered: false)
-        default:
-          break
-        }
-
-        throw refusal
 
       }
 
@@ -780,16 +768,28 @@ extension DeviceLinkingCoordinator {
     // Nothing is written unless both databases are as the plan read them.
     let records: [AllLinkRecordResponse] = try await modem.readAllLinkDatabase(of: device, timeout: Modem.defaultExtendedRequestTimeout)
 
-    try Self.checkReadable(records, of: device, engine: plan.engine)
+    do {
+
+      try Self.checkReadable(records, of: device, engine: plan.engine)
+
+    } catch {
+
+      await network.forgetStaleCopies(ofDevice: device, isModemStale: false)
+
+      throw error
+
+    }
 
     let modemAddress: InsteonAddress = try await network.modemInfo().address
     let modemRecords: [AllLinkRecord] = try await modem.allLinkRecords().filter { (record: AllLinkRecord) -> Bool in record.flags.contains(.inUse) }
 
-    guard
-      modemAddress == plan.modem,
-      Self.isPlanned(records, plan.deviceRecords),
-      Self.isPlanned(modemRecords, plan.allModemRecords)
-    else {
+    let isDevicePlanned: Bool = Self.isPlanned(records, plan.deviceRecords)
+    let isModemPlanned: Bool = modemAddress == plan.modem && Self.isPlanned(modemRecords, plan.allModemRecords)
+
+    guard isDevicePlanned, isModemPlanned else {
+
+      // Only what differs is forgotten, so a plan made again from the copies isn't this plan.
+      await network.forgetStaleCopies(ofDevice: isDevicePlanned ? nil : device, isModemStale: !isModemPlanned)
 
       throw DatabaseLinkRefusal.changedSincePlanned(device)
 
@@ -909,6 +909,12 @@ extension DeviceLinkingCoordinator {
     // No step was tried, so nothing was written: whatever stopped the steps is thrown as it is.
     if !results.contains(where: { (result: DatabaseLinkResult.StepResult) -> Bool in result.outcome != .notReached }), let stop = beforeWriting ?? interruption {
 
+      if let refusal = stop as? DatabaseLinkRefusal, case .changedSincePlanned = refusal {
+
+        await network.forgetStaleCopies(ofDevice: device, isModemStale: false)
+
+      }
+
       throw stop
 
     }
@@ -927,9 +933,18 @@ extension DeviceLinkingCoordinator {
 
     let verification: Verification = await Self.runToEnd { () async -> Verification in await coordinator.verify(plan, results: steps) }
 
-    // A read that fails after the writes is not what stopped them: the result says what was gathered, and whether every
-    // step was made says whether the writes are unverified (``DatabaseLinkResult/isUnverified``) or incomplete.
-    let result = DatabaseLinkResult(plan: plan, steps: results, mismatches: verification.mismatches, deviceCheck: verification.deviceCheck, isModemChecked: verification.isModemChecked)
+    // A cancellation that reached the reading is still a cancellation. Any other read that fails after the writes is not
+    // what stopped them: the result says what was gathered and why, and whether every step was made says whether the
+    // writes are unverified (``DatabaseLinkResult/isUnverified``) or incomplete.
+    if let failure = verification.failure, failure is CancellationError || Task.isCancelled {
+
+      interruption = interruption ?? CancellationError()
+
+    }
+
+    var result = DatabaseLinkResult(plan: plan, steps: results, mismatches: verification.mismatches, deviceCheck: verification.deviceCheck, isModemChecked: verification.isModemChecked)
+
+    result.readingFailure = verification.failure.map { (error: any Error) -> String in InsteonErrorDescription.message(for: error) ?? "\(error)" }
 
     if let interruption {
 
@@ -1046,7 +1061,7 @@ extension DeviceLinkingCoordinator {
 
     }
 
-    return records.count == planned.count && counts.values.allSatisfy { (count: Int) -> Bool in count == 0 }
+    return counts.values.allSatisfy { (count: Int) -> Bool in count == 0 }
 
   }
 

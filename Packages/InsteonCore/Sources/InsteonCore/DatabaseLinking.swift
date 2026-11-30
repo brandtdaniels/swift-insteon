@@ -440,6 +440,10 @@ public struct DatabaseLinkResult: Hashable, Sendable {
   /// didn't reach it says `false`.
   public var isModemChecked: Bool = true
 
+  /// Why reading the databases again after the steps didn't finish, when a read failed: the error's description, which
+  /// may carry an address. `nil` when the reading finished, or when only a device didn't answer.
+  public var readingFailure: String?
+
   /// What reading the databases the steps changed into the network's copies found, or `nil` when no
   /// step was tried and so nothing was forgotten.
   public var cacheReload: DatabaseLinkCacheReload?

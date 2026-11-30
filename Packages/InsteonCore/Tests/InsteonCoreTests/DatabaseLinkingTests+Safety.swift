@@ -361,6 +361,38 @@ extension DatabaseLinkingTests {
     #expect(result.mismatches == [])
     #expect(result.isComplete == false)
     #expect(result.isUnverified == true)
+    // The result says why the reading did not finish.
+    #expect(result.readingFailure?.isEmpty == false)
+
+  }
+
+  @Test func throwsCancellationWhenTheRequestIsCanceledDuringTheFinalReadEvenThoughEveryStepWasMade() async throws {
+
+    let modem: InMemoryModem = await partlyLinked()
+    let linking: DeviceLinkingCoordinator = network(modem).linking
+    let plan: DatabaseLinkPlan = try await linking.planDatabaseLink(device)
+    let reads: Counter = Counter()
+
+    // The final reading of the modem's database fails with the cancellation the request was given.
+    await modem.setBeforeOperation { (operation: InMemoryModem.Operation) async throws -> Void in
+
+      if case .readModemDatabase = operation, await reads.next() == 2 {
+
+        throw CancellationError()
+
+      }
+
+    }
+
+    let error: DatabaseLinkInterrupted? = await #expect(throws: DatabaseLinkInterrupted.self) {
+
+      try await linking.apply(plan)
+
+    }
+
+    #expect(error?.cause is CancellationError)
+    #expect(error?.result.steps.map { $0.outcome } == [.written, .written, .written])
+    #expect(error?.result.isModemChecked == false)
 
   }
 
@@ -397,7 +429,7 @@ extension DatabaseLinkingTests {
 
   }
 
-  @Test func forgetsTheNetworksCopyOfTheDatabasesWhenAPlanIsFoundStale() async throws {
+  @Test func forgetsOnlyTheModemsCopyWhenOnlyTheModemChangedSinceThePlan() async throws {
 
     let modem: InMemoryModem = await partlyLinked()
     let network: DeviceNetwork = network(modem)
@@ -405,13 +437,10 @@ extension DatabaseLinkingTests {
     let plan: DatabaseLinkPlan = try await linking.planDatabaseLink(device)
 
     _ = try await network.allLinkDatabase(of: device)
+    _ = try await network.cache.modemRecords()
 
-    let cached: Int = await modem.databaseReads[device] ?? 0
-
-    _ = try await network.allLinkDatabase(of: device)
-
-    // A second read of the cache sends nothing.
-    #expect(await modem.databaseReads[device] == cached)
+    let deviceReads: Int = await modem.databaseReads[device] ?? 0
+    let modemReads: Int = await modem.modemDatabaseReads
 
     await modem.setModemRecords([controller(0x07, naming: DatabaseLinkingExample.lamp)])
 
@@ -421,12 +450,53 @@ extension DatabaseLinkingTests {
 
     }
 
-    let afterRefusal: Int = await modem.databaseReads[device] ?? 0
+    let afterDeviceReads: Int = await modem.databaseReads[device] ?? 0
+    let afterModemReads: Int = await modem.modemDatabaseReads
 
     _ = try await network.allLinkDatabase(of: device)
 
-    // The copy was forgotten, so the device is read again.
-    #expect(await modem.databaseReads[device] == afterRefusal + 1)
+    // The device's copy is kept: it was as the plan read it.
+    #expect(await modem.databaseReads[device] == afterDeviceReads)
+    _ = deviceReads
+
+    _ = try await network.cache.modemRecords()
+
+    // The modem's copy was forgotten, so the modem is read again.
+    #expect(await modem.modemDatabaseReads == afterModemReads + 1)
+    _ = modemReads
+
+  }
+
+  @Test func forgetsOnlyTheDevicesCopyWhenOnlyTheDeviceChangedSinceThePlan() async throws {
+
+    let modem: InMemoryModem = await partlyLinked()
+    let network: DeviceNetwork = network(modem)
+    let linking: DeviceLinkingCoordinator = network.linking
+    let plan: DatabaseLinkPlan = try await linking.planDatabaseLink(device)
+
+    _ = try await network.allLinkDatabase(of: device)
+    _ = try await network.cache.modemRecords()
+
+    await modem.setDatabase([0x0FFF: controller(0x01, naming: modemAddress)], of: device)
+
+    await #expect(throws: DatabaseLinkRefusal.self) {
+
+      try await linking.apply(plan)
+
+    }
+
+    let deviceReads: Int = await modem.databaseReads[device] ?? 0
+    let modemReads: Int = await modem.modemDatabaseReads
+
+    _ = try await network.cache.modemRecords()
+
+    // The modem's copy is kept.
+    #expect(await modem.modemDatabaseReads == modemReads)
+
+    _ = try await network.allLinkDatabase(of: device)
+
+    // The device's copy was forgotten.
+    #expect(await modem.databaseReads[device] == deviceReads + 1)
 
   }
 

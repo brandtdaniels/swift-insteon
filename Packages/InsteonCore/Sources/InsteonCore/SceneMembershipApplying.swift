@@ -88,6 +88,18 @@ extension DeviceLinkingCoordinator {
 
         throw SceneMembershipInterrupted(result: await self.finish(interrupted.result), cause: interrupted.cause)
 
+      } catch let refusal as SceneMembershipRefusal {
+
+        // The databases are not as the plan read them, so the network's copies of what differs are old too: forget
+        // them and nothing else, so a plan made again from the copies isn't this plan.
+        if case let .planStale(device) = refusal {
+
+          await self.network.forgetStaleCopies(ofDevice: device, isModemStale: device == nil)
+
+        }
+
+        throw refusal
+
       }
 
     }
@@ -555,7 +567,14 @@ extension DeviceLinkingCoordinator {
       let steps: [SceneMembershipResult.StepResult] = results
 
       verification = await Self.runToEnd { () async -> Verification in await coordinator.verify(plan, reading: reading, results: steps) }
-      interruption = interruption ?? verification.failure
+      // A cancellation that reached the reading is still a cancellation. Any other read that fails after the steps is not
+      // what stopped them: the result keeps what was gathered, and whether every step was made says whether it is
+      // unverified or incomplete.
+      if let failure = verification.failure, failure is CancellationError || Task.isCancelled {
+
+        interruption = interruption ?? CancellationError()
+
+      }
 
     }
 
