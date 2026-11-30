@@ -461,9 +461,26 @@ public protocol SceneProviding: Sendable {
   func meaning(ofMemberData data: [UInt8], of device: InsteonAddress, group: UInt8) async -> LinkDataMeaning?
 }
 
+/// The linking role of an Insteon service: planning the addition and removal of devices.
+public protocol LinkManaging: Sendable {
+  /// Plans adding a device to the network or removing it, from the ALL-Link databases the service has
+  /// cached and the catalog, and writes and sends nothing. The service keeps a plan it could apply in
+  /// memory for five minutes.
+  ///
+  /// It reads only the cache, so it doesn't take the admission gate and works while the modem is away.
+  /// A copy the cache doesn't hold, an identity the service doesn't know, or a device the catalog says
+  /// can't take a remote write is a refusal in the plan, not an error.
+  ///
+  /// - Parameter change: The device and what to do with it.
+  /// - Returns: The plan and when it expires.
+  /// - Throws: ``ServiceControlError/databasesUnavailable`` for a network that doesn't give out its
+  ///   databases, as a Hub Pro's doesn't.
+  func planLink(_ change: LinkChange) async throws -> LinkPlanReceipt
+}
+
 /// The cohesive API consumed by an adapter that needs queries, commands, events and health.
 /// A single instance supplies all four roles, preventing mismatched device networks.
-public protocol InsteonServiceAPI: DeviceQuerying, DeviceCommanding, DeviceEventSource, HealthReporting, NotificationRuleManaging, ScheduleManaging, NetworkBackupProviding, SceneProviding {}
+public protocol InsteonServiceAPI: DeviceQuerying, DeviceCommanding, DeviceEventSource, HealthReporting, NotificationRuleManaging, ScheduleManaging, NetworkBackupProviding, SceneProviding, LinkManaging {}
 
 /// A refused operation, independent of HTTP status codes or display wording.
 public enum ServiceControlError: Error, Equatable {
