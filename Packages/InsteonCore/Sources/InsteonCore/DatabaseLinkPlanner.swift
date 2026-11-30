@@ -18,7 +18,8 @@ public enum DatabaseLinkPlanner {
   ///
   /// A link plan needs the device's identity and a catalog entry that gives its links to a Hub.
   /// An unlink plan removes every record of a link between the device and the modem, whether or
-  /// not the catalog describes the device, and lists the device's records that name a device the
+  /// not the catalog describes the device, except that an i2 device's engine must be confirmed by
+  /// the catalog, as for a link, and it lists the device's records that name a device the
   /// modem doesn't know without removing them.
   ///
   /// - Parameters:
@@ -70,32 +71,53 @@ public enum DatabaseLinkPlanner {
 
     }
 
-    guard let database = held.allLinkDatabase else {
+    let records: [BackupRecord]
+    let engine: InsteonEngine
+
+    if let database = held.allLinkDatabase {
+
+      guard database.isComplete else {
+
+        throw DatabaseLinkRefusal.noEndOfDatabase(device)
+
+      }
+
+      engine = try Self.checkedEngine(held.engine, of: device, registered: registered, records: database.records, modem: modem.address, needsRecordOfModem: direction == .link)
+
+      guard database.records.hasExpectedDatabaseLayout else {
+
+        throw DatabaseLinkRefusal.unexpectedDatabaseLayout(device)
+
+      }
+
+      records = database.records
+
+    } else if direction == .unlink, held.unreadable?.reason == .rejectedModem {
+
+      // An i2CS device that dropped the modem holds no record of it to remove, and its database can't be read.
+      // The plan removes the modem's records of the device, which is all there is to remove.
+      engine = .i2cs
+      records = []
+
+    } else {
 
       switch held.unreadable?.reason {
       case .rejectedModem?:
         throw DatabaseLinkRefusal.rejectsModem(device)
       case .damagedRecords?:
-        throw DatabaseLinkRefusal.damagedRecords(device, count: 1)
+        // The reading that found them says how many, in words the cache keeps; a copy that doesn't has no count.
+        if let count = held.unreadable?.detail.flatMap({ (detail: String) -> Int? in Int(detail.prefix(while: \.isNumber)) }) {
+
+          throw DatabaseLinkRefusal.damagedRecords(device, count: count)
+
+        }
+
+        throw DatabaseLinkRefusal.damagedCopy(device)
       case .incomplete?:
         throw DatabaseLinkRefusal.noEndOfDatabase(device)
       default:
         throw DatabaseLinkRefusal.databaseNotCached(device)
       }
-
-    }
-
-    guard database.isComplete else {
-
-      throw DatabaseLinkRefusal.noEndOfDatabase(device)
-
-    }
-
-    let engine: InsteonEngine = try Self.checkedEngine(held.engine, of: device, registered: registered, records: database.records, modem: modem.address)
-
-    guard database.records.hasExpectedDatabaseLayout else {
-
-      throw DatabaseLinkRefusal.unexpectedDatabaseLayout(device)
 
     }
 
@@ -106,7 +128,7 @@ public enum DatabaseLinkPlanner {
       identity: registered?.identity,
       engine: engine,
       description: registered?.deviceDescription,
-      deviceRecords: database.records.map { (record: BackupRecord) -> AllLinkRecordResponse in Self.response(record, of: device) },
+      deviceRecords: records.map { (record: BackupRecord) -> AllLinkRecordResponse in Self.response(record, of: device) },
       allModemRecords: modemRecords.filter(\.isInUse).map(Self.record),
       modemLinkData: modemLinkData
     )
@@ -121,7 +143,7 @@ public enum DatabaseLinkPlanner {
 
       let plan: DatabaseLinkPlan = try DeviceLinkingCoordinator.linkPlan(reading: reading, legs: legs)
 
-      if let slot = overwrittenSlot(of: plan.deviceSteps, in: database.records) {
+      if let slot = overwrittenSlot(of: plan.deviceSteps, in: records) {
 
         throw DatabaseLinkRefusal.wouldOverwriteRecord(device, memoryAddress: slot)
 
@@ -174,13 +196,15 @@ public enum DatabaseLinkPlanner {
     of device: InsteonAddress,
     registered: RegisteredDevice?,
     records: [BackupRecord],
-    modem: InsteonAddress
+    modem: InsteonAddress,
+    needsRecordOfModem: Bool
   ) throws -> InsteonEngine {
 
     switch engine {
     case .i2cs?:
-      // A device linked to the modem has a record of it; an i2CS device with none rejects the modem.
-      guard records.contains(where: { (record: BackupRecord) -> Bool in record.isInUse && record.address == modem }) else {
+      // A device linked to the modem has a record of it; an i2CS device with none rejects the modem, so
+      // nothing can be written to it. Removing it needs no write to the device when it holds none.
+      guard !needsRecordOfModem || records.contains(where: { (record: BackupRecord) -> Bool in record.isInUse && record.address == modem }) else {
 
         throw DatabaseLinkRefusal.rejectsModem(device)
 
@@ -205,6 +229,11 @@ public enum DatabaseLinkPlanner {
 
   /// A cached record of the device's as the device reports it: in use with its role's flags, free
   /// with the bit that says it was used, or the end with none.
+  ///
+  /// The cache keeps a record's state and role, not its flag byte, so what a device holds beyond them
+  /// (smart hops, or the role bit of a deleted record) is rebuilt as `0xE2`, `0xA2`, `0x62` or `0x22`, and a
+  /// free slot's data is what the cache holds. A step never writes a free slot's old bytes, and a comparison
+  /// with a record read from the device can't rely on those bytes.
   private static func response(_ record: BackupRecord, of device: InsteonAddress) -> AllLinkRecordResponse {
 
     let flags: AllLinkRecordFlags

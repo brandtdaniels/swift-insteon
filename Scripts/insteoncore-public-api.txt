@@ -38,6 +38,7 @@ case DatabaseLinkConsentRefusal.consentRequired
 case DatabaseLinkDirection.link
 case DatabaseLinkDirection.unlink
 case DatabaseLinkRefusal.changedSincePlanned(_:)
+case DatabaseLinkRefusal.damagedCopy(_:)
 case DatabaseLinkRefusal.damagedRecords(_:count:)
 case DatabaseLinkRefusal.databaseFull(_:needed:available:)
 case DatabaseLinkRefusal.databaseNotCached(_:)

@@ -293,7 +293,7 @@ struct DatabaseLinkPlannerTests {
   @Test func refusesADeviceThatRejectedTheModemOrWhoseRecordsWereDamaged() async throws {
 
     #expect(refusal(backup(device: nil, unreadable: BackupUnreadable(reason: .rejectedModem)), registered: await registered()) == .rejectsModem(device))
-    #expect(refusal(backup(device: nil, unreadable: BackupUnreadable(reason: .damagedRecords)), registered: await registered()) == .damagedRecords(device, count: 1))
+    #expect(refusal(backup(device: nil, unreadable: BackupUnreadable(reason: .damagedRecords)), registered: await registered()) == .damagedCopy(device))
 
   }
 
@@ -302,7 +302,66 @@ struct DatabaseLinkPlannerTests {
     let strangers: [UInt16: AllLinkRecord] = [0x0FFF: controller(0x01, naming: DatabaseLinkingExample.lamp)]
 
     #expect(refusal(backup(device: cached(strangers)), registered: await registered()) == .rejectsModem(device))
-    #expect(refusal(backup(device: cached(strangers)), direction: .unlink, registered: await registered()) == .rejectsModem(device))
+
+  }
+
+  @Test func unlinkingAnI2CSDeviceThatHoldsNoRecordOfTheModemRemovesOnlyTheModemsRecords() async throws {
+
+    let strangers: [UInt16: AllLinkRecord] = [0x0FFF: controller(0x01, naming: DatabaseLinkingExample.lamp)]
+    let removal: DatabaseLinkPlan = try plan(.unlink, backup(device: cached(strangers), modem: modemRecords([controller(0x00, naming: device)])), registered: await registered())
+    let nothing: DatabaseLinkPlan = try plan(.unlink, backup(device: cached(strangers)), registered: await registered())
+
+    #expect(removal.steps.map(\.kind) == [.removeModemRecord])
+    #expect(!removal.rejectsModemOnceUnlinked)
+    #expect(nothing.isEmpty)
+
+  }
+
+  @Test func unlinkingADeviceThatRejectedTheModemPlansTheModemsRecordsAlone() async throws {
+
+    let rejected: BackupUnreadable = BackupUnreadable(reason: .rejectedModem)
+    let removal: DatabaseLinkPlan = try plan(.unlink, backup(device: nil, modem: modemRecords([controller(0x00, naming: device), responder(0x01, naming: device)]), unreadable: rejected), registered: await registered())
+    let nothing: DatabaseLinkPlan = try plan(.unlink, backup(device: nil, unreadable: rejected), registered: await registered())
+
+    #expect(removal.steps.map(\.kind) == [.removeModemRecord, .removeModemRecord])
+    #expect(removal.engine == .i2cs)
+    #expect(nothing.isEmpty)
+
+  }
+
+  @Test func unlinkingAnI2DeviceNeedsTheCatalogToConfirmItsEngineAsLinkingDoes() async throws {
+
+    let records: [UInt16: AllLinkRecord] = [0x0FFF: controller(0x01, naming: modemAddress)]
+
+    #expect(refusal(backup(device: cached(records), engine: .i2), direction: .unlink, registered: nil) == .unsupportedEngine(device, .i2))
+    let older: RegisteredDevice? = await registered(DatabaseLinkingExample.older)
+
+    #expect(throws: Never.self) { _ = try plan(.unlink, backup(device: cached(records), engine: .i2), registered: older) }
+
+  }
+
+  @Test func refusesACopyTheModemNeverReadWithoutNamingADevice() async throws {
+
+    let unread: NetworkBackup = NetworkBackup(
+      createdAt: Date(timeIntervalSince1970: 1_800_000_000),
+      source: .service,
+      modem: BackupModem(address: modemAddress, unreadable: BackupUnreadable(reason: .notCached)),
+      devices: [BackupDevice(address: device, engine: .i2cs, allLinkDatabase: BackupDatabase(delta: 1, records: cached(partlyLinked)))]
+    )
+
+    #expect(refusal(unread, registered: await registered()) == .databaseNotCached(nil))
+    #expect(refusal(unread, direction: .unlink, registered: await registered()) == .databaseNotCached(nil))
+
+  }
+
+  @Test func carriesTheCountOfDamagedRecordsTheCopyReportsAndSaysSoWhenItReportsNone() async throws {
+
+    let several: BackupUnreadable = BackupUnreadable(reason: .damagedRecords, detail: "3 of 12 records failed their checksum")
+    let unknown: BackupUnreadable = BackupUnreadable(reason: .damagedRecords)
+
+    #expect(refusal(backup(device: nil, unreadable: several), registered: await registered()) == .damagedRecords(device, count: 3))
+    #expect(refusal(backup(device: nil, unreadable: unknown), registered: await registered()) == .damagedCopy(device))
+    #expect(DatabaseLinkRefusal.damagedCopy(device).description.contains("checksum"))
 
   }
 

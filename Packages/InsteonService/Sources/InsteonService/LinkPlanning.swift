@@ -291,7 +291,7 @@ public struct LinkPlan: Hashable, Sendable {
     case let .unknownLinkDataByte(device, _): return LinkPlanFinding(code: .unknownLinkDataByte, device: device, detail: detail)
     case let .unsupportedEngine(device, _): return LinkPlanFinding(code: .unsupportedEngine, device: device, detail: detail)
     case let .rejectsModem(device): return LinkPlanFinding(code: .rejectsModem, device: device, detail: detail)
-    case let .damagedRecords(device, _): return LinkPlanFinding(code: .damagedRecords, device: device, detail: detail)
+    case let .damagedRecords(device, _), let .damagedCopy(device): return LinkPlanFinding(code: .damagedRecords, device: device, detail: detail)
     case let .noEndOfDatabase(device): return LinkPlanFinding(code: .noEndOfDatabase, device: device, detail: detail)
     case let .databaseFull(device, _, _): return LinkPlanFinding(code: .databaseFull, device: device, detail: detail)
     case let .databaseNotCached(device): return LinkPlanFinding(code: .databaseNotCached, device: device, detail: detail)
