@@ -16,6 +16,28 @@ actor ScriptedEditorNetwork: SceneManaging, DeviceQuerying, DeviceCommanding {
 
   init(devices: [ServiceDevice] = EditorFixtures.devices) { devicesAnswer = devices }
 
+  private var holdsApply = false
+  private var heldApplies: [CheckedContinuation<Void, Never>] = []
+  private var announced = 0
+  private var observed = 0
+  private var watcher: CheckedContinuation<Void, Never>?
+
+  /// Makes the next apply wait, after it is recorded, until ``releaseApply()``. Like a real request, it then throws
+  /// `CancellationError` if its task was canceled meanwhile.
+  func holdNextApply() { holdsApply = true }
+
+  /// Returns once an apply is waiting.
+  func waitForHeldApply() async {
+    if announced == observed { await withCheckedContinuation { watcher = $0 } }
+    observed += 1
+  }
+
+  func releaseApply() {
+    let waiting = heldApplies
+    heldApplies = []
+    for continuation in waiting { continuation.resume() }
+  }
+
   func queuePlan(_ result: Result<SceneMembershipPlan, any Error>) { planResults.append(result) }
   func setApply(_ result: Result<SceneMembershipOutcome, any Error>) { applyResult = result }
   func setCommandFailure(_ error: (any Error)?) { commandFailure = error }
@@ -48,6 +70,14 @@ actor ScriptedEditorNetwork: SceneManaging, DeviceQuerying, DeviceCommanding {
   func applySceneMembership(scene: Int, planId: String, consent: SceneMembershipConsent, idempotencyKey: String?) async throws -> SceneMembershipOutcome {
     calls.append("apply")
     applies.append((planId, consent, idempotencyKey))
+    if holdsApply {
+      holdsApply = false
+      announced += 1
+      watcher?.resume()
+      watcher = nil
+      await withCheckedContinuation { heldApplies.append($0) }
+      try Task.checkCancellation()
+    }
     return try applyResult.get()
   }
 }

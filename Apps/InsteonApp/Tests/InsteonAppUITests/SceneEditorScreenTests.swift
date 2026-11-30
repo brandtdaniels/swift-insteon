@@ -625,6 +625,55 @@ struct SceneEditorScreenTests {
     }
   }
 
+  @Test func anApplyKeepsRunningToItsResultWhenTheTaskThatAskedForItIsCanceled() async throws {
+    let network = ScriptedEditorNetwork()
+    await network.queuePlan(.success(Fixtures.applicable))
+    await network.setApply(.success(Fixtures.outcome(.applied)))
+    await network.holdNextApply()
+    let (screen, hooks) = await editor(network)
+    screen.add(Fixtures.outlet)
+    await screen.plan()
+    screen.setConsent(true)
+
+    let caller = Task { await screen.apply() }
+    await network.waitForHeldApply()
+    #expect(screen.phase == .applying && screen.blocksDismissal)
+    caller.cancel()
+    await network.releaseApply()
+    await caller.value
+
+    #expect(screen.phase == .finished)
+    #expect(screen.result?.kind == .applied)
+    #expect(hooks.calls == ["reload"])
+    #expect(!screen.blocksDismissal)
+  }
+
+  @Test func anApplyThatIsCutShortSaysItsOutcomeIsUnknownAndReloadsTheList() async throws {
+    let network = ScriptedEditorNetwork()
+    await network.queuePlan(.success(Fixtures.applicable))
+    await network.setApply(.failure(CancellationError()))
+    let (screen, hooks) = await editor(network)
+    screen.add(Fixtures.outlet)
+    await screen.plan()
+    screen.setConsent(true)
+
+    await screen.apply()
+
+    #expect(screen.result?.kind == .unknown)
+    #expect(screen.result?.message == "The apply was stopped before it answered, so its outcome is unknown. Records may have been written. Refresh the scenes to see what is there.")
+    #expect(hooks.calls == ["reload"])
+  }
+
+  @Test func theSheetCannotBeDismissedWhilePlanningOrApplyingOnly() async {
+    let network = ScriptedEditorNetwork()
+    let (screen, _) = await editor(network)
+    #expect(!screen.blocksDismissal)
+    #expect(SceneEditorScreen<ScriptedEditorNetwork>.Phase.planning.blocksDismissal)
+    #expect(SceneEditorScreen<ScriptedEditorNetwork>.Phase.applying.blocksDismissal)
+    #expect(!SceneEditorScreen<ScriptedEditorNetwork>.Phase.reviewing.blocksDismissal)
+    #expect(!SceneEditorScreen<ScriptedEditorNetwork>.Phase.finished.blocksDismissal)
+  }
+
   @Test func aPlanThatFailsKeepsTheChoicesAndSaysWhy() async {
     let network = ScriptedEditorNetwork()
     await network.queuePlan(.failure(ServiceControlError.unknownScene))

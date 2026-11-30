@@ -32,11 +32,12 @@ public struct SceneEditorView<Network: SceneManaging & DeviceQuerying & DeviceCo
       #endif
       .toolbar {
         ToolbarItem(placement: .cancellationAction) {
-          Button("Close", action: close).disabled(screen.phase == .applying)
+          Button("Close", action: close).disabled(screen.blocksDismissal)
         }
       }
     }
     .task { await screen.load() }
+    .interactiveDismissDisabled(screen.blocksDismissal)
     #if os(macOS)
     .frame(minWidth: 420, minHeight: 480)
     #endif

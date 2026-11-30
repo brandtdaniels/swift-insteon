@@ -137,6 +137,9 @@ public final class SceneEditorScreen<Network: SceneManaging & DeviceQuerying & D
     case applying
     /// The apply ended; ``result`` says how.
     case finished
+
+    /// Whether the sheet must stay open: a plan is being made or the records are being written.
+    public var blocksDismissal: Bool { self == .planning || self == .applying }
   }
 
   /// Where the editor stands.
@@ -161,10 +164,14 @@ public final class SceneEditorScreen<Network: SceneManaging & DeviceQuerying & D
   private var memberIDs: Set<InsteonAddress> { Set(members.map(\.id)) }
   private var plan: SceneMembershipPlan?
   private var applyKey: String?
+  private var applying: Task<Void, Never>?
   private let network: Network
   private let scene: Int
   private let reload: @MainActor @Sendable () async -> Void
   private let refresh: @MainActor @Sendable () async -> Void
+
+  /// Whether the sheet must stay open: a plan is being made or the records are being written.
+  public var blocksDismissal: Bool { phase.blocksDismissal }
 
   /// Whether there is a change to plan.
   public var canPlan: Bool { phase == .editing && (!additions.isEmpty || members.contains { $0.isRemoved }) }
@@ -314,11 +321,22 @@ public final class SceneEditorScreen<Network: SceneManaging & DeviceQuerying & D
   }
 
   /// Writes the plan's records, once, with the consent the plan names. It sends nothing without consent.
+  ///
+  /// The write runs in a task the screen owns, so closing the sheet or canceling the caller can't orphan it: it runs to
+  /// its result, which is shown and reloaded whether or not anyone is looking.
   public func apply() async {
     guard canConfirm, let plan, let consent = plan.consent else { return }
     phase = .applying
+    let key = applyKey
+    let task = Task { await self.write(plan, consent: consent, key: key) }
+    applying = task
+    await task.value
+    applying = nil
+  }
+
+  private func write(_ plan: SceneMembershipPlan, consent: SceneMembershipConsent, key: String?) async {
     do {
-      let outcome = try await network.applySceneMembership(scene: scene, planId: plan.id, consent: consent, idempotencyKey: applyKey)
+      let outcome = try await network.applySceneMembership(scene: scene, planId: plan.id, consent: consent, idempotencyKey: key)
       result = makeResult(outcome, plan: plan)
     } catch {
       result = Self.result(of: error, scene: scene)
@@ -432,14 +450,17 @@ public final class SceneEditorScreen<Network: SceneManaging & DeviceQuerying & D
     }
   }
 
-  private static func unknownResult(scene: Int) -> EditResult {
+  private static func unknownResult(scene: Int, stopped: Bool = false) -> EditResult {
     EditResult(
       kind: .unknown, title: "Scene \(scene) may have been changed.",
-      message: "The answer was lost, so records may have been written. Refresh the scenes to see what is there.", stepLines: [], offersRefresh: true, offersPlanAgain: false)
+      message: stopped
+        ? "The apply was stopped before it answered, so its outcome is unknown. Records may have been written. Refresh the scenes to see what is there."
+        : "The answer was lost, so records may have been written. Refresh the scenes to see what is there.",
+      stepLines: [], offersRefresh: true, offersPlanAgain: false)
   }
 
   private static func result(of error: any Error, scene: Int) -> EditResult {
-    guard sentNothing(error) else { return unknownResult(scene: scene) }
+    guard sentNothing(error) else { return unknownResult(scene: scene, stopped: error is CancellationError) }
     let gone: Bool = switch error as? ServiceControlError {
     case .planExpired?, .unknownPlan?, .planStale?, .planAlreadyApplied?: true
     default: false
