@@ -1,0 +1,559 @@
+import Foundation
+import InsteonClient
+import InsteonDemo
+import InsteonService
+import Testing
+
+@testable import InsteonAppUI
+
+/// The scene editor's acceptance tests, through the calls the editor makes and without a view.
+@MainActor
+@Suite(.timeLimit(.minutes(1)))
+struct SceneEditorScreenTests {
+
+  private typealias Fixtures = EditorFixtures
+
+  /// Counts what the editor asks the scenes list to do.
+  private final class Hooks: @unchecked Sendable {
+    private let lock = NSLock()
+    private var log: [String] = []
+    func note(_ name: String) { lock.lock(); log.append(name); lock.unlock() }
+    var calls: [String] { lock.lock(); defer { lock.unlock() }; return log }
+  }
+
+  /// An editor over scene 3, whose members are the lamp and the ceiling light.
+  private func editor(_ network: ScriptedEditorNetwork = ScriptedEditorNetwork(), unavailable: String? = nil) async -> (SceneEditorScreen<ScriptedEditorNetwork>, Hooks) {
+    let hooks = Hooks()
+    let screen = SceneEditorScreen(
+      network: network, scene: 3, members: SceneFixtures.evening.members, unavailableReason: unavailable,
+      reload: { hooks.note("reload") }, refresh: { hooks.note("refresh") })
+    await screen.load()
+    return (screen, hooks)
+  }
+
+  // MARK: Choosing
+
+  @Test func loadingListsTheMembersAndOffersTheDevicesThatAreNotMembers() async {
+    let (screen, _) = await editor()
+
+    #expect(screen.phase == .editing)
+    #expect(screen.members.map(\.id) == [Fixtures.lamp, Fixtures.ceiling])
+    #expect(screen.candidates.map(\.id) == [Fixtures.keypad, Fixtures.outlet])
+    #expect(screen.candidates.map(\.title) == ["7A.8B.9C", "Example Relay (7E.00.12)"])
+    #expect(screen.members[0].title == "Example Dimmer (1A.2B.3C)")
+    #expect(!screen.canPlan)
+  }
+
+  @Test func aDeviceListThatCannotBeReadSaysSoAndOffersNothing() async {
+    let network = ScriptedEditorNetwork()
+    let hooks = Hooks()
+    let screen = SceneEditorScreen(network: FailingDevices(), scene: 3, members: [], unavailableReason: nil, reload: { hooks.note("reload") }, refresh: {})
+
+    await screen.load()
+
+    #expect(screen.candidates.isEmpty)
+    #expect(screen.notice != nil)
+    _ = network
+  }
+
+  @Test func addingADeviceStartsAtFullAndTheLevelIsHeldToZeroThroughOneHundredPercent() async {
+    let (screen, _) = await editor()
+
+    screen.add(Fixtures.outlet)
+    #expect(screen.additions.map(\.id) == [Fixtures.outlet])
+    #expect(screen.additions[0].onLevelPercent == 100)
+    #expect(!screen.candidates.map(\.id).contains(Fixtures.outlet))
+    #expect(screen.canPlan)
+
+    screen.setLevel(of: Fixtures.outlet, percent: 140)
+    #expect(screen.additions[0].onLevelPercent == 100)
+    screen.setLevel(of: Fixtures.outlet, percent: -3)
+    #expect(screen.additions[0].onLevelPercent == 0)
+    screen.setLevel(of: Fixtures.outlet, percent: 40)
+    #expect(screen.additions[0].onLevelPercent == 40)
+
+    screen.dropAddition(Fixtures.outlet)
+    #expect(screen.additions.isEmpty && screen.candidates.map(\.id).contains(Fixtures.outlet) && !screen.canPlan)
+  }
+
+  @Test func aMemberIsMarkedForRemovalAndUnmarked() async {
+    let (screen, _) = await editor()
+
+    screen.toggleRemoval(of: Fixtures.lamp)
+    #expect(screen.members.first { $0.id == Fixtures.lamp }?.isRemoved == true)
+    #expect(screen.canPlan)
+
+    screen.toggleRemoval(of: Fixtures.lamp)
+    #expect(screen.members.allSatisfy { !$0.isRemoved } && !screen.canPlan)
+  }
+
+  // MARK: Planning
+
+  @Test func planningAsksForTheAdditionsAsBytesAndTheRemovalsAndShowsTheReview() async {
+    let network = ScriptedEditorNetwork()
+    await network.queuePlan(.success(Fixtures.applicable))
+    let (screen, _) = await editor(network)
+    screen.add(Fixtures.outlet)
+    screen.setLevel(of: Fixtures.outlet, percent: 50)
+    screen.toggleRemoval(of: Fixtures.lamp)
+
+    await screen.plan()
+
+    let asked = await network.plans
+    #expect(asked.count == 1 && asked[0].scene == 3)
+    #expect(asked[0].add == [SceneMembershipAddition(device: Fixtures.outlet, onLevelPercent: 50)])
+    #expect(asked[0].add.first?.onLevel == 128)
+    #expect(asked[0].remove == [SceneMembershipRemoval(device: Fixtures.lamp)])
+    #expect(screen.phase == .reviewing)
+    #expect(screen.review?.canApply == true)
+  }
+
+  @Test func eachStepIsSaidInPlainWordsWithWhatIsWrittenAndToWhichDevice() async throws {
+    let network = ScriptedEditorNetwork()
+    await network.queuePlan(.success(Fixtures.applicable))
+    let (screen, _) = await editor(network)
+    screen.add(Fixtures.outlet)
+
+    await screen.plan()
+
+    let steps = try #require(screen.review?.steps)
+    #expect(steps.map(\.text) == [
+      "Write a record in Example Relay (7E.00.12) so it answers scene 3 and goes to 50%.",
+      "Write a record in the modem so it controls Example Relay (7E.00.12) in scene 3.",
+      "Delete the modem's record for Example Dimmer (1A.2B.3C) in scene 3.",
+      "Clear the record in Example Dimmer (1A.2B.3C) for scene 3."
+    ])
+    #expect(steps[3].caution == "The device stops answering the modem after this, so the change can't be read back.")
+    #expect(steps[0].caution == nil)
+  }
+
+  @Test func aWarningIsShownAsAWarningAndTheStepsStayApplicable() async throws {
+    let network = ScriptedEditorNetwork()
+    await network.queuePlan(.success(Fixtures.applicable))
+    let (screen, _) = await editor(network)
+    screen.add(Fixtures.outlet)
+
+    await screen.plan()
+
+    let review = try #require(screen.review)
+    #expect(review.warnings.map(\.text) == ["The device catalog says nothing about one of the record's bytes for Example Relay (7E.00.12), so 0x00 is written for it. What the device keeps there is unverified."])
+    #expect(review.refusals.isEmpty && review.canApply)
+  }
+
+  @Test func aRefusalIsSaidInWordsAndThePlanCannotBeApplied() async throws {
+    let table: [(SceneMembershipPlan.Finding.Code, String)] = [
+      (.databaseFull, "has no room"), (.unsupportedEngine, "can't take"), (.duplicateEntry, "twice"), (.addedAndRemoved, "both added and removed"),
+      (.unknownGroup, "doesn't have"), (.unexpectedDatabaseLayout, "isn't laid out"), (.groupCannotRespond, "doesn't answer"), (.rejectsModem, "rejects"),
+      (.notInCatalog, "doesn't describe"), (.undescribedLinkData, "doesn't say what"), (.damagedRecords, "damaged"), (.noEndOfDatabase, "end marker"),
+      (.other("later"), "later")
+    ]
+    for (code, fragment) in table {
+      let network = ScriptedEditorNetwork()
+      await network.queuePlan(.success(Fixtures.refused(code, device: Fixtures.outlet)))
+      let (screen, _) = await editor(network)
+      screen.add(Fixtures.outlet)
+
+      await screen.plan()
+
+      let review = try #require(screen.review)
+      #expect(!review.canApply, "\(code)")
+      #expect(review.refusals.first?.text.contains(fragment) == true, "\(code): \(review.refusals.first?.text ?? "")")
+      #expect(review.refusals.first?.action == nil)
+    }
+  }
+
+  // MARK: Fixing a refusal
+
+  @Test func aDeviceThatIsNotIdentifiedOffersIdentifyWhichSendsTheCommandAndPlansAgain() async throws {
+    let network = ScriptedEditorNetwork()
+    await network.queuePlan(.success(Fixtures.refused(.notIdentified, device: Fixtures.keypad)))
+    await network.queuePlan(.success(Fixtures.applicable))
+    let (screen, _) = await editor(network)
+    screen.add(Fixtures.keypad)
+    await screen.plan()
+    let finding = try #require(screen.review?.refusals.first)
+    #expect(finding.action == .identify(Fixtures.keypad))
+    #expect(finding.text.contains("hasn't said what it is"))
+
+    await screen.perform(try #require(finding.action))
+
+    #expect(await network.commands == [ServiceCommand(address: Fixtures.keypad, action: .identify)])
+    #expect(await network.plans.count == 2)
+    #expect(screen.review?.canApply == true)
+    #expect(!screen.consentGiven)
+  }
+
+  @Test func anIdentifyThatFailsSaysSoAndDoesNotPlanAgain() async throws {
+    let network = ScriptedEditorNetwork()
+    await network.setCommandFailure(ServiceControlError.busy)
+    await network.queuePlan(.success(Fixtures.refused(.notIdentified, device: Fixtures.keypad)))
+    let (screen, _) = await editor(network)
+    screen.add(Fixtures.keypad)
+    await screen.plan()
+
+    await screen.perform(.identify(Fixtures.keypad))
+
+    #expect(await network.plans.count == 1)
+    #expect(screen.notice == "The service is busy with another request. Try again.")
+  }
+
+  @Test func aDatabaseThatIsNotCachedOffersARefreshThatReadsTheNetworkAndPlansAgain() async throws {
+    let network = ScriptedEditorNetwork()
+    await network.queuePlan(.success(Fixtures.refused(.databaseNotCached, device: nil)))
+    await network.queuePlan(.success(Fixtures.applicable))
+    let (screen, hooks) = await editor(network)
+    screen.add(Fixtures.outlet)
+    await screen.plan()
+    let finding = try #require(screen.review?.refusals.first)
+    #expect(finding.action == .refresh)
+
+    await screen.perform(.refresh)
+
+    #expect(hooks.calls == ["refresh"])
+    #expect(await network.plans.count == 2)
+    #expect(screen.review?.canApply == true)
+  }
+
+  // MARK: Consent
+
+  @Test func consentIsNeverGivenByDefaultAndApplyingWithoutItSendsNothing() async {
+    let network = ScriptedEditorNetwork()
+    await network.queuePlan(.success(Fixtures.applicable))
+    let (screen, _) = await editor(network)
+    screen.add(Fixtures.outlet)
+    await screen.plan()
+
+    #expect(!screen.consentGiven)
+    #expect(!screen.canConfirm)
+    await screen.apply()
+
+    #expect(await network.applies.isEmpty)
+    #expect(screen.phase == .reviewing)
+  }
+
+  @Test func theConsentTextNamesWhatWillBeWrittenAndToWhom() async throws {
+    let network = ScriptedEditorNetwork()
+    await network.queuePlan(.success(Fixtures.applicable))
+    let (screen, _) = await editor(network)
+    screen.add(Fixtures.outlet)
+    await screen.plan()
+
+    let text = try #require(screen.review?.consentText)
+
+    #expect(text == "Write 4 records: 2 in the modem and 2 in devices (Example Relay (7E.00.12), Example Dimmer (1A.2B.3C)). Nothing is undone if a write fails partway.")
+  }
+
+  @Test func givingConsentSendsThePlansOwnConsentWithOneKeyAndNothingElse() async throws {
+    let network = ScriptedEditorNetwork()
+    await network.queuePlan(.success(Fixtures.applicable))
+    await network.setApply(.success(Fixtures.outcome(.applied)))
+    let (screen, _) = await editor(network)
+    screen.add(Fixtures.outlet)
+    await screen.plan()
+
+    screen.setConsent(true)
+    #expect(screen.canConfirm)
+    await screen.apply()
+
+    let applies = await network.applies
+    #expect(applies.count == 1)
+    #expect(applies[0].planId == Fixtures.id)
+    #expect(applies[0].consent == SceneMembershipConsent(writeLinkRecords: true, readFingerprint: Fixtures.id))
+    #expect(applies[0].key?.isEmpty == false)
+  }
+
+  @Test func consentIsWithdrawnWhenAnotherPlanIsShown() async {
+    let network = ScriptedEditorNetwork()
+    await network.queuePlan(.success(Fixtures.applicable))
+    await network.queuePlan(.success(Fixtures.applicable))
+    let (screen, _) = await editor(network)
+    screen.add(Fixtures.outlet)
+    await screen.plan()
+    screen.setConsent(true)
+
+    await screen.plan()
+
+    #expect(!screen.consentGiven)
+  }
+
+  @Test func aPlanThatCannotBeAppliedCannotBeConsentedTo() async {
+    let network = ScriptedEditorNetwork()
+    await network.queuePlan(.success(Fixtures.refused(.databaseFull, device: Fixtures.outlet)))
+    let (screen, _) = await editor(network)
+    screen.add(Fixtures.outlet)
+    await screen.plan()
+
+    screen.setConsent(true)
+
+    #expect(!screen.consentGiven && !screen.canConfirm)
+    await screen.apply()
+    #expect(await network.applies.isEmpty)
+  }
+
+  @Test func goingBackToEditingKeepsTheChoicesAndDropsThePlan() async {
+    let network = ScriptedEditorNetwork()
+    await network.queuePlan(.success(Fixtures.applicable))
+    let (screen, _) = await editor(network)
+    screen.add(Fixtures.outlet)
+    await screen.plan()
+    screen.setConsent(true)
+
+    screen.backToEditing()
+
+    #expect(screen.phase == .editing && screen.review == nil && !screen.consentGiven)
+    #expect(screen.additions.map(\.id) == [Fixtures.outlet])
+  }
+
+  // MARK: Results
+
+  @Test func anAppliedPlanSaysSoAndReloadsTheScenes() async throws {
+    let network = ScriptedEditorNetwork()
+    await network.queuePlan(.success(Fixtures.applicable))
+    await network.setApply(.success(Fixtures.outcome(.applied)))
+    let (screen, hooks) = await editor(network)
+    screen.add(Fixtures.outlet)
+    await screen.plan()
+    screen.setConsent(true)
+
+    await screen.apply()
+
+    #expect(screen.phase == .finished)
+    #expect(screen.result?.kind == .applied)
+    #expect(screen.result?.title == "Scene 3 changed.")
+    #expect(hooks.calls == ["reload"])
+    #expect(screen.result?.offersRefresh == false)
+  }
+
+  @Test func anAppliedButUnverifiedPlanSaysTheRecordsWereWrittenAndAreNotConfirmed() async throws {
+    let network = ScriptedEditorNetwork()
+    await network.queuePlan(.success(Fixtures.applicable))
+    await network.setApply(.success(Fixtures.outcome(.appliedUnverified)))
+    let (screen, hooks) = await editor(network)
+    screen.add(Fixtures.outlet)
+    await screen.plan()
+    screen.setConsent(true)
+
+    await screen.apply()
+
+    #expect(screen.result?.kind == .unverified)
+    #expect(screen.result?.title == "Scene 3 was changed, but the change isn't confirmed.")
+    #expect(screen.result?.message.contains("Refresh the scenes to check") == true)
+    #expect(screen.result?.offersRefresh == true)
+    #expect(hooks.calls == ["reload"])
+  }
+
+  @Test func anIncompletePlanSaysExactlyWhichStepsWereWrittenAndOffersRefreshAndPlanAgain() async throws {
+    let network = ScriptedEditorNetwork()
+    await network.queuePlan(.success(Fixtures.applicable))
+    await network.setApply(.success(Fixtures.outcome(.incomplete, steps: [.written, .written, .unanswered, .notReached])))
+    let (screen, hooks) = await editor(network)
+    screen.add(Fixtures.outlet)
+    await screen.plan()
+    screen.setConsent(true)
+
+    await screen.apply()
+
+    let result = try #require(screen.result)
+    #expect(result.kind == .incomplete)
+    #expect(result.title == "Scene 3 was only partly changed.")
+    #expect(result.stepLines == [
+      "Written: Write a record in Example Relay (7E.00.12) so it answers scene 3 and goes to 50%.",
+      "Written: Write a record in the modem so it controls Example Relay (7E.00.12) in scene 3.",
+      "No answer, so it isn't known whether it was written: Delete the modem's record for Example Dimmer (1A.2B.3C) in scene 3.",
+      "Not written: Clear the record in Example Dimmer (1A.2B.3C) for scene 3."
+    ])
+    #expect(result.message.contains("2 of 4 steps were written"))
+    #expect(result.offersRefresh)
+    #expect(hooks.calls == ["reload"])
+  }
+
+  @Test func refreshingAfterAnIncompleteResultReadsTheNetworkAndReturnsToEditingFromAFreshState() async throws {
+    let network = ScriptedEditorNetwork()
+    await network.queuePlan(.success(Fixtures.applicable))
+    await network.setApply(.success(Fixtures.outcome(.incomplete, steps: [.written, .unanswered, .notReached, .notReached])))
+    let (screen, hooks) = await editor(network)
+    screen.add(Fixtures.outlet)
+    await screen.plan()
+    screen.setConsent(true)
+    await screen.apply()
+
+    await screen.refreshAndEditAgain()
+
+    #expect(hooks.calls == ["reload", "refresh"])
+    #expect(screen.phase == .editing && screen.result == nil && screen.review == nil && !screen.consentGiven)
+  }
+
+  @Test func aCacheThatCouldNotBeReloadedIsMentionedAndOffersRefresh() async {
+    let network = ScriptedEditorNetwork()
+    await network.queuePlan(.success(Fixtures.applicable))
+    await network.setApply(.success(Fixtures.outcome(.applied, reload: .failed)))
+    let (screen, _) = await editor(network)
+    screen.add(Fixtures.outlet)
+    await screen.plan()
+    screen.setConsent(true)
+
+    await screen.apply()
+
+    #expect(screen.result?.kind == .applied)
+    #expect(screen.result?.message.contains("scenes list may show the old records") == true)
+    #expect(screen.result?.offersRefresh == true)
+  }
+
+  // MARK: Refusals and lost answers
+
+  @Test func aRefusalBeforeAnythingWasWrittenSaysNothingWasWritten() async throws {
+    let table: [(any Error, String)] = [
+      (ServiceControlError.planStale, "A database differs from what the plan was made from. Refresh the scenes and plan again."),
+      (ServiceControlError.planExpired, "That plan is gone. Plan again."),
+      (ServiceControlError.busy, "The service is busy with another request. Try again."),
+      (ConnectionError.forbidden(path: "lan"), "This device isn't allowed to change scenes. It needs the admin credential.")
+    ]
+    for (error, words) in table {
+      let network = ScriptedEditorNetwork()
+      await network.queuePlan(.success(Fixtures.applicable))
+      await network.setApply(.failure(error))
+      let (screen, hooks) = await editor(network)
+      screen.add(Fixtures.outlet)
+      await screen.plan()
+      screen.setConsent(true)
+
+      await screen.apply()
+
+      #expect(screen.result?.kind == .refused, "\(error)")
+      #expect(screen.result?.message == words + " Nothing was written.", "\(error)")
+      #expect(hooks.calls.isEmpty)
+    }
+  }
+
+  @Test func anApplyWhoseAnswerWasLostMayHaveWrittenSoItOffersRefreshAndReloads() async throws {
+    for error in [ConnectionError.interrupted(path: "lan"), .outcomeUnknown(sent: true), .badResponse(path: "lan")] {
+      let network = ScriptedEditorNetwork()
+      await network.queuePlan(.success(Fixtures.applicable))
+      await network.setApply(.failure(error))
+      let (screen, hooks) = await editor(network)
+      screen.add(Fixtures.outlet)
+      await screen.plan()
+      screen.setConsent(true)
+
+      await screen.apply()
+
+      #expect(screen.result?.kind == .unknown, "\(error)")
+      #expect(screen.result?.message.contains("may have been written") == true)
+      #expect(screen.result?.offersRefresh == true)
+      #expect(hooks.calls == ["reload"])
+    }
+  }
+
+  @Test func aPlanThatFailsKeepsTheChoicesAndSaysWhy() async {
+    let network = ScriptedEditorNetwork()
+    await network.queuePlan(.failure(ServiceControlError.unknownScene))
+    let (screen, _) = await editor(network)
+    screen.add(Fixtures.outlet)
+
+    await screen.plan()
+
+    #expect(screen.phase == .editing)
+    #expect(screen.notice == "The service holds no such scene.")
+    #expect(screen.additions.map(\.id) == [Fixtures.outlet])
+  }
+
+  // MARK: Unavailable
+
+  @Test func aNetworkThatGivesOutNoDatabasesShowsTheEditorAsUnavailableWithTheReasonAndSendsNothing() async {
+    let network = ScriptedEditorNetwork()
+    let (screen, _) = await editor(network, unavailable: "This network doesn't give out its ALL-Link databases.")
+
+    #expect(screen.phase == .unavailable("This network doesn't give out its ALL-Link databases."))
+    #expect(await network.calls.isEmpty)
+    #expect(!screen.canPlan)
+  }
+
+  @Test func aPlanTheServiceRefusesForWantOfDatabasesMakesTheEditorUnavailable() async {
+    let network = ScriptedEditorNetwork()
+    await network.queuePlan(.failure(ServiceControlError.databasesUnavailable))
+    let (screen, _) = await editor(network)
+    screen.add(Fixtures.outlet)
+
+    await screen.plan()
+
+    #expect(screen.phase == .unavailable("This network doesn't give out its ALL-Link databases."))
+  }
+
+  // MARK: Over the demo network
+
+  @Test func theDemoNetworkAddsADeviceToASceneAndTheScenesListShowsIt() async throws {
+    let network = AppNetwork(.demo)
+    _ = try await network.refreshScenes()
+    let list = try await network.scenes()
+    let scene = try #require(list.scenes.first { $0.number == 20 })
+    let hooks = Hooks()
+    let screen = SceneEditorScreen(network: network, scene: 20, members: scene.members, unavailableReason: nil, reload: { hooks.note("reload") }, refresh: {})
+    await screen.load()
+
+    screen.add(DemoNetwork.outlet)
+    screen.setLevel(of: DemoNetwork.outlet, percent: 50)
+    await screen.plan()
+    #expect(screen.review?.canApply == true)
+    screen.setConsent(true)
+    await screen.apply()
+
+    #expect(screen.result?.kind == .applied)
+    #expect(hooks.calls == ["reload"])
+    let members = try await network.scenes().scenes.first { $0.number == 20 }?.members
+    #expect(members?.map(\.address).contains(DemoNetwork.outlet) == true)
+    #expect(members?.first { $0.address == DemoNetwork.outlet }?.data.first == 128)
+  }
+}
+
+/// A network whose device list can't be read.
+private struct FailingDevices: SceneManaging, DeviceQuerying, DeviceCommanding {
+  func devices() async throws -> [ServiceDevice] { throw ServiceControlError.busy }
+  func execute(_ command: ServiceCommand) async throws -> CommandReceipt { throw ServiceControlError.busy }
+  func scenes() async throws -> SceneList { throw ServiceControlError.busy }
+  func refreshScenes() async throws -> SceneList { throw ServiceControlError.busy }
+  func runScene(_ number: Int, action: SceneAction, idempotencyKey: String?) async throws -> SceneRunReceipt { throw ServiceControlError.busy }
+  func planSceneMembership(scene: Int, add: [SceneMembershipAddition], remove: [SceneMembershipRemoval]) async throws -> SceneMembershipPlan { throw ServiceControlError.busy }
+  func applySceneMembership(scene: Int, planId: String, consent: SceneMembershipConsent, idempotencyKey: String?) async throws -> SceneMembershipOutcome { throw ServiceControlError.busy }
+}
+
+/// What the scenes screen says about changing a scene's members.
+@MainActor
+@Suite(.timeLimit(.minutes(1)))
+struct SceneEditAvailabilityTests {
+  @Test func aSceneTheModemStartsCanBeEditedEvenWhenEmpty() async {
+    let screen = ScenesScreen(network: ScriptedScenes(listed: SceneFixtures.whole([SceneFixtures.evening, SceneFixtures.empty])))
+    await screen.load()
+
+    #expect(screen.rows.map(\.canEdit) == [true, true])
+    #expect(screen.rows.allSatisfy { $0.editNote == nil })
+  }
+
+  @Test func aSceneADeviceStartsCannotBeEditedAndSaysWhy() async {
+    let screen = ScenesScreen(network: ScriptedScenes(listed: SceneFixtures.whole([SceneFixtures.fromKeypad])))
+    await screen.load()
+
+    #expect(screen.rows[0].canEdit == false)
+    #expect(screen.rows[0].editNote == "A device starts this scene, so its members can't be changed from here.")
+  }
+
+  @Test func aNetworkThatGivesOutNoDatabasesShowsEveryEditAsUnavailableWithTheReason() async {
+    let list = SceneFixtures.partial(
+      [SceneFixtures.evening], unreadable: [SceneList.UnreadableDevice(address: SceneFixtures.lamp, reason: .unavailableFromSource)], isModemUnread: true)
+    let screen = ScenesScreen(network: ScriptedScenes(listed: list))
+    await screen.load()
+
+    #expect(screen.rows[0].canEdit == false)
+    #expect(screen.rows[0].editNote == "This network doesn't give out its ALL-Link databases, so scenes can't be changed here.")
+  }
+
+  @Test func anEditorIsMadeOverTheRowsMembersAndOnlyForARowThatCanBeEdited() async {
+    let screen = ScenesScreen(network: ScriptedEditorNetwork())
+    await screen.load()
+    let other = ScenesScreen(network: ScriptedEditorNetwork())
+
+    let editor = screen.editor(for: screen.rows[0])
+
+    #expect(editor?.members.map(\.id) == [SceneFixtures.lamp, SceneFixtures.ceiling])
+    #expect(other.rows.isEmpty)
+  }
+}

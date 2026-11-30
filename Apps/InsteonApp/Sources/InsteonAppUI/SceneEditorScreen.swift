@@ -1,0 +1,438 @@
+import Foundation
+import InsteonClient
+import InsteonProtocol
+import InsteonService
+import Observation
+
+/// A device the editor offers to add to the scene.
+public struct EditorDevice: Identifiable, Equatable, Sendable {
+  /// The device's address, which names the row.
+  public let id: InsteonAddress
+  /// The device's product and address.
+  public let title: String
+}
+
+/// A member of the scene, shown with whether the editor will remove it.
+public struct EditorMemberRow: Identifiable, Equatable, Sendable {
+  /// The member's address, which names the row.
+  public let id: InsteonAddress
+  /// The member's product and address.
+  public let title: String
+  /// What the member does when the scene runs.
+  public let detail: String
+  /// Whether the change removes this member.
+  public var isRemoved: Bool
+}
+
+/// A device chosen to join the scene, with the level it goes to.
+public struct EditorAdditionRow: Identifiable, Equatable, Sendable {
+  /// The device's address, which names the row.
+  public let id: InsteonAddress
+  /// The device's product and address.
+  public let title: String
+  /// The on-level, from 0 through 100 percent.
+  public var onLevelPercent: Int
+}
+
+/// What a person can do about a finding.
+public enum FindingAction: Equatable, Sendable {
+  /// Ask the device to say what it is, then plan again.
+  case identify(InsteonAddress)
+  /// Have the service read the ALL-Link databases, then plan again.
+  case refresh
+}
+
+/// One finding of a plan, in words.
+public struct PlanFindingRow: Identifiable, Equatable, Sendable {
+  /// Where the finding is in its list.
+  public let id: Int
+  /// What it says.
+  public let text: String
+  /// What a person can do about it, or `nil`.
+  public let action: FindingAction?
+}
+
+/// One write of a plan, in words.
+public struct PlanStepRow: Identifiable, Equatable, Sendable {
+  /// The step's place in the order, from 1.
+  public let id: Int
+  /// What is written and to which device.
+  public let text: String
+  /// What can go wrong with the step, or `nil`.
+  public let caution: String?
+}
+
+/// A plan, in words, for a person to read before consenting.
+public struct PlanReview: Equatable, Sendable {
+  /// Each write, in order.
+  public let steps: [PlanStepRow]
+  /// What the plan notes without refusing.
+  public let warnings: [PlanFindingRow]
+  /// Why the plan can't be applied.
+  public let refusals: [PlanFindingRow]
+  /// Whether the plan can be applied with consent.
+  public let canApply: Bool
+  /// What the person agrees to when they confirm: how many records are written, and where.
+  public let consentText: String
+}
+
+/// How an apply ended, in words for a person.
+public struct EditResult: Equatable, Sendable {
+  /// What kind of ending it was.
+  public enum Kind: Equatable, Sendable {
+    /// Every record was written and read back.
+    case applied
+    /// Every record was written, and reading back did not finish.
+    case unverified
+    /// A step failed or was not reached.
+    case incomplete
+    /// The service refused before anything was written.
+    case refused
+    /// The answer was lost, so records may have been written.
+    case unknown
+  }
+
+  /// What kind of ending it was.
+  public let kind: Kind
+  /// A short headline.
+  public let title: String
+  /// What the person should know.
+  public let message: String
+  /// For an incomplete apply, each step and what became of it.
+  public let stepLines: [String]
+  /// Whether to offer a refresh of the scenes and a new plan.
+  public let offersRefresh: Bool
+}
+
+/// The scene editor: choose devices to add and members to remove, review the plan in words, consent, apply.
+///
+/// It calls the network and presents the answers. The service plans, decides what a refusal means and writes; the
+/// editor says so in words and never applies without a person's explicit consent.
+@MainActor
+@Observable
+public final class SceneEditorScreen<Network: SceneManaging & DeviceQuerying & DeviceCommanding> {
+  /// Where the editor stands.
+  public enum Phase: Equatable, Sendable {
+    /// The devices are being read.
+    case loading
+    /// The network can't change scenes, with the reason.
+    case unavailable(String)
+    /// A person is choosing.
+    case editing
+    /// A plan is being made.
+    case planning
+    /// A plan is shown and waits for consent.
+    case reviewing
+    /// The plan is being written.
+    case applying
+    /// The apply ended; ``result`` says how.
+    case finished
+  }
+
+  /// Where the editor stands.
+  public private(set) var phase: Phase = .loading
+  /// The scene's members, each with whether it will be removed.
+  public private(set) var members: [EditorMemberRow]
+  /// The devices chosen to join, in the order chosen.
+  public private(set) var additions: [EditorAdditionRow] = []
+  /// The devices that could join: not members and not chosen.
+  public var candidates: [EditorDevice] { allDevices.filter { device in !memberIDs.contains(device.id) && !additions.contains { $0.id == device.id } } }
+  /// The plan in words, while it is shown.
+  public private(set) var review: PlanReview?
+  /// Whether the person gave consent to the writes. Never on by default, and withdrawn when another plan is shown.
+  public private(set) var consentGiven = false
+  /// How the apply ended.
+  public private(set) var result: EditResult?
+  /// What last went wrong that didn't end the editor, or `nil`.
+  public private(set) var notice: String?
+
+  private var allDevices: [EditorDevice] = []
+  private var names: [InsteonAddress: String] = [:]
+  private var memberIDs: Set<InsteonAddress> { Set(members.map(\.id)) }
+  private var plan: SceneMembershipPlan?
+  private var applyKey: String?
+  private let network: Network
+  private let scene: Int
+  private let reload: @MainActor @Sendable () async -> Void
+  private let refresh: @MainActor @Sendable () async -> Void
+
+  /// Whether there is a change to plan.
+  public var canPlan: Bool { phase == .editing && (!additions.isEmpty || members.contains { $0.isRemoved }) }
+
+  /// Whether the person may confirm: a plan that can be applied is shown and consent is given.
+  public var canConfirm: Bool { phase == .reviewing && review?.canApply == true && consentGiven }
+
+  /// Creates an editor for one scene.
+  ///
+  /// - Parameters:
+  ///   - network: What the editor calls.
+  ///   - scene: The scene's ALL-Link group number.
+  ///   - members: The scene's members as the scenes list shows them.
+  ///   - unavailableReason: Why the network can't change scenes, or `nil`.
+  ///   - reload: Shows the scenes list again, after an apply that may have written.
+  ///   - refresh: Has the service read the ALL-Link databases from the hardware.
+  public init(
+    network: Network, scene: Int, members: [SceneList.Member], unavailableReason: String?,
+    reload: @escaping @MainActor @Sendable () async -> Void, refresh: @escaping @MainActor @Sendable () async -> Void
+  ) {
+    self.network = network
+    self.scene = scene
+    self.members = members.map { EditorMemberRow(id: $0.address, title: $0.address.description, detail: Self.detail($0), isRemoved: false) }
+    self.reload = reload
+    self.refresh = refresh
+    if let unavailableReason { phase = .unavailable(unavailableReason) }
+  }
+
+  /// Reads the devices the editor can offer. It does nothing on a network that can't change scenes.
+  public func load() async {
+    guard phase == .loading else { return }
+    do {
+      let devices = try await network.devices()
+      names = Dictionary(devices.map { ($0.address, SceneEditorText.title($0.address, product: $0.productName)) }, uniquingKeysWith: { first, _ in first })
+      allDevices = devices.map { EditorDevice(id: $0.address, title: names[$0.address] ?? $0.address.description) }
+      members = members.map { EditorMemberRow(id: $0.id, title: names[$0.id] ?? $0.title, detail: $0.detail, isRemoved: $0.isRemoved) }
+    } catch is CancellationError {
+      return
+    } catch {
+      notice = Self.text(for: error)
+    }
+    phase = .editing
+  }
+
+  // MARK: Choosing
+
+  /// Chooses a device to join the scene, at full level.
+  public func add(_ address: InsteonAddress) {
+    guard phase == .editing, !memberIDs.contains(address), !additions.contains(where: { $0.id == address }) else { return }
+    additions.append(EditorAdditionRow(id: address, title: names[address] ?? address.description, onLevelPercent: 100))
+  }
+
+  /// Sets the level a chosen device goes to, held to 0 through 100 percent.
+  public func setLevel(of address: InsteonAddress, percent: Int) {
+    guard let index = additions.firstIndex(where: { $0.id == address }) else { return }
+    additions[index].onLevelPercent = Swift.min(Swift.max(percent, 0), 100)
+  }
+
+  /// Takes back the choice of a device.
+  public func dropAddition(_ address: InsteonAddress) {
+    additions.removeAll { $0.id == address }
+  }
+
+  /// Marks a member for removal, or takes the mark back.
+  public func toggleRemoval(of address: InsteonAddress) {
+    guard phase == .editing, let index = members.firstIndex(where: { $0.id == address }) else { return }
+    members[index].isRemoved.toggle()
+  }
+
+  // MARK: Planning
+
+  /// Asks the service what the change would write. Nothing is written.
+  public func plan() async {
+    guard phase == .editing || phase == .reviewing else { return }
+    phase = .planning
+    notice = nil
+    consentGiven = false
+    do {
+      let plan = try await network.planSceneMembership(
+        scene: scene, add: additions.map { SceneMembershipAddition(device: $0.id, onLevelPercent: $0.onLevelPercent) },
+        remove: members.filter(\.isRemoved).map { SceneMembershipRemoval(device: $0.id) })
+      self.plan = plan
+      applyKey = UUID().uuidString
+      review = makeReview(plan)
+      phase = .reviewing
+    } catch is CancellationError {
+      phase = .editing
+    } catch ServiceControlError.databasesUnavailable {
+      phase = .unavailable(Self.unavailableText)
+    } catch {
+      notice = Self.text(for: error)
+      phase = .editing
+    }
+  }
+
+  /// Does what a finding offers, then plans again.
+  public func perform(_ action: FindingAction) async {
+    guard phase == .reviewing else { return }
+    switch action {
+    case let .identify(address):
+      phase = .planning
+      do {
+        _ = try await network.execute(ServiceCommand(address: address, action: .identify))
+      } catch is CancellationError {
+        phase = .reviewing
+        return
+      } catch {
+        notice = Self.text(for: error)
+        phase = .reviewing
+        return
+      }
+    case .refresh:
+      phase = .planning
+      await refresh()
+    }
+    phase = .editing
+    await plan()
+  }
+
+  /// Leaves the plan and returns to choosing, keeping the choices.
+  public func backToEditing() {
+    guard phase == .reviewing else { return }
+    review = nil
+    plan = nil
+    consentGiven = false
+    notice = nil
+    phase = .editing
+  }
+
+  // MARK: Consent and apply
+
+  /// Records whether the person agrees to the writes. It can be given only for a plan that can be applied.
+  public func setConsent(_ given: Bool) {
+    consentGiven = given && phase == .reviewing && review?.canApply == true
+  }
+
+  /// Writes the plan's records, once, with the consent the plan names. It sends nothing without consent.
+  public func apply() async {
+    guard canConfirm, let plan, let consent = plan.consent else { return }
+    phase = .applying
+    do {
+      let outcome = try await network.applySceneMembership(scene: scene, planId: plan.id, consent: consent, idempotencyKey: applyKey)
+      result = makeResult(outcome, plan: plan)
+    } catch is CancellationError {
+      result = Self.unknownResult(scene: scene)
+    } catch {
+      result = Self.result(of: error, scene: scene)
+    }
+    phase = .finished
+    if result?.kind != .refused { await reload() }
+  }
+
+  /// Has the service read the databases, then returns to choosing from what it found.
+  public func refreshAndEditAgain() async {
+    await refresh()
+    if let list = try? await network.scenes(), let found = list.scenes.first(where: { $0.number == scene }) {
+      members = found.members.map { EditorMemberRow(id: $0.address, title: names[$0.address] ?? $0.address.description, detail: Self.detail($0), isRemoved: false) }
+    }
+    additions = []
+    review = nil
+    plan = nil
+    result = nil
+    consentGiven = false
+    notice = nil
+    phase = .editing
+  }
+
+  // MARK: Words
+
+  private static var unavailableText: String { "This network doesn't give out its ALL-Link databases." }
+
+  private static func detail(_ member: SceneList.Member) -> String {
+    let shown = member.bytes.filter { !$0.isPerGroup }
+    guard member.isDescribed, !shown.isEmpty else { return "Data \(member.data.map { String(format: "0x%02X", $0) }.joined(separator: " "))." }
+    return shown.map { "\($0.label ?? $0.name): \($0.valueName ?? String(format: "0x%02X", $0.value))." }.joined(separator: " ")
+  }
+
+  private func name(_ address: InsteonAddress, product: String? = nil) -> String {
+    names[address] ?? SceneEditorText.title(address, product: product)
+  }
+
+  private func makeReview(_ plan: SceneMembershipPlan) -> PlanReview {
+    let products = Dictionary(plan.devices.compactMap { device in device.product.map { (device.address, $0) } }, uniquingKeysWith: { first, _ in first })
+    let name: (InsteonAddress) -> String = { self.names[$0] ?? SceneEditorText.title($0, product: products[$0]) }
+    func rows(_ findings: [SceneMembershipPlan.Finding], offering: Bool) -> [PlanFindingRow] {
+      findings.enumerated().map { index, finding in
+        let action: FindingAction? = offering ? Self.action(for: finding) : nil
+        return PlanFindingRow(id: index, text: SceneEditorText.finding(finding.code, device: finding.device.map(name)), action: action)
+      }
+    }
+    let modemSteps = plan.steps.filter { $0.target == .modem }.count
+    let deviceSteps = plan.steps.count - modemSteps
+    var written: [InsteonAddress] = []
+    for step in plan.steps { if case let .device(address) = step.target, !written.contains(address) { written.append(address) } }
+    let where_ = [
+      modemSteps > 0 ? "\(modemSteps) in the modem" : nil,
+      deviceSteps > 0 ? "\(deviceSteps) in \(deviceSteps == 1 ? "a device" : "devices") (\(written.map(name).joined(separator: ", ")))" : nil
+    ].compactMap { $0 }.joined(separator: " and ")
+    let consentText = "Write \(plan.steps.count) \(plan.steps.count == 1 ? "record" : "records"): \(where_). Nothing is undone if a write fails partway."
+    return PlanReview(
+      steps: plan.steps.map { PlanStepRow(id: $0.order, text: SceneEditorText.step(kind: $0.kind, target: $0.target, record: $0.record, scene: plan.scene, name: name), caution: SceneEditorText.caution($0.risks)) },
+      warnings: rows(plan.warnings, offering: false), refusals: rows(plan.refusals, offering: true),
+      canApply: plan.isApplicable && plan.consent != nil, consentText: consentText)
+  }
+
+  private static func action(for finding: SceneMembershipPlan.Finding) -> FindingAction? {
+    switch finding.code {
+    case .notIdentified: finding.device.map { .identify($0) }
+    case .databaseNotCached: .refresh
+    default: nil
+    }
+  }
+
+  private func makeResult(_ outcome: SceneMembershipOutcome, plan: SceneMembershipPlan) -> EditResult {
+    let products = Dictionary(plan.devices.compactMap { device in device.product.map { (device.address, $0) } }, uniquingKeysWith: { first, _ in first })
+    let name: (InsteonAddress) -> String = { self.names[$0] ?? SceneEditorText.title($0, product: products[$0]) }
+    let scene = outcome.scene
+    switch outcome.result {
+    case .applied:
+      let reloaded = outcome.cacheReload == .reloaded
+      return EditResult(
+        kind: .applied, title: "Scene \(scene) changed.",
+        message: reloaded ? "Every record was written and read back." : "Every record was written and read back. The scenes list may show the old records until the scenes are refreshed.",
+        stepLines: [], offersRefresh: !reloaded)
+    case .appliedUnverified:
+      return EditResult(
+        kind: .unverified, title: "Scene \(scene) was changed, but the change isn't confirmed.",
+        message: "Every record was written, but reading the databases again didn't finish. Nothing says a record is wrong. Refresh the scenes to check.",
+        stepLines: [], offersRefresh: true)
+    case .incomplete:
+      let lines = outcome.steps.map {
+        SceneEditorText.line($0.outcome, SceneEditorText.step(kind: $0.kind, target: $0.target, record: $0.record, scene: scene, name: name))
+      }
+      let made = outcome.steps.filter { $0.outcome.isDone }.count
+      let found = outcome.mismatches.isEmpty ? "" : " Reading the databases again found \(outcome.mismatches.count) \(outcome.mismatches.count == 1 ? "record" : "records") other than expected."
+      return EditResult(
+        kind: .incomplete, title: "Scene \(scene) was only partly changed.",
+        message: "\(made) of \(outcome.steps.count) steps were written.\(found) Nothing was undone and no step was repeated beyond its one retry. Refresh the scenes and plan again.",
+        stepLines: lines, offersRefresh: true)
+    }
+  }
+
+  private static func unknownResult(scene: Int) -> EditResult {
+    EditResult(
+      kind: .unknown, title: "Scene \(scene) may have been changed.",
+      message: "The answer was lost, so records may have been written. Refresh the scenes to see what is there.", stepLines: [], offersRefresh: true)
+  }
+
+  private static func result(of error: any Error, scene: Int) -> EditResult {
+    switch error {
+    case let error as ConnectionError:
+      switch error {
+      case .interrupted, .badResponse: return unknownResult(scene: scene)
+      case let .outcomeUnknown(sent) where sent: return unknownResult(scene: scene)
+      default: break
+      }
+    case is ServiceControlError: break
+    default: return unknownResult(scene: scene)
+    }
+    return EditResult(kind: .refused, title: "Scene \(scene) wasn't changed.", message: text(for: error) + " Nothing was written.", stepLines: [], offersRefresh: false)
+  }
+
+  /// What an error from a call says, in words.
+  private static func text(for error: any Error) -> String {
+    guard let error = error as? ConnectionError else { return AppErrorText.message(for: error) }
+    switch error {
+    case .noPathReached: return "The service couldn't be reached."
+    case .unauthorized: return "The service refused this device's credential. Pair this device again."
+    case .forbidden: return "This device isn't allowed to change scenes. It needs the admin credential."
+    case .unsupported: return "This connection can't change scenes."
+    case .interrupted, .badResponse: return "The connection was lost."
+    case .modemUnavailable: return "The service can't reach its modem right now."
+    case .invalidScene: return "That isn't a scene the service can change."
+    case .invalidMembership: return "The service refused that change to the scene's members."
+    case .invalidBody: return "The service couldn't read the request."
+    case .idempotencyKeyReused: return "The service already used that request's key for a different request."
+    case .outcomeUnknown: return "The service couldn't finish the request."
+    case let .rejected(code, _): return "The service refused the request (\(code))."
+    }
+  }
+}
