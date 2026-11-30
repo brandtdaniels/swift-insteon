@@ -362,7 +362,7 @@ extension DatabaseLinkingTests {
     #expect(result.isComplete == false)
     #expect(result.isUnverified == true)
     // The result says why the reading did not finish.
-    #expect(result.readingFailure?.isEmpty == false)
+    #expect(result.readingFailure == "the connection to the modem closed")
 
   }
 
@@ -393,6 +393,116 @@ extension DatabaseLinkingTests {
     #expect(error?.cause is CancellationError)
     #expect(error?.result.steps.map { $0.outcome } == [.written, .written, .written])
     #expect(error?.result.isModemChecked == false)
+
+  }
+
+  @Test func keepsARealFailureWhenTheRequestWasCanceledAfterItBecauseOnlyACancellationIsACancellation() async throws {
+
+    let modem: InMemoryModem = await partlyLinked()
+    let linking: DeviceLinkingCoordinator = network(modem).linking
+    let plan: DatabaseLinkPlan = try await linking.planDatabaseLink(device)
+    let reads: Counter = Counter()
+    let box: TaskBox = TaskBox()
+
+    // The final reading fails for a real reason, and the request is canceled as it does.
+    await modem.setBeforeOperation { (operation: InMemoryModem.Operation) async throws -> Void in
+
+      if case .readModemDatabase = operation, await reads.next() == 2 {
+
+        await box.cancel()
+
+        throw ModemError.connectionClosed
+
+      }
+
+    }
+
+    let running = Task { () async throws -> DatabaseLinkResult in try await linking.apply(plan) }
+
+    await box.set(running)
+
+    let result: DatabaseLinkResult = try await running.value
+
+    #expect(result.isUnverified)
+    #expect(result.readingFailure == "the connection to the modem closed")
+
+  }
+
+  @Test func saysTheDeviceWasNotReadAgainWhenTheReadFailedForAReasonThatIsNotTheDevices() async throws {
+
+    let memory: InMemoryModem = await partlyLinked()
+    let damaging: DamagingModem = DamagingModem(memory)
+    let linking: DeviceLinkingCoordinator = DeviceNetwork(modem: damaging, catalog: DatabaseLinkingExample.catalog, clock: clock).linking
+    let plan: DatabaseLinkPlan = try await linking.planDatabaseLink(device)
+
+    // The device's database is read before the steps, and the final read fails because the connection closed.
+    await damaging.setFailingDatabaseReads([nil, ModemError.connectionClosed], of: device)
+
+    let result: DatabaseLinkResult = try await linking.apply(plan)
+
+    #expect(result.deviceCheck == .notRead)
+    #expect(result.isUnverified)
+    #expect(!result.isComplete)
+    #expect(result.readingFailure == "the connection to the modem closed")
+
+  }
+
+  @Test func neverPutsTheTextOfAnErrorItDoesNotKnowInTheReadingFailure() async throws {
+
+    struct Odd: Error, CustomStringConvertible { var description: String { "1A.2B.3C secret" } }
+
+    let modem: InMemoryModem = await partlyLinked()
+    let linking: DeviceLinkingCoordinator = network(modem).linking
+    let plan: DatabaseLinkPlan = try await linking.planDatabaseLink(device)
+    let reads: Counter = Counter()
+
+    await modem.setBeforeOperation { (operation: InMemoryModem.Operation) async throws -> Void in
+
+      if case .readModemDatabase = operation, await reads.next() == 2 {
+
+        throw Odd()
+
+      }
+
+    }
+
+    let result: DatabaseLinkResult = try await linking.apply(plan)
+
+    #expect(result.readingFailure == "an error this package doesn't describe")
+
+  }
+
+  @Test func forgetsTheModemsCopyTooWhenTheDevicesDatabaseDoesntReadWholeBeforeTheSteps() async throws {
+
+    let modem: InMemoryModem = await partlyLinked()
+    let network: DeviceNetwork = network(modem)
+    let linking: DeviceLinkingCoordinator = network.linking
+    let plan: DatabaseLinkPlan = try await linking.planDatabaseLink(device)
+
+    _ = try await network.cache.modemRecords()
+
+    // A record of the device's database arrives with a failed checksum, so the device's database can't be trusted.
+    await modem.setDamaged(true, record: 0x0FFF, of: device)
+
+    let error: DatabaseLinkRefusal? = await #expect(throws: DatabaseLinkRefusal.self) {
+
+      try await linking.apply(plan)
+
+    }
+
+    guard case .damagedRecords? = error else {
+
+      Issue.record("expected damagedRecords, got \(String(describing: error))")
+
+      return
+
+    }
+
+    let reads: Int = await modem.modemDatabaseReads
+
+    _ = try await network.cache.modemRecords()
+
+    #expect(await modem.modemDatabaseReads == reads + 1)
 
   }
 
@@ -439,9 +549,6 @@ extension DatabaseLinkingTests {
     _ = try await network.allLinkDatabase(of: device)
     _ = try await network.cache.modemRecords()
 
-    let deviceReads: Int = await modem.databaseReads[device] ?? 0
-    let modemReads: Int = await modem.modemDatabaseReads
-
     await modem.setModemRecords([controller(0x07, naming: DatabaseLinkingExample.lamp)])
 
     await #expect(throws: DatabaseLinkRefusal.self) {
@@ -457,13 +564,11 @@ extension DatabaseLinkingTests {
 
     // The device's copy is kept: it was as the plan read it.
     #expect(await modem.databaseReads[device] == afterDeviceReads)
-    _ = deviceReads
 
     _ = try await network.cache.modemRecords()
 
     // The modem's copy was forgotten, so the modem is read again.
     #expect(await modem.modemDatabaseReads == afterModemReads + 1)
-    _ = modemReads
 
   }
 

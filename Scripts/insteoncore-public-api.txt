@@ -53,6 +53,7 @@ case DatabaseLinkRefusal.unknownLinkDataByte(_:name:)
 case DatabaseLinkRefusal.unsupportedEngine(_:_:)
 case DatabaseLinkRefusal.wouldOverwriteRecord(_:memoryAddress:)
 case DatabaseLinkResult.DeviceCheck.checked
+case DatabaseLinkResult.DeviceCheck.notRead
 case DatabaseLinkResult.DeviceCheck.rejectsModemAfterUnlinking
 case DatabaseLinkResult.DeviceCheck.unanswered
 case DatabaseLinkStep.Kind.addDeviceRecord
@@ -1476,6 +1477,7 @@ var SceneMembershipResult.isUnverified
 var SceneMembershipResult.madeSteps
 var SceneMembershipResult.mismatches
 var SceneMembershipResult.plan
+var SceneMembershipResult.readingFailure
 var SceneMembershipResult.steps
 var SceneMembershipResult.unmadeSteps
 var SceneMembershipSlotChanged.description

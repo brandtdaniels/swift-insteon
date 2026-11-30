@@ -774,7 +774,7 @@ extension DeviceLinkingCoordinator {
 
     } catch {
 
-      await network.forgetStaleCopies(ofDevice: device, isModemStale: false)
+      await network.forgetStaleCopies(ofDevice: device, isModemStale: true)
 
       throw error
 
@@ -933,18 +933,19 @@ extension DeviceLinkingCoordinator {
 
     let verification: Verification = await Self.runToEnd { () async -> Verification in await coordinator.verify(plan, results: steps) }
 
-    // A cancellation that reached the reading is still a cancellation. Any other read that fails after the writes is not
-    // what stopped them: the result says what was gathered and why, and whether every step was made says whether the
-    // writes are unverified (``DatabaseLinkResult/isUnverified``) or incomplete.
-    if let failure = verification.failure, failure is CancellationError || Task.isCancelled {
+    // A cancellation that reached the reading is still a cancellation, and nothing else is: a read that fails for another
+    // reason after the writes is not what stopped them, whether or not the request was canceled afterward. The result says
+    // what was gathered and why, and whether every step was made says whether the writes are unverified
+    // (``DatabaseLinkResult/isUnverified``) or incomplete.
+    if let cancellation = verification.failure as? CancellationError {
 
-      interruption = interruption ?? CancellationError()
+      interruption = interruption ?? cancellation
 
     }
 
     var result = DatabaseLinkResult(plan: plan, steps: results, mismatches: verification.mismatches, deviceCheck: verification.deviceCheck, isModemChecked: verification.isModemChecked)
 
-    result.readingFailure = verification.failure.map { (error: any Error) -> String in InsteonErrorDescription.message(for: error) ?? "\(error)" }
+    result.readingFailure = verification.failure.map(Self.readingFailureText)
 
     if let interruption {
 
@@ -1016,11 +1017,30 @@ extension DeviceLinkingCoordinator {
 
     var mismatches: [DatabaseMismatch] = []
 
-    var deviceCheck: DatabaseLinkResult.DeviceCheck = .unanswered
+    var deviceCheck: DatabaseLinkResult.DeviceCheck = .notRead
 
     var isModemChecked: Bool = false
 
     var failure: (any Error)?
+
+  }
+
+  /// Why a read after the steps failed, in a fixed phrase for each kind of error: never the error's own text, which can
+  /// carry an address.
+  static func readingFailureText(_ error: any Error) -> String {
+
+    switch error as? ModemError {
+    case .deviceTimedOut?, .timedOut?:
+      "a device or the modem did not answer"
+    case .connectionClosed?:
+      "the connection to the modem closed"
+    case .deviceRejected?:
+      "a device rejected a request"
+    case .rejected?:
+      "the modem refused a request"
+    case nil:
+      error is CancellationError ? "the request was canceled" : "an error this package doesn't describe"
+    }
 
   }
 

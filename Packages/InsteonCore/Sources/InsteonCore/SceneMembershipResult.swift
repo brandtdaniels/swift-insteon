@@ -123,6 +123,10 @@ public struct SceneMembershipResult: Hashable, Sendable {
   /// Whether the modem's database was read again and compared.
   public var isModemChecked: Bool
 
+  /// Why reading the databases again after the steps didn't finish, when a read failed, in words that carry no address
+  /// or credential. `nil` when the reading finished, or when only a device didn't answer.
+  public var readingFailure: String?
+
   /// What reading the databases the steps changed into the network's copies found, or `nil` when no step was tried and
   /// so nothing was forgotten.
   public var cacheReload: SceneMembershipCacheReload?

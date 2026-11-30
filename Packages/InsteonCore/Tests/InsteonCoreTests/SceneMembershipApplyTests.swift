@@ -882,6 +882,7 @@ struct SceneMembershipApplyTests {
 
     #expect(result.isUnverified)
     #expect(!result.isComplete)
+    #expect(result.readingFailure == "the connection to the modem closed")
   }
 
   @Test func throwsCancellationWhenTheFinalReadIsCanceledAfterEveryStepWasMade() async throws {

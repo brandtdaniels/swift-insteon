@@ -86,6 +86,13 @@ extension DeviceLinkingCoordinator {
 
       } catch let interrupted as SceneMembershipInterrupted {
 
+        // A stale plan found while the steps stopped is as stale as one refused outright.
+        if case let SceneMembershipRefusal.planStale(device) = interrupted.cause {
+
+          await self.network.forgetStaleCopies(ofDevice: device, isModemStale: device == nil)
+
+        }
+
         throw SceneMembershipInterrupted(result: await self.finish(interrupted.result), cause: interrupted.cause)
 
       } catch let refusal as SceneMembershipRefusal {
@@ -567,18 +574,20 @@ extension DeviceLinkingCoordinator {
       let steps: [SceneMembershipResult.StepResult] = results
 
       verification = await Self.runToEnd { () async -> Verification in await coordinator.verify(plan, reading: reading, results: steps) }
-      // A cancellation that reached the reading is still a cancellation. Any other read that fails after the steps is not
-      // what stopped them: the result keeps what was gathered, and whether every step was made says whether it is
-      // unverified or incomplete.
-      if let failure = verification.failure, failure is CancellationError || Task.isCancelled {
+      // A cancellation that reached the reading is still a cancellation, and nothing else is: a read that fails for another
+      // reason after the steps is not what stopped them, whether or not the request was canceled afterward. The result
+      // keeps what was gathered and why, and whether every step was made says whether it is unverified or incomplete.
+      if let cancellation = verification.failure as? CancellationError {
 
-        interruption = interruption ?? CancellationError()
+        interruption = interruption ?? cancellation
 
       }
 
     }
 
-    let result = SceneMembershipResult(plan: plan, steps: results, mismatches: verification.mismatches, deviceChecks: verification.deviceChecks, isModemChecked: verification.isModemChecked)
+    var result = SceneMembershipResult(plan: plan, steps: results, mismatches: verification.mismatches, deviceChecks: verification.deviceChecks, isModemChecked: verification.isModemChecked)
+
+    result.readingFailure = verification.failure.map(Self.readingFailureText)
 
     if let interruption {
 

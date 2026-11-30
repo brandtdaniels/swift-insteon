@@ -431,6 +431,10 @@ public struct DatabaseLinkResult: Hashable, Sendable {
     /// again, so the device's database wasn't compared.
     case unanswered
 
+    /// The device's database wasn't read again because a read failed for a reason that isn't the device's, such as the
+    /// connection closing, so it wasn't compared. It says nothing about whether the device answered.
+    case notRead
+
   }
 
   /// What reading the device's database again afterward found.
@@ -440,8 +444,8 @@ public struct DatabaseLinkResult: Hashable, Sendable {
   /// didn't reach it says `false`.
   public var isModemChecked: Bool = true
 
-  /// Why reading the databases again after the steps didn't finish, when a read failed: the error's description, which
-  /// may carry an address. `nil` when the reading finished, or when only a device didn't answer.
+  /// Why reading the databases again after the steps didn't finish, when a read failed, in words that carry no address or
+  /// credential. `nil` when the reading finished, or when only a device didn't answer.
   public var readingFailure: String?
 
   /// What reading the databases the steps changed into the network's copies found, or `nil` when no
@@ -452,7 +456,7 @@ public struct DatabaseLinkResult: Hashable, Sendable {
   /// unlinking an i2CS device, the modem's did and the device rejects the modem.
   public var isComplete: Bool {
 
-    steps.allSatisfy(\.outcome.isDone) && mismatches.isEmpty && isModemChecked && deviceCheck != .unanswered
+    steps.allSatisfy(\.outcome.isDone) && mismatches.isEmpty && isModemChecked && (deviceCheck == .checked || deviceCheck == .rejectsModemAfterUnlinking)
 
   }
 
