@@ -356,6 +356,10 @@ extension ScenesScreen where Network: DeviceQuerying & DeviceCommanding {
     guard let current = members(of: row.id) else { return nil }
     return SceneEditorScreen(
       network: networkForEditing, scene: row.id, members: current, unavailableReason: row.editNote,
-      reload: { [weak self] in await self?.load() }, refresh: { [weak self] in await self?.refresh() })
+      reload: { [weak self] in await self?.load() },
+      refresh: { [weak self] in
+        await self?.refresh()
+        return self?.failure
+      })
   }
 }

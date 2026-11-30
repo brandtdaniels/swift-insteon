@@ -64,7 +64,7 @@ public struct SceneEditorView<Network: SceneManaging & DeviceQuerying & DeviceCo
   private var editing: some View {
     List {
       if let notice = screen.notice { Section { Text(notice).foregroundStyle(.red) } }
-      Section("Members") {
+      Section {
         if screen.members.isEmpty { Text("No members yet.").foregroundStyle(.secondary) }
         ForEach(screen.members) { member in
           HStack {
@@ -76,6 +76,8 @@ public struct SceneEditorView<Network: SceneManaging & DeviceQuerying & DeviceCo
             Button(member.isRemoved ? "Keep" : "Remove") { screen.toggleRemoval(of: member.id) }.buttonStyle(.borderless)
           }
         }
+      } header: {
+        Text(screen.membersAreStale ? "Members (may be out of date)" : "Members")
       }
       if !screen.additions.isEmpty {
         Section("To add") {

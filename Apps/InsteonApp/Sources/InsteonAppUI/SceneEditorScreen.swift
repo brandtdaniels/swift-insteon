@@ -158,6 +158,8 @@ public final class SceneEditorScreen<Network: SceneManaging & DeviceQuerying & D
   public private(set) var result: EditResult?
   /// What last went wrong that didn't end the editor, or `nil`.
   public private(set) var notice: String?
+  /// Whether the members shown may be out of date: the scenes couldn't be read again after a refresh was asked for.
+  public private(set) var membersAreStale = false
 
   private var allDevices: [EditorDevice] = []
   private var names: [InsteonAddress: String] = [:]
@@ -168,7 +170,7 @@ public final class SceneEditorScreen<Network: SceneManaging & DeviceQuerying & D
   private let network: Network
   private let scene: Int
   private let reload: @MainActor @Sendable () async -> Void
-  private let refresh: @MainActor @Sendable () async -> Void
+  private let refresh: @MainActor @Sendable () async -> String?
 
   /// Whether the sheet must stay open: a plan is being made or the records are being written.
   public var blocksDismissal: Bool { phase.blocksDismissal }
@@ -187,10 +189,10 @@ public final class SceneEditorScreen<Network: SceneManaging & DeviceQuerying & D
   ///   - members: The scene's members as the scenes list shows them.
   ///   - unavailableReason: Why the network can't change scenes, or `nil`.
   ///   - reload: Shows the scenes list again, after an apply that may have written.
-  ///   - refresh: Has the service read the ALL-Link databases from the hardware.
+  ///   - refresh: Has the service read the ALL-Link databases from the hardware, and answers why it couldn't, or `nil`.
   public init(
     network: Network, scene: Int, members: [SceneList.Member], unavailableReason: String?,
-    reload: @escaping @MainActor @Sendable () async -> Void, refresh: @escaping @MainActor @Sendable () async -> Void
+    reload: @escaping @MainActor @Sendable () async -> Void, refresh: @escaping @MainActor @Sendable () async -> String?
   ) {
     self.network = network
     self.scene = scene
@@ -286,7 +288,11 @@ public final class SceneEditorScreen<Network: SceneManaging & DeviceQuerying & D
       }
     case .refresh:
       phase = .planning
-      await refresh()
+      if let failure = await refresh() {
+        notice = "The scenes couldn't be read again. \(failure)"
+        phase = .reviewing
+        return
+      }
     }
     phase = .editing
     await plan()
@@ -345,18 +351,28 @@ public final class SceneEditorScreen<Network: SceneManaging & DeviceQuerying & D
     if result?.mayHaveWritten == true { await reload() }
   }
 
-  /// Has the service read the databases, then returns to choosing from what it found.
+  /// Has the service read the databases, then returns to choosing from what it found. When the read fails, the editor
+  /// says so and marks the members it shows as possibly out of date, and it claims no refresh.
   public func refreshAndEditAgain() async {
-    await refresh()
-    if let list = try? await network.scenes(), let found = list.scenes.first(where: { $0.number == scene }) {
-      members = found.members.map { EditorMemberRow(id: $0.address, title: names[$0.address] ?? $0.address.description, detail: Self.detail($0), isRemoved: false) }
+    guard phase == .finished else { return }
+    var failure = await refresh()
+    if failure == nil {
+      do {
+        let list = try await network.scenes()
+        if let found = list.scenes.first(where: { $0.number == scene }) {
+          members = found.members.map { EditorMemberRow(id: $0.address, title: names[$0.address] ?? $0.address.description, detail: Self.detail($0), isRemoved: false) }
+        }
+      } catch {
+        failure = Self.text(for: error)
+      }
     }
     additions = []
     review = nil
     plan = nil
     result = nil
     consentGiven = false
-    notice = nil
+    membersAreStale = failure != nil
+    notice = failure.map { "The scenes couldn't be read again, so the members below may be out of date. \($0)" }
     phase = .editing
   }
 

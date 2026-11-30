@@ -17,6 +17,8 @@ struct SceneEditorScreenTests {
   private final class Hooks: @unchecked Sendable {
     private let lock = NSLock()
     private var log: [String] = []
+    /// What the refresh says when it fails, or `nil` when it works.
+    var refreshFailure: String?
     func note(_ name: String) { lock.lock(); log.append(name); lock.unlock() }
     var calls: [String] { lock.lock(); defer { lock.unlock() }; return log }
   }
@@ -26,7 +28,7 @@ struct SceneEditorScreenTests {
     let hooks = Hooks()
     let screen = SceneEditorScreen(
       network: network, scene: 3, members: SceneFixtures.evening.members, unavailableReason: unavailable,
-      reload: { hooks.note("reload") }, refresh: { hooks.note("refresh") })
+      reload: { hooks.note("reload") }, refresh: { hooks.note("refresh"); return hooks.refreshFailure })
     await screen.load()
     return (screen, hooks)
   }
@@ -47,7 +49,7 @@ struct SceneEditorScreenTests {
   @Test func aDeviceListThatCannotBeReadSaysSoAndOffersNothing() async {
     let network = ScriptedEditorNetwork()
     let hooks = Hooks()
-    let screen = SceneEditorScreen(network: FailingDevices(), scene: 3, members: [], unavailableReason: nil, reload: { hooks.note("reload") }, refresh: {})
+    let screen = SceneEditorScreen(network: FailingDevices(), scene: 3, members: [], unavailableReason: nil, reload: { hooks.note("reload") }, refresh: { nil })
 
     await screen.load()
 
@@ -451,6 +453,86 @@ struct SceneEditorScreenTests {
     #expect(screen.phase == .editing && screen.result == nil && screen.review == nil && !screen.consentGiven)
   }
 
+  @Test func refreshingBeforeAnApplyHasEndedDoesNothing() async {
+    let (screen, hooks) = await editor()
+
+    await screen.refreshAndEditAgain()
+
+    #expect(hooks.calls.isEmpty)
+  }
+
+  @Test func aRefreshThatFailsIsShownTheOldMembersAreMarkedStaleAndNoRefreshIsClaimed() async throws {
+    let network = ScriptedEditorNetwork()
+    await network.queuePlan(.success(Fixtures.applicable))
+    await network.setApply(.success(Fixtures.outcome(.incomplete, steps: [.written, .unanswered, .notReached, .notReached])))
+    let (screen, hooks) = await editor(network)
+    hooks.refreshFailure = "The service couldn't be reached."
+    screen.add(Fixtures.outlet)
+    await screen.plan()
+    screen.setConsent(true)
+    await screen.apply()
+
+    await screen.refreshAndEditAgain()
+
+    #expect(screen.phase == .editing)
+    #expect(screen.membersAreStale)
+    #expect(screen.notice == "The scenes couldn't be read again, so the members below may be out of date. The service couldn't be reached.")
+    #expect(screen.members.map(\.id) == [Fixtures.lamp, Fixtures.ceiling])
+    #expect(await network.calls.filter { $0 == "scenes" }.isEmpty)
+  }
+
+  @Test func aScenesReadThatFailsAfterTheRefreshAlsoLeavesTheMembersStale() async throws {
+    let network = ScriptedEditorNetwork()
+    await network.queuePlan(.success(Fixtures.applicable))
+    await network.setApply(.success(Fixtures.outcome(.incomplete, steps: [.written, .unanswered, .notReached, .notReached])))
+    await network.setScenes(.failure(ServiceControlError.busy))
+    let (screen, hooks) = await editor(network)
+    screen.add(Fixtures.outlet)
+    await screen.plan()
+    screen.setConsent(true)
+    await screen.apply()
+
+    await screen.refreshAndEditAgain()
+
+    #expect(hooks.calls == ["reload", "refresh"])
+    #expect(screen.membersAreStale)
+    #expect(screen.notice == "The scenes couldn't be read again, so the members below may be out of date. The service is busy with another request. Try again.")
+  }
+
+  @Test func aRefreshThatWorksUpdatesTheMembersAndClearsTheStaleMark() async throws {
+    let network = ScriptedEditorNetwork()
+    await network.queuePlan(.success(Fixtures.applicable))
+    await network.setApply(.success(Fixtures.outcome(.incomplete, steps: [.written, .unanswered, .notReached, .notReached])))
+    let changed = SceneList.Scene(number: 3, source: .modem, isWritable: true, members: [SceneFixtures.described], halfLinks: [])
+    await network.setScenes(.success(SceneFixtures.whole([changed])))
+    let (screen, _) = await editor(network)
+    screen.add(Fixtures.outlet)
+    await screen.plan()
+    screen.setConsent(true)
+    await screen.apply()
+
+    await screen.refreshAndEditAgain()
+
+    #expect(!screen.membersAreStale && screen.notice == nil)
+    #expect(screen.members.map(\.id) == [Fixtures.lamp])
+    #expect(screen.phase == .editing)
+  }
+
+  @Test func aRefreshOfferedByAFindingThatFailsStaysOnTheReviewAndDoesNotPlanAgain() async throws {
+    let network = ScriptedEditorNetwork()
+    await network.queuePlan(.success(Fixtures.refused(.databaseNotCached, device: nil)))
+    let (screen, hooks) = await editor(network)
+    hooks.refreshFailure = "The service couldn't be reached."
+    screen.add(Fixtures.outlet)
+    await screen.plan()
+
+    await screen.perform(.refresh)
+
+    #expect(screen.phase == .reviewing)
+    #expect(screen.notice == "The scenes couldn't be read again. The service couldn't be reached.")
+    #expect(await network.plans.count == 1)
+  }
+
   @Test func aCacheThatCouldNotBeReloadedIsMentionedAndOffersRefresh() async {
     let network = ScriptedEditorNetwork()
     await network.queuePlan(.success(Fixtures.applicable))
@@ -717,7 +799,7 @@ struct SceneEditorScreenTests {
     let list = try await network.scenes()
     let scene = try #require(list.scenes.first { $0.number == 20 })
     let hooks = Hooks()
-    let screen = SceneEditorScreen(network: network, scene: 20, members: scene.members, unavailableReason: nil, reload: { hooks.note("reload") }, refresh: {})
+    let screen = SceneEditorScreen(network: network, scene: 20, members: scene.members, unavailableReason: nil, reload: { hooks.note("reload") }, refresh: { nil })
     await screen.load()
 
     screen.add(DemoNetwork.outlet)

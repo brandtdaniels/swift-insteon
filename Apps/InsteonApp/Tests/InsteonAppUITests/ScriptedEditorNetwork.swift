@@ -54,7 +54,9 @@ actor ScriptedEditorNetwork: SceneManaging, DeviceQuerying, DeviceCommanding {
     return CommandReceipt(address: command.address, outcome: .acknowledged, status: nil)
   }
 
-  func scenes() async throws -> SceneList { calls.append("scenes"); return SceneFixtures.whole() }
+  private var scenesResult: Result<SceneList, any Error> = .success(SceneFixtures.whole())
+  func setScenes(_ result: Result<SceneList, any Error>) { scenesResult = result }
+  func scenes() async throws -> SceneList { calls.append("scenes"); return try scenesResult.get() }
   func refreshScenes() async throws -> SceneList { calls.append("refreshScenes"); return SceneFixtures.whole() }
   func runScene(_ number: Int, action: SceneAction, idempotencyKey: String?) async throws -> SceneRunReceipt {
     throw ServiceControlError.unknownScene
