@@ -59,7 +59,7 @@ struct SceneMembershipApplyServiceTests {
   }
 
   private func service(_ modem: any LinkingModem, clock: WallClock, persistence: (any SnapshotPersisting)? = nil) -> InsteonService {
-    let network = DeviceNetwork(modem: modem, catalog: Self.catalog, snapshot: NetworkSnapshot(registry: DeviceRegistrySnapshot(identities: [lamp: identity, fan: identity, keypad: identity])), now: { clock.now })
+    let network = DeviceNetwork(modem: modem, catalog: Self.catalog, snapshot: NetworkSnapshot(registry: DeviceRegistrySnapshot(identities: [lamp: identity, fan: identity, keypad: identity]), devices: [lamp: NetworkDeviceState(engine: .i2cs), fan: NetworkDeviceState(engine: .i2cs), keypad: NetworkDeviceState(engine: .i2cs)]), now: { clock.now })
     return InsteonService(network: network, persistence: persistence, now: { clock.now })
   }
 
@@ -410,7 +410,7 @@ struct SceneMembershipApplyServiceTests {
   @Test func refusesBeforeAnythingIsSentWhileTheModemIsAway() async throws {
     let modem = await modem()
     let away = InsteonService(
-      network: DeviceNetwork(modem: modem, catalog: Self.catalog, snapshot: NetworkSnapshot(registry: DeviceRegistrySnapshot(identities: [lamp: identity]))),
+      network: DeviceNetwork(modem: modem, catalog: Self.catalog, snapshot: NetworkSnapshot(registry: DeviceRegistrySnapshot(identities: [lamp: identity]), devices: [lamp: NetworkDeviceState(engine: .i2cs)])),
       opener: AwayOpener()
     )
     let id = "sha256:" + String(repeating: "a", count: 64)

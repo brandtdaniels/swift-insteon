@@ -16,9 +16,10 @@ struct SceneRefreshTests {
   let keypad = InsteonAddress(0x4D, 0x5E, 0x6F)
   let identity = ReportedIdentity(category: 1, subcategory: 125, firmwareVersion: 69)
 
-  private func network(_ modem: InMemoryModem, knowing devices: [InsteonAddress]) -> DeviceNetwork {
+  private func network(_ modem: InMemoryModem, knowing devices: [InsteonAddress], engine: InsteonEngine? = nil) -> DeviceNetwork {
     let identities = Dictionary(uniqueKeysWithValues: devices.map { ($0, identity) })
-    return DeviceNetwork(modem: modem, catalog: nil, snapshot: NetworkSnapshot(registry: DeviceRegistrySnapshot(identities: identities)), now: { Date(timeIntervalSince1970: 1_800_000_000) })
+    let states = Dictionary(uniqueKeysWithValues: devices.map { ($0, NetworkDeviceState(engine: engine)) })
+    return DeviceNetwork(modem: modem, catalog: nil, snapshot: NetworkSnapshot(registry: DeviceRegistrySnapshot(identities: identities), devices: states), now: { Date(timeIntervalSince1970: 1_800_000_000) })
   }
 
   /// A modem whose scene 3 has the lamp as a member, with both halves of the link in place.
@@ -71,7 +72,7 @@ struct SceneRefreshTests {
 
   @Test func writesNothingToAnyDeviceOrTheModem() async throws {
     let modem = await modemWithOneScene()
-    let service = InsteonService(network: network(modem, knowing: [lamp, keypad]))
+    let service = InsteonService(network: network(modem, knowing: [lamp, keypad], engine: .i2))
 
     _ = try await service.refreshScenes()
 
@@ -275,7 +276,7 @@ struct SceneRefreshTests {
       if case let .standardRequest(message) = operation, message.destination == lamp { withUnsafeCurrentTask { $0?.cancel() } }
     }
     let store = RecordingStore()
-    let service = InsteonService(network: network(modem, knowing: [lamp, keypad]), persistence: NetworkSnapshotPersistence(store: store))
+    let service = InsteonService(network: network(modem, knowing: [lamp, keypad], engine: .i2), persistence: NetworkSnapshotPersistence(store: store))
 
     await #expect(throws: CancellationError.self) { try await service.refreshScenes() }
 
@@ -285,8 +286,9 @@ struct SceneRefreshTests {
     #expect(await service.health().lastHardwareExchange != nil)
   }
 
-  @Test func listsADeviceAsUnreadableWhenItsDatabaseIsDamagedOnBothReads() async throws {
+  @Test func listsAnI2CSDeviceAsUnreadableWhenItsDatabaseIsDamagedOnBothReads() async throws {
     let modem = await modemWithOneScene()
+    await modem.setEngine(.i2cs, of: lamp)
     await modem.setDamaged(true, record: 0x0FFF, of: lamp)
     let service = InsteonService(network: network(modem, knowing: [lamp]))
 
@@ -298,8 +300,24 @@ struct SceneRefreshTests {
     #expect(await modem.databaseReads[lamp] == 2)
   }
 
+  /// A device older than i2CS puts no checksum in D14, so what its records carry there isn't a damaged record.
+  @Test func readsAnI2DeviceWhoseRecordsDoNotCarryAChecksum() async throws {
+    let modem = await modemWithOneScene()
+    await modem.setEngine(.i2, of: lamp)
+    await modem.setDamaged(true, record: 0x0FFF, of: lamp)
+    let service = InsteonService(network: network(modem, knowing: [lamp]))
+
+    let listing = try await service.refreshScenes()
+
+    #expect(listing.unreadable.isEmpty)
+    #expect(listing.isWhole)
+    #expect(listing.scenes.first?.members.map(\.address) == [lamp])
+    #expect(await modem.databaseReads[lamp] == 1)
+  }
+
   @Test func dropsAnEarlierCopyWhenTheDeviceChangedAndNowReadsDamagedTwice() async throws {
     let modem = await modemWithOneScene()
+    await modem.setEngine(.i2cs, of: lamp)
     let service = InsteonService(network: network(modem, knowing: [lamp]))
     #expect(try await service.refreshScenes().unreadable.isEmpty)
 

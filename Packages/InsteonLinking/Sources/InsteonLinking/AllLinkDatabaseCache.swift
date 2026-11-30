@@ -159,11 +159,15 @@ public actor AllLinkDatabaseCache {
   ///   - device: The device whose database to return.
   ///   - beforeReading: Called before the database is read, and not when the copy is handed
   ///     back. Defaults to doing nothing.
+  ///   - engine: The device's engine, if known. Only an i2CS device puts a checksum in D14, so
+  ///     the records of a device of another engine are taken as intact, whatever D14 holds.
+  ///     Defaults to `nil`, which checks every record.
   /// - Returns: The copy, its delta, the device's status and whether the database was read.
   /// - Throws: The modem's errors, such as `ModemError.deviceRejected` from an i2CS device
   ///   that isn't linked to the modem.
   public func database(
     of device: InsteonAddress,
+    engine: InsteonEngine? = nil,
     beforeReading: @Sendable () -> Void = {}
   ) async throws -> AllLinkDatabaseReading {
 
@@ -180,7 +184,19 @@ public actor AllLinkDatabaseCache {
 
     beforeReading()
 
-    let records = try await modem.readAllLinkDatabase(of: device, timeout: timeout)
+    var records = try await modem.readAllLinkDatabase(of: device, timeout: timeout)
+
+    if let engine, engine != .i2cs {
+
+      // An older device sends no checksum, so what D14 holds isn't one to check.
+      for index in records.indices {
+
+        records[index].hasIntactChecksum = true
+
+      }
+
+    }
+
     let copy = AllLinkDatabaseCopy(delta: delta, records: records)
 
     // A record that failed its checksum may have been damaged on the way, so the copy is

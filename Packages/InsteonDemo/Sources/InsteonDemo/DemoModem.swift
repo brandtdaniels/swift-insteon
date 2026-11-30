@@ -129,6 +129,10 @@ actor DemoModem: LinkingModem {
     case 0x13, 0x14:
       levels[device] = 0x00
 
+    case 0x0D:
+      // Get Insteon Engine Version's acknowledgment carries the engine in cmd2, and the demo's devices are i2CS.
+      return acknowledgment(from: device, Command(command1: 0x0D, command2: InsteonEngine.i2cs.rawValue))
+
     case 0x19:
       // A status request's acknowledgment carries the database delta in cmd1 and the level in cmd2.
       return acknowledgment(from: device, Command(command1: 0x00, command2: levels[device] ?? 0x00))

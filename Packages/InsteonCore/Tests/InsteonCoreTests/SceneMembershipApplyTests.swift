@@ -20,7 +20,9 @@ struct SceneMembershipApplyTests {
   let stranger = InsteonAddress(0x7A, 0x8B, 0x9C)
   let identity = ReportedIdentity(category: 0x01, subcategory: 0x7D, firmwareVersion: 0x45)
 
-  private static let catalog: DeviceCatalog = {
+  private static let catalog: DeviceCatalog = catalog(engine: .i2cs)
+
+  private static func catalog(engine: InsteonEngine) -> DeviceCatalog {
     let load = GroupType(
       name: "load",
       label: "Load",
@@ -35,12 +37,12 @@ struct SceneMembershipApplyTests {
       model: "9001",
       name: "Example Dimmer",
       identities: [DeviceIdentity(category: 0x01, subcategory: 0x7D)],
-      engines: [DeviceEngine(engine: .i2cs, category: 0x01, subcategory: 0x7D)],
+      engines: [DeviceEngine(engine: engine, category: 0x01, subcategory: 0x7D)],
       commandSets: [CommandSetEntry(commandSet: "madeUpDimmer", category: 0x01, subcategory: 0x7D)],
       groups: [.init(number: 1, name: "Load", role: .responder, type: "load")]
     )
     return DeviceCatalog(profiles: [profile], commandSets: [CommandSet(id: "madeUpDimmer", name: "Made-Up Dimmer", summary: "A made-up command set.", groupTypes: [load])])
-  }()
+  }
 
   // MARK: Setup
 
@@ -61,8 +63,9 @@ struct SceneMembershipApplyTests {
     return modem
   }
 
-  private func network(_ modem: any LinkingModem) -> DeviceNetwork {
-    DeviceNetwork(modem: modem, catalog: Self.catalog, snapshot: NetworkSnapshot(registry: DeviceRegistrySnapshot(identities: [lamp: identity, fan: identity, stranger: identity])), clock: TestClock())
+  private func network(_ modem: any LinkingModem, engine: InsteonEngine? = nil) -> DeviceNetwork {
+    let states = Dictionary(uniqueKeysWithValues: [lamp, fan, stranger].map { ($0, NetworkDeviceState(engine: engine)) })
+    return DeviceNetwork(modem: modem, catalog: engine == .i2 ? Self.catalog(engine: .i2) : Self.catalog, snapshot: NetworkSnapshot(registry: DeviceRegistrySnapshot(identities: [lamp: identity, fan: identity, stranger: identity]), devices: states), clock: TestClock())
   }
 
   private func plan(_ change: SceneMembershipChange, on network: DeviceNetwork) async throws -> SceneMembershipPlan {
@@ -489,6 +492,19 @@ struct SceneMembershipApplyTests {
 
     #expect(error == .planStale(lamp))
     #expect(await modem.writes.isEmpty)
+  }
+
+  /// A device older than i2CS puts no checksum in D14, so what its records carry there isn't a damaged record.
+  @Test func writesWhenAnI2DevicesRecordsDoNotCarryAChecksum() async throws {
+    let modem = await modem()
+    let network = network(modem, engine: .i2)
+    let plan = try await plan(add(lamp), on: network)
+    await modem.setDamaged(true, record: 0x0FFF, of: lamp)
+
+    let result = try await network.linking.apply(plan, consent: consent(plan))
+
+    #expect(!(await modem.writes.isEmpty))
+    #expect(result.isComplete)
   }
 
   @Test func passesOnADeviceThatDoesNotAnswerTheReadBeforeAnythingIsWritten() async throws {

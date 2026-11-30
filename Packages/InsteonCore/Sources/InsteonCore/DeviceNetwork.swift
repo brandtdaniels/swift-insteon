@@ -307,6 +307,19 @@ public actor DeviceNetwork {
 
   }
 
+  /// The engine a device reported, or the registry holds for it, or `nil` when neither does.
+  private func knownEngine(of device: InsteonAddress) async -> InsteonEngine? {
+
+    if let engine = devices[device]?.engine {
+
+      return engine
+
+    }
+
+    return await registry.device(device)?.info.engine
+
+  }
+
   /// A device's ALL-Link database as the cache holds it, the way
   /// ``allLinkDatabase(of:beforeReading:)`` returns it.
   func databaseCopy(
@@ -314,7 +327,8 @@ public actor DeviceNetwork {
     beforeReading: @Sendable () -> Void = {}
   ) async throws -> AllLinkDatabaseCopy {
 
-    let reading: AllLinkDatabaseReading = try await cache.database(of: device, beforeReading: beforeReading)
+    let engine: InsteonEngine? = await knownEngine(of: device)
+    let reading: AllLinkDatabaseReading = try await cache.database(of: device, engine: engine, beforeReading: beforeReading)
 
     devices[device, default: NetworkDeviceState()].level = reading.status
     markSeen(device)
