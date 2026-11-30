@@ -777,6 +777,24 @@ struct SceneMembershipApplyServiceTests {
     #expect(application.result.mismatches.first?.mismatch.found?.address == keypad)
   }
 
+  @Test func spendsThePlanWhateverTheErrorAfterTheFirstStepSoARetryCanNeverWriteTheSameStepsAgain() async throws {
+    struct Surprise: Error {}
+    let (service, modem, plan, _) = try await planned()
+    await modem.setBeforeOperation { operation in
+      // An error of a kind nothing here names, thrown after the lamp's two device steps were written.
+      if Self.isAddingModemRecord(operation) { throw Surprise() }
+    }
+
+    let application = try await service.applySceneMembership(scene: 4, planId: plan.id, consent: consent(plan))
+    await modem.setBeforeOperation(nil)
+
+    #expect(application.result.madeSteps.count == 2)
+    #expect(application.outcome == .incomplete)
+    let writes = await modem.writes.count
+    await #expect(throws: ServiceControlError.planAlreadyApplied) { try await service.applySceneMembership(scene: 4, planId: plan.id, consent: consent(plan)) }
+    #expect(await modem.writes.count == writes)
+  }
+
   @Test func publishesAChangeThatSaysTheScenesMembersMayHaveChangedWhenAStepFailedAfterWriting() async throws {
     let (service, modem, plan, _) = try await planned()
     let events = await service.events()
