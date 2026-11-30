@@ -191,10 +191,10 @@ struct SceneMembershipApplyServiceTests {
 
     await #expect(throws: ServiceControlError.planStale) { try await service.applySceneMembership(scene: 4, planId: plan.id, consent: consent(plan)) }
 
-    // The next thing published is the scene's run, not a change.
-    _ = try await service.runScene(SceneCommand(number: 3, action: .on))
+    // The next thing published is the status read's completion, not a change.
+    _ = try await service.execute(ServiceCommand(address: lamp, action: .status))
     var reader = events.makeAsyncIterator()
-    guard case .scene? = try await reader.next() else { Issue.record("expected the run's event first"); return }
+    guard case .commandCompleted? = try await reader.next() else { Issue.record("expected the command's event first"); return }
   }
 
   // MARK: Consent
@@ -214,7 +214,7 @@ struct SceneMembershipApplyServiceTests {
     let (service, modem, plan, _) = try await planned()
     let before = (await modem.writes.count, await modem.databaseReads[lamp])
 
-    for fingerprint in ["sha256:" + String(repeating: "0", count: 64), "", plan.id + "x"] {
+    for fingerprint in ["sha256:" + String(repeating: "0", count: 64), plan.id + "x"] {
       await #expect(throws: ServiceControlError.consentMismatch) { try await service.applySceneMembership(scene: 4, planId: plan.id, consent: DatabaseLinkConsent(writeLinkRecords: true, readFingerprint: fingerprint)) }
     }
 
@@ -235,6 +235,36 @@ struct SceneMembershipApplyServiceTests {
   }
 
   // MARK: The plan
+
+  @Test func judgesConsentBeforeAnythingAboutThePlanSoARequestThatDidNotAgreeLearnsNothingOfIt() async throws {
+    let (service, _, plan, clock) = try await planned()
+    let other = DatabaseLinkConsent(writeLinkRecords: true, readFingerprint: "sha256:" + String(repeating: "0", count: 64))
+    let unknown = "sha256:" + String(repeating: "c", count: 64)
+    let disagreeing = [DatabaseLinkConsent(writeLinkRecords: false, readFingerprint: plan.id), DatabaseLinkConsent(writeLinkRecords: true, readFingerprint: "")]
+
+    _ = try await service.applySceneMembership(scene: 4, planId: plan.id, consent: consent(plan))
+    for refusal in disagreeing {
+      await #expect(throws: ServiceControlError.consentRequired) { try await service.applySceneMembership(scene: 4, planId: plan.id, consent: refusal) }
+      await #expect(throws: ServiceControlError.consentRequired) { try await service.applySceneMembership(scene: 4, planId: unknown, consent: refusal) }
+    }
+    await #expect(throws: ServiceControlError.consentMismatch) { try await service.applySceneMembership(scene: 4, planId: plan.id, consent: other) }
+    await #expect(throws: ServiceControlError.consentMismatch) { try await service.applySceneMembership(scene: 4, planId: unknown, consent: other) }
+    clock.advance(by: 301)
+    await #expect(throws: ServiceControlError.consentRequired) { try await service.applySceneMembership(scene: 4, planId: plan.id, consent: disagreeing[0]) }
+  }
+
+  @Test func callsAFinalReadThatFailedAfterEveryStepWasMadeAppliedUnverifiedAndNotAnError() async throws {
+    let (service, modem, plan, _) = try await planned()
+    let reads = Counter()
+    await modem.setBeforeOperation { operation in
+      if case .readModemDatabase = operation, await reads.next() == 2 { throw ModemError.connectionClosed }
+    }
+
+    let application = try await service.applySceneMembership(scene: 4, planId: plan.id, consent: consent(plan))
+
+    #expect(application.outcome == .appliedUnverified)
+    #expect(application.interruption == nil)
+  }
 
   @Test func refusesAPlanItNeverMadeAndOneForAnotherScene() async throws {
     let (service, modem, plan, _) = try await planned()

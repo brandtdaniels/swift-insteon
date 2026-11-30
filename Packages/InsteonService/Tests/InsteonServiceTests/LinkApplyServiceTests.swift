@@ -248,6 +248,32 @@ struct LinkApplyServiceTests {
     _ = clock
   }
 
+  @Test func judgesWhetherTheConsentNamesThePlanInTheRequestBeforeLookingAtThePlanOrTheModem() async throws {
+    let (service, _, plan, clock) = try await planned()
+    let id = plan.id ?? ""
+    let other = DatabaseLinkConsent(writeLinkRecords: true, readFingerprint: "sha256:" + String(repeating: "0", count: 64))
+    let unknown = "sha256:" + String(repeating: "c", count: 64)
+
+    // Another plan's fingerprint is a mismatch whether the plan is open, unknown or expired.
+    await #expect(throws: ServiceControlError.consentMismatch) { try await service.applyLink(planId: id, consent: other) }
+    await #expect(throws: ServiceControlError.consentMismatch) { try await service.applyLink(planId: unknown, consent: other) }
+    clock.advance(by: 301)
+    await #expect(throws: ServiceControlError.consentMismatch) { try await service.applyLink(planId: id, consent: other) }
+    await #expect(throws: ServiceControlError.planExpired) { try await service.applyLink(planId: id, consent: consent(plan)) }
+  }
+
+  @Test func tellsARequestThatDidNotAgreeNothingAboutTheModemEither() async throws {
+    let modem = await modem()
+    let away = InsteonService(
+      network: DeviceNetwork(modem: modem, catalog: Self.catalog, snapshot: NetworkSnapshot(registry: DeviceRegistrySnapshot(identities: [lamp: identity]))),
+      opener: AwayOpener()
+    )
+    let id = "sha256:" + String(repeating: "a", count: 64)
+
+    await #expect(throws: ServiceControlError.consentRequired) { try await away.applyLink(planId: id, consent: DatabaseLinkConsent(writeLinkRecords: false, readFingerprint: id)) }
+    await #expect(throws: ServiceControlError.consentMismatch) { try await away.applyLink(planId: id, consent: DatabaseLinkConsent(writeLinkRecords: true, readFingerprint: "sha256:" + String(repeating: "b", count: 64))) }
+  }
+
   @Test func forgetsItsCopyOfTheDatabasesWhenAPlanGoesStaleSoThePlanIsNotMadeAgainFromThem() async throws {
     let (service, modem, plan, _) = try await planned()
     await modem.setModemRecords(await modem.modemRecords + [controller(9, naming: InsteonAddress(0x7A, 0x8B, 0x9C))])

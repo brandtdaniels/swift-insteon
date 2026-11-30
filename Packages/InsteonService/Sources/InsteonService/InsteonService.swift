@@ -328,11 +328,13 @@ public actor InsteonService: InsteonServiceAPI {
 
   public func applyLink(planId: String, consent: DatabaseLinkConsent) async throws -> LinkApplication {
     let network = network
+    // Consent is judged first, so a request that never agreed to the writes learns nothing about the plans the service
+    // holds (not that one expired, was used or was never made) or about the modem. It is never implied by who asks. A
+    // plan's identifier is its fingerprint, so whether the consent names it needs no plan.
+    guard consent.writeLinkRecords, !consent.readFingerprint.isEmpty else { throw ServiceControlError.consentRequired }
+    guard consent.readFingerprint == planId else { throw ServiceControlError.consentMismatch }
     guard network.servesDatabases else { throw ServiceControlError.databasesUnavailable }
     if case let .unavailable(cause) = connection { throw ServiceControlError.modemUnavailable(cause) }
-    // Consent is judged first, so a request that never agreed to the writes learns nothing about the plans the service
-    // holds: not that one expired, was used or was never made. It is never implied by who asks.
-    guard consent.writeLinkRecords, !consent.readFingerprint.isEmpty else { throw ServiceControlError.consentRequired }
     guard let plan = linkPlans.open(planId, now: now()) else {
       switch linkPlans.closure(of: planId) {
       case .expired?: throw ServiceControlError.planExpired
@@ -342,8 +344,6 @@ public actor InsteonService: InsteonServiceAPI {
       case nil: throw ServiceControlError.unknownPlan
       }
     }
-    // The fingerprint is compared with the plan's here and again by the coordinator, so no front end can skip it.
-    guard consent.readFingerprint == plan.id else { throw ServiceControlError.consentMismatch }
     guard let core = plan.databasePlan else { throw ServiceControlError.planNotApplicable }
     guard !busy else { throw ServiceControlError.busy }
     busy = true
@@ -445,6 +445,10 @@ public actor InsteonService: InsteonServiceAPI {
 
   public func applySceneMembership(scene: UInt8, planId: String, consent: DatabaseLinkConsent) async throws -> SceneMembershipApplication {
     let network = network
+    // Consent is judged first, so a request that never agreed to the writes learns nothing about the plans the service
+    // holds or about the modem. It is never implied by who asks. A plan's identifier is its fingerprint.
+    guard consent.writeLinkRecords, !consent.readFingerprint.isEmpty else { throw ServiceControlError.consentRequired }
+    guard consent.readFingerprint == planId else { throw ServiceControlError.consentMismatch }
     guard network.servesDatabases else { throw ServiceControlError.databasesUnavailable }
     if case let .unavailable(cause) = connection { throw ServiceControlError.modemUnavailable(cause) }
     keepOpenPlans(adding: nil)
@@ -457,9 +461,7 @@ public actor InsteonService: InsteonServiceAPI {
       case nil: throw ServiceControlError.unknownPlan
       }
     }
-    // Consent is judged here and again by the coordinator, so no front end can skip it. It is never implied by who asks.
-    guard consent.writeLinkRecords else { throw ServiceControlError.consentRequired }
-    guard consent.readFingerprint == plan.fingerprint else { throw ServiceControlError.consentMismatch }
+    // The coordinator judges the consent again, so no front end can skip it.
     guard !busy else { throw ServiceControlError.busy }
     busy = true
     defer { busy = false }

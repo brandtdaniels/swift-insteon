@@ -190,6 +190,21 @@ struct HubProServiceTests {
     }
   }
 
+  @Test func tellsARequestThatDidNotAgreeToAnApplyNothingAboutAHubPro() async throws {
+    let unit = Unit()
+    let service = service(unit)
+    try await running(service) { events in
+      _ = try await next(events) { $0 == .modemReconnected }
+      let id = "sha256:" + String(repeating: "a", count: 64)
+      await #expect(throws: ServiceControlError.consentRequired) {
+        try await service.applyLink(planId: id, consent: DatabaseLinkConsent(writeLinkRecords: false, readFingerprint: id))
+      }
+      await #expect(throws: ServiceControlError.consentRequired) {
+        try await service.applySceneMembership(scene: 4, planId: id, consent: DatabaseLinkConsent(writeLinkRecords: false, readFingerprint: id))
+      }
+    }
+  }
+
   @Test func refusesACommandTheUnitDoesNotListWithoutSendingIt() async throws {
     let unit = Unit()
     await unit.routes.answer("GET /insteon/describe?device=3A.4B.01", with: answerJSON(HubProUnit.describe(device: "3A.4B.01", category: 1, subcategory: 125, firmware: 69, commands: [("StatusRequest", [])])))
