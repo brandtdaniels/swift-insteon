@@ -76,19 +76,19 @@ extension DeviceLinkingCoordinator {
 
     }
 
-    do {
+    // The network's copies are forgotten and read again inside the turn, so no other link or unlink runs beside the
+    // reading. Reading takes no turn of its own, so it can't wait on this one.
+    return try await inTurn(changing: nil) { () async throws -> SceneMembershipResult in
 
-      let result: SceneMembershipResult = try await inTurn(changing: nil) { () async throws -> SceneMembershipResult in
+      do {
 
-        try await self.applyAfterConsent(plan)
+        return await self.finish(try await self.applyAfterConsent(plan))
+
+      } catch let interrupted as SceneMembershipInterrupted {
+
+        throw SceneMembershipInterrupted(result: await self.finish(interrupted.result), cause: interrupted.cause)
 
       }
-
-      return await finish(result)
-
-    } catch let interrupted as SceneMembershipInterrupted {
-
-      throw SceneMembershipInterrupted(result: await finish(interrupted.result), cause: interrupted.cause)
 
     }
 

@@ -238,6 +238,35 @@ struct SceneMembershipApplyTests {
     #expect(after.modemDatabase?.count == (held.modemDatabase?.count ?? 0) + 1)
   }
 
+  @Test func readsTheNetworksCopiesAgainInsideTheLinkingTurnSoNoOtherLinkRunsBesideIt() async throws {
+    let memory = await modem()
+    let network = network(memory)
+    let first = try await plan(add(lamp), on: network)
+    let second = try await plan(add(fan, scene: 5), on: network)
+    let gate = Gate()
+    let reads = Counter()
+    // The modem's database is read before the writes, after them to compare, and then into the network's copies: the third read waits.
+    await memory.setBeforeOperation { operation in
+      if case .readModemDatabase = operation, await reads.next() == 3 { await gate.wait() }
+    }
+    let running = Task { try await network.linking.apply(first, consent: consent(first)) }
+    await gate.waitUntilPaused()
+
+    let other = Task { try await network.linking.apply(second, consent: consent(second)) }
+    var isWaiting = false
+    for _ in 0..<10_000 where !isWaiting {
+      isWaiting = await network.linkingTurns.waitingCount == 1
+      await Task.yield()
+    }
+    await gate.release()
+
+    // The second apply waited for the turn while the first read its copies, and then found the modem's database changed.
+    #expect(isWaiting)
+    #expect(try await running.value.isComplete)
+    let error = await #expect(throws: SceneMembershipRefusal.self) { try await other.value }
+    #expect(error == .planStale(nil))
+  }
+
   // MARK: The network's copies
 
   @Test func readsTheChangedDatabasesIntoTheNetworkAndSaysSo() async throws {
@@ -866,6 +895,23 @@ private final class Moment: @unchecked Sendable {
     get { lock.withLock { date } }
     set { lock.withLock { date = newValue } }
   }
+}
+
+/// Holds one operation until the test releases it.
+private actor Gate {
+  private var isPaused = false
+  private var started: CheckedContinuation<Void, Never>?
+  private var continuation: CheckedContinuation<Void, Never>?
+  func wait() async {
+    await withCheckedContinuation {
+      continuation = $0
+      isPaused = true
+      started?.resume()
+      started = nil
+    }
+  }
+  func waitUntilPaused() async { if !isPaused { await withCheckedContinuation { started = $0 } } }
+  func release() { continuation?.resume(); continuation = nil }
 }
 
 /// Counts calls, from 1.
