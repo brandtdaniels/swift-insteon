@@ -348,18 +348,12 @@ public struct SceneMembershipApplication: Equatable, Sendable {
       let why = result.readingFailure.map { " (\($0))" } ?? ""
       return "Every step was made, but reading the databases again did not finish\(why), so what was written is not confirmed. Nothing says a record is wrong. Refresh the scenes and check them."
     case .incomplete:
-      let found = result.mismatches.count
-      let seen = found == 1 ? "1 record" : "\(found) records"
-      // Every step was made and the reading found nothing wrong because it never finished: say so, and not that it found 0.
-      if made == total, found == 0 {
-        let stopped = interruption == .canceled ? "the request was canceled before reading the databases again finished" : "reading the databases again did not finish"
-        let why = result.readingFailure.map { " (\($0))" } ?? ""
-        return "Every step was made, but \(stopped)\(why), so what was written is not confirmed. Nothing says a record is wrong. Refresh the scenes and check them."
+      let stop: String?
+      switch interruption {
+      case let .failed(detail)?: stop = detail
+      default: stop = nil
       }
-      let first = made == total
-        ? "Every step was made, but reading the databases again found \(seen) other than the steps should have left."
-        : "\(made) of \(total) steps were made and \(total - made) were not (failed or not reached)\(found > 0 ? ", and reading the databases again found \(seen) other than expected" : "")."
-      return first + " `steps` says which, and `mismatches` says what was found. Nothing was undone and no step was repeated beyond its one retry. Refresh the scenes and plan again."
+      return ApplyMessage.incomplete(made: made, total: total, found: result.mismatches.count, isCanceled: interruption == .canceled, stopReason: stop, readingFailure: result.readingFailure, noun: "scenes")
     }
   }
 

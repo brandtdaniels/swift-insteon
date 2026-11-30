@@ -302,14 +302,17 @@ struct LinkApplyServiceTests {
     var result = DatabaseLinkResult(plan: core, steps: core.steps.map { DatabaseLinkResult.StepResult(step: $0, outcome: .written) }, mismatches: [], deviceCheck: .notRead, isModemChecked: false)
     result.readingFailure = "the connection to the modem closed"
 
-    for interruption in [LinkApplication.Interruption.canceled, .failed("The connection to the modem closed.")] {
-      let application = LinkApplication(change: plan.change, planId: plan.id ?? "", result: result, interruption: interruption)
+    let canceled = LinkApplication(change: plan.change, planId: plan.id ?? "", result: result, interruption: .canceled).message ?? ""
+    let failed = LinkApplication(change: plan.change, planId: plan.id ?? "", result: result, interruption: .failed("Step 3 stopped after 2 of 3 steps were made because the connection to the modem closed.")).message ?? ""
 
-      #expect(application.outcome == .incomplete)
-      #expect(application.message?.contains(interruption == .canceled ? "canceled before reading the databases again finished" : "reading the databases again did not finish") == true)
-      #expect(application.message?.contains("not confirmed") == true)
-      #expect(application.message?.contains("0 records") == false)
-    }
+    #expect(canceled.contains("the request was canceled before reading the databases again finished"))
+    // A cancel is said once, not again as the reason a read failed, and the person is not told to check what a cancel left as if it were a read.
+    #expect(!canceled.contains("(the request was canceled)"))
+    #expect(!canceled.contains("(the connection to the modem closed)"))
+    #expect(canceled.contains("not confirmed"))
+    #expect(failed.contains("the connection to the modem closed"))
+    #expect(failed.contains("not confirmed"))
+    #expect(!canceled.contains("0 records") && !failed.contains("0 records"))
   }
 
   @Test func callsAnApplyWhoseFinalReadOfTheModemFailedAppliedUnverifiedNotIncomplete() async throws {

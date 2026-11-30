@@ -70,18 +70,12 @@ public struct LinkApplication: Equatable, Sendable {
       let why = result.readingFailure.map { " (\($0))" } ?? ""
       return "Every step was made, but reading the databases again did not finish\(why), so what was written is not confirmed. Nothing says a record is wrong. Refresh the databases and check them."
     case .incomplete:
-      let found = result.mismatches.count
-      let seen = found == 1 ? "1 record" : "\(found) records"
-      // Every step was made and the reading found nothing wrong because it never finished: say so, and not that it found 0.
-      if made == total, found == 0 {
-        let stopped = interruption == .canceled ? "the request was canceled before reading the databases again finished" : "reading the databases again did not finish"
-        let why = result.readingFailure.map { " (\($0))" } ?? ""
-        return "Every step was made, but \(stopped)\(why), so what was written is not confirmed. Nothing says a record is wrong. Refresh the databases and check them."
+      let stop: String?
+      switch interruption {
+      case let .failed(detail)?: stop = detail
+      default: stop = nil
       }
-      let first = made == total
-        ? "Every step was made, but reading the databases again found \(seen) other than the steps should have left."
-        : "\(made) of \(total) steps were made and \(total - made) were not (failed or not reached)\(found > 0 ? ", and reading the databases again found \(seen) other than expected" : "")."
-      return first + " `steps` says which, and `mismatches` says what was found. Nothing was undone and no step was repeated beyond its one retry. Refresh the databases and plan again."
+      return ApplyMessage.incomplete(made: made, total: total, found: result.mismatches.count, isCanceled: interruption == .canceled, stopReason: stop, readingFailure: result.readingFailure, noun: "databases")
     }
   }
 
@@ -137,4 +131,35 @@ public struct LinkChanged: Equatable, Sendable {
     self.stepsNotMade = stepsNotMade
     self.firedAt = firedAt
   }
+}
+
+/// The words for an incomplete apply, shared by the scene and link applies so they cannot drift apart.
+enum ApplyMessage {
+
+  /// What to tell a person about an apply that wasn't whole.
+  ///
+  /// - Parameters:
+  ///   - made: How many steps were made.
+  ///   - total: How many steps the plan has.
+  ///   - found: How many records the reading afterward found other than expected.
+  ///   - isCanceled: Whether the request was canceled.
+  ///   - stopReason: What stopped the steps when it wasn't a cancellation, naming no address.
+  ///   - readingFailure: Why the reading afterward failed, if it did.
+  ///   - noun: What a client refreshes: `scenes` or `databases`.
+  static func incomplete(made: Int, total: Int, found: Int, isCanceled: Bool, stopReason: String?, readingFailure: String?, noun: String) -> String {
+    let seen = found == 1 ? "1 record" : "\(found) records"
+    if made == total, found == 0 {
+      // Every step was made and nothing was found wrong because the reading never finished: say so, not that it found 0.
+      if isCanceled {
+        return "Every step was made, but the request was canceled before reading the databases again finished, so what was written is not confirmed. Nothing was undone. Refresh the \(noun) to see what they hold."
+      }
+      let why = stopReason.map { " (\($0))" } ?? readingFailure.map { " (\($0))" } ?? ""
+      return "Every step was made, but reading the databases again did not finish\(why), so what was written is not confirmed. Nothing says a record is wrong. Refresh the \(noun) and check them."
+    }
+    let first = made == total
+      ? "Every step was made, but reading the databases again found \(seen) other than the steps should have left."
+      : "\(made) of \(total) steps were made and \(total - made) were not (failed or not reached)\(found > 0 ? ", and reading the databases again found \(seen) other than expected" : "")."
+    return first + " `steps` says which, and `mismatches` says what was found. Nothing was undone and no step was repeated beyond its one retry. Refresh the \(noun) and plan again."
+  }
+
 }
