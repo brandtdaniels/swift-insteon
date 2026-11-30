@@ -17,7 +17,7 @@ public enum DatabaseLinkDirection: String, Hashable, Sendable {
 public struct DatabaseLinkStep: Hashable, Sendable {
 
   /// What a step writes.
-  public enum Kind: String, Hashable, Sendable {
+  public enum Kind: String, Hashable, Sendable, CaseIterable {
 
     /// Writes a record of a link into a slot of the device's database that isn't in use, or
     /// into the slot of the record that marks the database's end.
@@ -227,6 +227,22 @@ public enum DatabaseLinkRefusal: Error, Hashable, Sendable {
   /// The device's database or the modem's records for it changed since the plan was made.
   case changedSincePlanned(InsteonAddress)
 
+  /// The service's copy of the device's database was left unread because records failed their checksum, and the
+  /// copy doesn't say how many.
+  case damagedCopy(InsteonAddress)
+
+  /// The ALL-Link database a plan made from a cache needs isn't cached: the device's, or the
+  /// modem's when the address is `nil`.
+  case databaseNotCached(InsteonAddress?)
+
+  /// The cached database of the device isn't laid out as a write assumes: records from the
+  /// highest address down, free slots above the end, and the record that marks the end last.
+  case unexpectedDatabaseLayout(InsteonAddress)
+
+  /// A step of the plan would write into a slot of the device's cached database that holds a
+  /// record in use.
+  case wouldOverwriteRecord(InsteonAddress, memoryAddress: UInt16)
+
 }
 
 extension DatabaseLinkRefusal: CustomStringConvertible, LocalizedError {
@@ -257,6 +273,14 @@ extension DatabaseLinkRefusal: CustomStringConvertible, LocalizedError {
       "\(device)'s ALL-Link database has room for \(available) more \(available == 1 ? "record" : "records"), and \(needed) are needed. Nothing was written."
     case let .changedSincePlanned(device):
       "\(device)'s ALL-Link database or the modem's records for it changed since the plan was made. Nothing was written; plan again."
+    case let .damagedCopy(device):
+      "Records of \(device)'s ALL-Link database failed their checksum when the service read it, so what they hold can't be trusted. Nothing was written; read it again."
+    case let .databaseNotCached(device):
+      "The service holds no copy of \(device.map { "\($0)'s" } ?? "the modem's") ALL-Link database, so nothing can be planned from it. Read the databases first. Nothing was written."
+    case let .unexpectedDatabaseLayout(device):
+      "The copy of \(device)'s ALL-Link database isn't laid out as a write assumes: records from the highest address down, free slots above the end, and the record that marks the end last. Nothing was written; read it again."
+    case let .wouldOverwriteRecord(device, memoryAddress):
+      "A write would overwrite a record in use in \(device)'s ALL-Link database at \(String(format: "0x%04X", memoryAddress)). Nothing was written."
     }
 
   }

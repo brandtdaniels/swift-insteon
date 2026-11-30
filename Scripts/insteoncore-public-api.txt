@@ -38,16 +38,20 @@ case DatabaseLinkConsentRefusal.consentRequired
 case DatabaseLinkDirection.link
 case DatabaseLinkDirection.unlink
 case DatabaseLinkRefusal.changedSincePlanned(_:)
+case DatabaseLinkRefusal.damagedCopy(_:)
 case DatabaseLinkRefusal.damagedRecords(_:count:)
 case DatabaseLinkRefusal.databaseFull(_:needed:available:)
+case DatabaseLinkRefusal.databaseNotCached(_:)
 case DatabaseLinkRefusal.noCatalogLinks(_:)
 case DatabaseLinkRefusal.noEndOfDatabase(_:)
 case DatabaseLinkRefusal.notIdentified(_:)
 case DatabaseLinkRefusal.notInCatalog(_:)
 case DatabaseLinkRefusal.rejectsModem(_:)
 case DatabaseLinkRefusal.undescribedLinkData(_:group:)
+case DatabaseLinkRefusal.unexpectedDatabaseLayout(_:)
 case DatabaseLinkRefusal.unknownLinkDataByte(_:name:)
 case DatabaseLinkRefusal.unsupportedEngine(_:_:)
+case DatabaseLinkRefusal.wouldOverwriteRecord(_:memoryAddress:)
 case DatabaseLinkResult.DeviceCheck.checked
 case DatabaseLinkResult.DeviceCheck.rejectsModemAfterUnlinking
 case DatabaseLinkResult.DeviceCheck.unanswered
@@ -415,6 +419,7 @@ enum BackupUnreadableReason
 enum BackupValue
 enum DatabaseLinkConsentRefusal
 enum DatabaseLinkDirection
+enum DatabaseLinkPlanner
 enum DatabaseLinkRefusal
 enum DatabaseLinkResult.DeviceCheck
 enum DatabaseLinkStep.Kind
@@ -780,6 +785,7 @@ protocol DeviceOperating
 protocol DeviceRegistryStore
 protocol LinkingObserver
 protocol NetworkSnapshotStore
+static func DatabaseLinkPlanner.plan(_:device:from:registered:modemLinkData:)
 static func DeviceMonitor.replyKind(_:)
 static func DeviceNetwork.offline(catalog:snapshot:hub:)
 static func DeviceSettingChange.OtherSettings.compared(_:unread:)

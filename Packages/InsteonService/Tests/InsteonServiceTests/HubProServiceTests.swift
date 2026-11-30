@@ -143,6 +143,21 @@ struct HubProServiceTests {
     }
   }
 
+  @Test func refusesALinkPlanBecauseAHubProDoesNotGiveOutItsDatabasesAndSendsNothing() async throws {
+    let unit = Unit()
+    let service = service(unit)
+    try await running(service) { events in
+      _ = try await next(events) { $0 == .modemReconnected }
+      let before = await unit.routes.sent.count
+      for action in LinkChange.Action.allCases {
+        await #expect(throws: ServiceControlError.databasesUnavailable) {
+          try await service.planLink(LinkChange(action: action, device: address, method: .database))
+        }
+      }
+      #expect(await unit.routes.sent.count == before)
+    }
+  }
+
   @Test func refusesToApplyASceneMembershipPlanBecauseAHubProTakesNoDatabaseWriteAndSendsNothing() async throws {
     let unit = Unit()
     let service = service(unit)

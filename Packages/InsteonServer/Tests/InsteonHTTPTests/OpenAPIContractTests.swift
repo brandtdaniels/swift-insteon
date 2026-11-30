@@ -334,6 +334,12 @@ struct OpenAPIContractTests {
     ] {
       validate(try json(SceneMembershipApplicationDTO(application, requestID: "abc123")), as: "SceneMembershipApplication", in: document)
     }
+    let linkChanges = [LinkPlanExample.add(), LinkPlanExample.add(LinkPlanExample.stale), LinkPlanExample.add(InsteonAddress(0x7A, 0x8B, 0x9C))]
+    for change in linkChanges {
+      validate(try json(LinkPlanDTO(try await LinkPlanExample.receipt(change))), as: "LinkPlan", in: document)
+    }
+    validate(try json(LinkPlanDTO(try await LinkPlanExample.receipt(LinkPlanExample.add(), lampRecords: LinkPlanExample.linkedLampRecords, modemRecords: LinkPlanExample.linkedModemRecords))), as: "LinkPlan", in: document)
+    validate(try json(LinkPlanDTO(try await LinkPlanExample.receipt(LinkPlanExample.remove(), lampRecords: LinkPlanExample.linkedLampRecords, modemRecords: LinkPlanExample.linkedModemRecords))), as: "LinkPlan", in: document)
     let receipt = CommandReceipt(address: address, outcome: .acknowledged, status: nil, persistence: .saved)
     let command = ServiceCommand(address: address, action: .on, levelPercent: 50)
     let events: [ServiceEvent] = [

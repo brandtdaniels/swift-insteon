@@ -69,6 +69,9 @@ public actor InsteonService: InsteonServiceAPI {
     case notApplicable
   }
 
+  /// The plans for adding and removing devices a client could apply. They live in memory: a restart forgets them.
+  private var linkPlans = LinkPlanStore()
+
   /// How long the service keeps a membership plan.
   static let planLifetime: TimeInterval = 300
   /// How many membership plans the service keeps at once. The oldest goes first.
@@ -291,6 +294,37 @@ public actor InsteonService: InsteonServiceAPI {
     keepOpenPlans(adding: plan.isApplicable ? (plan, expiresAt) : nil)
     if !plan.isApplicable { close(plan, as: .notApplicable) }
     return SceneMembershipPlanReceipt(plan: plan, expiresAt: expiresAt)
+  }
+
+  public func planLink(_ change: LinkChange) async throws -> LinkPlanReceipt {
+    let network = network
+    guard network.servesDatabases else { throw ServiceControlError.databasesUnavailable }
+    var backup = await networkBackup()
+    // A device the last refresh could not read says why, in place of "not cached".
+    if let held = backup.devices.first(where: { $0.address == change.device }), held.unreadable?.reason == .notCached, let reason = unreadReasons[change.device] {
+      var devices = backup.devices.filter { $0.address != change.device }
+      var replaced = held
+      replaced.unreadable = BackupUnreadable(reason: reason, detail: held.unreadable?.detail)
+      devices.append(replaced)
+      backup = NetworkBackup(createdAt: backup.createdAt, source: backup.source, modem: backup.modem, devices: devices)
+    }
+    let registered = await network.registeredDevice(change.device)
+    var modemLinkData: ModemLinkData?
+    if let modem = await network.modemIdentity(), let identity = modem.identity {
+      modemLinkData = await network.catalog()?.profile(category: identity.category, subcategory: identity.subcategory, firmwareVersion: identity.firmwareVersion)?.modemLinkData
+    }
+    let plan = try LinkPlan.planned(change, from: backup, registered: registered, modemLinkData: modemLinkData)
+    let moment = now()
+    let expiresAt = moment.addingTimeInterval(Self.planLifetime)
+    // A plan with a refusal or no steps has no identifier and is not kept: there is nothing to apply.
+    if plan.isApplicable { linkPlans.keep(plan, expiresAt: expiresAt, now: moment) }
+    return LinkPlanReceipt(plan: plan, expiresAt: expiresAt)
+  }
+
+  /// The link plan with this identifier, if the service still keeps it: one it made less than five
+  /// minutes ago that could be applied.
+  func openLinkPlan(_ id: String) -> LinkPlan? {
+    linkPlans.open(id, now: now())
   }
 
   /// The plan with this identifier, if the service still keeps it: one it made less than five minutes

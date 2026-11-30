@@ -153,6 +153,13 @@ struct ErrorContractTests {
         ("/api/v1/scenes/0/plans/\(planID)/apply", .post, commandHeaders, "{}", 400, "invalidScene"),
         ("/api/v1/scenes/4/plans/\(planID)/apply", .post, keyed, "{}", 400, "invalidIdempotencyKey"),
         ("/api/v1/scenes/4/plans/\(planID)/apply", .post, commandHeaders, #"{"consent":{"writeLinkRecords":true,"readFingerprint":"\#(planID)"}}"#, 404, "unknownPlan"),
+        ("/api/v1/links/plans", .post, commandHeaders, "{}", 400, "invalidLinkRequest"),
+        ("/api/v1/links/plans", .post, commandHeaders, #"{"action":"add","device":"1A.2B.3C","method":"setButton"}"#, 400, "invalidLinkRequest"),
+        ("/api/v1/links/plans", .post, commandHeaders, #"{"action":"add","device":"nope","method":"database"}"#, 400, "invalidAddress"),
+        ("/api/v1/links/plans", .post, commandHeaders, #"{"action":"add","device":"1A.2B.3C","method":"database"}"#, 422, "databasesUnavailable"),
+        ("/api/v1/links/plans", .post, [.authorization: authorization, .contentType: "application/json"], "{}", 403, "apiMarkerMissing"),
+        ("/api/v1/links/plans", .post, [.authorization: authorization], "{}", 415, "unsupportedMediaType"),
+        ("/api/v1/links/plans", .post, commandHeaders, String(repeating: " ", count: 8193), 413, "bodyTooLarge"),
         ("/api/v1/nothing-here", .get, [.authorization: authorization], nil, 404, "routeNotFound")
       ]
       for (uri, method, headers, body, status, code) in cases {

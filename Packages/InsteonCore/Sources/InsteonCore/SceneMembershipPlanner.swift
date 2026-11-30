@@ -580,15 +580,7 @@ private struct Planning {
   /// record that marks the end.
   private static func hasExpectedLayout(_ records: [BackupRecord]) -> Bool {
 
-    let addresses: [UInt16] = records.compactMap(\.memoryAddress)
-
-    guard addresses.count == records.count, zip(addresses, addresses.dropFirst()).allSatisfy({ (pair: (UInt16, UInt16)) -> Bool in pair.0 > pair.1 }) else {
-
-      return false
-
-    }
-
-    return records.last?.state == .end && records.filter { (record: BackupRecord) -> Bool in record.state == .end }.count == 1
+    records.hasExpectedDatabaseLayout
 
   }
 
