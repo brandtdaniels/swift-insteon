@@ -663,6 +663,34 @@ struct SceneMembershipApplyTests {
     #expect(await memory.modemRecords.contains(controller(group: 4, lamp)) == false)
   }
 
+  @Test func throwsAModemErrorPlainWhenItFailsTheReadOfTheFirstSlotBecauseNothingWasWritten() async throws {
+    let memory = await modem()
+    let freed = AllLinkRecord(flags: AllLinkRecordFlags(rawValue: 0x22), group: 0, address: InsteonAddress(0, 0, 0), data1: 0, data2: 0, data3: 0)
+    await memory.setDatabase([0x0FFF: responder(group: 3), 0x0FF7: freed], of: lamp)
+    let damaging = DamagingModem(memory)
+    let network = network(damaging)
+    let plan = try await plan(add(lamp), on: network)
+    await damaging.setFailingReads([ModemError.connectionClosed], at: 0x0FF7, of: lamp)
+
+    await #expect(throws: ModemError.connectionClosed) { try await network.linking.apply(plan, consent: consent(plan)) }
+
+    #expect(await memory.writes.isEmpty)
+  }
+
+  @Test func recordsAModemErrorOnTheReadOfALaterSlotAsTheInterruptionAndLeavesTheStepNotReached() async throws {
+    let memory = await modem()
+    let damaging = DamagingModem(memory)
+    let network = network(damaging)
+    let plan = try await plan(add(lamp), on: network)
+    await damaging.setFailingReads([ModemError.connectionClosed], at: 0x0FF7, of: lamp)
+
+    let interrupted = await #expect(throws: SceneMembershipInterrupted.self) { try await network.linking.apply(plan, consent: consent(plan)) }
+
+    #expect(interrupted?.result.steps.map(\.outcome) == [.written, .notReached, .notReached])
+    #expect(interrupted?.cause as? ModemError == .connectionClosed)
+    #expect(await memory.writes.count == 1)
+  }
+
   @Test func throwsWhatStoppedTheStepsWithEachStepsOutcomeWhenTheModemFails() async throws {
     let modem = await modem()
     let network = network(modem)

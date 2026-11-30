@@ -380,6 +380,7 @@ extension DeviceLinkingCoordinator {
     var interruption: (any Error)?
     var staleBeforeWriting: InsteonAddress?
     var silentBeforeWriting: InsteonAddress?
+    var plainBeforeWriting: (any Error)?
     // What each slot of each device's database holds, as read and as written since.
     var slots: [InsteonAddress: [UInt16: AllLinkRecord]] = reading.devices.mapValues { (responses: [AllLinkRecordResponse]) -> [UInt16: AllLinkRecord] in Self.slots(of: responses) }
 
@@ -435,13 +436,23 @@ extension DeviceLinkingCoordinator {
 
               }
 
-            } catch where Self.isDeviceProblem(error) {
+            } catch {
 
               // Nothing was written for this step: only its slot was read, so it was not reached. Before the first
-              // step that is a refusal with nothing written; after one, the steps made stay and it is the cause.
+              // step a device that doesn't answer is a refusal and any other error is thrown as it is, with nothing
+              // written; after one, the steps made stay and the error is the cause.
               guard !results.isEmpty else {
 
-                silentBeforeWriting = device
+                if Self.isDeviceProblem(error) {
+
+                  silentBeforeWriting = device
+
+                } else {
+
+                  plainBeforeWriting = error
+
+                }
+
                 isStopped = true
 
                 continue
@@ -498,6 +509,12 @@ extension DeviceLinkingCoordinator {
         results.append(SceneMembershipResult.StepResult(step: step, outcome: outcome))
         isStopped = !outcome.isDone
 
+      } catch let refusal as SceneMembershipRefusal {
+
+        // A refusal says nothing was sent, so it is not the failure of a step. The plan's steps are checked before
+        // any is made, so none comes from here.
+        throw refusal
+
       } catch {
 
         // It isn't known whether the step took; the steps after it aren't made.
@@ -518,6 +535,12 @@ extension DeviceLinkingCoordinator {
     if let silentBeforeWriting {
 
       throw SceneMembershipRefusal.deviceNotAnswering(silentBeforeWriting)
+
+    }
+
+    if let plainBeforeWriting {
+
+      throw plainBeforeWriting
 
     }
 
