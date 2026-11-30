@@ -263,7 +263,7 @@ struct ServiceScenesMembershipTests {
       await #expect(throws: ConnectionError.invalidScene, "\(number)") { _ = try await scenes.planSceneMembership(scene: number, add: add, remove: []) }
     }
     await #expect(throws: ServiceControlError.unknownPlan) {
-      _ = try await scenes.applySceneMembership(scene: 20, planId: "sha256:" + String(repeating: "0", count: 64), consent: SceneMembershipConsent(writeLinkRecords: true, readFingerprint: "x"), idempotencyKey: nil)
+      _ = try await scenes.applySceneMembership(scene: 20, planId: "sha256:" + String(repeating: "0", count: 64), consent: SceneMembershipConsent(writeLinkRecords: true, readFingerprint: "sha256:" + String(repeating: "0", count: 64)), idempotencyKey: nil)
     }
   }
 
