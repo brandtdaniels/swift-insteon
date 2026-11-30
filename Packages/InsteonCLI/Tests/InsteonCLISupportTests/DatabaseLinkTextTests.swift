@@ -192,6 +192,30 @@ struct DatabaseLinkTextTests {
 
   }
 
+  @Test func saysEveryWriteWasMadeButNotConfirmedWhenTheModemWasNotReadAgain() {
+
+    let steps: [DatabaseLinkStep] = linkSteps
+    let result = DatabaseLinkResult(
+      plan: plan(steps: steps),
+      steps: steps.map { (step: DatabaseLinkStep) -> DatabaseLinkResult.StepResult in DatabaseLinkResult.StepResult(step: step, outcome: .written) },
+      mismatches: [],
+      deviceCheck: .checked,
+      isModemChecked: false,
+      readingFailure: "The connection to the modem closed."
+    )
+
+    #expect(result.isUnverified)
+    #expect(DatabaseLinkText.result(result) == [
+      "Made 3 of 3 writes; 3 read back as written.",
+      "The modem's database wasn't read again, so it wasn't checked: The connection to the modem closed.",
+      "Every write was made, but reading the databases again didn't finish, so they aren't confirmed; nothing says a record is wrong. Check them with 'insteon device 1A.2B.3C links' and 'insteon links'."
+    ])
+    #expect(DatabaseLinkText.failure(result) == CommandFailure(description: "Every write to the ALL-Link databases was made, but reading them again didn't finish, so they aren't confirmed."))
+    #expect(DatabaseLinkText.report(result).unverified == true)
+    #expect(DatabaseLinkText.report(result).complete == false)
+
+  }
+
   @Test func printsThePlanAndResultAsJSON() throws {
 
     let steps: [DatabaseLinkStep] = linkSteps
