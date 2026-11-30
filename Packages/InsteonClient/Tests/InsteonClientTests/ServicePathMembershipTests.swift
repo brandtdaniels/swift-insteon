@@ -123,6 +123,15 @@ struct ServicePathMembershipPlanTests {
     #expect(body(await http.requests.last) == #"{"add":[{"device":"1A.2B.3C"}]}"#)
   }
 
+  @Test func theBoundariesOfThePercentageRoundingAreExact() {
+    // The documented rounding is (percent * 255 + 50) / 100: the nearest byte, halves up.
+    let table: [(Int, UInt8)] = [(0, 0), (1, 3), (2, 5), (49, 125), (50, 128), (99, 252), (100, 255)]
+    for (percent, byte) in table {
+      #expect((percent * 255 + 50) / 100 == Int(byte), "\(percent)")
+      #expect(SceneMembershipAddition(device: lamp, onLevelPercent: percent).onLevel == byte, "\(percent)")
+    }
+  }
+
   @Test func anOnLevelGivenAsAPercentageIsWrittenAsTheByteItStandsFor() async throws {
     let table: [(Int, UInt8)] = [(0, 0), (50, 128), (75, 191), (100, 255), (-5, 0), (140, 255)]
     for (percent, byte) in table {
