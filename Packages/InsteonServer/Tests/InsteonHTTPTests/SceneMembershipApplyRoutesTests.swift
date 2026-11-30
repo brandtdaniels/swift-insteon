@@ -518,6 +518,22 @@ struct SceneMembershipApplyRoutesTests {
     #expect(await setup.service.applyRequests.count == 2)
   }
 
+  @Test(arguments: [
+    ServiceControlError.deviceNotAnswering, ServiceControlError.busy, ServiceControlError.modemUnavailable(.connecting), ServiceControlError.planStale, ServiceControlError.consentMismatch
+  ])
+  func performsTheApplyOnARetryWithTheSameKeyAfterAFailureThatWroteNothing(_ failure: ServiceControlError) async throws {
+    let setup = try await setup(failure: failure)
+    let first = try await apply(setup, authorization: basic, key: "retry-1")
+    await setup.service.scriptApply(answer: SceneApplyExample.application(setup.plan))
+    let second = try await apply(setup, authorization: basic, key: "retry-1")
+
+    // A failure that sent nothing is not recorded, as for a device command, so the retry is not answered with it.
+    #expect(first.status != .ok)
+    #expect(second.status == .ok)
+    #expect(second.headers[.idempotentReplay] == nil)
+    #expect(await setup.service.applyRequests.count == 2)
+  }
+
   @Test func refusesAKeyUsedForADifferentPlanOrConsent() async throws {
     let setup = try await setup()
     _ = try await apply(setup, authorization: basic, key: "apply-4")
