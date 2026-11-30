@@ -186,7 +186,7 @@ extension DeviceLinkingCoordinator {
   }
 
   /// Reads the modem's database and each device's into the network's copies again.
-  private func reload(_ devices: [InsteonAddress], expected: [InsteonAddress]) async -> SceneMembershipCacheReload {
+  func reload(_ devices: [InsteonAddress], expected: [InsteonAddress]) async -> SceneMembershipCacheReload {
 
     var reload: SceneMembershipCacheReload = SceneMembershipCacheReload(isModemReloaded: false, expectedUnreadable: expected)
 

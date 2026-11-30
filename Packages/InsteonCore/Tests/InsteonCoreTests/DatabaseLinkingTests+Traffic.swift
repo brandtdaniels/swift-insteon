@@ -100,8 +100,9 @@ extension DatabaseLinkingTests {
     let added: AllLinkRecord = responder(0x00, naming: modemAddress, data: [0xFF, 0x1C, 0x01])
     let calls: [RecordingModem.Call] = try await applyCalls(memory) { try await $0.planDatabaseLink(device) }
 
-    // The slot below the end was never read, so there's nothing to check it against.
+    // The slot below the end was never read before, so it's read now: it must still hold no record in use.
     #expect(calls == checksThePlan + [
+      read(at: 0x0FEF),
       write(end, at: 0x0FEF),
       read(at: 0x0FEF),
       read(at: 0x0FF7),
@@ -138,23 +139,27 @@ extension DatabaseLinkingTests {
 
   }
 
-  @Test func applyingReadsADamagedSlotOnceMoreThenStops() async throws {
+  @Test func applyingReadsADamagedSlotOnceMoreThenStopsWithTheDevicesTimeoutAndWritesNothing() async throws {
 
     let memory: InMemoryModem = await partlyLinked()
     let device: InsteonAddress = self.device
 
-    let (calls, result): ([RecordingModem.Call], DatabaseLinkResult) = try await applying(memory) {
+    // The slot arrives damaged twice once both databases are checked against the plan, so the device isn't heard from.
+    await #expect(throws: ModemError.deviceTimedOut(device)) {
 
-      try await $0.planDatabaseLink(device)
+      try await applying(memory) {
 
-    } beforeApplying: { _ in
+        try await $0.planDatabaseLink(device)
 
-      // The slot arrives damaged once both databases are checked against the plan.
-      await memory.setBeforeOperation { (operation: InMemoryModem.Operation) async throws -> Void in
+      } beforeApplying: { _ in
 
-        if case .readModemDatabase = operation {
+        await memory.setBeforeOperation { (operation: InMemoryModem.Operation) async throws -> Void in
 
-          await memory.setDamaged(true, record: 0x0FF7, of: device)
+          if case .readModemDatabase = operation {
+
+            await memory.setDamaged(true, record: 0x0FF7, of: device)
+
+          }
 
         }
 
@@ -162,12 +167,8 @@ extension DatabaseLinkingTests {
 
     }
 
-    #expect(calls == checksThePlan + [
-      read(at: 0x0FF7),
-      read(at: 0x0FF7)
-    ] + verifies)
-    #expect(result.steps.map { $0.outcome } == [.unanswered, .notReached, .notReached])
-    #expect(!result.isComplete)
+    #expect(await memory.writes.isEmpty)
+    #expect(await memory.modemRecords.isEmpty)
 
   }
 
