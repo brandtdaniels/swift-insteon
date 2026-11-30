@@ -336,6 +336,26 @@ public struct SceneMembershipApplication: Equatable, Sendable {
     return result.isUnverified ? .appliedUnverified : .incomplete
   }
 
+  /// What to tell a person when the apply isn't whole, in the words every client of the service reads, or `nil` when
+  /// every step was made and both databases read back as planned.
+  public var message: String? {
+    let made = result.madeSteps.count
+    let total = result.steps.count
+    switch outcome {
+    case .applied:
+      return nil
+    case .appliedUnverified:
+      return "Every step was made, but reading the databases again did not finish, so what was written is not confirmed. Nothing says a record is wrong. Refresh the scenes and check them."
+    case .incomplete:
+      let found = result.mismatches.count
+      let seen = found == 1 ? "1 record" : "\(found) records"
+      let first = made == total
+        ? "Every step was made, but reading the databases again found \(seen) other than the steps should have left."
+        : "\(made) of \(total) steps were made and \(total - made) were not (failed or not reached)\(found > 0 ? ", and reading the databases again found \(seen) other than expected" : "")."
+      return first + " `steps` says which, and `mismatches` says what was found. Nothing was undone and no step was repeated beyond its one retry. Refresh the scenes and plan again."
+    }
+  }
+
   /// Creates an application.
   public init(scene: UInt8, planId: String, result: SceneMembershipResult, interruption: Interruption? = nil, persistence: PersistenceOutcome = .notConfigured, isCacheReloaded: Bool = true, expectedUnreadable: [InsteonAddress] = []) {
     self.isCacheReloaded = isCacheReloaded

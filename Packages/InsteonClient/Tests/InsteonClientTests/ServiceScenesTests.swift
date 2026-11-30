@@ -16,6 +16,7 @@ private actor FakeSceneService: SceneProviding {
   var meanings: [InsteonAddress: LinkDataMeaning]
   var receipt: SceneReceipt
   var failure: ServiceControlError?
+  var application: SceneMembershipApplication?
   private(set) var calls: [String] = []
   private(set) var commands: [SceneCommand] = []
 
@@ -51,10 +52,13 @@ private actor FakeSceneService: SceneProviding {
 
   func applySceneMembership(scene: UInt8, planId: String, consent: DatabaseLinkConsent) async throws -> SceneMembershipApplication {
     calls.append("applySceneMembership")
+    if let application { return application }
     throw failure ?? ServiceControlError.unknownPlan
   }
 
   func meaning(ofMemberData data: [UInt8], of device: InsteonAddress, group: UInt8) async -> LinkDataMeaning? { meanings[device] }
+
+  func answer(with application: SceneMembershipApplication) { self.application = application }
 }
 
 private let onLevel = LinkDataMeaning(bytes: [
@@ -306,5 +310,39 @@ struct ServiceScenesMembershipTests {
     let outcome = try await scenes.applySceneMembership(scene: 20, planId: plan.id, consent: consent, idempotencyKey: "apply-1")
 
     #expect(outcome.result == .applied)
+  }
+
+  /// An application of the demo's plan whose steps ended as given, over a read that did or did not finish.
+  private func application(_ outcomes: [DatabaseLinkStepOutcome], mismatches: Int = 0, finished: Bool = true) async throws -> SceneMembershipApplication {
+    let service = DemoNetwork.make()
+    _ = try await service.refreshScenes()
+    let change = try #require(SceneMembershipChange(scene: 20, additions: [], removals: [.init(device: DemoNetwork.lamp)]))
+    let plan = try await service.planSceneMembership(change).plan
+    let steps = zip(plan.steps, outcomes).map { SceneMembershipResult.StepResult(step: $0, outcome: $1) }
+    let found = (0..<mismatches).map { _ in SceneMembershipResult.Mismatch(device: DemoNetwork.lamp, mismatch: DatabaseMismatch(isDevice: true, memoryAddress: 0x0FFF, expected: nil, found: nil)) }
+    let result = SceneMembershipResult(plan: plan, steps: steps, mismatches: found, deviceChecks: [:], isModemChecked: finished)
+    return SceneMembershipApplication(scene: 20, planId: plan.id, result: result)
+  }
+
+  private func outcome(_ application: SceneMembershipApplication) async throws -> SceneMembershipOutcome {
+    let service = FakeSceneService(listing: listing)
+    await service.answer(with: application)
+    return try await ServiceScenes(service).applySceneMembership(scene: 20, planId: application.planId, consent: SceneMembershipConsent(writeLinkRecords: true, readFingerprint: application.planId), idempotencyKey: nil)
+  }
+
+  @Test func theInProcessMessagesAreTheWordsTheServicesJSONCarries() async throws {
+    let applied = try await outcome(try await application([.written, .written]))
+    #expect(applied.result == .applied && applied.message == nil)
+
+    let unverified = try await outcome(try await application([.written, .written], finished: false))
+    #expect(unverified.result == .appliedUnverified)
+    #expect(unverified.message == "Every step was made, but reading the databases again did not finish, so what was written is not confirmed. Nothing says a record is wrong. Refresh the scenes and check them.")
+
+    let partial = try await outcome(try await application([.written, .unanswered]))
+    #expect(partial.result == .incomplete)
+    #expect(partial.message == "1 of 2 steps were made and 1 were not (failed or not reached). `steps` says which, and `mismatches` says what was found. Nothing was undone and no step was repeated beyond its one retry. Refresh the scenes and plan again.")
+
+    let mismatched = try await outcome(try await application([.written, .written], mismatches: 1))
+    #expect(mismatched.message == "Every step was made, but reading the databases again found 1 record other than the steps should have left. `steps` says which, and `mismatches` says what was found. Nothing was undone and no step was repeated beyond its one retry. Refresh the scenes and plan again.")
   }
 }

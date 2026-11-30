@@ -173,7 +173,7 @@ public struct ServiceScenes<Service: SceneProviding>: SceneManaging {
       isModemChecked: result.isModemChecked,
       deviceChecks: result.deviceChecks.map { SceneMembershipOutcome.DeviceCheck(device: $0.key, check: SceneMembershipOutcome.Check($0.value.rawValue)) }.sorted { $0.device.bytes.lexicographicallyPrecedes($1.device.bytes) },
       interruption: interruption, cacheReload: application.isCacheReloaded ? .reloaded : .failed,
-      expectedUnreadable: application.expectedUnreadable, persistence: application.persistence, message: nil)
+      expectedUnreadable: application.expectedUnreadable, persistence: application.persistence, message: application.message)
   }
 
   private static func target(_ endpoint: LinkEndpoint) -> SceneMembershipPlan.Target {
