@@ -121,6 +121,38 @@ struct SceneMembershipPlanRoutesTests {
 
   // MARK: The plan
 
+  @Test func namesEachByteOfAMembersRecordFromTheCatalogOnTheStepThatWritesIt() async throws {
+    let meaning = LinkDataMeaning(bytes: [
+      LinkDataField(position: 1, name: "onLevel", label: "On-level", value: 0xFF, valueName: "On", verification: "documented"),
+      LinkDataField(position: 2, name: "rampRate", label: "Ramp rate", value: 0x1F, verification: "documented"),
+      LinkDataField(position: 3, name: "button", value: 0x01, isPerGroup: true, verification: "documented")
+    ])
+    let setup = try Setup(password: password, service: FakeService(memberMeanings: [ScenePlanExample.lamp: meaning], membershipReceipt: await ScenePlanExample.receipt(ScenePlanExample.addLamp())))
+    let response = try await plan(setup, body: #"{"add":[{"device":"1A.2B.3C","onLevel":255,"rampRate":31}]}"#, authorization: try await token(setup, scope: .admin))
+    let steps = try #require(try object(response)["steps"] as? [[String: Any]])
+
+    let fields = try #require(steps[0]["dataFields"] as? [[String: Any]])
+    #expect(fields.map { $0["position"] as? Int } == [1, 2, 3])
+    #expect(fields.map { $0["name"] as? String } == ["onLevel", "rampRate", "button"])
+    #expect(fields.map { $0["label"] as? String } == ["On-level", "Ramp rate", nil])
+    #expect(fields.map { $0["value"] as? Int } == [255, 31, 1])
+    #expect(fields.map { $0["valueName"] as? String } == ["On", nil, nil])
+    #expect(fields.map { $0["perGroup"] as? Bool } == [false, false, true])
+    #expect((steps[1]["dataFields"] as? [Any])?.count == 0)
+    let asked = await setup.service.askedMeanings
+    #expect(asked.map(\.device) == [ScenePlanExample.lamp])
+    #expect(asked.map(\.data) == [[255, 31, 1]])
+    #expect(asked.map(\.group) == [4])
+  }
+
+  @Test func givesNoNamedBytesForADeviceTheCatalogDoesNotDescribe() async throws {
+    let setup = try setup(await ScenePlanExample.receipt(ScenePlanExample.addLamp()))
+    let response = try await plan(setup, body: #"{"add":[{"device":"1A.2B.3C","onLevel":255,"rampRate":31}]}"#, authorization: try await token(setup, scope: .admin))
+    let steps = try #require(try object(response)["steps"] as? [[String: Any]])
+
+    #expect(steps.map { ($0["dataFields"] as? [Any])?.count } == [0, 0])
+  }
+
   @Test func answersTheOrderedStepsWithTheRecordsAndTheDataBytesEachWouldWrite() async throws {
     let setup = try setup(await ScenePlanExample.receipt(ScenePlanExample.addLamp()))
     let response = try await plan(setup, body: #"{"add":[{"device":"1A.2B.3C","onLevel":255,"rampRate":31}]}"#, authorization: try await token(setup, scope: .admin))
