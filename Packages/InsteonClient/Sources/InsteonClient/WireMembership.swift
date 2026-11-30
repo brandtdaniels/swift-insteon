@@ -125,14 +125,15 @@ struct WireApplication: Decodable {
   let written: Int
   let notWritten: Int
   let steps: [Step]
-  let mismatches: [Mismatch]
-  let modemChecked: Bool
-  let deviceChecks: [DeviceCheck]
+  // What the service may leave out is optional, so a missing key never turns an outcome that wrote into an unknown one.
+  let mismatches: [Mismatch]?
+  let modemChecked: Bool?
+  let deviceChecks: [DeviceCheck]?
   let interruption: String?
   let interruptionDetail: String?
-  let cacheReload: String
-  let expectedUnreadable: [String]
-  let persistence: String
+  let cacheReload: String?
+  let expectedUnreadable: [String]?
+  let persistence: String?
   let message: String?
 
   struct Step: Decodable {
@@ -173,9 +174,10 @@ struct WireApplication: Decodable {
     }
     let reload: SceneMembershipOutcome.CacheReload
     switch cacheReload {
-    case "reloaded": reload = .reloaded
-    case "failed": reload = .failed
-    default: reload = .other(cacheReload)
+    case "reloaded"?: reload = .reloaded
+    case "failed"?: reload = .failed
+    case let name?: reload = .other(name)
+    case nil: reload = .other("missing")
     }
     let stopped: SceneMembershipOutcome.Interruption?
     switch interruption {
@@ -191,13 +193,13 @@ struct WireApplication: Decodable {
           order: $0.order, kind: SceneMembershipPlan.StepKind($0.kind), target: try WireTarget.read($0.target), effect: try WireTarget.effect($0.effect),
           record: try $0.record.record(), outcome: SceneMembershipOutcome.StepOutcome($0.outcome))
       },
-      mismatches: try mismatches.map {
+      mismatches: try (mismatches ?? []).map {
         SceneMembershipOutcome.Mismatch(
           target: try WireTarget.read($0.target), memoryAddress: try $0.memoryAddress.map(Self.slot), expected: try $0.expected?.record(), found: try $0.found?.record())
       },
-      isModemChecked: modemChecked,
-      deviceChecks: try deviceChecks.map { SceneMembershipOutcome.DeviceCheck(device: try WireSceneList.address($0.device), check: SceneMembershipOutcome.Check($0.check)) },
-      interruption: stopped, cacheReload: reload, expectedUnreadable: try expectedUnreadable.map(WireSceneList.address), persistence: PersistenceOutcome(wireName: persistence), message: message)
+      isModemChecked: modemChecked ?? false,
+      deviceChecks: try (deviceChecks ?? []).map { SceneMembershipOutcome.DeviceCheck(device: try WireSceneList.address($0.device), check: SceneMembershipOutcome.Check($0.check)) },
+      interruption: stopped, cacheReload: reload, expectedUnreadable: try (expectedUnreadable ?? []).map(WireSceneList.address), persistence: persistence.flatMap(PersistenceOutcome.init(wireName:)), message: message)
   }
 
   private static func slot(_ text: String) throws -> Int {

@@ -437,6 +437,32 @@ struct ServicePathMembershipApplyTests {
     #expect(outcome.deviceChecks.map(\.check) == [.other("slow"), .rejectsModemAfterUnlinking])
   }
 
+  @Test func aMissingKeyNeverTurnsAWrittenOutcomeIntoAnUnknownOne() async throws {
+    var object = try #require(try JSONSerialization.jsonObject(with: Data(incompleteBody.utf8)) as? [String: Any])
+    for key in ["persistence", "cacheReload", "interruption", "interruptionDetail", "message", "expectedUnreadable", "deviceChecks", "mismatches", "modemChecked"] { object[key] = nil }
+    let body = String(decoding: try JSONSerialization.data(withJSONObject: object), as: UTF8.self)
+    let (c, _) = try await calls(json(body, status: 502))
+
+    let outcome = try await c.applySceneMembership(scene: 4, planId: planId, consent: consent, idempotencyKey: "apply-1")
+
+    #expect(outcome.result == .incomplete)
+    #expect(outcome.steps.map(\.outcome) == [.written, .unanswered])
+    #expect(outcome.written == 1 && outcome.notWritten == 1)
+    #expect(outcome.mismatches.isEmpty && outcome.deviceChecks.isEmpty && outcome.expectedUnreadable.isEmpty)
+    #expect(outcome.interruption == nil && outcome.persistence == nil && outcome.message == nil)
+    #expect(outcome.cacheReload == .other("missing"))
+    #expect(!outcome.isModemChecked)
+  }
+
+  @Test func aMissingStepsListStillMakesTheAnswerUnreadable() async throws {
+    var object = try #require(try JSONSerialization.jsonObject(with: Data(applied(outcome: "applied", isComplete: true).utf8)) as? [String: Any])
+    object["steps"] = nil
+    let body = String(decoding: try JSONSerialization.data(withJSONObject: object), as: UTF8.self)
+    let (c, _) = try await calls(json(body))
+
+    await #expect(throws: ConnectionError.outcomeUnknown(sent: true)) { _ = try await c.applySceneMembership(scene: 4, planId: planId, consent: consent, idempotencyKey: "apply-1") }
+  }
+
   @Test func anOutcomeNameTheClientDoesNotKnowIsKeptByNameWithTheRestOfTheAnswer() async throws {
     let (c, _) = try await calls(json(applied(outcome: "finishedLater", isComplete: false)))
 
