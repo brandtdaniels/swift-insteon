@@ -73,7 +73,7 @@ public struct PlanReview: Equatable, Sendable {
   /// Whether the plan can be applied with consent.
   public let canApply: Bool
   /// What the person agrees to when they confirm: how many records are written, and where.
-  public let consentText: String
+  public let consentText: String?
 }
 
 /// How an apply ended, in words for a person.
@@ -371,15 +371,25 @@ public final class SceneEditorScreen<Network: SceneManaging & DeviceQuerying & D
     let deviceSteps = plan.steps.count - modemSteps
     var written: [InsteonAddress] = []
     for step in plan.steps { if case let .device(address) = step.target, !written.contains(address) { written.append(address) } }
-    let where_ = [
-      modemSteps > 0 ? "\(modemSteps) in the modem" : nil,
-      deviceSteps > 0 ? "\(deviceSteps) in \(deviceSteps == 1 ? "a device" : "devices") (\(written.map(name).joined(separator: ", ")))" : nil
-    ].compactMap { $0 }.joined(separator: " and ")
-    let consentText = "Write \(plan.steps.count) \(plan.steps.count == 1 ? "record" : "records"): \(where_). Nothing is undone if a write fails partway."
+    let consentText: String? = plan.steps.isEmpty ? nil : Self.consentText(
+      modemSteps: modemSteps, deviceSteps: deviceSteps, devices: written.map(name))
     return PlanReview(
       steps: plan.steps.map { PlanStepRow(id: $0.order, text: SceneEditorText.step(kind: $0.kind, target: $0.target, record: $0.record, scene: plan.scene, name: name), caution: SceneEditorText.caution($0.risks)) },
       warnings: rows(plan.warnings, offering: false), refusals: rows(plan.refusals, offering: true),
-      canApply: plan.isApplicable && plan.consent != nil, consentText: consentText)
+      canApply: plan.isApplicable && plan.consent != nil && !plan.steps.isEmpty, consentText: consentText)
+  }
+
+  /// What a person agrees to: how many records are written, in the modem and in which devices.
+  private static func consentText(modemSteps: Int, deviceSteps: Int, devices: [String]) -> String {
+    func records(_ count: Int) -> String { "\(count) \(count == 1 ? "record" : "records")" }
+    let tail = " Nothing is undone if a write fails partway."
+    let named = devices.joined(separator: ", ")
+    let inDevices = deviceSteps == 1 ? "a device (\(named))" : "devices (\(named))"
+    switch (modemSteps, deviceSteps) {
+    case (_, 0): return "Write \(records(modemSteps)) in the modem." + tail
+    case (0, _): return "Write \(records(deviceSteps)) in \(inDevices)." + tail
+    default: return "Write \(records(modemSteps + deviceSteps)): \(modemSteps) in the modem and \(deviceSteps) in \(inDevices)." + tail
+    }
   }
 
   private static func action(for finding: SceneMembershipPlan.Finding) -> FindingAction? {

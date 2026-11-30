@@ -137,9 +137,12 @@ public struct SceneEditorView<Network: SceneManaging & DeviceQuerying & DeviceCo
             }
           }
         }
-        if review.canApply {
+        if review.steps.isEmpty {
+          Section { Text("Nothing would change.") }
+        }
+        if review.canApply, let consentText = review.consentText {
           Section {
-            Text(review.consentText)
+            Text(consentText)
             Toggle("I agree to write these records", isOn: Binding(get: { screen.consentGiven }, set: { screen.setConsent($0) }))
             Button("Write the records") { Task { await screen.apply() } }.disabled(!screen.canConfirm)
           } header: {

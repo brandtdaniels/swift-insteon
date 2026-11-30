@@ -266,6 +266,32 @@ struct SceneEditorScreenTests {
     #expect(text == "Write 4 records: 2 in the modem and 2 in devices (Example Relay (7E.00.12), Example Dimmer (1A.2B.3C)). Nothing is undone if a write fails partway.")
   }
 
+  @Test func theConsentTextReadsRightForAPlanOfOnlyModemStepsOrOnlyDeviceStepsOrNone() async throws {
+    func review(_ steps: [SceneMembershipPlan.Step]) async -> (SceneEditorScreen<ScriptedEditorNetwork>, PlanReview?) {
+      let plan = SceneMembershipPlan(
+        scene: 3, id: Fixtures.id, expiresAt: Date(timeIntervalSince1970: 0), isApplicable: true, isEmpty: steps.isEmpty, steps: steps, devices: [],
+        warnings: [], refusals: [], consent: SceneMembershipConsent(writeLinkRecords: true, readFingerprint: Fixtures.id))
+      let network = ScriptedEditorNetwork()
+      await network.queuePlan(.success(plan))
+      let (screen, _) = await editor(network)
+      screen.add(Fixtures.outlet)
+      await screen.plan()
+      return (screen, screen.review)
+    }
+    let modemOnly = Array(Fixtures.applicable.steps[1...2])
+    let oneDevice = [Fixtures.applicable.steps[0]]
+
+    #expect(await review(modemOnly).1?.consentText == "Write 2 records in the modem. Nothing is undone if a write fails partway.")
+    #expect(await review(oneDevice).1?.consentText == "Write 1 record in a device (Example Relay (7E.00.12)). Nothing is undone if a write fails partway.")
+
+    let (screen, none) = await review([])
+    #expect(none?.consentText == nil && none?.canApply == false)
+    screen.setConsent(true)
+    #expect(!screen.consentGiven && !screen.canConfirm)
+    await screen.apply()
+    #expect(screen.phase == .reviewing)
+  }
+
   @Test func givingConsentSendsThePlansOwnConsentWithOneKeyAndNothingElse() async throws {
     let network = ScriptedEditorNetwork()
     await network.queuePlan(.success(Fixtures.applicable))
