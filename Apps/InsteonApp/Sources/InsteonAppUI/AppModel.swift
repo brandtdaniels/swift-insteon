@@ -13,12 +13,12 @@ public enum NetworkChoice: Sendable {
 
 /// The network a screen calls, whichever the choice was. Both answer through the same service protocols.
 public struct AppNetwork: DeviceQuerying, DeviceCommanding, SceneManaging {
-  private enum Backing: Sendable {
+  fileprivate enum Backing: Sendable {
     case demo(InsteonService)
     case paired(ClientConnection)
   }
 
-  private let backing: Backing
+  fileprivate let backing: Backing
 
   init(_ choice: NetworkChoice) {
     switch choice {
@@ -59,6 +59,22 @@ public struct AppNetwork: DeviceQuerying, DeviceCommanding, SceneManaging {
     switch backing {
     case let .demo(service): try await ServiceScenes(service).runScene(number, action: action, idempotencyKey: idempotencyKey)
     case let .paired(connection): try await connection.runScene(number, action: action, idempotencyKey: idempotencyKey)
+    }
+  }
+}
+
+extension AppNetwork {
+  public func planSceneMembership(scene: Int, add: [SceneMembershipAddition], remove: [SceneMembershipRemoval]) async throws -> SceneMembershipPlan {
+    switch backing {
+    case let .demo(service): try await ServiceScenes(service).planSceneMembership(scene: scene, add: add, remove: remove)
+    case let .paired(connection): try await connection.planSceneMembership(scene: scene, add: add, remove: remove)
+    }
+  }
+
+  public func applySceneMembership(scene: Int, planId: String, consent: SceneMembershipConsent, idempotencyKey: String?) async throws -> SceneMembershipOutcome {
+    switch backing {
+    case let .demo(service): try await ServiceScenes(service).applySceneMembership(scene: scene, planId: planId, consent: consent, idempotencyKey: idempotencyKey)
+    case let .paired(connection): try await connection.applySceneMembership(scene: scene, planId: planId, consent: consent, idempotencyKey: idempotencyKey)
     }
   }
 }
