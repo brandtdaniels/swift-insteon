@@ -35,7 +35,8 @@ public struct SceneMembershipAddition: Equatable, Sendable {
     self.group = group
   }
 
-  /// Creates an addition whose on-level is a percentage of full.
+  /// Creates an addition whose on-level is a percentage of full, as the nearest byte with halves rounded up:
+  /// `(percent * 255 + 50) / 100`, so 0 is 0, 1 is 3, 50 is 128, 99 is 252 and 100 is 255.
   ///
   /// - Parameters:
   ///   - device: The device.

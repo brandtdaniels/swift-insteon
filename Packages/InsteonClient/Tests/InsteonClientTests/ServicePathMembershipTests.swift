@@ -123,6 +123,15 @@ struct ServicePathMembershipPlanTests {
     #expect(body(await http.requests.last) == #"{"add":[{"device":"1A.2B.3C"}]}"#)
   }
 
+  @Test func theBoundariesOfThePercentageRoundingAreExact() {
+    // The documented rounding is (percent * 255 + 50) / 100: the nearest byte, halves up.
+    let table: [(Int, UInt8)] = [(0, 0), (1, 3), (2, 5), (49, 125), (50, 128), (99, 252), (100, 255)]
+    for (percent, byte) in table {
+      #expect((percent * 255 + 50) / 100 == Int(byte), "\(percent)")
+      #expect(SceneMembershipAddition(device: lamp, onLevelPercent: percent).onLevel == byte, "\(percent)")
+    }
+  }
+
   @Test func anOnLevelGivenAsAPercentageIsWrittenAsTheByteItStandsFor() async throws {
     let table: [(Int, UInt8)] = [(0, 0), (50, 128), (75, 191), (100, 255), (-5, 0), (140, 255)]
     for (percent, byte) in table {
@@ -444,6 +453,32 @@ struct ServicePathMembershipApplyTests {
     #expect(outcome.deviceChecks.map(\.check) == [.other("slow"), .rejectsModemAfterUnlinking])
   }
 
+  @Test func aMissingKeyNeverTurnsAWrittenOutcomeIntoAnUnknownOne() async throws {
+    var object = try #require(try JSONSerialization.jsonObject(with: Data(incompleteBody.utf8)) as? [String: Any])
+    for key in ["persistence", "cacheReload", "interruption", "interruptionDetail", "message", "expectedUnreadable", "deviceChecks", "mismatches", "modemChecked"] { object[key] = nil }
+    let body = String(decoding: try JSONSerialization.data(withJSONObject: object), as: UTF8.self)
+    let (c, _) = try await calls(json(body, status: 502))
+
+    let outcome = try await c.applySceneMembership(scene: 4, planId: planId, consent: consent, idempotencyKey: "apply-1")
+
+    #expect(outcome.result == .incomplete)
+    #expect(outcome.steps.map(\.outcome) == [.written, .unanswered])
+    #expect(outcome.written == 1 && outcome.notWritten == 1)
+    #expect(outcome.mismatches.isEmpty && outcome.deviceChecks.isEmpty && outcome.expectedUnreadable.isEmpty)
+    #expect(outcome.interruption == nil && outcome.persistence == nil && outcome.message == nil)
+    #expect(outcome.cacheReload == .other("missing"))
+    #expect(!outcome.isModemChecked)
+  }
+
+  @Test func aMissingStepsListStillMakesTheAnswerUnreadable() async throws {
+    var object = try #require(try JSONSerialization.jsonObject(with: Data(applied(outcome: "applied", isComplete: true).utf8)) as? [String: Any])
+    object["steps"] = nil
+    let body = String(decoding: try JSONSerialization.data(withJSONObject: object), as: UTF8.self)
+    let (c, _) = try await calls(json(body))
+
+    await #expect(throws: ConnectionError.outcomeUnknown(sent: true)) { _ = try await c.applySceneMembership(scene: 4, planId: planId, consent: consent, idempotencyKey: "apply-1") }
+  }
+
   @Test func anOutcomeNameTheClientDoesNotKnowIsKeptByNameWithTheRestOfTheAnswer() async throws {
     let (c, _) = try await calls(json(applied(outcome: "finishedLater", isComplete: false)))
 
@@ -462,8 +497,26 @@ struct ServicePathMembershipApplyTests {
     await #expect(throws: ConnectionError.outcomeUnknown(sent: false)) { _ = try await unsent.applySceneMembership(scene: 4, planId: planId, consent: consent, idempotencyKey: "apply-1") }
   }
 
-  @Test func anApplyLostAfterItWasSentIsInterruptedNeverNotReached() async throws {
-    await #expect(throws: ConnectionPathError.interrupted) { _ = try await lost().applySceneMembership(scene: 4, planId: planId, consent: consent, idempotencyKey: "apply-1") }
+  @Test func anApplyLostAfterItWasSentIsAnUnknownOutcomeThatSaysItWasSent() async throws {
+    await #expect(throws: ConnectionError.outcomeUnknown(sent: true)) { _ = try await lost().applySceneMembership(scene: 4, planId: planId, consent: consent, idempotencyKey: "apply-1") }
+  }
+
+  @Test func aGatewayAnswerThatIsNotTheServicesAfterTheRequestWasSentIsAnUnknownOutcomeNotARefusal() async throws {
+    let answers = [
+      HTTPResponse(statusCode: 502, body: Data("<html>Bad Gateway</html>".utf8)), HTTPResponse(statusCode: 504, body: Data("<html>Gateway Timeout</html>".utf8)),
+      HTTPResponse(statusCode: 503, body: Data()), json(#"{"error":"bad gateway"}"#, status: 502), json(#"{"version":1,"code":"x"}"#, status: 504)
+    ]
+    for answer in answers {
+      let (c, _) = try await calls(answer)
+
+      await #expect(throws: ConnectionError.outcomeUnknown(sent: true), "\(answer.statusCode)") { _ = try await c.applySceneMembership(scene: 4, planId: planId, consent: consent, idempotencyKey: "apply-1") }
+    }
+  }
+
+  @Test func aTypedRefusalThatSentNothingStaysARefusalEvenOn504() async throws {
+    let (c, _) = try await calls(refusal("deviceNotAnswering", sent: false, status: 504))
+
+    await #expect(throws: ServiceControlError.deviceNotAnswering) { _ = try await c.applySceneMembership(scene: 4, planId: planId, consent: consent, idempotencyKey: "apply-1") }
   }
 
   // MARK: Refusals
@@ -518,7 +571,7 @@ struct MembershipRequestValidationTests {
     for id in bad {
       let (c, http) = try await calls(json(applied(outcome: "applied", isComplete: true)))
 
-      await #expect(throws: ConnectionError.invalidBody, "\(id)") { _ = try await c.applySceneMembership(scene: 4, planId: id, consent: consent, idempotencyKey: "k") }
+      await #expect(throws: ServiceControlError.unknownPlan, "\(id)") { _ = try await c.applySceneMembership(scene: 4, planId: id, consent: consent, idempotencyKey: "k") }
       #expect(await sent(http) == 0, "\(id)")
     }
   }
