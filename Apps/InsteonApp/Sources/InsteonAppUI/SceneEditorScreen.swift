@@ -1,6 +1,6 @@
 import Foundation
 import InsteonClient
-import InsteonProtocol
+import InsteonCore
 import InsteonService
 import Observation
 
@@ -102,6 +102,14 @@ public struct EditResult: Equatable, Sendable {
   public let stepLines: [String]
   /// Whether to offer a refresh of the scenes and a new plan.
   public let offersRefresh: Bool
+
+  /// Whether the apply may have written records, so the scenes list is read again.
+  public var mayHaveWritten: Bool {
+    switch kind {
+    case .refused: false
+    case .applied, .unverified, .incomplete, .unknown: true
+    }
+  }
 }
 
 /// The scene editor: choose devices to add and members to remove, review the plan in words, consent, apply.
@@ -304,7 +312,7 @@ public final class SceneEditorScreen<Network: SceneManaging & DeviceQuerying & D
       result = Self.result(of: error, scene: scene)
     }
     phase = .finished
-    if result?.kind != .refused { await reload() }
+    if result?.mayHaveWritten == true { await reload() }
   }
 
   /// Has the service read the databases, then returns to choosing from what it found.

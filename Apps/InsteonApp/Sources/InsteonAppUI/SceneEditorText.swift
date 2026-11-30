@@ -1,5 +1,5 @@
 import InsteonClient
-import InsteonProtocol
+import InsteonCore
 
 /// What the scene editor says in words for a person: each step of a plan, each finding and each way an error ends.
 enum SceneEditorText {
@@ -96,3 +96,6 @@ enum SceneEditorText {
   /// A level byte as a percentage of full.
   static func percent(_ byte: UInt8) -> Int { Int((Double(byte) * 100 / 255).rounded()) }
 }
+
+/// The client's plan. InsteonCore, imported for the address type, has a plan of its own with this name. The app means the client's.
+public typealias SceneMembershipPlan = InsteonClient.SceneMembershipPlan
