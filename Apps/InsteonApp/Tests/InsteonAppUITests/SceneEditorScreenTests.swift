@@ -425,6 +425,47 @@ struct SceneEditorScreenTests {
     }
   }
 
+  @Test func aPlanThatIsGoneOrStaleOffersToPlanAgainKeepingTheChoices() async throws {
+    let errors: [ServiceControlError] = [.planExpired, .unknownPlan, .planStale, .planAlreadyApplied]
+    for error in errors {
+      let network = ScriptedEditorNetwork()
+      await network.queuePlan(.success(Fixtures.applicable))
+      await network.queuePlan(.success(Fixtures.applicable))
+      await network.setApply(.failure(error))
+      let (screen, hooks) = await editor(network)
+      screen.add(Fixtures.outlet)
+      screen.setLevel(of: Fixtures.outlet, percent: 30)
+      screen.toggleRemoval(of: Fixtures.lamp)
+      await screen.plan()
+      screen.setConsent(true)
+      await screen.apply()
+      #expect(screen.result?.offersPlanAgain == true, "\(error)")
+
+      await screen.planAgain()
+
+      let asked = await network.plans
+      #expect(asked.count == 2, "\(error)")
+      #expect(asked[1].add == asked[0].add && asked[1].remove == asked[0].remove, "\(error)")
+      #expect(screen.phase == .reviewing && screen.result == nil && !screen.consentGiven, "\(error)")
+      #expect(hooks.calls.isEmpty)
+    }
+  }
+
+  @Test func otherRefusalsDoNotOfferToPlanAgain() async throws {
+    let network = ScriptedEditorNetwork()
+    await network.queuePlan(.success(Fixtures.applicable))
+    await network.setApply(.failure(ServiceControlError.busy))
+    let (screen, _) = await editor(network)
+    screen.add(Fixtures.outlet)
+    await screen.plan()
+    screen.setConsent(true)
+    await screen.apply()
+
+    #expect(screen.result?.offersPlanAgain == false)
+    await screen.planAgain()
+    #expect(await network.plans.count == 1)
+  }
+
   @Test func anApplyWhoseAnswerWasLostMayHaveWrittenSoItOffersRefreshAndReloads() async throws {
     for error in [ConnectionError.interrupted(path: "lan"), .outcomeUnknown(sent: true), .badResponse(path: "lan")] {
       let network = ScriptedEditorNetwork()

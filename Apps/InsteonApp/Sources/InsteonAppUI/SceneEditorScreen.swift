@@ -102,6 +102,8 @@ public struct EditResult: Equatable, Sendable {
   public let stepLines: [String]
   /// Whether to offer a refresh of the scenes and a new plan.
   public let offersRefresh: Bool
+  /// Whether to offer a new plan for the same choices: the plan is gone, expired or stale, and nothing was written.
+  public let offersPlanAgain: Bool
 
   /// Whether the apply may have written records, so the scenes list is read again.
   public var mayHaveWritten: Bool {
@@ -282,6 +284,17 @@ public final class SceneEditorScreen<Network: SceneManaging & DeviceQuerying & D
     await plan()
   }
 
+  /// After a plan that is gone, expired or stale, asks for a new plan for the same choices. Nothing was written.
+  public func planAgain() async {
+    guard phase == .finished, result?.offersPlanAgain == true else { return }
+    result = nil
+    review = nil
+    plan = nil
+    consentGiven = false
+    phase = .editing
+    await self.plan()
+  }
+
   /// Leaves the plan and returns to choosing, keeping the choices.
   public func backToEditing() {
     guard phase == .reviewing else { return }
@@ -386,12 +399,16 @@ public final class SceneEditorScreen<Network: SceneManaging & DeviceQuerying & D
       return EditResult(
         kind: .applied, title: "Scene \(scene) changed.",
         message: reloaded ? "Every record was written and read back." : "Every record was written and read back. The scenes list may show the old records until the scenes are refreshed.",
-        stepLines: [], offersRefresh: !reloaded)
+        stepLines: [], offersRefresh: !reloaded, offersPlanAgain: false)
     case .appliedUnverified:
       return EditResult(
         kind: .unverified, title: "Scene \(scene) was changed, but the change isn't confirmed.",
         message: "Every record was written, but reading the databases again didn't finish. Nothing says a record is wrong. Refresh the scenes to check.",
-        stepLines: [], offersRefresh: true)
+        stepLines: [], offersRefresh: true, offersPlanAgain: false)
+    case let .other(name):
+      return EditResult(
+        kind: .unknown, title: "Scene \(scene) may have been changed.",
+        message: "The service gave an answer this app doesn't know (\(name)), so records may have been written. Refresh the scenes to see what is there.", stepLines: [], offersRefresh: true, offersPlanAgain: false)
     case .incomplete:
       let lines = outcome.steps.map {
         SceneEditorText.line($0.outcome, SceneEditorText.step(kind: $0.kind, target: $0.target, record: $0.record, scene: scene, name: name))
@@ -401,14 +418,14 @@ public final class SceneEditorScreen<Network: SceneManaging & DeviceQuerying & D
       return EditResult(
         kind: .incomplete, title: "Scene \(scene) was only partly changed.",
         message: "\(made) of \(outcome.steps.count) steps were written.\(found) Nothing was undone and no step was repeated beyond its one retry. Refresh the scenes and plan again.",
-        stepLines: lines, offersRefresh: true)
+        stepLines: lines, offersRefresh: true, offersPlanAgain: false)
     }
   }
 
   private static func unknownResult(scene: Int) -> EditResult {
     EditResult(
       kind: .unknown, title: "Scene \(scene) may have been changed.",
-      message: "The answer was lost, so records may have been written. Refresh the scenes to see what is there.", stepLines: [], offersRefresh: true)
+      message: "The answer was lost, so records may have been written. Refresh the scenes to see what is there.", stepLines: [], offersRefresh: true, offersPlanAgain: false)
   }
 
   private static func result(of error: any Error, scene: Int) -> EditResult {
@@ -422,7 +439,11 @@ public final class SceneEditorScreen<Network: SceneManaging & DeviceQuerying & D
     case is ServiceControlError: break
     default: return unknownResult(scene: scene)
     }
-    return EditResult(kind: .refused, title: "Scene \(scene) wasn't changed.", message: text(for: error) + " Nothing was written.", stepLines: [], offersRefresh: false)
+    let gone: Bool = switch error as? ServiceControlError {
+    case .planExpired?, .unknownPlan?, .planStale?, .planAlreadyApplied?: true
+    default: false
+    }
+    return EditResult(kind: .refused, title: "Scene \(scene) wasn't changed.", message: text(for: error) + " Nothing was written.", stepLines: [], offersRefresh: false, offersPlanAgain: gone)
   }
 
   /// What an error from a call says, in words.

@@ -164,6 +164,9 @@ public struct SceneEditorView<Network: SceneManaging & DeviceQuerying & DeviceCo
           Section("Each step") { ForEach(result.stepLines, id: \.self) { Text($0).font(.footnote) } }
         }
         Section {
+          if result.offersPlanAgain {
+            Button("Plan again") { Task { await screen.planAgain() } }
+          }
           if result.offersRefresh {
             Button("Refresh the scenes and plan again") { Task { await screen.refreshAndEditAgain() } }
           }
