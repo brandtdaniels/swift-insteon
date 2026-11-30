@@ -67,7 +67,8 @@ public struct LinkApplication: Equatable, Sendable {
     case .applied:
       return nil
     case .appliedUnverified:
-      return "Every step was made, but reading the databases again did not finish, so what was written is not confirmed. Nothing says a record is wrong. Refresh the databases and check them."
+      let why = result.readingFailure.map { " (\($0))" } ?? ""
+      return "Every step was made, but reading the databases again did not finish\(why), so what was written is not confirmed. Nothing says a record is wrong. Refresh the databases and check them."
     case .incomplete:
       let found = result.mismatches.count
       let seen = found == 1 ? "1 record" : "\(found) records"

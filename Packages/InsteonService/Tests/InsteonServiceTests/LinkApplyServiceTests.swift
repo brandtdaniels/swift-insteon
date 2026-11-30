@@ -285,6 +285,17 @@ struct LinkApplyServiceTests {
     #expect(!again.isApplicable)
   }
 
+  @Test func saysWhyTheFinalReadFailedInTheMessageWithoutAnAddress() async throws {
+    let (_, _, plan, _) = try await planned()
+    var result = DatabaseLinkResult(plan: plan.databasePlan!, steps: plan.databasePlan!.steps.map { DatabaseLinkResult.StepResult(step: $0, outcome: .written) }, mismatches: [], deviceCheck: .checked, isModemChecked: false)
+    result.readingFailure = "the connection to the modem closed"
+    let application = LinkApplication(change: plan.change, planId: plan.id ?? "", result: result)
+
+    #expect(application.outcome == .appliedUnverified)
+    #expect(application.message?.contains("the connection to the modem closed") == true)
+    #expect(!Self.hasAddress(application.message ?? ""))
+  }
+
   @Test func callsAnApplyWhoseFinalReadOfTheModemFailedAppliedUnverifiedNotIncomplete() async throws {
     let (service, modem, plan, _) = try await planned()
     let reads = Counter()

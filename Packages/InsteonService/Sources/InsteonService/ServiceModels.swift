@@ -333,7 +333,7 @@ public struct SceneMembershipApplication: Equatable, Sendable {
   /// What the apply came to: complete, made but not confirmed, or incomplete.
   public var outcome: Outcome {
     if isComplete { return .applied }
-    return result.isUnverified ? .appliedUnverified : .incomplete
+    return interruption == nil && result.isUnverified ? .appliedUnverified : .incomplete
   }
 
   /// What to tell a person when the apply isn't whole, in the words every client of the service reads, or `nil` when
@@ -345,7 +345,8 @@ public struct SceneMembershipApplication: Equatable, Sendable {
     case .applied:
       return nil
     case .appliedUnverified:
-      return "Every step was made, but reading the databases again did not finish, so what was written is not confirmed. Nothing says a record is wrong. Refresh the scenes and check them."
+      let why = result.readingFailure.map { " (\($0))" } ?? ""
+      return "Every step was made, but reading the databases again did not finish\(why), so what was written is not confirmed. Nothing says a record is wrong. Refresh the scenes and check them."
     case .incomplete:
       let found = result.mismatches.count
       let seen = found == 1 ? "1 record" : "\(found) records"

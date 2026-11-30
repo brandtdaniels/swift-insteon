@@ -242,7 +242,7 @@ enum OpenAPIDocument {
         "modemChecked": ["type": "boolean", "description": "Whether the modem's database was read again and compared with what the steps made should have left."],
         "deviceChecks": Schema.array(of: Schema.object([
           "device": address,
-          "check": Schema.string(enum: DatabaseLinkResult.DeviceCheck.allCases.map(\.rawValue), description: "`checked` when the device's database was read again and compared, `rejectsModemAfterUnlinking` when an i2CS device rejects the modem once its last record of the modem is gone, `unanswered` when it did not answer.")
+          "check": Schema.string(enum: DatabaseLinkResult.DeviceCheck.allCases.map(\.rawValue), description: "`checked` when the device's database was read again and compared, `rejectsModemAfterUnlinking` when an i2CS device rejects the modem once its last record of the modem is gone, `unanswered` when it did not answer, `notRead` when a read failed for a reason that is not the device's, such as the connection closing, so its database was not compared.")
         ], required: ["device", "check"])),
         "interruption": Schema.nullable(Schema.string(enum: ["canceled", "failed"], description: "Why the steps stopped for a reason other than a step's own failure.")),
         "interruptionDetail": Schema.nullable(Schema.string(description: "For `failed`: what stopped the steps, naming steps by their number and carrying no address or credential. For a slot that changed after some steps were written, it says how many were made.")),

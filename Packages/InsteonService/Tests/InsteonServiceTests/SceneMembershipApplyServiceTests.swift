@@ -253,6 +253,19 @@ struct SceneMembershipApplyServiceTests {
     await #expect(throws: ServiceControlError.consentRequired) { try await service.applySceneMembership(scene: 4, planId: plan.id, consent: disagreeing[0]) }
   }
 
+  @Test func neverCallsAnApplyThatWasCanceledUnverifiedAndSaysWhyAFinalReadFailedWithoutAnAddress() async throws {
+    let (_, _, plan, _) = try await planned()
+    var result = SceneMembershipResult(plan: plan, steps: plan.steps.map { SceneMembershipResult.StepResult(step: $0, outcome: .written) }, mismatches: [], deviceChecks: [lamp: .checked], isModemChecked: false)
+    result.readingFailure = "the connection to the modem closed"
+
+    let unverified = SceneMembershipApplication(scene: 4, planId: plan.id, result: result)
+    let canceled = SceneMembershipApplication(scene: 4, planId: plan.id, result: result, interruption: .canceled)
+
+    #expect(unverified.outcome == .appliedUnverified)
+    #expect(unverified.message?.contains("the connection to the modem closed") == true)
+    #expect(canceled.outcome == .incomplete)
+  }
+
   @Test func callsAFinalReadThatFailedAfterEveryStepWasMadeAppliedUnverifiedAndNotAnError() async throws {
     let (service, modem, plan, _) = try await planned()
     let reads = Counter()

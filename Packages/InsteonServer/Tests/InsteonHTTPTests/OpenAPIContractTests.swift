@@ -341,6 +341,7 @@ struct OpenAPIContractTests {
       LinkApplyExample.application(linkPlan),
       LinkApplyExample.application(linkPlan, outcomes: [.writtenOnRetry, .written, .written]),
       LinkApplyExample.application(linkPlan, deviceCheck: .unanswered),
+      LinkApplyExample.application(linkPlan, deviceCheck: .notRead, isModemChecked: false),
       LinkApplyExample.application(linkPlan, isModemChecked: false),
       LinkApplyExample.application(linkPlan, interruption: .failed("Step 2 stopped after 1 of 3 steps were made because the modem refused a request. Nothing was undone.")),
       LinkApplyExample.application(linkPlan, isCacheReloaded: false, expectedUnreadable: [LinkPlanExample.lamp]),
