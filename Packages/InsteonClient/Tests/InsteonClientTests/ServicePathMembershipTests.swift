@@ -511,7 +511,7 @@ struct MembershipRequestValidationTests {
     for id in bad {
       let (c, http) = try await calls(json(applied(outcome: "applied", isComplete: true)))
 
-      await #expect(throws: ConnectionError.invalidBody, "\(id)") { _ = try await c.applySceneMembership(scene: 4, planId: id, consent: consent, idempotencyKey: "k") }
+      await #expect(throws: ServiceControlError.unknownPlan, "\(id)") { _ = try await c.applySceneMembership(scene: 4, planId: id, consent: consent, idempotencyKey: "k") }
       #expect(await sent(http) == 0, "\(id)")
     }
   }

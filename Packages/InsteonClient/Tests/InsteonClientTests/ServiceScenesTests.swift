@@ -258,7 +258,7 @@ struct ServiceScenesMembershipTests {
 
     await #expect(throws: ConnectionError.invalidMembership) { _ = try await scenes.planSceneMembership(scene: 20, add: [], remove: []) }
     for id in ["", "a/b", "a?b", "..", "a b"] {
-      await #expect(throws: ConnectionError.invalidBody, "\(id)") {
+      await #expect(throws: ServiceControlError.unknownPlan, "\(id)") {
         _ = try await scenes.applySceneMembership(scene: 20, planId: id, consent: SceneMembershipConsent(writeLinkRecords: true, readFingerprint: "x"), idempotencyKey: nil)
       }
     }
