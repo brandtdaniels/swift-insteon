@@ -231,7 +231,7 @@ public enum DatabaseLinkPlanner {
   /// with the bit that says it was used, or the end with none.
   ///
   /// The cache keeps a record's state and role, not its flag byte, so what a device holds beyond them
-  /// (smart hops, or the role bit of a deleted record) is rebuilt as `0xE2`, `0xA2`, `0x62` or `0x22`, and a
+  /// (the hop bits, or the role bit of a deleted record) is rebuilt as `0xE2`, `0xA2`, `0x62` or `0x22`, and a
   /// free slot's data is what the cache holds. A step never writes a free slot's old bytes, and a comparison
   /// with a record read from the device can't rely on those bytes.
   private static func response(_ record: BackupRecord, of device: InsteonAddress) -> AllLinkRecordResponse {
