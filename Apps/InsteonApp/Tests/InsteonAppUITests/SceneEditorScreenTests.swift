@@ -474,7 +474,7 @@ struct SceneEditorScreenTests {
       (ServiceControlError.planStale, "A database differs from what the plan was made from. Refresh the scenes and plan again."),
       (ServiceControlError.planExpired, "That plan is gone. Plan again."),
       (ServiceControlError.busy, "The service is busy with another request. Try again."),
-      (ConnectionError.forbidden(path: "lan"), "This device isn't allowed to change scenes. It needs the admin credential.")
+      (ServiceControlError.modemUnavailable(.hubUnreachable), "The service can't reach its modem right now.")
     ]
     for (error, words) in table {
       let network = ScriptedEditorNetwork()
@@ -532,6 +532,78 @@ struct SceneEditorScreenTests {
     #expect(screen.result?.offersPlanAgain == false)
     await screen.planAgain()
     #expect(await network.plans.count == 1)
+  }
+
+  @Test func eachRefusalOfAPlanBeforeAnythingIsWrittenHasItsOwnWordsAndSaysNothingWasWritten() async throws {
+    let table: [(ServiceControlError, String)] = [
+      (.unknownPlan, "That plan is gone. Plan again."), (.planExpired, "That plan is gone. Plan again."),
+      (.planAlreadyApplied, "That plan was used. Plan again."), (.planNotApplicable, "That plan can't be applied."),
+      (.planStale, "A database differs from what the plan was made from. Refresh the scenes and plan again."),
+      (.consentRequired, "Writing records needs consent that names the plan."), (.consentMismatch, "Writing records needs consent that names the plan."),
+      (.deviceNotAnswering, "A device didn't answer. Try again."), (.busy, "The service is busy with another request. Try again."),
+      (.databasesUnavailable, "This network doesn't give out its ALL-Link databases."), (.modemUnavailable(.connecting), "The service can't reach its modem right now.")
+    ]
+    for (error, words) in table {
+      let network = ScriptedEditorNetwork()
+      await network.queuePlan(.success(Fixtures.applicable))
+      await network.setApply(.failure(error))
+      let (screen, hooks) = await editor(network)
+      screen.add(Fixtures.outlet)
+      await screen.plan()
+      screen.setConsent(true)
+
+      await screen.apply()
+
+      #expect(screen.result?.kind == .refused, "\(error)")
+      #expect(screen.result?.message == words + " Nothing was written.", "\(error)")
+      #expect(hooks.calls.isEmpty, "\(error)")
+    }
+  }
+
+  @Test func onlyAnErrorThatCarriesNoSentFlagOrSaysSentIsReadAsPossiblyWritten() async throws {
+    let mayHaveWritten: [any Error] = [
+      ConnectionError.interrupted(path: "lan"), ConnectionError.badResponse(path: "lan"), ConnectionError.outcomeUnknown(sent: true),
+      ConnectionError.rejected(code: "modemRejected", sent: true), ConnectionError.noPathReached([]), ConnectionError.unsupported(paths: ["lan"]),
+      ConnectionError.unauthorized(paths: ["lan"]), ConnectionError.forbidden(path: "lan"), ConnectionError.modemUnavailable(cause: nil), CancellationError()
+    ]
+    for error in mayHaveWritten {
+      let network = ScriptedEditorNetwork()
+      await network.queuePlan(.success(Fixtures.applicable))
+      await network.setApply(.failure(error))
+      let (screen, hooks) = await editor(network)
+      screen.add(Fixtures.outlet)
+      await screen.plan()
+      screen.setConsent(true)
+
+      await screen.apply()
+
+      #expect(screen.result?.kind == .unknown, "\(error)")
+      #expect(screen.result?.message.contains("may have been written") == true, "\(error)")
+      #expect(screen.result?.offersRefresh == true && screen.result?.mayHaveWritten == true, "\(error)")
+      #expect(hooks.calls == ["reload"], "\(error)")
+    }
+  }
+
+  @Test func aRefusalThatCarriesSentFalseAndTheTypedPreWriteErrorsSayNothingWasWritten() async throws {
+    let refusals: [any Error] = [
+      ConnectionError.rejected(code: "modemRejected", sent: false), ConnectionError.outcomeUnknown(sent: false), ConnectionError.invalidScene,
+      ConnectionError.invalidMembership, ConnectionError.invalidBody, ConnectionError.idempotencyKeyReused
+    ]
+    for error in refusals {
+      let network = ScriptedEditorNetwork()
+      await network.queuePlan(.success(Fixtures.applicable))
+      await network.setApply(.failure(error))
+      let (screen, hooks) = await editor(network)
+      screen.add(Fixtures.outlet)
+      await screen.plan()
+      screen.setConsent(true)
+
+      await screen.apply()
+
+      #expect(screen.result?.kind == .refused, "\(error)")
+      #expect(screen.result?.message.hasSuffix("Nothing was written.") == true, "\(error)")
+      #expect(hooks.calls.isEmpty, "\(error)")
+    }
   }
 
   @Test func anApplyWhoseAnswerWasLostMayHaveWrittenSoItOffersRefreshAndReloads() async throws {

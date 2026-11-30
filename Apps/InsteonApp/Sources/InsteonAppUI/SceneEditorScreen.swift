@@ -320,8 +320,6 @@ public final class SceneEditorScreen<Network: SceneManaging & DeviceQuerying & D
     do {
       let outcome = try await network.applySceneMembership(scene: scene, planId: plan.id, consent: consent, idempotencyKey: applyKey)
       result = makeResult(outcome, plan: plan)
-    } catch is CancellationError {
-      result = Self.unknownResult(scene: scene)
     } catch {
       result = Self.result(of: error, scene: scene)
     }
@@ -441,21 +439,29 @@ public final class SceneEditorScreen<Network: SceneManaging & DeviceQuerying & D
   }
 
   private static func result(of error: any Error, scene: Int) -> EditResult {
-    switch error {
-    case let error as ConnectionError:
-      switch error {
-      case .interrupted, .badResponse: return unknownResult(scene: scene)
-      case let .outcomeUnknown(sent) where sent: return unknownResult(scene: scene)
-      default: break
-      }
-    case is ServiceControlError: break
-    default: return unknownResult(scene: scene)
-    }
+    guard sentNothing(error) else { return unknownResult(scene: scene) }
     let gone: Bool = switch error as? ServiceControlError {
     case .planExpired?, .unknownPlan?, .planStale?, .planAlreadyApplied?: true
     default: false
     }
     return EditResult(kind: .refused, title: "Scene \(scene) wasn't changed.", message: text(for: error) + " Nothing was written.", stepLines: [], offersRefresh: false, offersPlanAgain: gone)
+  }
+
+  /// Whether an error from an apply says nothing was written: the service's own refusals, which are all made before the
+  /// first write, a typed error of a request that never left, and an answer that carries `sent: false`. An error with no
+  /// sent flag, such as a lost connection or an unreachable path, says nothing about what the service did.
+  private static func sentNothing(_ error: any Error) -> Bool {
+    switch error {
+    case is ServiceControlError: true
+    case let error as ConnectionError:
+      switch error {
+      case .invalidScene, .invalidMembership, .invalidBody, .idempotencyKeyReused: true
+      case let .rejected(_, sent): !sent
+      case let .outcomeUnknown(sent): !sent
+      case .noPathReached, .unauthorized, .interrupted, .forbidden, .badResponse, .unsupported, .modemUnavailable: false
+      }
+    default: false
+    }
   }
 
   /// What an error from a call says, in words.
