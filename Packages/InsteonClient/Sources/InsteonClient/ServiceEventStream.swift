@@ -154,6 +154,9 @@ enum ServiceEventFrame {
     let outcome: String?
     let reason: String?
     let nextRun: String?
+    let scene: Int?
+    let stepsMade: Int?
+    let stepsNotMade: Int?
 
     var cursor: EventCursor? {
       guard let runId, let sequence else { return nil }
@@ -186,7 +189,22 @@ enum ServiceEventFrame {
         guard let device = try device(), let ruleId, let ruleName, let fired = firedAt.flatMap(Self.date) else { return nil }
         return .notification(ServiceNotification(ruleID: ruleId, ruleName: ruleName, device: device, firedAt: fired, eventName: name))
       case "schedule": return try schedule()
+      case "sceneMembership":
+        // A plan was applied, in whole or in part, so a client that shows scenes reads them again. Another client of the
+        // same service learns of the change here.
+        guard let scene, let number = UInt8(exactly: scene), source == "api", let stepsMade, let stepsNotMade, let fired = firedAt.flatMap(Self.date), let outcome = Self.membershipOutcome(outcome) else { return nil }
+        return .sceneChanged(SceneChanged(number: number, source: .api, outcome: outcome, stepsMade: stepsMade, stepsNotMade: stepsNotMade, firedAt: fired))
+      // A `scene` event, a run, has no case here: it moves the cursor and is not delivered until the client's scene calls come with their events.
       default: return nil
+      }
+    }
+
+    private static func membershipOutcome(_ name: String?) -> SceneMembershipApplication.Outcome? {
+      switch name {
+      case "applied": .applied
+      case "appliedUnverified": .appliedUnverified
+      case "incomplete": .incomplete
+      default: nil
       }
     }
 

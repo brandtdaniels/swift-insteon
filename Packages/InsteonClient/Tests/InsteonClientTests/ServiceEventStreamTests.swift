@@ -143,6 +143,13 @@ struct ServiceEventStreamTests {
          event: .notification(ServiceNotification(ruleID: "rule-1", ruleName: "Basement", device: lampAddress, firedAt: Date(timeIntervalSince1970: 1_795_600_800), eventName: "wet"))),
     Kind(name: "schedule", json: #"{"version":1,"runId":"run1","sequence":1,"kind":"schedule","address":"1A.2B.3C","name":"Evening","scheduleId":"sched-1","source":"schedule","outcome":"acknowledged","firedAt":"2026-11-25T10:00:00Z","nextRun":"2026-11-26T10:00:00Z"}"#,
          event: .schedule(ScheduleRun(source: .schedule, id: "sched-1", name: "Evening", device: lampAddress, outcome: .acknowledged, firedAt: Date(timeIntervalSince1970: 1_795_600_800), nextRun: Date(timeIntervalSince1970: 1_795_687_200)))),
+    // The service's `sceneMembership` frame, as the server's event encoder writes it: no address, no action.
+    Kind(name: "a plan applied", json: #"{"version":1,"runId":"run1","sequence":1,"kind":"sceneMembership","scene":4,"source":"api","outcome":"applied","stepsMade":3,"stepsNotMade":0,"firedAt":"2026-11-25T10:00:00Z"}"#,
+         event: .sceneChanged(SceneChanged(number: 4, source: .api, outcome: .applied, stepsMade: 3, stepsNotMade: 0, firedAt: Date(timeIntervalSince1970: 1_795_600_800)))),
+    Kind(name: "a plan applied without confirmation", json: #"{"version":1,"runId":"run1","sequence":1,"kind":"sceneMembership","scene":4,"source":"api","outcome":"appliedUnverified","stepsMade":3,"stepsNotMade":0,"firedAt":"2026-11-25T10:00:00Z"}"#,
+         event: .sceneChanged(SceneChanged(number: 4, source: .api, outcome: .appliedUnverified, stepsMade: 3, stepsNotMade: 0, firedAt: Date(timeIntervalSince1970: 1_795_600_800)))),
+    Kind(name: "a plan applied in part", json: #"{"version":1,"runId":"run1","sequence":1,"kind":"sceneMembership","scene":9,"source":"api","outcome":"incomplete","stepsMade":1,"stepsNotMade":2,"firedAt":"2026-11-25T10:00:00Z"}"#,
+         event: .sceneChanged(SceneChanged(number: 9, source: .api, outcome: .incomplete, stepsMade: 1, stepsNotMade: 2, firedAt: Date(timeIntervalSince1970: 1_795_600_800)))),
     Kind(name: "a timer that was refused", json: #"{"version":1,"runId":"run1","sequence":1,"kind":"schedule","address":"1A.2B.3C","name":"Once","scheduleId":"timer-1","source":"timer","outcome":"refused","reason":"notLinked","firedAt":"2026-11-25T10:00:00Z","nextRun":null}"#,
          event: .schedule(ScheduleRun(source: .timer, id: "timer-1", name: "Once", device: lampAddress, outcome: .refused(.notLinked), firedAt: Date(timeIntervalSince1970: 1_795_600_800), nextRun: nil)))
   ]
