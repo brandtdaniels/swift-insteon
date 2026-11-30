@@ -72,6 +72,7 @@ extension ClientConnection: SceneManaging {}
 public struct ServiceScenes<Service: SceneProviding>: SceneManaging {
 
   private let service: Service
+  private let applied = AppliedPlans()
 
   /// Creates the adapter.
   ///
@@ -115,13 +116,20 @@ public struct ServiceScenes<Service: SceneProviding>: SceneManaging {
     return Self.plan(receipt)
   }
 
-  /// A service writes each plan once and has no use for a key: an apply in this process has no answer to lose.
+  /// Writes a plan once. A repeat with the same key replays the answer recorded for it and writes nothing, as the
+  /// service's HTTP route does; a refusal that wrote nothing is not recorded.
+  ///
+  /// - Throws: ``ConnectionError/idempotencyKeyReused`` for a key already used for another apply.
   public func applySceneMembership(scene: Int, planId: String, consent: SceneMembershipConsent, idempotencyKey: String? = nil) async throws -> SceneMembershipOutcome {
     try SceneMembershipRequest.check(scene: scene)
     try SceneMembershipRequest.check(planId: planId)
     guard let number = UInt8(exactly: scene) else { throw ConnectionError.invalidScene }
+    let question = "\(scene)\n\(planId)\n\(consent.writeLinkRecords)\n\(consent.readFingerprint)"
+    if let idempotencyKey, let recorded = try await applied.answer(for: idempotencyKey, question: question) { return recorded }
     let application = try await service.applySceneMembership(scene: number, planId: planId, consent: DatabaseLinkConsent(writeLinkRecords: consent.writeLinkRecords, readFingerprint: consent.readFingerprint))
-    return Self.outcome(application)
+    let outcome = Self.outcome(application)
+    if let idempotencyKey { await applied.record(outcome, for: idempotencyKey, question: question) }
+    return outcome
   }
 
   private static func plan(_ receipt: SceneMembershipPlanReceipt) -> SceneMembershipPlan {
@@ -230,5 +238,23 @@ public struct ServiceScenes<Service: SceneProviding>: SceneManaging {
 
   private static func reason(_ reason: BackupUnreadableReason) -> SceneList.UnreadableReason {
     SceneList.UnreadableReason(reason.rawValue)
+  }
+}
+
+
+/// The answers of the applies a ``ServiceScenes`` made with a key, so a repeat of the same apply replays its answer.
+/// It keeps the most recent few: a caller that lost an answer asks again soon.
+private actor AppliedPlans {
+  private var entries: [(key: String, question: String, outcome: SceneMembershipOutcome)] = []
+
+  func answer(for key: String, question: String) throws -> SceneMembershipOutcome? {
+    guard let entry = entries.first(where: { $0.key == key }) else { return nil }
+    guard entry.question == question else { throw ConnectionError.idempotencyKeyReused }
+    return entry.outcome
+  }
+
+  func record(_ outcome: SceneMembershipOutcome, for key: String, question: String) {
+    entries.append((key, question, outcome))
+    if entries.count > 32 { entries.removeFirst() }
   }
 }

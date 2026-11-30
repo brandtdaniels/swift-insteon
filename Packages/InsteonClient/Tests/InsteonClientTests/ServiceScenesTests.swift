@@ -269,4 +269,42 @@ struct ServiceScenesMembershipTests {
 
     #expect(first.id == second.id)
   }
+
+  @Test func aRepeatOfAnApplyWithTheSameKeyReplaysTheRecordedAnswerAndWritesNothingMore() async throws {
+    let scenes = try await readyScenes()
+    let plan = try await scenes.planSceneMembership(scene: 20, add: [], remove: [SceneMembershipRemoval(device: DemoNetwork.lamp)])
+    let consent = try #require(plan.consent)
+
+    let first = try await scenes.applySceneMembership(scene: 20, planId: plan.id, consent: consent, idempotencyKey: "apply-1")
+    let again = try await scenes.applySceneMembership(scene: 20, planId: plan.id, consent: consent, idempotencyKey: "apply-1")
+
+    #expect(first.result == .applied)
+    #expect(again == first)
+    #expect(try await scenes.scenes().scenes.first { $0.number == 20 }?.members.map(\.address) == [DemoNetwork.ceiling])
+  }
+
+  @Test func anotherKeyForTheSamePlanIsRefusedAsAlreadyAppliedAndTheSameKeyForAnotherPlanAsReused() async throws {
+    let scenes = try await readyScenes()
+    let plan = try await scenes.planSceneMembership(scene: 20, add: [], remove: [SceneMembershipRemoval(device: DemoNetwork.lamp)])
+    let consent = try #require(plan.consent)
+    _ = try await scenes.applySceneMembership(scene: 20, planId: plan.id, consent: consent, idempotencyKey: "apply-1")
+
+    await #expect(throws: ServiceControlError.planAlreadyApplied) { _ = try await scenes.applySceneMembership(scene: 20, planId: plan.id, consent: consent, idempotencyKey: "apply-2") }
+    await #expect(throws: ServiceControlError.planAlreadyApplied) { _ = try await scenes.applySceneMembership(scene: 20, planId: plan.id, consent: consent, idempotencyKey: nil) }
+    let other = "sha256:" + String(repeating: "1", count: 64)
+    await #expect(throws: ConnectionError.idempotencyKeyReused) { _ = try await scenes.applySceneMembership(scene: 20, planId: other, consent: consent, idempotencyKey: "apply-1") }
+  }
+
+  @Test func aRefusalThatWroteNothingIsNotRecordedSoTheKeyCanBeUsedAgain() async throws {
+    let scenes = try await readyScenes()
+    let plan = try await scenes.planSceneMembership(scene: 20, add: [], remove: [SceneMembershipRemoval(device: DemoNetwork.lamp)])
+    let consent = try #require(plan.consent)
+
+    await #expect(throws: ServiceControlError.consentRequired) {
+      _ = try await scenes.applySceneMembership(scene: 20, planId: plan.id, consent: SceneMembershipConsent(writeLinkRecords: false, readFingerprint: plan.id), idempotencyKey: "apply-1")
+    }
+    let outcome = try await scenes.applySceneMembership(scene: 20, planId: plan.id, consent: consent, idempotencyKey: "apply-1")
+
+    #expect(outcome.result == .applied)
+  }
 }
