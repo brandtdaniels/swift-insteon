@@ -147,4 +147,25 @@ struct DemoNetworkMembershipTests {
     #expect(!receipt.plan.isApplicable)
     #expect(receipt.plan.refusals.map(\.code).contains(.databaseNotCached))
   }
+
+  @Test func aRemovalThatFreesASlotInTheMiddleLeavesTheDevicesOtherScenesWholeAndASecondAddReusesIt() async throws {
+    let service = DemoNetwork.make()
+    _ = try await service.refreshScenes()
+    let removal = try await service.planSceneMembership(try change(remove: [DemoNetwork.lamp]))
+    _ = try await apply(removal, on: service)
+
+    let listing = await service.scenes()
+    #expect(listing.isWhole)
+    #expect(listing.scenes.first { $0.number == 21 }?.members.map(\.address).contains(DemoNetwork.lamp) == true)
+
+    let addition = try await service.planSceneMembership(try change(add: [DemoNetwork.lamp]))
+    #expect(addition.plan.isApplicable)
+    let application = try await apply(addition, on: service)
+
+    #expect(application.outcome == .applied)
+    let scenes = await service.scenes()
+    #expect(scenes.isWhole)
+    #expect(Set(scenes.scenes.first { $0.number == 20 }?.members.map(\.address) ?? []) == [DemoNetwork.ceiling, DemoNetwork.lamp])
+    #expect(scenes.scenes.first { $0.number == 21 }?.members.map(\.address).contains(DemoNetwork.lamp) == true)
+  }
 }

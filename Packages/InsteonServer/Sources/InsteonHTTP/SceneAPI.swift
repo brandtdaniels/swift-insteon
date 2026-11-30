@@ -782,24 +782,16 @@ struct SceneMembershipApplicationDTO: Encodable {
     cacheReload = application.isCacheReloaded ? "reloaded" : "failed"
     expectedUnreadable = application.expectedUnreadable.map(\.description)
     persistence = PersistenceName(application.persistence).rawValue
-    let made = result.madeSteps.count
-    let total = result.steps.count
+    message = application.message
     switch application.outcome {
     case .applied:
-      code = nil; message = nil; sent = nil; requestId = nil
+      code = nil; sent = nil; requestId = nil
     case .appliedUnverified:
       code = nil; sent = nil; requestId = nil
-      message = "Every step was made, but reading the databases again did not finish, so what was written is not confirmed. Nothing says a record is wrong. Refresh the scenes and check them."
     case .incomplete:
       code = APIErrorCode.outcomeUnknown.rawValue
       sent = true
       requestId = requestID
-      let found = result.mismatches.count
-      let seen = found == 1 ? "1 record" : "\(found) records"
-      let first = made == total
-        ? "Every step was made, but reading the databases again found \(seen) other than the steps should have left."
-        : "\(made) of \(total) steps were made and \(total - made) were not (failed or not reached)\(found > 0 ? ", and reading the databases again found \(seen) other than expected" : "")."
-      message = first + " `steps` says which, and `mismatches` says what was found. Nothing was undone and no step was repeated beyond its one retry. Refresh the scenes and plan again."
     }
   }
 

@@ -72,6 +72,7 @@ extension ClientConnection: SceneManaging {}
 public struct ServiceScenes<Service: SceneProviding>: SceneManaging {
 
   private let service: Service
+  private let applied = AppliedPlans()
 
   /// Creates the adapter.
   ///
@@ -104,24 +105,31 @@ public struct ServiceScenes<Service: SceneProviding>: SceneManaging {
   ///   ``ConnectionError/invalidMembership`` for a device group outside 1 through 255, each before anything is
   ///   planned, then the service's own errors.
   public func planSceneMembership(scene: Int, add: [SceneMembershipAddition], remove: [SceneMembershipRemoval]) async throws -> SceneMembershipPlan {
-    guard let number = UInt8(exactly: scene), (1...254).contains(number) else { throw ConnectionError.invalidScene }
-    func group(_ value: Int?) throws -> UInt8? {
-      guard let value else { return nil }
-      guard let byte = UInt8(exactly: value), byte >= 1 else { throw ConnectionError.invalidMembership }
-      return byte
-    }
-    let additions = try add.map { SceneMembershipChange.Addition(device: $0.device, onLevel: $0.onLevel, rampRate: $0.rampRate, group: try group($0.group)) }
-    let removals = try remove.map { SceneMembershipChange.Removal(device: $0.device, group: try group($0.group)) }
-    guard !additions.isEmpty || !removals.isEmpty, let change = SceneMembershipChange(scene: number, additions: additions, removals: removals) else { throw ConnectionError.invalidMembership }
+    try SceneMembershipRequest.check(scene: scene)
+    try SceneMembershipRequest.check(add: add, remove: remove)
+    guard let number = UInt8(exactly: scene) else { throw ConnectionError.invalidScene }
+    func group(_ value: Int?) -> UInt8? { value.flatMap { UInt8(exactly: $0) } }
+    let additions = add.map { SceneMembershipChange.Addition(device: $0.device, onLevel: $0.onLevel, rampRate: $0.rampRate, group: group($0.group)) }
+    let removals = remove.map { SceneMembershipChange.Removal(device: $0.device, group: group($0.group)) }
+    guard let change = SceneMembershipChange(scene: number, additions: additions, removals: removals) else { throw ConnectionError.invalidMembership }
     let receipt = try await service.planSceneMembership(change)
     return Self.plan(receipt)
   }
 
-  /// A service writes each plan once and has no use for a key: an apply in this process has no answer to lose.
+  /// Writes a plan once. A repeat with the same key replays the answer recorded for it and writes nothing, as the
+  /// service's HTTP route does; a refusal that wrote nothing is not recorded.
+  ///
+  /// - Throws: ``ConnectionError/idempotencyKeyReused`` for a key already used for another apply.
   public func applySceneMembership(scene: Int, planId: String, consent: SceneMembershipConsent, idempotencyKey: String? = nil) async throws -> SceneMembershipOutcome {
-    guard let number = UInt8(exactly: scene), (1...254).contains(number) else { throw ConnectionError.invalidScene }
+    try SceneMembershipRequest.check(scene: scene)
+    try SceneMembershipRequest.check(planId: planId)
+    guard let number = UInt8(exactly: scene) else { throw ConnectionError.invalidScene }
+    let question = "\(scene)\n\(planId)\n\(consent.writeLinkRecords)\n\(consent.readFingerprint)"
+    if let idempotencyKey, let recorded = try await applied.answer(for: idempotencyKey, question: question) { return recorded }
     let application = try await service.applySceneMembership(scene: number, planId: planId, consent: DatabaseLinkConsent(writeLinkRecords: consent.writeLinkRecords, readFingerprint: consent.readFingerprint))
-    return Self.outcome(application)
+    let outcome = Self.outcome(application)
+    if let idempotencyKey { await applied.record(outcome, for: idempotencyKey, question: question) }
+    return outcome
   }
 
   private static func plan(_ receipt: SceneMembershipPlanReceipt) -> SceneMembershipPlan {
@@ -165,7 +173,7 @@ public struct ServiceScenes<Service: SceneProviding>: SceneManaging {
       isModemChecked: result.isModemChecked,
       deviceChecks: result.deviceChecks.map { SceneMembershipOutcome.DeviceCheck(device: $0.key, check: SceneMembershipOutcome.Check($0.value.rawValue)) }.sorted { $0.device.bytes.lexicographicallyPrecedes($1.device.bytes) },
       interruption: interruption, cacheReload: application.isCacheReloaded ? .reloaded : .failed,
-      expectedUnreadable: application.expectedUnreadable, persistence: application.persistence, message: nil)
+      expectedUnreadable: application.expectedUnreadable, persistence: application.persistence, message: application.message)
   }
 
   private static func target(_ endpoint: LinkEndpoint) -> SceneMembershipPlan.Target {
@@ -230,5 +238,23 @@ public struct ServiceScenes<Service: SceneProviding>: SceneManaging {
 
   private static func reason(_ reason: BackupUnreadableReason) -> SceneList.UnreadableReason {
     SceneList.UnreadableReason(reason.rawValue)
+  }
+}
+
+
+/// The answers of the applies a ``ServiceScenes`` made with a key, so a repeat of the same apply replays its answer.
+/// It keeps the most recent few: a caller that lost an answer asks again soon.
+private actor AppliedPlans {
+  private var entries: [(key: String, question: String, outcome: SceneMembershipOutcome)] = []
+
+  func answer(for key: String, question: String) throws -> SceneMembershipOutcome? {
+    guard let entry = entries.first(where: { $0.key == key }) else { return nil }
+    guard entry.question == question else { throw ConnectionError.idempotencyKeyReused }
+    return entry.outcome
+  }
+
+  func record(_ outcome: SceneMembershipOutcome, for key: String, question: String) {
+    entries.append((key, question, outcome))
+    if entries.count > 32 { entries.removeFirst() }
   }
 }

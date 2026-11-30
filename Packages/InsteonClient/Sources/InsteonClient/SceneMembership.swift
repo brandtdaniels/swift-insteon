@@ -405,6 +405,9 @@ public struct SceneMembershipOutcome: Equatable, Sendable {
     /// A step failed or wasn't reached, or a record read back differently. The steps before the first failure stay
     /// written, and nothing was undone. Refresh the scenes and plan again.
     case incomplete
+    /// A result the service names that this library has no case for, kept as the service wrote it. Records may have
+    /// been written, so read the scenes again.
+    case other(String)
   }
 
   /// What became of one step.
@@ -536,6 +539,8 @@ public struct SceneMembershipOutcome: Equatable, Sendable {
     case canceled
     /// The modem or the connection failed, with a description that carries no address or credential.
     case failed(String?)
+    /// A reason the service names that this library has no case for, kept as the service wrote it.
+    case other(String)
   }
 
   /// Whether the service read what it changed into its cache.
@@ -544,6 +549,8 @@ public struct SceneMembershipOutcome: Equatable, Sendable {
     case reloaded
     /// The scenes list holds the old records until the scenes are refreshed.
     case failed
+    /// A state the service names that this library has no case for, kept as the service wrote it. Refresh the scenes.
+    case other(String)
   }
 
   /// The scene's ALL-Link group.
@@ -573,8 +580,8 @@ public struct SceneMembershipOutcome: Equatable, Sendable {
   /// The devices that reject the modem once their last record of it is gone, so the service holds no copy of their
   /// databases. Expected after such a removal.
   public let expectedUnreadable: [InsteonAddress]
-  /// Whether the service saved what it learned.
-  public let persistence: PersistenceOutcome
+  /// Whether the service saved what it learned, or `nil` for an answer this library has no case for.
+  public let persistence: PersistenceOutcome?
   /// A sentence that says what to do, for an apply that isn't whole, or `nil`.
   public let message: String?
 
@@ -582,7 +589,7 @@ public struct SceneMembershipOutcome: Equatable, Sendable {
   public init(
     scene: Int, planId: String, result: Result, isComplete: Bool, written: Int, notWritten: Int, steps: [Step], mismatches: [Mismatch],
     isModemChecked: Bool, deviceChecks: [DeviceCheck], interruption: Interruption?, cacheReload: CacheReload, expectedUnreadable: [InsteonAddress],
-    persistence: PersistenceOutcome, message: String?
+    persistence: PersistenceOutcome?, message: String?
   ) {
     self.scene = scene
     self.planId = planId
