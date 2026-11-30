@@ -113,7 +113,7 @@ public struct ServiceScenes<Service: SceneProviding>: SceneManaging {
     let removals = remove.map { SceneMembershipChange.Removal(device: $0.device, group: group($0.group)) }
     guard let change = SceneMembershipChange(scene: number, additions: additions, removals: removals) else { throw ConnectionError.invalidMembership }
     let receipt = try await service.planSceneMembership(change)
-    return Self.plan(receipt)
+    return await plan(receipt)
   }
 
   /// Writes a plan once. A repeat with the same key replays the answer recorded for it and writes nothing, as the
@@ -132,17 +132,24 @@ public struct ServiceScenes<Service: SceneProviding>: SceneManaging {
     return outcome
   }
 
-  private static func plan(_ receipt: SceneMembershipPlanReceipt) -> SceneMembershipPlan {
+  private func plan(_ receipt: SceneMembershipPlanReceipt) async -> SceneMembershipPlan {
     let plan = receipt.plan
+    var fields: [Int: [SceneMembershipPlan.DataField]] = [:]
+    for (index, step) in plan.steps.enumerated() where !step.isRemoval && !step.record.isController {
+      guard case let .device(address) = step.endpoint, let meaning = await service.meaning(ofMemberData: step.record.data, of: address, group: plan.scene) else { continue }
+      fields[index] = meaning.bytes.map {
+        SceneMembershipPlan.DataField(position: $0.position, name: $0.name, label: $0.label, value: $0.value, valueName: $0.valueName, isPerGroup: $0.isPerGroup)
+      }
+    }
     return SceneMembershipPlan(
       scene: Int(plan.scene), id: plan.id, expiresAt: receipt.expiresAt, isApplicable: plan.isApplicable, isEmpty: plan.isEmpty,
       steps: plan.steps.enumerated().map { index, step in
         SceneMembershipPlan.Step(
-          order: index + 1, kind: SceneMembershipPlan.StepKind(step.kind.rawValue), target: target(step.endpoint), effect: step.isRemoval ? .delete : .write,
-          record: record(step.record), updatesInPlace: step.isUpdateInPlace, risks: step.risks.map { SceneMembershipPlan.Risk($0.rawValue) })
+          order: index + 1, kind: SceneMembershipPlan.StepKind(step.kind.rawValue), target: Self.target(step.endpoint), effect: step.isRemoval ? .delete : .write,
+          record: Self.record(step.record), updatesInPlace: step.isUpdateInPlace, risks: step.risks.map { SceneMembershipPlan.Risk($0.rawValue) }, dataFields: fields[index] ?? [])
       },
-      devices: plan.devices.map { SceneMembershipPlan.Device(address: $0.address, product: $0.product, engine: $0.engine.map(engineName), acceptsRemoteWrite: $0.acceptsRemoteWrite) },
-      warnings: plan.warnings.map(finding), refusals: plan.refusals.map(finding),
+      devices: plan.devices.map { SceneMembershipPlan.Device(address: $0.address, product: $0.product, engine: $0.engine.map(Self.engineName), acceptsRemoteWrite: $0.acceptsRemoteWrite) },
+      warnings: plan.warnings.map(Self.finding), refusals: plan.refusals.map(Self.finding),
       consent: plan.requiredConsent.map { SceneMembershipConsent(writeLinkRecords: $0.writeLinkRecords, readFingerprint: $0.readFingerprint) })
   }
 
