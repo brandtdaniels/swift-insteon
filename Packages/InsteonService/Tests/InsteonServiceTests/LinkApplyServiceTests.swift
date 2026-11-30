@@ -153,7 +153,7 @@ struct LinkApplyServiceTests {
 
     #expect(application.isCacheReloaded)
     #expect(application.result.cacheReload?.isReloaded == true)
-    // A plan from the cache now says the lamp is linked as the catalog says.
+    // A plan from the cache says the lamp is linked as the catalog says.
     let again = try await service.planLink(add(lamp)).plan
     #expect(again.isEmpty)
     #expect(again.warnings.map(\.code) == [.alreadyLinked])

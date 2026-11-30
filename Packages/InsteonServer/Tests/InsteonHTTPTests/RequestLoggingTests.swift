@@ -182,6 +182,7 @@ private actor ScriptedService: InsteonServiceAPI {
   func refreshScenes() async throws -> SceneListing { SceneListing(scenes: []) }
   func runScene(_ command: SceneCommand) async throws -> SceneReceipt { SceneReceipt(scene: command.number, action: command.action, acknowledged: [], unacknowledged: [], isComplete: true, responderCount: 0, persistence: .notConfigured) }
   func planLink(_ change: LinkChange) async throws -> LinkPlanReceipt { throw ServiceControlError.databasesUnavailable }
+  func applyLink(planId: String, consent: DatabaseLinkConsent) async throws -> LinkApplication { throw ServiceControlError.unknownPlan }
   func planSceneMembership(_ change: SceneMembershipChange) async throws -> SceneMembershipPlanReceipt { throw ServiceControlError.unknownScene }
   func applySceneMembership(scene: UInt8, planId: String, consent: DatabaseLinkConsent) async throws -> SceneMembershipApplication { throw ServiceControlError.unknownPlan }
   func meaning(ofMemberData data: [UInt8], of device: InsteonAddress, group: UInt8) async -> LinkDataMeaning? { nil }

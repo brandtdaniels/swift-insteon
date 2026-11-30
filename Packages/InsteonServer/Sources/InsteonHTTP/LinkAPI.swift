@@ -7,12 +7,95 @@ import InsteonProtocol
 import InsteonService
 import Logging
 
-/// Planning the addition and removal of devices. It needs the `admin` scope, which the authentication
-/// middleware has already enforced, and the request marker. The service reads only what it has cached,
-/// so nothing is sent to hardware and nothing is written.
+/// Planning the addition and removal of devices, and applying a plan. Both need the `admin` scope, which the
+/// authentication middleware has already enforced, and the request marker. A plan is made from what the service has
+/// cached, so nothing is sent to hardware and nothing is written; applying one writes.
 struct LinkAPI<Service: LinkManaging>: Sendable {
   let service: Service
   let logger: Logger
+  let idempotency: IdempotencyStore
+  let now: @Sendable () -> Date
+
+  init(service: Service, logger: Logger, idempotency: IdempotencyStore = IdempotencyStore(), now: @escaping @Sendable () -> Date = { Date() }) {
+    self.service = service
+    self.logger = logger
+    self.idempotency = idempotency
+    self.now = now
+  }
+
+  /// Writes a plan's ALL-Link records. It needs consent in the body that agrees to the writes and names the plan;
+  /// consent is never implied by the scope. With an `Idempotency-Key`, a repeat of the same apply returns the
+  /// recorded answer and writes nothing, and only an answer that may have written is recorded.
+  func apply(_ request: Request, planId: String?, requestID: String) async throws -> Response {
+    guard HTTPBody.mediaType(request) == "application/json" else { throw HTTPInputError.unsupportedMedia }
+    try HTTPBody.requireMarker(request)
+    // The consent has the same body as a scene membership plan's.
+    let body = try SceneMembershipApplyBody(try await HTTPBody.read(request))
+    let key = try IdempotencyKey(header: request.headers[values: .idempotencyKey])
+    // The consent is judged before the plan is looked up, so a request that never agreed to the writes learns nothing about the plans the service holds.
+    guard let consent = body.consent else { throw ServiceControlError.consentRequired }
+    guard let planId, SceneMembershipApplyBody.isPlanID(planId) else { throw ServiceControlError.unknownPlan }
+    guard let key else { return try Self.response(await perform(planId: planId, consent: consent, requestID: requestID)) }
+    let fingerprint = Self.fingerprint(planId: planId, consent: consent)
+    let (outcome, replayed) = try await idempotency.perform(scope: .gateway, key: key.value, fingerprint: fingerprint) { await perform(planId: planId, consent: consent, requestID: requestID) }
+    var response = try Self.response(outcome, replayed: replayed)
+    if replayed { response.headers[.idempotentReplay] = "true" }
+    return response
+  }
+
+  private func perform(planId: String, consent: DatabaseLinkConsent, requestID: String) async -> IdempotentOutcome {
+    let start = now()
+    do {
+      let application = try await service.applyLink(planId: planId, consent: consent)
+      let encoder = JSONEncoder()
+      encoder.outputFormatting = [.sortedKeys]
+      // No address is logged: the counts say what the apply came to.
+      let metadata: Logger.Metadata = [
+        "action": "\(application.change.action.rawValue)", "steps": "\(application.result.steps.count)", "written": "\(application.result.madeSteps.count)", "notWritten": "\(application.result.unmadeSteps.count)",
+        "mismatches": "\(application.result.mismatches.count)", "seconds": "\(now().timeIntervalSince(start))"
+      ]
+      switch application.outcome {
+      case .applied:
+        logger.info("link applied", metadata: metadata)
+      case .appliedUnverified:
+        logger.warning("link applied without confirmation", metadata: metadata)
+      case .incomplete:
+        // It wrote something and did not finish, so a person needs to see it: no address, only the counts.
+        logger.warning("link apply incomplete", metadata: metadata.merging(["interruption": "\(Self.name(of: application.interruption))"]) { $1 })
+      }
+      if !application.isCacheReloaded {
+        logger.warning("link apply left the cache stale")
+      }
+      // An apply that stopped partway, or read back differently, is recorded like a success: it wrote, so a repeat must not.
+      return .response(application.outcome == .incomplete ? .badGateway : .ok, try encoder.encode(LinkApplicationDTO(application, requestID: requestID)))
+    } catch {
+      // Any failure the service throws came before the first write, so it is classified as a read.
+      let failure = HTTPFailure(CommandFailure(action: .status, underlying: error))
+      logger.debug("link apply refused", metadata: ["code": "\(failure.code.rawValue)", "seconds": "\(now().timeIntervalSince(start))"])
+      return .failure(failure)
+    }
+  }
+
+  /// What stopped an apply, without the description a modem error carries.
+  private static func name(of interruption: LinkApplication.Interruption?) -> String {
+    switch interruption {
+    case .canceled?: "canceled"
+    case .failed?: "failed"
+    case nil: "none"
+    }
+  }
+
+  /// Names an apply by the plan and the consent it carries, not by how the request spelled it.
+  private static func fingerprint(planId: String, consent: DatabaseLinkConsent) -> String {
+    SecureDigest.of("POST\n/api/v1/links/plans/\(planId)/apply\n\(consent.writeLinkRecords)\n\(consent.readFingerprint)").map { String(format: "%02x", $0) }.joined()
+  }
+
+  private static func response(_ outcome: IdempotentOutcome, replayed: Bool = false) throws -> Response {
+    switch outcome {
+    case let .response(status, body): Response(status: status, headers: [.contentType: "application/json"], body: .init(byteBuffer: ByteBuffer(bytes: body)))
+    case let .failure(failure): throw OutcomeFailure(failure: failure, replayed: replayed)
+    }
+  }
 
   /// Plans adding a device to the network or removing it.
   func plan(_ request: Request) async throws -> Response {
@@ -186,4 +269,154 @@ struct LinkPlanDTO: Encodable {
   }
 
   private enum CodingKeys: String, CodingKey { case version, action, method, device, planId, expiresAt, isApplicable, isEmpty, steps, devices, linksInPlace, orphans, warnings, refusals, consent }
+}
+
+/// A link plan applied, as it goes on the wire: each step's outcome, and what reading both databases again found.
+/// An apply that stopped partway or read back differently also carries the typed failure of every error body, so a
+/// client that branches on `code` finds `outcomeUnknown` and still sees which records were written.
+struct LinkApplicationDTO: Encodable {
+  let version = 1
+  let action: String
+  let device: String
+  let planId: String
+  /// `applied` when every step was made and both databases read back as planned, `appliedUnverified` when every step
+  /// was made and the final read did not finish, else `incomplete`.
+  let outcome: String
+  let isComplete: Bool
+  /// How many steps were made, and how many were not (failed or not reached).
+  let written: Int
+  let notWritten: Int
+  let steps: [StepDTO]
+  let mismatches: [MismatchDTO]
+  /// Whether the modem's database was read again and compared.
+  let modemChecked: Bool
+  let deviceChecks: [DeviceCheckDTO]
+  /// `canceled` or `failed` when the steps stopped for a reason other than a step's own failure.
+  let interruption: String?
+  let interruptionDetail: String?
+  /// `reloaded` when the service read the databases the steps touched into its cache, else `failed`.
+  let cacheReload: String
+  /// Devices that reject the modem once their last record of it is removed, as an i2CS device does.
+  let expectedUnreadable: [String]
+  let persistence: String
+  let code: String?
+  let message: String?
+  let sent: Bool?
+  let requestId: String?
+
+  struct StepDTO: Encodable {
+    let order: Int
+    let kind: String
+    let target: String
+    let effect: String
+    let record: SceneMembershipPlanDTO.RecordDTO
+    /// `written`, `writtenOnRetry`, `unverifiable`, `notWritten`, `rejected`, `unanswered` or `notReached`.
+    let outcome: String
+
+    init(_ result: DatabaseLinkResult.StepResult, order: Int, device: InsteonAddress) {
+      self.order = order
+      kind = result.step.kind.rawValue
+      target = result.step.isDeviceStep ? device.description : "modem"
+      switch result.step.kind {
+      case .removeDeviceRecord, .removeOrphanRecord, .removeModemRecord: effect = "delete"
+      case .addDeviceRecord, .markEndOfDatabase, .addModemRecord: effect = "write"
+      }
+      record = SceneMembershipPlanDTO.RecordDTO(result.step.record)
+      outcome = result.outcome.rawValue
+    }
+  }
+
+  struct MismatchDTO: Encodable {
+    let target: String
+    let memoryAddress: String?
+    let expected: SceneMembershipPlanDTO.RecordDTO?
+    let found: SceneMembershipPlanDTO.RecordDTO?
+
+    init(_ mismatch: DatabaseMismatch, device: InsteonAddress) {
+      target = mismatch.isDevice ? device.description : "modem"
+      memoryAddress = mismatch.memoryAddress.map { String(format: "0x%04X", $0) }
+      expected = mismatch.expected.map(SceneMembershipPlanDTO.RecordDTO.init)
+      found = mismatch.found.map(SceneMembershipPlanDTO.RecordDTO.init)
+    }
+
+    func encode(to encoder: any Encoder) throws {
+      var container = encoder.container(keyedBy: CodingKeys.self)
+      try container.encode(target, forKey: .target)
+      try container.encode(memoryAddress, forKey: .memoryAddress)
+      try container.encode(expected, forKey: .expected)
+      try container.encode(found, forKey: .found)
+    }
+
+    private enum CodingKeys: String, CodingKey { case target, memoryAddress, expected, found }
+  }
+
+  struct DeviceCheckDTO: Encodable {
+    let device: String
+    /// `checked`, `rejectsModemAfterUnlinking` or `unanswered`.
+    let check: String
+  }
+
+  init(_ application: LinkApplication, requestID: String) {
+    let result = application.result
+    let device = result.plan.device
+    action = application.change.action.rawValue
+    self.device = device.description
+    planId = application.planId
+    isComplete = application.isComplete
+    switch application.outcome {
+    case .applied: outcome = "applied"
+    case .appliedUnverified: outcome = "appliedUnverified"
+    case .incomplete: outcome = "incomplete"
+    }
+    written = result.madeSteps.count
+    notWritten = result.unmadeSteps.count
+    steps = result.steps.enumerated().map { StepDTO($1, order: $0 + 1, device: device) }
+    mismatches = result.mismatches.map { MismatchDTO($0, device: device) }
+    modemChecked = result.isModemChecked
+    deviceChecks = [DeviceCheckDTO(device: device.description, check: result.deviceCheck.rawValue)]
+    switch application.interruption {
+    case .canceled?: interruption = "canceled"; interruptionDetail = nil
+    case let .failed(detail)?: interruption = "failed"; interruptionDetail = detail
+    case nil: interruption = nil; interruptionDetail = nil
+    }
+    cacheReload = application.isCacheReloaded ? "reloaded" : "failed"
+    expectedUnreadable = application.expectedUnreadable.map(\.description)
+    persistence = PersistenceName(application.persistence).rawValue
+    message = application.message
+    switch application.outcome {
+    case .applied, .appliedUnverified:
+      code = nil; sent = nil; requestId = nil
+    case .incomplete:
+      code = APIErrorCode.outcomeUnknown.rawValue
+      sent = true
+      requestId = requestID
+    }
+  }
+
+  func encode(to encoder: any Encoder) throws {
+    var container = encoder.container(keyedBy: CodingKeys.self)
+    try container.encode(version, forKey: .version)
+    try container.encode(action, forKey: .action)
+    try container.encode(device, forKey: .device)
+    try container.encode(planId, forKey: .planId)
+    try container.encode(outcome, forKey: .outcome)
+    try container.encode(isComplete, forKey: .isComplete)
+    try container.encode(written, forKey: .written)
+    try container.encode(notWritten, forKey: .notWritten)
+    try container.encode(steps, forKey: .steps)
+    try container.encode(mismatches, forKey: .mismatches)
+    try container.encode(modemChecked, forKey: .modemChecked)
+    try container.encode(deviceChecks, forKey: .deviceChecks)
+    try container.encode(interruption, forKey: .interruption)
+    try container.encode(interruptionDetail, forKey: .interruptionDetail)
+    try container.encode(cacheReload, forKey: .cacheReload)
+    try container.encode(expectedUnreadable, forKey: .expectedUnreadable)
+    try container.encode(persistence, forKey: .persistence)
+    try container.encodeIfPresent(code, forKey: .code)
+    try container.encodeIfPresent(message, forKey: .message)
+    try container.encodeIfPresent(sent, forKey: .sent)
+    try container.encodeIfPresent(requestId, forKey: .requestId)
+  }
+
+  private enum CodingKeys: String, CodingKey { case version, action, device, planId, outcome, isComplete, written, notWritten, steps, mismatches, modemChecked, deviceChecks, interruption, interruptionDetail, cacheReload, expectedUnreadable, persistence, code, message, sent, requestId }
 }

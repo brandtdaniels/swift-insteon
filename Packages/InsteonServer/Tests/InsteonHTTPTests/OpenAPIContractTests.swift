@@ -2,7 +2,7 @@ import Foundation
 import Hummingbird
 import HummingbirdTesting
 import HTTPTypes
-import InsteonCore
+@testable import InsteonCore
 import InsteonScheduling
 import InsteonService
 import Testing
@@ -334,6 +334,24 @@ struct OpenAPIContractTests {
     ] {
       validate(try json(SceneMembershipApplicationDTO(application, requestID: "abc123")), as: "SceneMembershipApplication", in: document)
     }
+    let linkPlan = try await LinkApplyExample.plan()
+    let linkMismatch = DatabaseMismatch(isDevice: true, memoryAddress: 0x0FF7, expected: LinkRecord(isController: false, isInUse: true, group: 0, address: LinkPlanExample.modem, data: [255, 28, 1], memoryAddress: 0x0FF7), found: nil)
+    let linkModemMismatch = DatabaseMismatch(isDevice: false, memoryAddress: nil, expected: nil, found: LinkRecord(isController: true, isInUse: true, group: 9, address: LinkPlanExample.lamp, data: [0, 0, 0]))
+    for application in [
+      LinkApplyExample.application(linkPlan),
+      LinkApplyExample.application(linkPlan, outcomes: [.writtenOnRetry, .written, .written]),
+      LinkApplyExample.application(linkPlan, deviceCheck: .unanswered),
+      LinkApplyExample.application(linkPlan, isModemChecked: false),
+      LinkApplyExample.application(linkPlan, interruption: .failed("Step 2 stopped after 1 of 3 steps were made because the modem refused a request. Nothing was undone.")),
+      LinkApplyExample.application(linkPlan, isCacheReloaded: false, expectedUnreadable: [LinkPlanExample.lamp]),
+      LinkApplyExample.application(linkPlan, outcomes: [.written, .notReached, .notReached]),
+      LinkApplyExample.application(linkPlan, outcomes: [.rejected, .notReached, .notReached], mismatches: [linkMismatch, linkModemMismatch]),
+      LinkApplyExample.application(linkPlan, outcomes: [.written, .notReached, .notReached], interruption: .canceled)
+    ] {
+      validate(try json(LinkApplicationDTO(application, requestID: "abc123")), as: "LinkApplication", in: document)
+    }
+    let removePlan = try await LinkPlanExample.plan(LinkPlanExample.remove(), lampRecords: LinkPlanExample.linkedLampRecords, modemRecords: LinkPlanExample.linkedModemRecords)
+    validate(try json(LinkApplicationDTO(LinkApplyExample.application(removePlan, outcomes: [.written, .written, .written, .unverifiable], deviceCheck: .rejectsModemAfterUnlinking), requestID: "abc123")), as: "LinkApplication", in: document)
     let linkChanges = [LinkPlanExample.add(), LinkPlanExample.add(LinkPlanExample.stale), LinkPlanExample.add(InsteonAddress(0x7A, 0x8B, 0x9C))]
     for change in linkChanges {
       validate(try json(LinkPlanDTO(try await LinkPlanExample.receipt(change))), as: "LinkPlan", in: document)
@@ -353,6 +371,9 @@ struct OpenAPIContractTests {
       .sceneChanged(SceneChanged(number: 4, source: .api, outcome: .applied, stepsMade: 3, stepsNotMade: 0, firedAt: Date(timeIntervalSince1970: 1_800_000_000))),
       .sceneChanged(SceneChanged(number: 4, source: .api, outcome: .appliedUnverified, stepsMade: 3, stepsNotMade: 0, firedAt: Date(timeIntervalSince1970: 1_800_000_000))),
       .sceneChanged(SceneChanged(number: 4, source: .api, outcome: .incomplete, stepsMade: 1, stepsNotMade: 2, firedAt: Date(timeIntervalSince1970: 1_800_000_000))),
+      .linkChanged(LinkChanged(device: address, source: .api, outcome: .applied, stepsMade: 3, stepsNotMade: 0, firedAt: Date(timeIntervalSince1970: 1_800_000_000))),
+      .linkChanged(LinkChanged(device: address, source: .api, outcome: .appliedUnverified, stepsMade: 3, stepsNotMade: 0, firedAt: Date(timeIntervalSince1970: 1_800_000_000))),
+      .linkChanged(LinkChanged(device: address, source: .api, outcome: .incomplete, stepsMade: 1, stepsNotMade: 3, firedAt: Date(timeIntervalSince1970: 1_800_000_000))),
       .scene(SceneRun(number: 4, name: "Evening", source: .api, action: .off, receipt: SceneReceipt(scene: 4, action: .off, acknowledged: [], unacknowledged: [address], isComplete: false, responderCount: 1), firedAt: Date(timeIntervalSince1970: 1_800_000_000)))
     ] + [
       ScheduleRun.Outcome.acknowledged, .missed, .unavailable(.hubUnreachable), .refused(.notLinked), .unknown
@@ -493,6 +514,36 @@ struct OpenAPIContractTests {
       // What the schema refuses the server never takes as consent: it is no consent or a malformed body.
       #expect((try? SceneMembershipApplyBody(Data(body.utf8)))?.consent == nil, "\(body)")
     }
+  }
+
+  @Test func theLinkApplyRequestSchemaAcceptsTheConsentTheServerTakesAndRefusesWhatItRefuses() async throws {
+    let (_, document) = try await fetch()
+    let validator = SchemaValidator(document: document)
+    let request: [String: Any] = ["$ref": "#/components/schemas/LinkApplyRequest"]
+    let fingerprint = "sha256:" + String(repeating: "a", count: 64)
+    for body in [#"{"consent":{"writeLinkRecords":true,"readFingerprint":"\#(fingerprint)"}}"#] {
+      let value = try JSONSerialization.jsonObject(with: Data(body.utf8))
+      #expect(validator.validate(value, against: request, path: "LinkApplyRequest").isEmpty, "\(body)")
+      #expect(try SceneMembershipApplyBody(Data(body.utf8)).consent == DatabaseLinkConsent(writeLinkRecords: true, readFingerprint: fingerprint))
+    }
+    for body in [#"{}"#, #"{"consent":{"writeLinkRecords":false,"readFingerprint":"\#(fingerprint)"}}"#, #"{"consent":{"writeLinkRecords":true}}"#, #"{"consent":{"writeLinkRecords":true,"readFingerprint":"\#(fingerprint)","force":true}}"#] {
+      let value = try JSONSerialization.jsonObject(with: Data(body.utf8))
+      #expect(!validator.validate(value, against: request, path: "LinkApplyRequest").isEmpty, "\(body)")
+      #expect((try? SceneMembershipApplyBody(Data(body.utf8)))?.consent == nil, "\(body)")
+    }
+  }
+
+  @Test func theLinkApplyRouteIsDescribedWithTheAdminScopeTheMarkerAndTheKey() async throws {
+    let (_, document) = try await fetch()
+    let route = try #require(described(document).first { $0.operation["operationId"] as? String == "applyLink" })
+    let parameters = route.operation["parameters"] as? [[String: Any]] ?? []
+
+    #expect(route.path == "/api/v1/links/plans/{id}/apply")
+    #expect(route.method == "POST")
+    #expect(parameters.map { $0["name"] as? String } == ["id", "X-Insteon-Request", "Idempotency-Key"])
+    let responses = try #require(route.operation["responses"] as? [String: [String: Any]])
+    #expect(Set(responses.keys).isSuperset(of: ["200", "502"]))
+    #expect(APIOperation.applyLink.requiredScope == .admin)
   }
 
   @Test func theIdempotencyKeyPatternMatchesTheKeysTheServerAccepts() async throws {

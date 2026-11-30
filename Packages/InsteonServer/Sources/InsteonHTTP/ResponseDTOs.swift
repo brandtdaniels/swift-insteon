@@ -259,6 +259,9 @@ struct EventDTO: Encodable {
     case let .sceneChanged(changed):
       ruleId = nil; ruleName = nil
       firedAt = ISO8601DateFormatter().string(from: changed.firedAt)
+    case let .linkChanged(changed):
+      ruleId = nil; ruleName = nil
+      firedAt = ISO8601DateFormatter().string(from: changed.firedAt)
     default:
       ruleId = nil; ruleName = nil; firedAt = nil
     }
@@ -288,6 +291,13 @@ struct EventDTO: Encodable {
       case .appliedUnverified: outcome = "appliedUnverified"
       case .incomplete: outcome = "incomplete"
       }
+    } else if case let .linkChanged(changed) = event {
+      scheduleId = nil; source = SceneSourceName.api.rawValue; reason = nil; nextRun = nil
+      switch changed.outcome {
+      case .applied: outcome = "applied"
+      case .appliedUnverified: outcome = "appliedUnverified"
+      case .incomplete: outcome = "incomplete"
+      }
     } else {
       scheduleId = nil; source = nil; outcome = nil; reason = nil; nextRun = nil
     }
@@ -301,6 +311,9 @@ struct EventDTO: Encodable {
     } else if case let .sceneChanged(changed) = event {
       scene = Int(changed.number)
       action = nil; acknowledged = nil; unacknowledged = nil; isComplete = nil
+      stepsMade = changed.stepsMade; stepsNotMade = changed.stepsNotMade
+    } else if case let .linkChanged(changed) = event {
+      scene = nil; action = nil; acknowledged = nil; unacknowledged = nil; isComplete = nil
       stepsMade = changed.stepsMade; stepsNotMade = changed.stepsNotMade
     } else {
       scene = nil; action = nil; acknowledged = nil; unacknowledged = nil; isComplete = nil; stepsMade = nil; stepsNotMade = nil
@@ -335,6 +348,8 @@ struct EventDTO: Encodable {
       kind = EventKind.scene.rawValue; address = nil; group = nil; name = run.name; productName = nil
     case .sceneChanged:
       kind = EventKind.sceneMembership.rawValue; address = nil; group = nil; name = nil; productName = nil
+    case let .linkChanged(changed):
+      kind = EventKind.linkChanged.rawValue; address = changed.device.description; group = nil; name = nil; productName = nil
     }
   }
 }

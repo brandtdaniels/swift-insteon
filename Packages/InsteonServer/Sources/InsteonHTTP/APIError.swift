@@ -139,7 +139,7 @@ enum APIErrorCode: String, CaseIterable, Sendable {
     case .invalidBody: "A field of the body has the wrong type: `consent` is an object, `writeLinkRecords` is true or false, and `readFingerprint` is a string. Nothing was sent."
     case .unknownScene: "The service holds no scene of that number that the modem controls. Refresh the scenes, or use a scene `GET /api/v1/scenes` lists as writable. Nothing was sent."
     case .sceneEmpty: "The scene has no members, so nothing was sent."
-    case .unknownPlan: "The service holds no plan with that identifier for that scene: it never made one, or it restarted since. Plan again. Nothing was written."
+    case .unknownPlan: "The service holds no plan with that identifier: it never made one, or it restarted since. Plan again. Nothing was written."
     case .planExpired: "The plan is older than five minutes. Plan again. Nothing was written."
     case .planAlreadyApplied: "The plan was applied, so it cannot be used again. Plan again from a fresh read. Nothing was written."
     case .planNotApplicable: "The plan has a refusal or no steps, so it cannot be applied. Nothing was written."

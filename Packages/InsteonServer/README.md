@@ -163,6 +163,7 @@ scope, command all devices known by this service. Per-device permissions aren't 
 | POST | `/api/v1/scenes/{number}/plans` | Plan adding and removing a scene's members from the cache; writes and sends nothing (`admin`; see Scenes) |
 | POST | `/api/v1/scenes/{number}/plans/{id}/apply` | Write a plan's ALL-Link records, with consent that names the plan (`admin`; see Scenes) |
 | POST | `/api/v1/links/plans` | Plan adding a device to the network or removing it from the cache; writes and sends nothing (`admin`; see Linking) |
+| POST | `/api/v1/links/plans/{id}/apply` | Write a link plan's ALL-Link records, with consent that names the plan (`admin`; see Linking) |
 | POST | `/api/v1/scenes/refresh` | Read the ALL-Link databases from the hardware, then list the scenes (`control`; see Scenes) |
 | GET | `/devices/1A.2B.3C` | Authenticated card fragment from cached state; no hardware polling |
 
@@ -799,7 +800,7 @@ These tune how long a scene run waits and how often a Hub is polled. The standar
 
 ## Linking
 
-A client with the `admin` scope can ask what adding a device to the network or removing it would write, before anything is written. This is the planning half of linking: the route reads the cache and the catalog and writes and sends nothing, so it never takes the admission gate and works while the modem is away. Applying a plan is not part of it, and will need consent that names the plan.
+A client with the `admin` scope can ask what adding a device to the network or removing it would write, before anything is written, and then apply the plan. Planning reads the cache and the catalog and writes and sends nothing, so it never takes the admission gate and works while the modem is away. Applying a plan writes, and needs consent that names the plan.
 
 ### Planning a device's addition or removal
 
@@ -819,6 +820,38 @@ A removal of a device the catalog doesn't describe is planned from the records a
 
 ```sh
 curl -s -X POST -H "Authorization: Bearer $(cat admin.token)" -H "X-Insteon-Request: 1" -H "Content-Type: application/json" -d '{"action":"add","device":"1A.2B.3C","method":"database"}' $BASE/api/v1/links/plans
+```
+
+### Applying a link plan
+
+`POST /api/v1/links/plans/{id}/apply` (`admin`, with `X-Insteon-Request: 1`, `Content-Type: application/json` and an optional `Idempotency-Key`) writes the records of a plan from `POST /api/v1/links/plans`, in the plan's order, through the same write, read-back and retry-once path as `insteon link ADDRESS --database`. The body is `{"consent": {"writeLinkRecords": true, "readFingerprint": "sha256:..."}}` and nothing else, at most 8 KiB; `readFingerprint` is the plan's `consent.readFingerprint`, which is its `planId`. There is no `force`: a plan never overwrites a record in use, and a field this route does not take is `invalidCommand`. Consent is never implied by the `admin` scope: a missing or false `writeLinkRecords`, or no fingerprint, is `consentRequired` (422), and a fingerprint of another plan is `consentMismatch` (422). Consent is judged before the plan is looked up, so a request that never agreed learns nothing about the plans the service holds.
+
+What the service does, in order:
+
+1. **Before anything is sent.** A plan whose steps do not fit the databases they name (every step on the device must carry a memory address, every step on the modem none) is `planNotApplicable`, with nothing sent, and the plan stays as it was. A plan the service does not hold is `unknownPlan` (404), one older than five minutes by its injected clock is `planExpired` (410), and a plan that was used is `planAlreadyApplied` (409).
+2. **The admission gate.** Another operation holding it is `busy`, with nothing sent and the plan usable. A Hub Pro takes no database write: `databasesUnavailable`. A modem that is away is `modemUnavailable`.
+3. **The read from the hardware.** It reads the modem's database and the device's, never from its cache, and compares them with what the plan was made from. Records are compared by the link each holds (the role, the group, the other device and the three data bytes), and not by flag bits a copy of a database cannot know, such as the hop counts. A difference writes nothing and closes the plan as stale: `planStale` (409), and asking again says `planStale`, not that the plan was applied.
+4. **Every slot, just before it is written.** The service reads the slot again, including a slot below the end of the database where a new end goes, and writes only if it holds exactly what the plan assumed. Otherwise the steps stop; if that is before the first step it is `planStale`, and after it the answer says how many steps were made.
+5. **The steps.** Each step is written and read back, written once more if it reads back differently, and the steps stop after the first that fails. Nothing is rolled back.
+6. **The reading afterward.** The modem's database and the device's are read again and compared with what the steps made should have left. The reading runs to its end even when the request is canceled after something was written, and what it gathered is kept when a read fails.
+7. **The cache.** The service reads the databases it changed into its cache inside the same turn, and `cacheReload` says `reloaded` or `failed`. A device of the i2CS engine that rejects the modem once its last record of the modem is removed is expected unreadable: it is listed in `expectedUnreadable` and does not make `cacheReload` `failed`.
+
+The answer is one of three, with each step's `outcome` (`written`, `writtenOnRetry`, `unverifiable`, `notWritten`, `rejected`, `unanswered` or `notReached`), the `mismatches` the reading afterward found, `modemChecked`, `deviceChecks`, `interruption` and `interruptionDetail`, `cacheReload`, `expectedUnreadable` and `persistence`:
+
+| `outcome` | Status | Means |
+| --- | --- | --- |
+| `applied` | 200 | Every step was made and both databases read back as planned. |
+| `appliedUnverified` | 200 | Every step was made and no record was found other than expected, but reading the databases again did not finish. Nothing says a record is wrong; a client refreshes the databases and checks. |
+| `incomplete` | 502 `outcomeUnknown`, `sent` true | A step was not made, or a record read back differently. The answer is also the error body, so a client sees which records were written and which were not. |
+
+`interruptionDetail` names steps by their number and carries no device address, in keeping with the error contract. A failure before the first step is not an outcome: a device that does not answer a read is `deviceNotAnswering` (504), the modem failing is `modemRejected` or `modemUnavailable`, and a canceled request is `canceled`, each with `sent` false, nothing written and the plan still usable. Once any step was tried the plan is closed, whatever happens next, so a retry never writes the same steps twice: ask for a new plan from a fresh read.
+
+With an `Idempotency-Key`, a repeat of the same apply returns the recorded answer with `Idempotent-Replay: true` and writes nothing. Only an answer that may have written something is recorded (`applied`, `appliedUnverified` and `incomplete`); a refusal that sent nothing is not, so a retry after a `busy` or a `deviceNotAnswering` runs again. A key used for another plan or another consent is `idempotencyKeyReused`.
+
+Either answer publishes a numbered `linkChanged` event on `/api/v1/events`, a kind of its own: it is neither a `scene` run nor a `sceneMembership` change. It carries the device as `address`, `source` (`api`), `outcome` (`applied`, `appliedUnverified` or `incomplete`), `stepsMade`, `stepsNotMade` and `firedAt`.
+
+```sh
+curl -s -X POST -H "Authorization: Bearer $(cat admin.token)" -H "X-Insteon-Request: 1" -H "Content-Type: application/json" -H "Idempotency-Key: link-1" -d '{"consent":{"writeLinkRecords":true,"readFingerprint":"sha256:..."}}' $BASE/api/v1/links/plans/sha256:.../apply
 ```
 
 ## Persistence and lifecycle

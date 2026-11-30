@@ -110,7 +110,7 @@ extension DatabaseLinkingTests {
     let linking: DeviceLinkingCoordinator = network(modem).linking
     let plan: DatabaseLinkPlan = try await linking.planDatabaseUnlink(device)
 
-    // One data byte of a record the plan read differs now.
+    // One data byte of a record the plan read differs.
     await modem.setDatabase([
       0x0FFF: controller(0x01, naming: modemAddress),
       0x0FF7: responder(0x00, naming: modemAddress, data: [0xFF, 0x1C, 0x02]),
