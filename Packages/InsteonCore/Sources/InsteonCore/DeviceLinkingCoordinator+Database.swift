@@ -61,7 +61,7 @@ extension DeviceLinkingCoordinator {
       // A description without a profile is the catalog not knowing the identity.
       guard let description = reading.description, description.profile != nil else {
 
-        throw reading.identification.identity == nil ? DatabaseLinkRefusal.notIdentified(device) : DatabaseLinkRefusal.notInCatalog(device)
+        throw reading.identity == nil ? DatabaseLinkRefusal.notIdentified(device) : DatabaseLinkRefusal.notInCatalog(device)
 
       }
 
@@ -143,6 +143,9 @@ extension DeviceLinkingCoordinator {
 
     var identification: DeviceIdentification
 
+    /// The identity the device reported, which a record the modem keeps for it can hold bytes of.
+    var identity: ReportedIdentity?
+
     var engine: InsteonEngine
 
     var description: DeviceDescription?
@@ -199,6 +202,7 @@ extension DeviceLinkingCoordinator {
       device: device,
       modem: modemInfo.address,
       identification: identification,
+      identity: identification.identity.map(ReportedIdentity.init),
       engine: engine,
       description: description,
       deviceRecords: records,
@@ -365,7 +369,7 @@ extension DeviceLinkingCoordinator {
 
       if record.isModems {
 
-        let data: [UInt8] = modemData(reading.modemLinkData, isController: record.isController, identity: reading.identification.identity.map(ReportedIdentity.init))
+        let data: [UInt8] = modemData(reading.modemLinkData, isController: record.isController, identity: reading.identity)
         let written = AllLinkRecord(
           flags: .linked(isController: record.isController),
           group: record.group,

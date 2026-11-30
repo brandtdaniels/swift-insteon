@@ -29,6 +29,16 @@ if !result.isComplete {
 }
 ```
 
+### Planning from copies
+
+``DatabaseLinkPlanner/plan(_:device:from:registered:modemLinkData:)`` makes the same plan from the
+ALL-Link databases a service has cached, without sending anything: the steps, the records in
+place and the ``DatabaseLinkPlan/fingerprint`` are the ones a plan read from the devices holds
+when the copies are current. It refuses, as a ``DatabaseLinkRefusal``, a copy that is missing
+(``DatabaseLinkRefusal/databaseNotCached(_:)``), a database not laid out as a write assumes
+(``DatabaseLinkRefusal/unexpectedDatabaseLayout(_:)``), and a step that would write over a
+record in use (``DatabaseLinkRefusal/wouldOverwriteRecord(_:memoryAddress:)``).
+
 ### What a link writes
 
 ``DeviceLinkingCoordinator/planDatabaseLink(_:relayState:)`` asks the device for its engine and identity,
