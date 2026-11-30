@@ -296,6 +296,22 @@ struct LinkApplyServiceTests {
     #expect(!Self.hasAddress(application.message ?? ""))
   }
 
+  @Test func saysTheReadNeverFinishedWhenAnApplyWasCanceledOrStoppedAfterEveryStepWasMade() async throws {
+    let (_, _, plan, _) = try await planned()
+    let core = try #require(plan.databasePlan)
+    var result = DatabaseLinkResult(plan: core, steps: core.steps.map { DatabaseLinkResult.StepResult(step: $0, outcome: .written) }, mismatches: [], deviceCheck: .notRead, isModemChecked: false)
+    result.readingFailure = "the connection to the modem closed"
+
+    for interruption in [LinkApplication.Interruption.canceled, .failed("The connection to the modem closed.")] {
+      let application = LinkApplication(change: plan.change, planId: plan.id ?? "", result: result, interruption: interruption)
+
+      #expect(application.outcome == .incomplete)
+      #expect(application.message?.contains(interruption == .canceled ? "canceled before reading the databases again finished" : "reading the databases again did not finish") == true)
+      #expect(application.message?.contains("not confirmed") == true)
+      #expect(application.message?.contains("0 records") == false)
+    }
+  }
+
   @Test func callsAnApplyWhoseFinalReadOfTheModemFailedAppliedUnverifiedNotIncomplete() async throws {
     let (service, modem, plan, _) = try await planned()
     let reads = Counter()

@@ -264,6 +264,10 @@ struct SceneMembershipApplyServiceTests {
     #expect(unverified.outcome == .appliedUnverified)
     #expect(unverified.message?.contains("the connection to the modem closed") == true)
     #expect(canceled.outcome == .incomplete)
+    // Every step was made and the read never finished, so the message says so and not that a read found nothing wrong.
+    #expect(canceled.message?.contains("canceled before reading the databases again finished") == true)
+    #expect(canceled.message?.contains("not confirmed") == true)
+    #expect(canceled.message?.contains("0 records") == false)
   }
 
   @Test func callsAFinalReadThatFailedAfterEveryStepWasMadeAppliedUnverifiedAndNotAnError() async throws {

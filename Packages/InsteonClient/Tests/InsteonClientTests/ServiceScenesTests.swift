@@ -342,7 +342,7 @@ struct ServiceScenesMembershipTests {
     let plan = try await service.planSceneMembership(change).plan
     let steps = zip(plan.steps, outcomes).map { SceneMembershipResult.StepResult(step: $0, outcome: $1) }
     let found = (0..<mismatches).map { _ in SceneMembershipResult.Mismatch(device: DemoNetwork.lamp, mismatch: DatabaseMismatch(isDevice: true, memoryAddress: 0x0FFF, expected: nil, found: nil)) }
-    let result = SceneMembershipResult(plan: plan, steps: steps, mismatches: found, deviceChecks: [:], isModemChecked: finished)
+    let result = SceneMembershipResult(plan: plan, steps: steps, mismatches: found, deviceChecks: [DemoNetwork.lamp: .checked], isModemChecked: finished)
     return SceneMembershipApplication(scene: 20, planId: plan.id, result: result)
   }
 

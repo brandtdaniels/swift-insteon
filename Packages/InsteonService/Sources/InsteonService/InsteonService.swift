@@ -391,17 +391,8 @@ public actor InsteonService: InsteonServiceAPI {
     switch cause {
     case is DatabaseLinkSlotChanged:
       return "A slot that step \(number) writes changed after \(counts). Step \(number) and the steps after it were not made, and nothing was undone."
-    case let error as ModemError:
-      let phrase: String
-      switch error {
-      case .deviceTimedOut, .timedOut: phrase = "a device or the modem did not answer"
-      case .connectionClosed: phrase = "the connection to the modem closed"
-      case .deviceRejected: phrase = "a device rejected a request"
-      case .rejected: phrase = "the modem refused a request"
-      }
-      return "Step \(number) stopped after \(counts) because \(phrase). Nothing was undone."
     default:
-      return "Step \(number) stopped after \(counts) for an error this service doesn't describe. Nothing was undone."
+      return "Step \(number) stopped after \(counts) because \(InsteonErrorDescription.scrubbedReason(for: cause)). Nothing was undone."
     }
   }
 
@@ -524,17 +515,8 @@ public actor InsteonService: InsteonServiceAPI {
     switch cause {
     case is SceneMembershipSlotChanged:
       return "A slot that step \(number) writes changed after \(counts). Step \(number) and the steps after it were not made, and nothing was undone."
-    case let error as ModemError:
-      let phrase: String
-      switch error {
-      case .deviceTimedOut, .timedOut: phrase = "a device or the modem did not answer"
-      case .connectionClosed: phrase = "the connection to the modem closed"
-      case .deviceRejected: phrase = "a device rejected a request"
-      case .rejected: phrase = "the modem refused a request"
-      }
-      return "Step \(number) stopped after \(counts) because \(phrase). Nothing was undone."
     default:
-      return "Step \(number) stopped after \(counts) for an error this service doesn't describe. Nothing was undone."
+      return "Step \(number) stopped after \(counts) because \(InsteonErrorDescription.scrubbedReason(for: cause)). Nothing was undone."
     }
   }
 

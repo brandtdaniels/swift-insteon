@@ -350,6 +350,12 @@ public struct SceneMembershipApplication: Equatable, Sendable {
     case .incomplete:
       let found = result.mismatches.count
       let seen = found == 1 ? "1 record" : "\(found) records"
+      // Every step was made and the reading found nothing wrong because it never finished: say so, and not that it found 0.
+      if made == total, found == 0 {
+        let stopped = interruption == .canceled ? "the request was canceled before reading the databases again finished" : "reading the databases again did not finish"
+        let why = result.readingFailure.map { " (\($0))" } ?? ""
+        return "Every step was made, but \(stopped)\(why), so what was written is not confirmed. Nothing says a record is wrong. Refresh the scenes and check them."
+      }
       let first = made == total
         ? "Every step was made, but reading the databases again found \(seen) other than the steps should have left."
         : "\(made) of \(total) steps were made and \(total - made) were not (failed or not reached)\(found > 0 ? ", and reading the databases again found \(seen) other than expected" : "")."
