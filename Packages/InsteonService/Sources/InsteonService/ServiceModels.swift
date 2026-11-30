@@ -476,6 +476,34 @@ public protocol LinkManaging: Sendable {
   /// - Throws: ``ServiceControlError/databasesUnavailable`` for a network that doesn't give out its
   ///   databases, as a Hub Pro's doesn't.
   func planLink(_ change: LinkChange) async throws -> LinkPlanReceipt
+
+  /// Applies a plan from ``planLink(_:)``: writes its ALL-Link records, each in order, and reads each back.
+  ///
+  /// The plan is single use. Consent must agree to the writes and name the plan's fingerprint; an `admin` credential
+  /// never stands in for it. The service takes the admission gate, reads the modem's database and the device's from
+  /// the hardware, and writes nothing if either differs from what the plan was made from. Before each write to the
+  /// device it reads the slot again, and it stops when the slot holds anything but what the plan assumed. It makes each
+  /// step through the same write, read-back and retry-once path as the command line's database writer, stops after the
+  /// first step that fails, and reads both databases again to compare them with what the steps made should have left.
+  /// Once any step was tried the plan is spent, whatever happens next: the service never repeats a step, and a client
+  /// plans again from a fresh read. A failure before the first step leaves the plan usable.
+  ///
+  /// Afterward the service reads the databases it changed into its cache, publishes a ``ServiceEvent/linkChanged(_:)``
+  /// event, and answers each step's outcome.
+  ///
+  /// - Parameters:
+  ///   - planId: The plan's identifier.
+  ///   - consent: What the client granted.
+  /// - Returns: The outcome of each step, whether or not every step was made.
+  /// - Throws: ``ServiceControlError/unknownPlan``, ``ServiceControlError/planExpired``,
+  ///   ``ServiceControlError/planAlreadyApplied``, ``ServiceControlError/planNotApplicable``,
+  ///   ``ServiceControlError/consentRequired``, ``ServiceControlError/consentMismatch``,
+  ///   ``ServiceControlError/busy``, ``ServiceControlError/modemUnavailable(_:)``,
+  ///   ``ServiceControlError/databasesUnavailable`` and ``ServiceControlError/planStale``, each before anything is
+  ///   written; ``ServiceControlError/planNotApplicable`` also when the plan doesn't fit the databases it names, which
+  ///   leaves the plan open. The device's timeout or rejection, the modem's error and `CancellationError` when a read
+  ///   fails or the request is canceled before the first step is tried: nothing was written, and the plan stays open.
+  func applyLink(planId: String, consent: DatabaseLinkConsent) async throws -> LinkApplication
 }
 
 /// The cohesive API consumed by an adapter that needs queries, commands, events and health.
@@ -566,6 +594,9 @@ public enum ServiceEvent: Equatable, Sendable {
   /// The ALL-Link records of a scene's members changed, or may have: a membership plan was applied, in
   /// whole or in part. Numbered and retained like every other event.
   case sceneChanged(SceneChanged)
+  /// The ALL-Link records of a device's links changed, or may have: a link plan was applied, in whole or in part.
+  /// Numbered and retained like every other event.
+  case linkChanged(LinkChanged)
 
   init?(_ event: DeviceMonitorEvent) {
     switch event {

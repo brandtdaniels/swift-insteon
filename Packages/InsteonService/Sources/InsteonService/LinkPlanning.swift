@@ -326,6 +326,10 @@ struct LinkPlanStore {
     case expired
     /// It has a refusal or no steps, so it never could be applied.
     case notApplicable
+    /// It was applied and a step was tried, so it is used.
+    case spent
+    /// A database differs from what it was made from, so it can't be applied. Nothing was written.
+    case stale
   }
 
   /// How many plans the service keeps at once. The oldest goes first.

@@ -317,8 +317,90 @@ public actor InsteonService: InsteonServiceAPI {
     let moment = now()
     let expiresAt = moment.addingTimeInterval(Self.planLifetime)
     // A plan with a refusal or no steps has no identifier and is not kept: there is nothing to apply.
-    if plan.isApplicable { linkPlans.keep(plan, expiresAt: expiresAt, now: moment) }
+    if plan.isApplicable { keepLinkPlan(plan, expiresAt: expiresAt) }
     return LinkPlanReceipt(plan: plan, expiresAt: expiresAt)
+  }
+
+  /// Keeps a link plan a client could apply until it expires.
+  func keepLinkPlan(_ plan: LinkPlan, expiresAt: Date) {
+    linkPlans.keep(plan, expiresAt: expiresAt, now: now())
+  }
+
+  public func applyLink(planId: String, consent: DatabaseLinkConsent) async throws -> LinkApplication {
+    let network = network
+    guard network.servesDatabases else { throw ServiceControlError.databasesUnavailable }
+    if case let .unavailable(cause) = connection { throw ServiceControlError.modemUnavailable(cause) }
+    guard let plan = linkPlans.open(planId, now: now()) else {
+      switch linkPlans.closure(of: planId) {
+      case .expired?: throw ServiceControlError.planExpired
+      case .spent?: throw ServiceControlError.planAlreadyApplied
+      case .stale?: throw ServiceControlError.planStale
+      case .notApplicable?: throw ServiceControlError.planNotApplicable
+      case nil: throw ServiceControlError.unknownPlan
+      }
+    }
+    // Consent is judged here and again by the coordinator, so no front end can skip it. It is never implied by who asks.
+    guard consent.writeLinkRecords else { throw ServiceControlError.consentRequired }
+    guard consent.readFingerprint == plan.id else { throw ServiceControlError.consentMismatch }
+    guard let core = plan.databasePlan else { throw ServiceControlError.planNotApplicable }
+    guard !busy else { throw ServiceControlError.busy }
+    busy = true
+    defer { busy = false }
+    let result: DatabaseLinkResult
+    var interruption: LinkApplication.Interruption?
+    do {
+      result = try await network.applyLink(core, consent: consent)
+    } catch let interrupted as DatabaseLinkInterrupted {
+      result = interrupted.result
+      // A step that was only read leaves the databases as they were; the plan is as usable as before the request.
+      guard result.steps.contains(where: { $0.outcome != .notReached }) else { throw interrupted.cause }
+      interruption = interrupted.cause is CancellationError ? .canceled : .failed(Self.detail(of: interrupted.cause, result: result))
+    } catch DatabaseLinkRefusal.changedSincePlanned, DatabaseLinkRefusal.damagedRecords, DatabaseLinkRefusal.noEndOfDatabase {
+      // Nothing was written, and the databases are not as the plan read them, so the plan can't be applied. Asking
+      // again says so again, not that the plan was applied.
+      linkPlans.close(planId, as: .stale)
+      throw ServiceControlError.planStale
+    } catch DatabaseLinkRefusal.unexpectedDatabaseLayout {
+      // Nothing was sent. The plan stays open: the refusal says only that this copy of it doesn't fit.
+      throw ServiceControlError.planNotApplicable
+    } catch DatabaseLinkConsentRefusal.consentRequired {
+      throw ServiceControlError.consentRequired
+    }
+    // A step was tried, so the plan is used and its steps are never repeated by the service.
+    linkPlans.close(planId, as: .spent)
+    lastExchange = now()
+    // The coordinator forgot the network's copies of the databases the steps changed and read them again, and says
+    // whether it could. A device that rejects the modem once its last record is gone is expected not to be read.
+    let reload = result.cacheReload
+    let saved = await persist()
+    let application = LinkApplication(change: plan.change, planId: planId, result: result, interruption: interruption, persistence: saved, isCacheReloaded: reload?.isReloaded ?? true, expectedUnreadable: reload?.expectedUnreadable ?? [])
+    // No suspension between publishing and releasing admission in defer, as for a device command.
+    publish(.linkChanged(LinkChanged(device: plan.change.device, source: .api, outcome: application.outcome, stepsMade: result.madeSteps.count, stepsNotMade: result.unmadeSteps.count, firedAt: now())))
+    return application
+  }
+
+  /// Why the steps stopped, from the typed cause, naming the step by its number and no device, address or credential.
+  private static func detail(of cause: any Error, result: DatabaseLinkResult) -> String {
+    let total = result.steps.count
+    let made = result.madeSteps.count
+    // The step that stopped is the first one not made.
+    let number = (result.steps.firstIndex { !$0.outcome.isDone } ?? max(total - 1, 0)) + 1
+    let counts = "\(made) of \(total) steps were made"
+    switch cause {
+    case is DatabaseLinkSlotChanged:
+      return "A slot that step \(number) writes changed after \(counts). Step \(number) and the steps after it were not made, and nothing was undone."
+    case let error as ModemError:
+      let phrase: String
+      switch error {
+      case .deviceTimedOut, .timedOut: phrase = "a device or the modem did not answer"
+      case .connectionClosed: phrase = "the connection to the modem closed"
+      case .deviceRejected: phrase = "a device rejected a request"
+      case .rejected: phrase = "the modem refused a request"
+      }
+      return "Step \(number) stopped after \(counts) because \(phrase). Nothing was undone."
+    default:
+      return "Step \(number) stopped after \(counts) for an error this service doesn't describe. Nothing was undone."
+    }
   }
 
   /// The link plan with this identifier, if the service still keeps it: one it made less than five
