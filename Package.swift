@@ -244,7 +244,7 @@ let package = Package(
     ),
     .testTarget(
       name: "InsteonClientTests",
-      dependencies: ["InsteonClient", "InsteonCore", "InsteonHubClient", "InsteonHubDiscovery", "InsteonNetworking", "InsteonProtocol", "InsteonService", "InsteonTestSupport"],
+      dependencies: ["InsteonClient", "InsteonCore", "InsteonDemo", "InsteonHubClient", "InsteonHubDiscovery", "InsteonNetworking", "InsteonProtocol", "InsteonService", "InsteonTestSupport"],
       path: "Packages/InsteonClient/Tests/InsteonClientTests",
       swiftSettings: memberImportVisibility
     ),

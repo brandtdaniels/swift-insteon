@@ -1,5 +1,6 @@
 import InsteonClient
 import InsteonCore
+import InsteonDemo
 import InsteonLinking
 import InsteonProtocol
 import InsteonService
@@ -174,5 +175,77 @@ struct ServiceScenesTests {
 
     accepts(ClientConnection(paths: []))
     accepts(ServiceScenes(FakeSceneService(listing: listing)))
+  }
+}
+
+@Suite("A service's scenes plan and apply a membership in the client's shapes", .timeLimit(.minutes(1)))
+struct ServiceScenesMembershipTests {
+  private func readyScenes() async throws -> ServiceScenes<InsteonService> {
+    let service = DemoNetwork.make()
+    _ = try await service.refreshScenes()
+    return ServiceScenes(service)
+  }
+
+  @Test func aPlanMapsStepsDevicesAndTheConsentThatNamesIt() async throws {
+    let scenes = try await readyScenes()
+
+    let plan = try await scenes.planSceneMembership(scene: 20, add: [SceneMembershipAddition(device: DemoNetwork.outlet, onLevelPercent: 50)], remove: [])
+
+    #expect(plan.scene == 20 && plan.isApplicable)
+    #expect(plan.steps.map(\.kind).contains(.addDeviceRecord) && plan.steps.map(\.kind).contains(.addModemRecord))
+    #expect(plan.steps.map(\.order) == Array(1...plan.steps.count))
+    let written = try #require(plan.steps.first { $0.kind == .addDeviceRecord })
+    #expect(written.target == .device(DemoNetwork.outlet) && written.effect == .write && written.record.role == .responder)
+    #expect(written.record.data.first == 128)
+    #expect(plan.devices.map(\.address) == [DemoNetwork.outlet])
+    #expect(plan.devices.first?.acceptsRemoteWrite == true)
+    #expect(plan.consent == SceneMembershipConsent(writeLinkRecords: true, readFingerprint: plan.id))
+  }
+
+  @Test func aRefusalIsATypedFindingAndThePlanHasNoConsent() async throws {
+    let plan = try await ServiceScenes(DemoNetwork.make()).planSceneMembership(scene: 20, add: [SceneMembershipAddition(device: DemoNetwork.outlet)], remove: [])
+
+    #expect(!plan.isApplicable && plan.consent == nil)
+    #expect(plan.refusals.map(\.code).contains(.databaseNotCached))
+  }
+
+  @Test func anAppliedPlanIsAnAppliedOutcomeAndTheScenesShowIt() async throws {
+    let scenes = try await readyScenes()
+    let plan = try await scenes.planSceneMembership(scene: 20, add: [], remove: [SceneMembershipRemoval(device: DemoNetwork.lamp)])
+
+    let outcome = try await scenes.applySceneMembership(scene: 20, planId: plan.id, consent: try #require(plan.consent), idempotencyKey: nil)
+
+    #expect(outcome.result == .applied && outcome.isComplete && outcome.cacheReload == .reloaded)
+    #expect(outcome.steps.allSatisfy { $0.outcome.isDone } && outcome.written == plan.steps.count)
+    #expect(try await scenes.scenes().scenes.first { $0.number == 20 }?.members.map(\.address) == [DemoNetwork.ceiling])
+  }
+
+  @Test func consentThatDoesNotAgreeIsRefusedByTheService() async throws {
+    let scenes = try await readyScenes()
+    let plan = try await scenes.planSceneMembership(scene: 20, add: [], remove: [SceneMembershipRemoval(device: DemoNetwork.lamp)])
+
+    await #expect(throws: ServiceControlError.consentRequired) {
+      _ = try await scenes.applySceneMembership(scene: 20, planId: plan.id, consent: SceneMembershipConsent(writeLinkRecords: false, readFingerprint: plan.id), idempotencyKey: nil)
+    }
+  }
+
+  @Test func aNumberThatIsNotAGroupIsInvalidSceneAndAnUnknownPlanIsRefused() async throws {
+    let scenes = try await readyScenes()
+    let add = [SceneMembershipAddition(device: DemoNetwork.outlet)]
+
+    for number in [0, 255, 300] {
+      await #expect(throws: ConnectionError.invalidScene, "\(number)") { _ = try await scenes.planSceneMembership(scene: number, add: add, remove: []) }
+    }
+    await #expect(throws: ServiceControlError.unknownPlan) {
+      _ = try await scenes.applySceneMembership(scene: 20, planId: "sha256:" + String(repeating: "0", count: 64), consent: SceneMembershipConsent(writeLinkRecords: true, readFingerprint: "x"), idempotencyKey: nil)
+    }
+  }
+
+  @Test func aGroupOutsideOneThrough255IsInvalidMembership() async throws {
+    let scenes = try await readyScenes()
+
+    await #expect(throws: ConnectionError.invalidMembership) {
+      _ = try await scenes.planSceneMembership(scene: 20, add: [SceneMembershipAddition(device: DemoNetwork.outlet, group: 0)], remove: [])
+    }
   }
 }
