@@ -219,12 +219,13 @@ public final class SceneEditorScreen<Network: SceneManaging & DeviceQuerying & D
 
   /// Sets the level a chosen device goes to, held to 0 through 100 percent.
   public func setLevel(of address: InsteonAddress, percent: Int) {
-    guard let index = additions.firstIndex(where: { $0.id == address }) else { return }
+    guard phase == .editing, let index = additions.firstIndex(where: { $0.id == address }) else { return }
     additions[index].onLevelPercent = Swift.min(Swift.max(percent, 0), 100)
   }
 
   /// Takes back the choice of a device.
   public func dropAddition(_ address: InsteonAddress) {
+    guard phase == .editing else { return }
     additions.removeAll { $0.id == address }
   }
 

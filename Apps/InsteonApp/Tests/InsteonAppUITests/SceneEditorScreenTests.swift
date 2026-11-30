@@ -87,6 +87,29 @@ struct SceneEditorScreenTests {
     #expect(screen.members.allSatisfy { !$0.isRemoved } && !screen.canPlan)
   }
 
+  @Test func theChoicesCannotChangeWhileAPlanIsShownOrWritten() async {
+    let network = ScriptedEditorNetwork()
+    await network.queuePlan(.success(Fixtures.applicable))
+    await network.setApply(.success(Fixtures.outcome(.applied)))
+    let (screen, _) = await editor(network)
+    screen.add(Fixtures.outlet)
+    screen.setLevel(of: Fixtures.outlet, percent: 40)
+    await screen.plan()
+
+    screen.setLevel(of: Fixtures.outlet, percent: 90)
+    screen.dropAddition(Fixtures.outlet)
+    screen.add(Fixtures.keypad)
+    screen.toggleRemoval(of: Fixtures.lamp)
+    #expect(screen.additions.map(\.id) == [Fixtures.outlet] && screen.additions[0].onLevelPercent == 40)
+    #expect(screen.members.allSatisfy { !$0.isRemoved })
+
+    screen.setConsent(true)
+    await screen.apply()
+    screen.setLevel(of: Fixtures.outlet, percent: 90)
+    screen.dropAddition(Fixtures.outlet)
+    #expect(screen.additions.map(\.id) == [Fixtures.outlet] && screen.additions[0].onLevelPercent == 40)
+  }
+
   // MARK: Planning
 
   @Test func planningAsksForTheAdditionsAsBytesAndTheRemovalsAndShowsTheReview() async {
