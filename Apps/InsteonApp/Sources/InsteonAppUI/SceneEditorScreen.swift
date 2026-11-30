@@ -364,7 +364,7 @@ public final class SceneEditorScreen<Network: SceneManaging & DeviceQuerying & D
     func rows(_ findings: [SceneMembershipPlan.Finding], offering: Bool) -> [PlanFindingRow] {
       findings.enumerated().map { index, finding in
         let action: FindingAction? = offering ? Self.action(for: finding) : nil
-        return PlanFindingRow(id: index, text: SceneEditorText.finding(finding.code, device: finding.device.map(name)), action: action)
+        return PlanFindingRow(id: index, text: SceneEditorText.finding(finding.code, detail: finding.detail, device: finding.device.map(name)), action: action)
       }
     }
     let modemSteps = plan.steps.filter { $0.target == .modem }.count
@@ -374,7 +374,7 @@ public final class SceneEditorScreen<Network: SceneManaging & DeviceQuerying & D
     let consentText: String? = plan.steps.isEmpty ? nil : Self.consentText(
       modemSteps: modemSteps, deviceSteps: deviceSteps, devices: written.map(name))
     return PlanReview(
-      steps: plan.steps.map { PlanStepRow(id: $0.order, text: SceneEditorText.step(kind: $0.kind, target: $0.target, record: $0.record, scene: plan.scene, name: name), caution: SceneEditorText.caution($0.risks)) },
+      steps: plan.steps.map { PlanStepRow(id: $0.order, text: SceneEditorText.step(kind: $0.kind, target: $0.target, record: $0.record, fields: $0.dataFields, scene: plan.scene, name: name), caution: SceneEditorText.caution($0.risks)) },
       warnings: rows(plan.warnings, offering: false), refusals: rows(plan.refusals, offering: true),
       canApply: plan.isApplicable && plan.consent != nil && !plan.steps.isEmpty, consentText: consentText)
   }
@@ -421,8 +421,9 @@ public final class SceneEditorScreen<Network: SceneManaging & DeviceQuerying & D
         kind: .unknown, title: "Scene \(scene) may have been changed.",
         message: "The service gave an answer this app doesn't know (\(name)), so records may have been written. Refresh the scenes to see what is there.", stepLines: [], offersRefresh: true, offersPlanAgain: false)
     case .incomplete:
+      let fields = Dictionary(plan.steps.map { ($0.order, $0.dataFields) }, uniquingKeysWith: { first, _ in first })
       let lines = outcome.steps.map {
-        SceneEditorText.line($0.outcome, SceneEditorText.step(kind: $0.kind, target: $0.target, record: $0.record, scene: scene, name: name))
+        SceneEditorText.line($0.outcome, SceneEditorText.step(kind: $0.kind, target: $0.target, record: $0.record, fields: fields[$0.order] ?? [], scene: scene, name: name))
       }
       let made = outcome.steps.filter { $0.outcome.isDone }.count
       let found = outcome.mismatches.isEmpty ? "" : " Reading the databases again found \(outcome.mismatches.count) \(outcome.mismatches.count == 1 ? "record" : "records") other than expected."

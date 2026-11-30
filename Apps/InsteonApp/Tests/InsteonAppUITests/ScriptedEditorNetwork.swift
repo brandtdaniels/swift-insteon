@@ -80,7 +80,13 @@ enum EditorFixtures {
   static let applicable = SceneMembershipPlan(
     scene: 3, id: id, expiresAt: Date(timeIntervalSince1970: 1_795_953_900), isApplicable: true, isEmpty: false,
     steps: [
-      step(1, .addDeviceRecord, .device(outlet), record: record(.responder, modem, slot: 0x0FEF)),
+      SceneMembershipPlan.Step(
+        order: 1, kind: .addDeviceRecord, target: .device(outlet), effect: .write, record: record(.responder, modem, slot: 0x0FEF), updatesInPlace: false, risks: [],
+        dataFields: [
+          SceneMembershipPlan.DataField(position: 1, name: "onLevel", label: "On-level", value: 0x80, valueName: nil, isPerGroup: false),
+          SceneMembershipPlan.DataField(position: 2, name: "rampRate", label: nil, value: 0x1F, valueName: "0.5 s", isPerGroup: false),
+          SceneMembershipPlan.DataField(position: 3, name: "group", label: nil, value: 0x01, valueName: nil, isPerGroup: true)
+        ]),
       step(2, .addModemRecord, .modem, record: record(.controller, outlet, data: [0, 0, 0])),
       step(3, .removeModemRecord, .modem, .delete, record: record(.controller, lamp, data: [0, 0, 0])),
       step(4, .removeDeviceRecord, .device(lamp), .delete, record: record(.responder, modem, slot: 0x0FF7), risks: [.rejectsModemOnceUnlinked])
@@ -89,7 +95,7 @@ enum EditorFixtures {
       SceneMembershipPlan.Device(address: outlet, product: "Example Relay", engine: "i2cs", acceptsRemoteWrite: true),
       SceneMembershipPlan.Device(address: lamp, product: "Example Dimmer", engine: "i2cs", acceptsRemoteWrite: true)
     ],
-    warnings: [SceneMembershipPlan.Finding(code: .unverifiedLinkData, device: outlet, detail: nil)], refusals: [],
+    warnings: [SceneMembershipPlan.Finding(code: .unverifiedLinkData, device: outlet, detail: "The Insteon device catalog says nothing about Data 3 of the device's responder record, so 0x00 is written for it. What the device keeps there is unverified.")], refusals: [],
     consent: SceneMembershipConsent(writeLinkRecords: true, readFingerprint: id))
 
   static func refused(_ code: SceneMembershipPlan.Finding.Code, device: InsteonAddress?) -> SceneMembershipPlan {

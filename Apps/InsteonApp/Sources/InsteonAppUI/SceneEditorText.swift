@@ -11,7 +11,8 @@ enum SceneEditorText {
 
   /// One step in plain words, from what it writes and to whom.
   static func step(
-    kind: SceneMembershipPlan.StepKind, target: SceneMembershipPlan.Target, record: SceneMembershipPlan.Record, scene: Int, name: (InsteonAddress) -> String
+    kind: SceneMembershipPlan.StepKind, target: SceneMembershipPlan.Target, record: SceneMembershipPlan.Record, fields: [SceneMembershipPlan.DataField], scene: Int,
+    name: (InsteonAddress) -> String
   ) -> String {
     let device: String = switch target {
     case .modem: "the modem"
@@ -19,8 +20,7 @@ enum SceneEditorText {
     }
     switch kind {
     case .addDeviceRecord:
-      let level = record.data.first.map { " and goes to \(percent($0))%" } ?? ""
-      return "Write a record in \(device) so it answers scene \(scene)\(level)."
+      return "Write a record in \(device) so it answers scene \(scene)\(settings(record: record, fields: fields))"
     case .markEndOfDatabase:
       return "Move the end marker of \(device)'s ALL-Link database down one slot, so there is room for the record."
     case .addModemRecord:
@@ -36,6 +36,18 @@ enum SceneEditorText {
     }
   }
 
+  /// What a member's record holds, in the catalog's names when the plan gives them, else as the bytes under a plain heading.
+  /// The app never reads a byte by its position: what a byte means is the catalog's to say.
+  private static func settings(record: SceneMembershipPlan.Record, fields: [SceneMembershipPlan.DataField]) -> String {
+    let named = fields.filter { !$0.isPerGroup }
+    guard !named.isEmpty else {
+      return ". Settings bytes written: \(record.data.map(hex).joined(separator: " "))."
+    }
+    return " with " + named.map { "\($0.label ?? $0.name) \($0.valueName ?? hex($0.value))" }.joined(separator: ", ") + "."
+  }
+
+  static func hex(_ value: UInt8) -> String { "0x" + String(format: "%02X", value) }
+
   /// What can go wrong with a step, or `nil`.
   static func caution(_ risks: [SceneMembershipPlan.Risk]) -> String? {
     let words = risks.compactMap { risk -> String? in
@@ -49,12 +61,14 @@ enum SceneEditorText {
   }
 
   /// A finding in words. `device` is how the editor names the device it is about, or the modem when there is none.
-  static func finding(_ code: SceneMembershipPlan.Finding.Code, device: String?) -> String {
+  static func finding(_ code: SceneMembershipPlan.Finding.Code, detail: String? = nil, device: String?) -> String {
     let who = device ?? "The modem"
     let whose = device.map { "\($0)'s" } ?? "the modem's"
     switch code {
     case .unverifiedLinkData:
-      return "The device catalog says nothing about one of the record's bytes for \(who), so 0x00 is written for it. What the device keeps there is unverified."
+      // The plan's own warning names the bytes and the value it writes; without it the app claims neither.
+      if let detail, !detail.isEmpty { return detail }
+      return "The device catalog says nothing about some bytes of \(whose) record, and what the device keeps there is unverified."
     case .alreadyMember: return "\(who) is already a member with this record, so nothing is written for it."
     case .notAMember: return "\(who) isn't a member of this scene, so nothing is removed."
     case .halfLinkCompleted: return "Only half of \(whose) link was in place. The missing half is added."
@@ -92,9 +106,6 @@ enum SceneEditorText {
     case let .other(name): "\(name): \(text)"
     }
   }
-
-  /// A level byte as a percentage of full.
-  static func percent(_ byte: UInt8) -> Int { Int((Double(byte) * 100 / 255).rounded()) }
 }
 
 /// The client's plan. InsteonCore, imported for the address type, has a plan of its own with this name. The app means the client's.

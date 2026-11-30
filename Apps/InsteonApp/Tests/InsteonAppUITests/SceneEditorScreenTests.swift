@@ -141,7 +141,7 @@ struct SceneEditorScreenTests {
 
     let steps = try #require(screen.review?.steps)
     #expect(steps.map(\.text) == [
-      "Write a record in Example Relay (7E.00.12) so it answers scene 3 and goes to 50%.",
+      "Write a record in Example Relay (7E.00.12) so it answers scene 3 with On-level 0x80, rampRate 0.5 s.",
       "Write a record in the modem so it controls Example Relay (7E.00.12) in scene 3.",
       "Delete the modem's record for Example Dimmer (1A.2B.3C) in scene 3.",
       "Clear the record in Example Dimmer (1A.2B.3C) for scene 3."
@@ -159,8 +159,27 @@ struct SceneEditorScreenTests {
     await screen.plan()
 
     let review = try #require(screen.review)
-    #expect(review.warnings.map(\.text) == ["The device catalog says nothing about one of the record's bytes for Example Relay (7E.00.12), so 0x00 is written for it. What the device keeps there is unverified."])
+    #expect(review.warnings.map(\.text) == ["The Insteon device catalog says nothing about Data 3 of the device's responder record, so 0x00 is written for it. What the device keeps there is unverified."])
     #expect(review.refusals.isEmpty && review.canApply)
+  }
+
+  @Test func aStepWhoseBytesTheCatalogDoesNotNameShowsThemInHexUnderAPlainHeadingAndClaimsNoLayout() async throws {
+    let plain = SceneMembershipPlan(
+      scene: 3, id: Fixtures.id, expiresAt: Date(timeIntervalSince1970: 0), isApplicable: true, isEmpty: false,
+      steps: [Fixtures.step(1, .addDeviceRecord, .device(Fixtures.outlet), record: Fixtures.record(.responder, Fixtures.modem, data: [0x12, 0x34, 0x56], slot: 0x0FEF))],
+      devices: [], warnings: [SceneMembershipPlan.Finding(code: .unverifiedLinkData, device: Fixtures.outlet, detail: nil)], refusals: [],
+      consent: SceneMembershipConsent(writeLinkRecords: true, readFingerprint: Fixtures.id))
+    let network = ScriptedEditorNetwork()
+    await network.queuePlan(.success(plain))
+    let (screen, _) = await editor(network)
+    screen.add(Fixtures.outlet)
+
+    await screen.plan()
+
+    let review = try #require(screen.review)
+    #expect(review.steps[0].text == "Write a record in Example Relay (7E.00.12) so it answers scene 3. Settings bytes written: 0x12 0x34 0x56.")
+    #expect(!review.steps[0].text.contains("%"))
+    #expect(review.warnings[0].text == "The device catalog says nothing about some bytes of Example Relay (7E.00.12)'s record, and what the device keeps there is unverified.")
   }
 
   @Test func aRefusalIsSaidInWordsAndThePlanCannotBeApplied() async throws {
@@ -406,7 +425,7 @@ struct SceneEditorScreenTests {
     #expect(result.kind == .incomplete)
     #expect(result.title == "Scene 3 was only partly changed.")
     #expect(result.stepLines == [
-      "Written: Write a record in Example Relay (7E.00.12) so it answers scene 3 and goes to 50%.",
+      "Written: Write a record in Example Relay (7E.00.12) so it answers scene 3 with On-level 0x80, rampRate 0.5 s.",
       "Written: Write a record in the modem so it controls Example Relay (7E.00.12) in scene 3.",
       "No answer, so it isn't known whether it was written: Delete the modem's record for Example Dimmer (1A.2B.3C) in scene 3.",
       "Not written: Clear the record in Example Dimmer (1A.2B.3C) for scene 3."
