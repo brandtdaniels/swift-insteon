@@ -118,6 +118,43 @@ public actor ClientConnection: DeviceQuerying, DeviceCommanding {
     return try await perform(retryable: false) { try await $0.runScene(number, action: action, idempotencyKey: key) }
   }
 
+  /// Asks what adding and removing a scene's members would write. Nothing is written and nothing is
+  /// sent to hardware: the service plans from the ALL-Link databases it holds. It is read like any
+  /// read, so a lost path is asked once more on the same path. It needs a credential with the `admin`
+  /// scope, and one without it throws ``ConnectionError/forbidden(path:)``.
+  ///
+  /// - Parameters:
+  ///   - scene: The scene's ALL-Link group number, from 1 through 254.
+  ///   - add: The devices to add, with what each answers the scene with.
+  ///   - remove: The devices to remove.
+  public func planSceneMembership(scene: Int, add: [SceneMembershipAddition], remove: [SceneMembershipRemoval]) async throws -> SceneMembershipPlan {
+    try await perform(retryable: true) { try await $0.planSceneMembership(scene: scene, add: add, remove: remove) }
+  }
+
+  /// Writes a plan's ALL-Link records, once consent names the plan.
+  ///
+  /// An apply that may have reached the service is never asked again by the connection: it throws
+  /// ``ConnectionError/interrupted(path:)``, the path is dropped, and the next call opens one afresh.
+  /// The call carries an idempotency key, one per call unless the caller passes its own, so the service
+  /// answers a repeat of the same key with the recorded answer and writes nothing. A caller that lost the
+  /// answer asks again with the same key, and reads the scenes before it plans again.
+  /// ``ConnectionError/interrupted(path:)`` and ``ConnectionError/outcomeUnknown(sent:)`` mean records
+  /// may have been written. A successful answer that can't be read is ``ConnectionError/outcomeUnknown(sent:)``
+  /// with `sent` true, not a bad response. A plan that stopped partway is not an error: it is a
+  /// ``SceneMembershipOutcome`` whose result is ``SceneMembershipOutcome/Result/incomplete``. It needs
+  /// a credential with the `admin` scope, and one without it throws ``ConnectionError/forbidden(path:)``.
+  ///
+  /// - Parameters:
+  ///   - scene: The scene's ALL-Link group number, which the plan must be for.
+  ///   - planId: The plan's identifier.
+  ///   - consent: What the person agreed to, from ``SceneMembershipPlan/consent``.
+  ///   - idempotencyKey: One token of 1 through 128 characters from A-Z, a-z, 0-9 and `.`, `_`, `~`,
+  ///     `:`, `-`, or `nil` to make one for this call.
+  public func applySceneMembership(scene: Int, planId: String, consent: SceneMembershipConsent, idempotencyKey: String? = nil) async throws -> SceneMembershipOutcome {
+    let key = idempotencyKey ?? UUID().uuidString
+    return try await perform(retryable: false) { try await $0.applySceneMembership(scene: scene, planId: planId, consent: consent, idempotencyKey: key) }
+  }
+
   /// Closes the calls of the open path. The next call opens a path afresh.
   public func close() async {
     guard let old = open else { return }
