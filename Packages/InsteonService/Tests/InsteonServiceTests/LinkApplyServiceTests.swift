@@ -303,14 +303,16 @@ struct LinkApplyServiceTests {
     result.readingFailure = "the connection to the modem closed"
 
     let canceled = LinkApplication(change: plan.change, planId: plan.id ?? "", result: result, interruption: .canceled).message ?? ""
-    let failed = LinkApplication(change: plan.change, planId: plan.id ?? "", result: result, interruption: .failed("Step 3 stopped after 2 of 3 steps were made because the connection to the modem closed.")).message ?? ""
+    let failed = LinkApplication(change: plan.change, planId: plan.id ?? "", result: result, interruption: .failed("A slot that step 3 writes changed")).message ?? ""
 
     #expect(canceled.contains("the request was canceled before reading the databases again finished"))
     // A cancel is said once, not again as the reason a read failed, and the person is not told to check what a cancel left as if it were a read.
     #expect(!canceled.contains("(the request was canceled)"))
     #expect(!canceled.contains("(the connection to the modem closed)"))
     #expect(canceled.contains("not confirmed"))
-    #expect(failed.contains("the connection to the modem closed"))
+    // The real cause of the stop is named, not the reason a later read failed.
+    #expect(failed.contains("A slot that step 3 writes changed"))
+    #expect(!failed.contains("(the connection to the modem closed)"))
     #expect(failed.contains("not confirmed"))
     #expect(!canceled.contains("0 records") && !failed.contains("0 records"))
   }
