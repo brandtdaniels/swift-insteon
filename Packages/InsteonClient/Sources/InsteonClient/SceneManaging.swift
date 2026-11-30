@@ -125,11 +125,12 @@ public struct ServiceScenes<Service: SceneProviding>: SceneManaging {
     try SceneMembershipRequest.check(planId: planId)
     guard let number = UInt8(exactly: scene) else { throw ConnectionError.invalidScene }
     let question = "\(scene)\n\(planId)\n\(consent.writeLinkRecords)\n\(consent.readFingerprint)"
-    if let idempotencyKey, let recorded = try await applied.answer(for: idempotencyKey, question: question) { return recorded }
-    let application = try await service.applySceneMembership(scene: number, planId: planId, consent: DatabaseLinkConsent(writeLinkRecords: consent.writeLinkRecords, readFingerprint: consent.readFingerprint))
-    let outcome = Self.outcome(application)
-    if let idempotencyKey { await applied.record(outcome, for: idempotencyKey, question: question) }
-    return outcome
+    let write: @Sendable () async throws -> SceneMembershipOutcome = {
+      let application = try await self.service.applySceneMembership(scene: number, planId: planId, consent: DatabaseLinkConsent(writeLinkRecords: consent.writeLinkRecords, readFingerprint: consent.readFingerprint))
+      return Self.outcome(application)
+    }
+    guard let idempotencyKey else { return try await write() }
+    return try await applied.perform(key: idempotencyKey, question: question, write)
   }
 
   private static func plan(_ receipt: SceneMembershipPlanReceipt) -> SceneMembershipPlan {
@@ -242,19 +243,56 @@ public struct ServiceScenes<Service: SceneProviding>: SceneManaging {
 }
 
 
-/// The answers of the applies a ``ServiceScenes`` made with a key, so a repeat of the same apply replays its answer.
-/// It keeps the most recent few: a caller that lost an answer asks again soon.
+/// The applies a ``ServiceScenes`` made with a key, so a repeat of the same apply gets its answer and never writes again.
+///
+/// A key is reserved before its apply starts, so a second call with the key while the first is out waits for the first's
+/// answer. A refusal the service made before it wrote anything frees the key. Any other failure leaves the key's outcome
+/// unknown, and a repeat is told so instead of applying again. It keeps the most recent few keys, enough for one session.
 private actor AppliedPlans {
-  private var entries: [(key: String, question: String, outcome: SceneMembershipOutcome)] = []
-
-  func answer(for key: String, question: String) throws -> SceneMembershipOutcome? {
-    guard let entry = entries.first(where: { $0.key == key }) else { return nil }
-    guard entry.question == question else { throw ConnectionError.idempotencyKeyReused }
-    return entry.outcome
+  private enum State {
+    case running([CheckedContinuation<SceneMembershipOutcome, any Error>])
+    case done(SceneMembershipOutcome)
+    case unknown
   }
 
-  func record(_ outcome: SceneMembershipOutcome, for key: String, question: String) {
-    entries.append((key, question, outcome))
-    if entries.count > 32 { entries.removeFirst() }
+  private var entries: [(key: String, question: String, state: State)] = []
+
+  func perform(key: String, question: String, _ write: @Sendable () async throws -> SceneMembershipOutcome) async throws -> SceneMembershipOutcome {
+    if let index = entries.firstIndex(where: { $0.key == key }) {
+      guard entries[index].question == question else { throw ConnectionError.idempotencyKeyReused }
+      switch entries[index].state {
+      case let .done(outcome): return outcome
+      case .unknown: throw ConnectionError.outcomeUnknown(sent: true)
+      case .running:
+        return try await withCheckedThrowingContinuation { continuation in
+          if case var .running(waiting) = entries[index].state {
+            waiting.append(continuation)
+            entries[index].state = .running(waiting)
+          }
+        }
+      }
+    }
+    entries.append((key, question, .running([])))
+    if entries.count > 32, let oldest = entries.firstIndex(where: { if case .running = $0.state { false } else { true } }) { entries.remove(at: oldest) }
+    do {
+      let outcome = try await write()
+      finish(key, .done(outcome), result: .success(outcome))
+      return outcome
+    } catch let refusal as ServiceControlError {
+      // Refused before the first write: nothing happened, so the key is free again.
+      finish(key, nil, result: .failure(refusal))
+      throw refusal
+    } catch {
+      finish(key, .unknown, result: .failure(ConnectionError.outcomeUnknown(sent: true)))
+      throw error
+    }
+  }
+
+  private func finish(_ key: String, _ state: State?, result: Result<SceneMembershipOutcome, any Error>) {
+    guard let index = entries.firstIndex(where: { $0.key == key }) else { return }
+    if case let .running(waiting) = entries[index].state {
+      for continuation in waiting { continuation.resume(with: result) }
+    }
+    if let state { entries[index].state = state } else { entries.remove(at: index) }
   }
 }

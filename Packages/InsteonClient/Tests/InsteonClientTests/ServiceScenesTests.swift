@@ -17,6 +17,12 @@ private actor FakeSceneService: SceneProviding {
   var receipt: SceneReceipt
   var failure: ServiceControlError?
   var application: SceneMembershipApplication?
+  var applyError: (any Error)?
+  var holdsApply = false
+  private var heldApply: CheckedContinuation<Void, Never>?
+  private var heldWatcher: CheckedContinuation<Void, Never>?
+  private var isHeld = false
+  private(set) var applyCount = 0
   private(set) var calls: [String] = []
   private(set) var commands: [SceneCommand] = []
 
@@ -52,6 +58,14 @@ private actor FakeSceneService: SceneProviding {
 
   func applySceneMembership(scene: UInt8, planId: String, consent: DatabaseLinkConsent) async throws -> SceneMembershipApplication {
     calls.append("applySceneMembership")
+    applyCount += 1
+    if holdsApply {
+      isHeld = true
+      heldWatcher?.resume()
+      heldWatcher = nil
+      await withCheckedContinuation { heldApply = $0 }
+    }
+    if let applyError { throw applyError }
     if let application { return application }
     throw failure ?? ServiceControlError.unknownPlan
   }
@@ -59,6 +73,10 @@ private actor FakeSceneService: SceneProviding {
   func meaning(ofMemberData data: [UInt8], of device: InsteonAddress, group: UInt8) async -> LinkDataMeaning? { meanings[device] }
 
   func answer(with application: SceneMembershipApplication) { self.application = application }
+  func failApply(with error: any Error) { applyError = error }
+  func holdApply() { holdsApply = true }
+  func waitUntilHeld() async { if !isHeld { await withCheckedContinuation { heldWatcher = $0 } } }
+  func letGo() { holdsApply = false; heldApply?.resume(); heldApply = nil }
 }
 
 private let onLevel = LinkDataMeaning(bytes: [
@@ -344,5 +362,65 @@ struct ServiceScenesMembershipTests {
 
     let mismatched = try await outcome(try await application([.written, .written], mismatches: 1))
     #expect(mismatched.message == "Every step was made, but reading the databases again found 1 record other than the steps should have left. `steps` says which, and `mismatches` says what was found. Nothing was undone and no step was repeated beyond its one retry. Refresh the scenes and plan again.")
+  }
+
+  private struct Lost: Error {}
+
+  private func consent(_ application: SceneMembershipApplication) -> SceneMembershipConsent {
+    SceneMembershipConsent(writeLinkRecords: true, readFingerprint: application.planId)
+  }
+
+  @Test func twoAppliesWithOneKeyAtTheSameTimeWriteOnceAndBothGetTheAnswer() async throws {
+    let application = try await application([.written, .written])
+    let service = FakeSceneService(listing: listing)
+    await service.answer(with: application)
+    await service.holdApply()
+    let scenes = ServiceScenes(service)
+    let consent = consent(application)
+
+    async let first = scenes.applySceneMembership(scene: 20, planId: application.planId, consent: consent, idempotencyKey: "apply-1")
+    await service.waitUntilHeld()
+    async let second = scenes.applySceneMembership(scene: 20, planId: application.planId, consent: consent, idempotencyKey: "apply-1")
+    for _ in 0..<50 { await Task.yield() }
+    await service.letGo()
+
+    let (one, two) = try await (first, second)
+    #expect(one == two && one.result == .applied)
+    #expect(await service.applyCount == 1)
+  }
+
+  @Test func anApplyThatFailsAfterItMayHaveWrittenIsRecordedAsUnknownAndARetryDoesNotApplyAgain() async throws {
+    let application = try await application([.written, .written])
+    let service = FakeSceneService(listing: listing)
+    await service.failApply(with: Lost())
+    let scenes = ServiceScenes(service)
+
+    await #expect(throws: Lost.self) { _ = try await scenes.applySceneMembership(scene: 20, planId: application.planId, consent: consent(application), idempotencyKey: "apply-1") }
+    await #expect(throws: ConnectionError.outcomeUnknown(sent: true)) { _ = try await scenes.applySceneMembership(scene: 20, planId: application.planId, consent: consent(application), idempotencyKey: "apply-1") }
+
+    #expect(await service.applyCount == 1)
+  }
+
+  @Test func aCanceledApplyIsAlsoAnUnknownOutcomeForItsKey() async throws {
+    let application = try await application([.written, .written])
+    let service = FakeSceneService(listing: listing)
+    await service.failApply(with: CancellationError())
+    let scenes = ServiceScenes(service)
+
+    await #expect(throws: CancellationError.self) { _ = try await scenes.applySceneMembership(scene: 20, planId: application.planId, consent: consent(application), idempotencyKey: "apply-1") }
+    await #expect(throws: ConnectionError.outcomeUnknown(sent: true)) { _ = try await scenes.applySceneMembership(scene: 20, planId: application.planId, consent: consent(application), idempotencyKey: "apply-1") }
+  }
+
+  @Test func aTypedRefusalBeforeAnyWriteIsNotRecordedSoARetryAsksTheServiceAgain() async throws {
+    let application = try await application([.written, .written])
+    let service = FakeSceneService(listing: listing)
+    await service.failApply(with: ServiceControlError.planStale)
+    let scenes = ServiceScenes(service)
+
+    for _ in 0..<2 {
+      await #expect(throws: ServiceControlError.planStale) { _ = try await scenes.applySceneMembership(scene: 20, planId: application.planId, consent: consent(application), idempotencyKey: "apply-1") }
+    }
+
+    #expect(await service.applyCount == 2)
   }
 }
