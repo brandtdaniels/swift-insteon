@@ -238,7 +238,11 @@ extension InsteonEngine {
   /// `"i2cs"`. ``InsteonEngine/name`` is the name Insteon's documents give, `"i2CS"`.
   public var wireName: String {
 
-    BackupEngine(self).rawValue
+    switch self {
+    case .i1: "i1"
+    case .i2: "i2"
+    case .i2cs: "i2cs"
+    }
 
   }
 

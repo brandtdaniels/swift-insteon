@@ -33,7 +33,7 @@ struct HubProObservationTests {
 
     let network = HubProNetwork(transport: HubProTransport(host: HubProUnit.host, httpClient: http), catalog: nil)
 
-    return try await HubProObservationRun.observe(network, productName: { category, subcategory, _ in [1: "Example Dimmer 9101"][category] })
+    return try await HubProObservationRun.observe(network, productName: { category, subcategory, _ in category == 1 ? "Example Dimmer 9101" : nil })
 
   }
 
@@ -46,7 +46,7 @@ struct HubProObservationTests {
     #expect(findings.deviceTypes == ["Example Bridge", "Example Dimmer", "Hub Pro"])
     #expect(findings.devices.count == 2)
 
-    let dimmer = try #require(Dictionary(grouping: findings.devices, by: \.category)["0x01"]?.first)
+    let dimmer = try #require(findings.devices.first { $0.category == "0x01" })
 
     #expect(dimmer.deviceType == "Example Dimmer")
     #expect(dimmer.subcategory == "0x0E")
