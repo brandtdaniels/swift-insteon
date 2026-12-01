@@ -4,8 +4,9 @@ import Testing
 
 @testable import RepoChecks
 
-private let source = "Packages/InsteonCore/Sources/InsteonCore"
-private let tests = "Packages/InsteonCore/Tests/InsteonCoreTests"
+private let source = "Packages/InsteonService/Sources/InsteonService"
+private let core = "Packages/InsteonCore/Sources/InsteonCore"
+private let tests = "Packages/InsteonService/Tests/InsteonServiceTests"
 
 // A deliberately failing sample: each rule fires once, on a known line.
 private let sample = """
@@ -27,6 +28,7 @@ private let sample = """
 private struct Fixture {
   let directory = try! ScratchDirectory()
   var allowlist: URL { directory.url(for: "allowlist.txt") }
+  var exemptions: URL { directory.url(for: "exemptions.txt") }
 
   func write(_ relative: String, _ text: String) throws {
     try directory.write(text, to: relative)
@@ -34,7 +36,7 @@ private struct Fixture {
 
   func run(update: Bool = false) throws -> (status: CheckStatus, output: String) {
     let console = RecordingConsole()
-    let status = try DeviceConditionalsCheck(allowlist: allowlist, update: update).run(in: directory.url, console: console)
+    let status = try DeviceConditionalsCheck(allowlist: allowlist, exemptions: exemptions, update: update).run(in: directory.url, console: console)
     return (status, console.output)
   }
 
@@ -186,6 +188,7 @@ struct DeviceConditionalsCheckTests {
       "let subcategory = DeviceSubcategory(0x2A)",
       "let key = ProductKey(0x00, 0x10, 0x2A)",
       "let categoryPair = (0x01, 0x0D)",
+      "var productKey: (UInt8, UInt8) = (1, 2)",
     ] {
       #expect(try fixture.rules(of: code + "\n").contains("identity-literal"), "\(code)")
     }
@@ -200,6 +203,8 @@ struct DeviceConditionalsCheckTests {
       "let category = description.category ?? .unknown",
       "let command = Command(command1: 0x11, command2: 0xFF)",
       "let limit = DeviceCategory.maximum",
+      "let bytes: [UInt8] = [0x00] + key.bytes + [data.category.rawValue, data.subcategory.rawValue, 0xFF, 0xFF]",
+      "send(category, 0xFF, 0xFF)",
     ] {
       #expect(try fixture.rules(of: code + "\n") == [], "\(code)")
     }
@@ -231,6 +236,95 @@ struct DeviceConditionalsCheckTests {
     #expect(try fixture.rules(of: "enum Mode {\n  case on, off\n}\nstruct Dimmer {}\n") == [])
     // A switch over something else inside a type isn't an enumeration of kinds.
     #expect(try fixture.rules(of: "struct S {\n  func f() {\n    switch x {\n    case 1: break\n    default: break }\n  }\n}\n") == [])
+  }
+
+  // engines in the protocol and wire layers
+
+  @Test("leaves an engine alone in the protocol and wire layers, and reads it everywhere else")
+  func engineInProtocolLayers() throws {
+    for package in ["InsteonCore", "InsteonLinking", "InsteonModem", "InsteonHubClient", "InsteonHubPro"] {
+      let fixture = Fixture()
+      try fixture.write("Packages/\(package)/Sources/\(package)/S.swift", "if engine == .i2cs {}\n")
+      try fixture.write("Packages/\(package)/Tests/\(package)Tests/S.swift", "if engine == .i2cs {}\n")
+      #expect(try fixture.found().isEmpty, "\(package)")
+    }
+
+    for path in [
+      "Packages/InsteonService/Sources/InsteonService/S.swift",
+      "Packages/InsteonServer/Sources/InsteonHTTP/S.swift",
+      "Packages/InsteonClient/Sources/InsteonClient/S.swift",
+      "Packages/InsteonDemo/Sources/InsteonDemo/S.swift",
+      "Packages/InsteonCLI/Sources/insteon/S.swift",
+      "Apps/InsteonApp/Sources/InsteonAppUI/S.swift",
+      "Tools/RepoChecks/Sources/RepoChecks/S.swift",
+    ] {
+      let fixture = Fixture()
+      try fixture.write(path, "if engine == .i2cs {}\n")
+      #expect(try fixture.found().map(\.rule) == ["engine-literal"], "\(path)")
+    }
+  }
+
+  @Test("still reads a category in the protocol and wire layers")
+  func categoryInProtocolLayers() throws {
+    let fixture = Fixture()
+    try fixture.write("\(core)/S.swift", "if info.category == 1 {}\n")
+    #expect(try fixture.found().map(\.rule) == ["identity-comparison"])
+  }
+
+  // the exemptions' baseline
+
+  @Test("an exemption must be in the exemptions list, which a pull request can't add to")
+  func exemptionsAreBaselined() throws {
+    let fixture = Fixture()
+    try fixture.write("\(source)/Exempt.swift", "// device-neutral: a protocol fact\nif engine == .i2 {}\n")
+
+    var (status, output) = try fixture.run()
+    #expect(status == .failed)
+    #expect(output.contains("Exempt.swift:2: exemption-baseline: if engine == .i2 {}"), "\(output)")
+
+    #expect(try fixture.run(update: true).status == .passed)
+    (status, output) = try fixture.run()
+    #expect(status == .passed, "\(output)")
+    #expect(output.contains("1 exemptions"), "\(output)")
+  }
+
+  @Test("a second exemption of the same line of code, or one in another file, is new")
+  func exemptionsAreCounted() throws {
+    let fixture = Fixture()
+    try fixture.write("\(source)/Exempt.swift", "if engine == .i2 {} // device-neutral: a protocol fact\n")
+    #expect(try fixture.run(update: true).status == .passed)
+
+    try fixture.write(
+      "\(source)/Exempt.swift",
+      "if engine == .i2 {} // device-neutral: a protocol fact\nif engine == .i2 {} // device-neutral: a protocol fact\n")
+    var (status, output) = try fixture.run()
+    #expect(status == .failed)
+    #expect(output.contains("Exempt.swift:2: exemption-baseline"), "\(output)")
+
+    try fixture.write("\(source)/Exempt.swift", "if engine == .i2 {} // device-neutral: a protocol fact\n")
+    try fixture.write("\(source)/Other.swift", "if engine == .i2 {} // device-neutral: a protocol fact\n")
+    (status, output) = try fixture.run()
+    #expect(status == .failed)
+    #expect(output.contains("Other.swift:1: exemption-baseline"), "\(output)")
+  }
+
+  @Test("an exemption that is gone must leave the list")
+  func staleExemption() throws {
+    let fixture = Fixture()
+    try fixture.write("\(source)/Exempt.swift", "if engine == .i2 {} // device-neutral: a protocol fact\n")
+    #expect(try fixture.run(update: true).status == .passed)
+    try fixture.write("\(source)/Exempt.swift", "")
+
+    let (status, output) = try fixture.run()
+    #expect(status == .failed)
+    #expect(output.contains("exemptions.txt: no longer found, so remove it"), "\(output)")
+  }
+
+  @Test("an exemptions line that isn't an entry is refused")
+  func refusesMalformedExemptions() throws {
+    let fixture = Fixture()
+    try fixture.write("exemptions.txt", "just a path\n")
+    #expect(throws: CheckFailure.self) { try fixture.run() }
   }
 
   // where it applies
@@ -300,6 +394,17 @@ struct DeviceConditionalsCheckTests {
       """)
 
     #expect(try fixture.found().map(\.line) == [4])
+  }
+
+  @Test("a marker inside a string literal is no exemption and no marker")
+  func markerInString() throws {
+    let fixture = Fixture()
+    try fixture.write(
+      "\(source)/Strings.swift",
+      "let a = \"x // device-neutral: no\"\nlet b = \"\"\"\n// device-neutral\n// device-neutral: reason\n\"\"\"\nif engine == .i2 {}\n")
+
+    #expect(try fixture.found().map { "\($0.line) \($0.rule)" } == ["6 engine-literal"])
+    #expect(try DeviceConditionalsCheck.scan(in: fixture.directory.url).exemptions.isEmpty)
   }
 
   @Test("an exemption comment without a reason is a finding of its own")

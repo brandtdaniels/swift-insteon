@@ -13,6 +13,10 @@ public struct CodeLine: Equatable, Sendable {
 
   /// Whether an interpolation reaches the end of the line without closing.
   public let hasUnclosedInterpolation: Bool
+
+  /// The line comment that ends the line, from its `//`, or empty if the line has none. A `//`
+  /// inside a string literal doesn't start one.
+  public let lineComment: String
 }
 
 /// Reads Swift source line by line, leaving out comments (nested ones too) and the insides of
@@ -39,6 +43,7 @@ public enum SwiftCodeScanner {
       var reader = LineReader(line: line)
       var code = String.UnicodeScalarView()
       var index = 0
+      var lineComment = ""
 
       while index < line.count {
         if commentDepth > 0 {
@@ -70,6 +75,7 @@ public enum SwiftCodeScanner {
         }
 
         if starts(line, "//", at: index) {
+          lineComment = String(String.UnicodeScalarView(line[index...]))
           break
         }
 
@@ -103,7 +109,8 @@ public enum SwiftCodeScanner {
         number: number,
         code: String(code),
         interpolations: reader.interpolations,
-        hasUnclosedInterpolation: reader.hasUnclosed
+        hasUnclosedInterpolation: reader.hasUnclosed,
+        lineComment: lineComment
       )
     }
   }

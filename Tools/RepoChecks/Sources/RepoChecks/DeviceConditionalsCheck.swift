@@ -26,6 +26,11 @@ public struct DeviceConditionalViolation: Equatable {
 /// - `Packages/InsteonProtocol`, where a category, a subcategory, a product key and an engine are
 ///   protocol facts: the fields of a message and the form a message takes.
 ///
+/// An engine is a protocol fact in the layers that speak the protocol too, so `engine-literal`
+/// leaves out InsteonCore, InsteonLinking, InsteonModem, InsteonHubClient and InsteonHubPro, and
+/// reads the service, server, client, demo, apps, command and tools, which take what an engine
+/// means from the core. The other rules read every package.
+///
 /// A test's assertions (`#expect`, `#require`, `XCTAssert`) state what the code did, so they
 /// are left out, and a test's invented fixture data isn't read by the literal rules. A test's
 /// branching, and an enumeration of kinds in a test, are read like any other code.
@@ -47,7 +52,7 @@ public struct DeviceConditionalViolation: Equatable {
 ///   type, `model` or `sku`.
 /// - `identity-literal`: a category or subcategory given as a number, in a label (`category: 0x01`),
 ///   as `DeviceCategory(rawValue: 1)`, `DeviceSubcategory(2)`, or `ProductKey(0x00, ...)`, or two
-///   numbers side by side on a line that names a category, subcategory or product key. Not read
+///   numbers side by side assigned to a value named for a category, subcategory or product key. Not read
 ///   in tests, whose invented fixtures give their devices any identity they like.
 /// - `device-kind`: a device kind (`.dimmer`, `.relay`, `.fan`, `.keypad`, `.thermostat`,
 ///   `.outlet`, `.sensor` and the like) compared, matched by `case`, or listed in an array literal
@@ -57,7 +62,11 @@ public struct DeviceConditionalViolation: Equatable {
 /// - `exemption-reason`: an exemption comment with no reason.
 ///
 /// A line is excused by a comment `// device-neutral: REASON` on it or alone on the line above,
-/// for a use that really is a protocol fact. The reason is required.
+/// for a use that really is a protocol fact or a sentinel. The reason is required. Each such
+/// comment is an entry (path, and the excused line's code) in
+/// `Scripts/check-device-conditionals-exemptions.txt`; a comment without an entry is a finding
+/// (`exemption-baseline`), and an entry without a comment is stale. Since `allowlist-growth`
+/// refuses a pull request that adds an entry, an exemption can't be added, only removed.
 ///
 /// A line that's in the allow-list is known and waits to be made neutral; any other is new,
 /// and so is a failure. An allow-list entry that matches nothing is a failure too, so the list
@@ -69,8 +78,12 @@ public struct DeviceConditionalsCheck: RepoCheck {
   /// Whether to write the allow-list from the sources instead of checking them.
   public var update: Bool
 
-  public init(allowlist: URL? = nil, update: Bool = false) {
+  /// The known exemption comments; `Scripts/check-device-conditionals-exemptions.txt` under the root by default.
+  public var exemptions: URL?
+
+  public init(allowlist: URL? = nil, exemptions: URL? = nil, update: Bool = false) {
     self.allowlist = allowlist
+    self.exemptions = exemptions
     self.update = update
   }
 
@@ -79,6 +92,13 @@ public struct DeviceConditionalsCheck: RepoCheck {
 
   /// The packages left out, from the root: the catalog's reader and the protocol's own facts.
   static let exemptPackages = ["Packages/InsteonDeviceCatalog/", "Packages/InsteonProtocol/"]
+
+  /// The protocol and wire layers, where an engine is a protocol fact: the form a message takes
+  /// and what a device checks. Only the `engine-literal` rule leaves them out.
+  static let protocolPackages = [
+    "Packages/InsteonCore/", "Packages/InsteonLinking/", "Packages/InsteonModem/",
+    "Packages/InsteonHubClient/", "Packages/InsteonHubPro/"
+  ]
 
   static let rules: [Rule] = {
     let comparison = #"(?:==|!=|<=|>=|~=|\s<\s|\s>\s)"#
@@ -90,7 +110,6 @@ public struct DeviceConditionalsCheck: RepoCheck {
     let kinds =
       #"\.(?:dimmer|relay|fan|keypad|thermostat|outlet|sensor|motionSensor|leakSensor|doorSensor|garageDoor|irrigation|sprinkler|dimmerSwitch)\b"#
     let literal = #"(?:0[xX][0-9A-Fa-f]+|\d+)\b"#
-    let named = #"[cC]ategory|[sS]ubcategory|[pP]roductKey"#
 
     return [
       Rule(
@@ -126,8 +145,7 @@ public struct DeviceConditionalsCheck: RepoCheck {
             + #"|\b(?:DeviceCategory|DeviceSubcategory)\s*\(\s*(?:rawValue\s*:\s*)?"# + literal
             + #"|\bProductKey\s*\(\s*(?:\w+\s*:\s*)?"# + literal
         ),
-        advice: "read the category and subcategory from the catalog, or from what the device reports",
-        pairNames: PythonPattern(python: named)
+        advice: "read the category and subcategory from the catalog, or from what the device reports"
       ),
       Rule(
         name: "device-kind",
@@ -151,9 +169,6 @@ public struct DeviceConditionalsCheck: RepoCheck {
     let name: String
     let pattern: PythonPattern
     let advice: String
-    /// A rule that reads two numbers side by side on a line naming a category, a subcategory or
-    /// a product key too.
-    var pairNames: PythonPattern? = nil
   }
 
   static let exemptionReason = Rule(
@@ -164,9 +179,10 @@ public struct DeviceConditionalsCheck: RepoCheck {
 
   private static let nilComparison = PythonPattern(python: #"\s*(?:==|!=)\s*nil\b|\bnil\s*(?:==|!=)\s*"#)
   private static let generalCategory = PythonPattern(python: #"\bgeneralCategory\b"#)
-  private static let numberPair = PythonPattern(python: #"(?:0[xX][0-9A-Fa-f]+|\d+)\s*,\s*(?:0[xX][0-9A-Fa-f]+|\d+)\b"#)
+  private static let numberPair = PythonPattern(
+    python: #"(?:[cC]ategory|[sS]ubcategory|[pP]roductKey)\w*\s*(?::[^=]+)?=\s*[(\[]?\s*(?:0[xX][0-9A-Fa-f]+|\d+)\s*,\s*(?:0[xX][0-9A-Fa-f]+|\d+)\b"#)
   private static let comparisonOrCase = PythonPattern(python: #"==|!=|\bcase\b"#)
-  private static let exemption = PythonPattern(python: #"(?<!/)//\s*device-neutral\b(?::[ \t]*(\S.*?)?)?\s*$"#)
+  private static let exemption = PythonPattern(python: #"^//\s*device-neutral\b(?::[ \t]*(\S.*?)?)?\s*$"#)
   private static let assertion = PythonPattern(python: #"^\s*(?:#expect|#require|XCTAssert\w*|Issue\.record)\b"#)
   private static let enumeration = PythonPattern(python: #"\benum\s+\w+"#)
 
@@ -196,12 +212,18 @@ public struct DeviceConditionalsCheck: RepoCheck {
 
   public func run(in root: URL, console: Console) throws -> CheckStatus {
     let allowlist = allowlist ?? root.appendingPathComponent("Scripts/check-device-conditionals-allowlist.txt")
-    let found = try Self.violations(in: root)
+    let exemptions = exemptions ?? root.appendingPathComponent("Scripts/check-device-conditionals-exemptions.txt")
+    let scan = try Self.scan(in: root)
+    let found = scan.violations
 
     if update {
       let lines = found.map { "\($0.path)\t\($0.rule)\t\($0.code)" }
       try AllowListFile.write(header: Self.allowlistHeader, lines: lines, to: allowlist)
-      console.write("Wrote \(found.count) known lines to \(allowlist.path).")
+      try AllowListFile.write(
+        header: Self.exemptionsHeader, lines: scan.exemptions.map { "\($0.path)\t\($0.code)" }, to: exemptions)
+      console.write(
+        "Wrote \(found.count) known lines to \(allowlist.path) and \(scan.exemptions.count) exemptions to \(exemptions.path)."
+      )
       return .passed
     }
 
@@ -228,12 +250,65 @@ public struct DeviceConditionalsCheck: RepoCheck {
       console.write("\(allowlist.lastPathComponent): no longer found, so remove it: \(entry.path)\t\(entry.rule)\t\(entry.code)")
     }
 
+    var knownExemptions = try Self.readExemptions(at: exemptions)
+    let exemptionCount = knownExemptions.total
+
+    for use in scan.exemptions {
+      let key = ExemptionEntry(path: use.path, code: use.code)
+
+      if knownExemptions[key] > 0 {
+        knownExemptions[key] -= 1
+        continue
+      }
+
+      failed = true
+      console.write("\(use.path):\(use.line): exemption-baseline: \(use.code)")
+      console.write("  Read this from the catalog: a `// device-neutral:` comment can't be added, since \(exemptions.lastPathComponent) only shrinks.")
+    }
+
+    for (entry, count) in knownExemptions.counts.sorted(by: { AllowListFile.isOrdered($0.key.columns, before: $1.key.columns) }) where count > 0 {
+      failed = true
+      console.write("\(exemptions.lastPathComponent): no longer found, so remove it: \(entry.path)\t\(entry.code)")
+    }
+
     if failed {
       return .failed
     }
 
-    console.write("No code branches on a kind of device (\(allowed.total) known, in \(allowlist.lastPathComponent)).")
+    console.write(
+      "No code branches on a kind of device (\(allowed.total) known, in \(allowlist.lastPathComponent); \(exemptionCount) exemptions, in \(exemptions.lastPathComponent))."
+    )
     return .passed
+  }
+
+  static let exemptionsHeader = """
+    # The `// device-neutral: REASON` comments `repo-check device-conditionals` knows, each a
+    # path from the repository's root and the code of the line it excuses, separated by a tab.
+    # Entries only go: CI fails a pull request that adds one.
+
+    """
+
+  struct ExemptionEntry: Hashable {
+    let path: String
+    let code: String
+
+    var columns: [String] { [path, code] }
+  }
+
+  static func readExemptions(at url: URL) throws -> EntryCounter<ExemptionEntry> {
+    var entries = EntryCounter<ExemptionEntry>()
+
+    for line in try AllowListFile.entryLines(at: url) {
+      let parts = AllowListFile.columns(of: line, splits: 1)
+
+      if parts.count != 2 {
+        throw CheckFailure("\(url.path): not an entry, which is a path and code separated by a tab: \(line)")
+      }
+
+      entries.add(ExemptionEntry(path: parts[0], code: parts[1]))
+    }
+
+    return entries
   }
 
   struct Entry: Hashable {
@@ -260,9 +335,26 @@ public struct DeviceConditionalsCheck: RepoCheck {
     return entries
   }
 
+  /// The lines that break a rule and the exemption comments, each in path and line order.
+  struct Scan {
+    var violations: [DeviceConditionalViolation] = []
+    var exemptions: [ExemptionUse] = []
+  }
+
+  /// An exemption comment, with the code of the line it excuses.
+  struct ExemptionUse: Equatable {
+    let path: String
+    let code: String
+    let line: Int
+  }
+
   /// Each line that breaks a rule, in path, line and rule order.
   public static func violations(in root: URL) throws -> [DeviceConditionalViolation] {
-    var found: [DeviceConditionalViolation] = []
+    try scan(in: root).violations
+  }
+
+  static func scan(in root: URL) throws -> Scan {
+    var scan = Scan()
 
     for directory in checked {
       let base = root.appendingPathComponent(directory, isDirectory: true)
@@ -279,35 +371,42 @@ public struct DeviceConditionalsCheck: RepoCheck {
         }
 
         let isTest = entry.components.contains("Tests")
-        found += violations(in: try TextFile.read(entry.url(under: base)), path: relative, isTest: isTest)
+        let skipped: Set<String> = protocolPackages.contains(where: { relative.hasPrefix($0) }) ? ["engine-literal"] : []
+        let file = violations(in: try TextFile.read(entry.url(under: base)), path: relative, isTest: isTest, skipping: skipped)
+        scan.violations += file.violations
+        scan.exemptions += file.exemptions
       }
     }
 
-    return found
+    return scan
   }
 
   /// The order rules report in on one line.
   private static let order = ([exemptionReason] + rules).map(\.name)
 
-  static func violations(in text: String, path: String, isTest: Bool) -> [DeviceConditionalViolation] {
+  static func violations(in text: String, path: String, isTest: Bool, skipping: Set<String> = []) -> Scan {
     let lines = SwiftCodeScanner.lines(in: text)
     let raw = PythonText.splitLines(text)
     var found: [DeviceConditionalViolation] = []
+    var uses: [ExemptionUse] = []
 
     // The lines a valid exemption excuses, and the markers without a reason.
     var excused = Set<Int>()
 
     for (offset, line) in lines.enumerated() where offset < raw.count {
-      guard let marker = exemption.search(raw[offset]) else {
+      guard let marker = exemption.search(line.lineComment) else {
         continue
       }
 
       if let reason = marker.group(1), !PythonText.strip(reason).isEmpty {
-        excused.insert(PythonText.strip(line.code).isEmpty ? line.number + 1 : line.number)
+        let target = PythonText.strip(line.code).isEmpty ? line.number + 1 : line.number
+        excused.insert(target)
+        let excusedCode = target - 1 < lines.count ? PythonText.collapsingWhitespace(lines[target - 1].code) : ""
+        uses.append(ExemptionUse(path: path, code: excusedCode, line: target))
       } else {
         found.append(
           DeviceConditionalViolation(
-            path: path, rule: exemptionReason.name, code: PythonText.collapsingWhitespace(raw[offset]), line: line.number
+            path: path, rule: exemptionReason.name, code: PythonText.collapsingWhitespace(line.lineComment), line: line.number
           )
         )
       }
@@ -359,7 +458,7 @@ public struct DeviceConditionalsCheck: RepoCheck {
       checked = generalCategory.replacingAll(in: checked, with: " ")
       let source = offset < raw.count ? raw[offset] : ""
 
-      for rule in rules {
+      for rule in rules where !skipping.contains(rule.name) {
         var hit = rule.pattern.search(checked) != nil
 
         if rule.name == "model-literal" {
@@ -370,7 +469,7 @@ public struct DeviceConditionalsCheck: RepoCheck {
           if isTest {
             continue
           }
-          hit = hit || (rule.pairNames!.search(checked) != nil && numberPair.search(checked) != nil)
+          hit = hit || numberPair.search(checked) != nil
         }
 
         if hit {
@@ -381,10 +480,11 @@ public struct DeviceConditionalsCheck: RepoCheck {
       }
     }
 
-    return found.sorted {
+    let sorted = found.sorted {
       if $0.line != $1.line { return $0.line < $1.line }
       return order.firstIndex(of: $0.rule)! < order.firstIndex(of: $1.rule)!
     }
+    return Scan(violations: sorted, exemptions: uses)
   }
 
   /// The device kinds among the cases a line declares, as lowercased names.

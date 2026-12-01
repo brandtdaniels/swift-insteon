@@ -1,0 +1,7 @@
+# The `// device-neutral: REASON` comments `repo-check device-conditionals` knows, each a
+# path from the repository's root and the code of the line it excuses, separated by a tab.
+# Entries only go: CI fails a pull request that adds one.
+Packages/InsteonCLI/Sources/InsteonCLISupport/ObservationRun.swift	detail: productKey == Observation.noKey ? "" : ""
+Packages/InsteonCore/Sources/InsteonCore/DeviceProductData.swift	let none: ProductKey = ProductKey(0, 0, 0)
+Packages/InsteonCore/Sources/InsteonCore/DeviceProductData.swift	productKey: data.productKey == none ? nil : data.productKey
+Packages/InsteonTestSupport/Sources/InsteonLinkingTestSupport/InMemoryModem.swift	return ModemInfo(address: address, category: 0x03, subcategory: 0x15, firmwareVersion: 0x9E)

@@ -23,6 +23,7 @@ private let concurrency = "Scripts/check-concurrency-allowlist.txt"
 private let credentials = "Scripts/check-credentials-allowlist.txt"
 private let deviceNeutral = "Scripts/check-device-neutral-allowlist.txt"
 private let deviceConditionals = "Scripts/check-device-conditionals-allowlist.txt"
+private let exemptions = "Scripts/check-device-conditionals-exemptions.txt"
 
 private struct Fixture {
   let directory = try! ScratchDirectory()
@@ -52,7 +53,7 @@ struct AllowListGrowthCheckTests {
     #expect(
       output == String(
         repeating: "The base branch has no allow-list yet, so there's nothing to compare.\n",
-        count: 5
+        count: 6
       )
     )
   }
@@ -69,15 +70,15 @@ struct AllowListGrowthCheckTests {
   func noGrowth() throws {
     let text = "# header\nentry\tone\tcode\treason\n"
     var fixture = Fixture(
-      base: [concurrency: text, credentials: text, deviceNeutral: text, deviceConditionals: text],
-      head: [concurrency: text, credentials: text, deviceNeutral: text, deviceConditionals: text]
+      base: [concurrency: text, credentials: text, deviceNeutral: text, deviceConditionals: text, exemptions: text],
+      head: [concurrency: text, credentials: text, deviceNeutral: text, deviceConditionals: text, exemptions: text]
     )
     fixture.git.base[cliThin] = ""
 
     let (status, output) = try fixture.run()
 
     #expect(status == .passed)
-    #expect(output == String(repeating: "The allow-list didn't grow.\n", count: 5))
+    #expect(output == String(repeating: "The allow-list didn't grow.\n", count: 6))
   }
 
   @Test("fails on a line added to the cli-thin list, other than a comment or a diff header")
@@ -137,6 +138,21 @@ struct AllowListGrowthCheckTests {
       ))
   }
 
+  @Test("fails on an exemption added to the exemptions list, even one for code already exempted elsewhere")
+  func exemptionGrowth() throws {
+    let base = "# header\nA.swift\tif engine == .i2\n"
+    let head = "# header\nA.swift\tif engine == .i2\nA.swift\tif engine == .i2\nB.swift\tlet none = Key(0)\n"
+    let fixture = Fixture(base: [exemptions: base], head: [exemptions: head])
+
+    let (status, output) = try fixture.run()
+
+    #expect(status == .failed)
+    #expect(
+      output.contains(
+        "These entries were added to \(exemptions), which may only lose entries:\nA.swift\tif engine == .i2\nB.swift\tlet none = Key(0)\nWrite the code so it needs no exemption instead of adding one.\n"
+      ), "\(output)")
+  }
+
   @Test("gives each list its own advice")
   func advice() throws {
     let head = "n\tw\tr\n"
@@ -161,6 +177,7 @@ struct AllowListGrowthBytesTests {
     git.base[credentials] = ""
     git.base[deviceNeutral] = ""
     git.base[deviceConditionals] = ""
+    git.base[exemptions] = ""
     let console = RecordingConsole()
 
     let status = try AllowListGrowthCheck(base: "origin/main", git: git).run(in: directory.url, console: console)
