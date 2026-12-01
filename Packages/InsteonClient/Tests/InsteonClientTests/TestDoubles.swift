@@ -21,6 +21,7 @@ enum Script: Sendable {
   case unauthorized
   case badResponse
   case forbidden
+  case canceled
 }
 
 /// Calls that answer from a script and record what they were asked.
@@ -50,6 +51,7 @@ actor ScriptedCalls: ConnectionCalls {
     case .unauthorized: throw ConnectionPathError.unauthorized
     case .badResponse: throw ConnectionPathError.badResponse
     case .forbidden: throw ConnectionPathError.forbidden
+    case .canceled: throw CancellationError()
     }
   }
 
@@ -62,6 +64,7 @@ actor ScriptedCalls: ConnectionCalls {
     case .unauthorized: throw ConnectionPathError.unauthorized
     case .badResponse: throw ConnectionPathError.badResponse
     case .forbidden: throw ConnectionPathError.forbidden
+    case .canceled: throw CancellationError()
     }
   }
 
@@ -135,6 +138,7 @@ actor ScriptedCalls: ConnectionCalls {
     case .unauthorized: throw ConnectionPathError.unauthorized
     case .badResponse: throw ConnectionPathError.badResponse
     case .forbidden: throw ConnectionPathError.forbidden
+    case .canceled: throw CancellationError()
     }
   }
 }

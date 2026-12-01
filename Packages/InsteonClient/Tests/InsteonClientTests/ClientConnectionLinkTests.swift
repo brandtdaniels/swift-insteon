@@ -86,6 +86,17 @@ struct ClientConnectionLinkApplyTests {
     #expect(keys.count == 2 && !keys[0].isEmpty && keys[0] == keys[1], "the same apply is asked again with the same key")
   }
 
+  @Test func anApplyCanceledAfterItWasSentKeepsItsKeySoAskingAgainReplaysIt() async throws {
+    let calls = ScriptedCalls(label: "local", script: [.canceled])
+    let connection = ClientConnection(paths: [ScriptedPath("local", calls: calls)])
+
+    await #expect(throws: CancellationError.self) { try await connection.applyLink(planId: "p", consent: consent) }
+    _ = try await connection.applyLink(planId: "p", consent: consent)
+
+    let keys = await calls.linkKeys
+    #expect(keys.count == 2 && keys[0] == keys[1])
+  }
+
   @Test func aKeyIsNeverReusedForAnotherPlanOrAnotherConsent() async throws {
     let calls = ScriptedCalls(label: "local", script: [.interrupted, .interrupted, .interrupted])
     let connection = ClientConnection(paths: [ScriptedPath("local", calls: calls)])

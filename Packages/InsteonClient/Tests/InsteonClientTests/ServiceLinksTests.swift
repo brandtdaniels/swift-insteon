@@ -1,4 +1,4 @@
-import InsteonClient
+@testable import InsteonClient
 @testable import InsteonCore
 import InsteonDemo
 import InsteonLinking
@@ -36,7 +36,7 @@ private actor FakeLinkService: LinkManaging {
   }
 
   func answer(with application: LinkApplication) { self.application = application }
-  func failApply(with error: any Error) { applyError = error }
+  func failApply(with error: (any Error)?) { applyError = error }
   func holdApply() { holdsApply = true }
   func waitUntilHeld() async { if !isHeld { await withCheckedContinuation { heldWatcher = $0 } } }
   func letGo() { holdsApply = false; heldApply?.resume(); heldApply = nil }
@@ -200,6 +200,11 @@ struct ServiceLinksTests {
     #expect(partial.message?.isEmpty == false)
   }
 
+  /// Waits, without a clock, until the adapter holds `count` applies that wait for the one running.
+  private func waitForWaiters(_ count: Int, on links: ServiceLinks<FakeLinkService>) async {
+    while await links.waitingApplies < count { await Task.yield() }
+  }
+
   @Test func twoAppliesWithOneKeyAtTheSameTimeWriteOnceAndBothGetTheAnswer() async throws {
     let application = try await application([.written, .written])
     let service = FakeLinkService()
@@ -211,12 +216,61 @@ struct ServiceLinksTests {
     async let first = links.applyLink(planId: application.planId, consent: consent, idempotencyKey: "apply-1")
     await service.waitUntilHeld()
     async let second = links.applyLink(planId: application.planId, consent: consent, idempotencyKey: "apply-1")
-    for _ in 0..<50 { await Task.yield() }
+    await waitForWaiters(1, on: links)
     await service.letGo()
 
     let (one, two) = try await (first, second)
     #expect(one == two)
     #expect(await service.applyCount == 1)
+  }
+
+  @Test func twoAppliesWithNoKeyAtTheSameTimeAreOneAttemptAndReachTheServiceOnce() async throws {
+    let application = try await application([.written, .written])
+    let service = FakeLinkService()
+    await service.answer(with: application)
+    await service.holdApply()
+    let links = ServiceLinks(service)
+    let consent = consent(application)
+
+    async let first = links.applyLink(planId: application.planId, consent: consent, idempotencyKey: nil)
+    await service.waitUntilHeld()
+    async let second = links.applyLink(planId: application.planId, consent: consent, idempotencyKey: nil)
+    await waitForWaiters(1, on: links)
+    await service.letGo()
+
+    let (one, two) = try await (first, second)
+    #expect(one == two)
+    #expect(await service.applyCount == 1)
+  }
+
+  @Test func anApplyWithNoKeyThatFailedAfterItMayHaveWrittenIsNotAppliedAgainByAnotherAskWithNoKey() async throws {
+    let application = try await application([.written, .written])
+    let service = FakeLinkService()
+    await service.failApply(with: Lost())
+    let links = ServiceLinks(service)
+
+    await #expect(throws: Lost.self) { _ = try await links.applyLink(planId: application.planId, consent: consent(application), idempotencyKey: nil) }
+    await #expect(throws: ConnectionError.outcomeUnknown(sent: true)) { _ = try await links.applyLink(planId: application.planId, consent: consent(application), idempotencyKey: nil) }
+
+    #expect(await service.applyCount == 1)
+  }
+
+  @Test func anApplyWithNoKeyThatWasRefusedBeforeAnyWriteAsksTheServiceAgainAndAnAnsweredOneIsDone() async throws {
+    let application = try await application([.written, .written])
+    let service = FakeLinkService()
+    await service.failApply(with: ServiceControlError.busy)
+    let links = ServiceLinks(service)
+
+    for _ in 0..<2 {
+      await #expect(throws: ServiceControlError.busy) { _ = try await links.applyLink(planId: application.planId, consent: consent(application), idempotencyKey: nil) }
+    }
+    #expect(await service.applyCount == 2)
+
+    await service.failApply(with: nil)
+    await service.answer(with: application)
+    _ = try await links.applyLink(planId: application.planId, consent: consent(application), idempotencyKey: nil)
+    _ = try await links.applyLink(planId: application.planId, consent: consent(application), idempotencyKey: nil)
+    #expect(await service.applyCount == 4, "an answered apply is settled, so the next ask is a new attempt")
   }
 
   @Test func anApplyThatFailsAfterItMayHaveWrittenIsRecordedAsUnknownAndARetryDoesNotApplyAgain() async throws {

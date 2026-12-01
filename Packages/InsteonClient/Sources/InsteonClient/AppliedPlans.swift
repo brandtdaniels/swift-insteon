@@ -15,6 +15,13 @@ actor AppliedPlans<Outcome: Sendable> {
 
   private var entries: [(key: String, question: String, state: State)] = []
 
+  /// How many calls wait for an apply that is running.
+  var waiting: Int {
+    entries.reduce(0) { count, entry in
+      if case let .running(waiters) = entry.state { count + waiters.count } else { count }
+    }
+  }
+
   func perform(key: String, question: String, _ write: @Sendable () async throws -> Outcome) async throws -> Outcome {
     if let index = entries.firstIndex(where: { $0.key == key }) {
       guard entries[index].question == question else { throw ConnectionError.idempotencyKeyReused }

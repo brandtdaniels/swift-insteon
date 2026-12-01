@@ -21,7 +21,7 @@ public actor ClientConnection: DeviceQuerying, DeviceCommanding {
   private let skipped: [PathFailure]
   private var open: (index: Int, generation: Int, calls: any ConnectionCalls)?
   private var generations = 0
-  private var linkKeys: [(attempt: String, key: String)] = []
+  private let linkKeys = AttemptKeys()
   nonisolated let retryDelays: [Duration]
   nonisolated let clock: any Clock<Duration>
 
@@ -192,21 +192,15 @@ public actor ClientConnection: DeviceQuerying, DeviceCommanding {
   ///     `:`, `-`, or `nil` to use the key of this apply.
   public func applyLink(planId: String, consent: DeviceLinkConsent, idempotencyKey: String? = nil) async throws -> DeviceLinkOutcome {
     let attempt = "\(planId)\n\(consent.writeLinkRecords)\n\(consent.readFingerprint)"
-    let key = idempotencyKey ?? linkKeys.first { $0.attempt == attempt }?.key ?? UUID().uuidString
-    if idempotencyKey == nil, !linkKeys.contains(where: { $0.attempt == attempt }) {
-      linkKeys.append((attempt, key))
-      if linkKeys.count > 16 { linkKeys.removeFirst() }
-    }
+    let key: String
+    if let idempotencyKey { key = idempotencyKey } else { key = await linkKeys.key(for: attempt) }
     do {
       let outcome = try await perform(retryable: false) { try await $0.applyLink(planId: planId, consent: consent, idempotencyKey: key) }
-      linkKeys.removeAll { $0.attempt == attempt }
+      await linkKeys.settle(attempt)
       return outcome
     } catch {
       // Only an answer that was lost may be asked again with the same key. Anything else is settled.
-      switch error {
-      case ConnectionError.interrupted, ConnectionError.outcomeUnknown(sent: true), ConnectionError.badResponse: break
-      default: linkKeys.removeAll { $0.attempt == attempt }
-      }
+      if !AttemptKeys.isLost(error) { await linkKeys.settle(attempt) }
       throw error
     }
   }
