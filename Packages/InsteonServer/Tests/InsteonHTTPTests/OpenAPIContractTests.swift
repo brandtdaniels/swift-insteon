@@ -359,6 +359,9 @@ struct OpenAPIContractTests {
     }
     validate(try json(LinkPlanDTO(try await LinkPlanExample.receipt(LinkPlanExample.add(), lampRecords: LinkPlanExample.linkedLampRecords, modemRecords: LinkPlanExample.linkedModemRecords))), as: "LinkPlan", in: document)
     validate(try json(LinkPlanDTO(try await LinkPlanExample.receipt(LinkPlanExample.remove(), lampRecords: LinkPlanExample.linkedLampRecords, modemRecords: LinkPlanExample.linkedModemRecords))), as: "LinkPlan", in: document)
+    // A device in a scene: refused, then cascaded.
+    validate(try json(LinkPlanDTO(try await LinkPlanExample.receipt(LinkPlanExample.remove(), lampRecords: LinkPlanExample.sceneLampRecords, modemRecords: LinkPlanExample.sceneModemRecords))), as: "LinkPlan", in: document)
+    validate(try json(LinkPlanDTO(try await LinkPlanExample.receipt(LinkPlanExample.remove(cascade: true), lampRecords: LinkPlanExample.sceneLampRecords, modemRecords: LinkPlanExample.sceneModemRecords))), as: "LinkPlan", in: document)
     let receipt = CommandReceipt(address: address, outcome: .acknowledged, status: nil, persistence: .saved)
     let command = ServiceCommand(address: address, action: .on, levelPercent: 50)
     let events: [ServiceEvent] = [
@@ -531,6 +534,37 @@ struct OpenAPIContractTests {
       let value = try JSONSerialization.jsonObject(with: Data(body.utf8))
       #expect(!validator.validate(value, against: request, path: "LinkApplyRequest").isEmpty, "\(body)")
       #expect((try? SceneMembershipApplyBody(Data(body.utf8)))?.consent == nil, "\(body)")
+    }
+  }
+
+  @Test func theLinkPlanRequestSchemaAcceptsTheBodiesTheServerTakesAndRefusesWhatItRefuses() async throws {
+    let (_, document) = try await fetch()
+    let validator = SchemaValidator(document: document)
+    let request: [String: Any] = ["$ref": "#/components/schemas/LinkPlanRequest"]
+    let taken = [
+      #"{"action":"add","device":"1A.2B.3C","method":"database"}"#,
+      #"{"action":"remove","device":"1A.2B.3C","method":"database"}"#,
+      #"{"action":"remove","device":"1A.2B.3C","method":"database","cascade":true}"#,
+      #"{"action":"remove","device":"1A.2B.3C","method":"database","cascade":false}"#
+    ]
+    for body in taken {
+      let value = try JSONSerialization.jsonObject(with: Data(body.utf8))
+      #expect(validator.validate(value, against: request, path: "LinkPlanRequest").isEmpty, "\(body)")
+      #expect(throws: Never.self) { try LinkPlanBody.change(from: Data(body.utf8)) }
+    }
+    let refused = [
+      #"{"action":"add","device":"1A.2B.3C","method":"database","cascade":true}"#,
+      #"{"action":"add","device":"1A.2B.3C","method":"database","cascade":false}"#,
+      #"{"action":"remove","device":"1A.2B.3C","method":"database","cascade":"true"}"#,
+      #"{"action":"remove","device":"1A.2B.3C","method":"database","cascade":1}"#,
+      #"{"action":"remove","device":"1A.2B.3C","method":"database","cascade":null}"#,
+      #"{"action":"remove","device":"1A.2B.3C","method":"database","force":true}"#,
+      #"{"action":"remove","device":"1A.2B.3C"}"#
+    ]
+    for body in refused {
+      let value = try JSONSerialization.jsonObject(with: Data(body.utf8))
+      #expect(!validator.validate(value, against: request, path: "LinkPlanRequest").isEmpty, "\(body)")
+      #expect(throws: (any Error).self) { try LinkPlanBody.change(from: Data(body.utf8)) }
     }
   }
 

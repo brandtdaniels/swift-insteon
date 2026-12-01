@@ -122,18 +122,26 @@ struct LinkAPI<Service: LinkManaging>: Sendable {
 /// A link request that is not an action, a device and a method, with nothing else.
 enum LinkInputError: Error { case invalidLinkRequest }
 
-/// The body of a link plan request: `action` (`add` or `remove`), `device` and `method` (`database`), and nothing else.
+/// The body of a link plan request: `action` (`add` or `remove`), `device` and `method` (`database`), and for a removal
+/// an optional boolean `cascade`, and nothing else.
 enum LinkPlanBody {
   static func change(from data: Data) throws -> LinkChange {
     guard
       let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
-      Set(object.keys) == ["action", "device", "method"],
+      Set(object.keys).isSuperset(of: ["action", "device", "method"]),
+      Set(object.keys).isSubset(of: ["action", "device", "method", "cascade"]),
       let action = (object["action"] as? String).flatMap(LinkChange.Action.init(rawValue:)),
       let method = (object["method"] as? String).flatMap(LinkChange.Method.init(rawValue:)),
       let text = object["device"] as? String
     else { throw LinkInputError.invalidLinkRequest }
+    var cascade = false
+    if let value = object["cascade"] {
+      // A boolean only: a number or a string is not agreement, and an addition removes nothing to cascade to.
+      guard action == .remove, let number = value as? NSNumber, String(cString: number.objCType) == "c" else { throw LinkInputError.invalidLinkRequest }
+      cascade = number.boolValue
+    }
     guard let device = InsteonAddress(text) else { throw HTTPInputError.invalidAddress }
-    return LinkChange(action: action, device: device, method: method)
+    return LinkChange(action: action, device: device, method: method, cascade: cascade)
   }
 }
 
@@ -154,6 +162,8 @@ struct LinkPlanDTO: Encodable {
   let devices: [DeviceDTO]
   let linksInPlace: [SceneMembershipPlanDTO.RecordDTO]
   let orphans: [SceneMembershipPlanDTO.RecordDTO]
+  /// For a removal, the scenes the device is in, by number: no address.
+  let scenes: [SceneDTO]
   let warnings: [FindingDTO]
   let refusals: [FindingDTO]
   /// The consent the apply step will need, or null when the plan can't be applied.
@@ -209,6 +219,23 @@ struct LinkPlanDTO: Encodable {
     private enum CodingKeys: String, CodingKey { case address, product, engine, acceptsRemoteWrite }
   }
 
+  struct SceneDTO: Encodable {
+    let number: Int
+    /// `member` answers the scene, `source` starts it.
+    let role: String
+    /// `modem` or `device`.
+    let controlledBy: String
+    /// Whether the plan takes the device out of the scene.
+    let removed: Bool
+
+    init(_ scene: LinkPlanScene) {
+      number = Int(scene.number)
+      role = scene.role.rawValue
+      controlledBy = scene.controlledBy.rawValue
+      removed = scene.isRemoved
+    }
+  }
+
   struct FindingDTO: Encodable {
     let code: String
     /// The device it is about, or null for the modem.
@@ -244,6 +271,7 @@ struct LinkPlanDTO: Encodable {
     devices = plan.devices.map(DeviceDTO.init)
     linksInPlace = plan.linksInPlace.map(SceneMembershipPlanDTO.RecordDTO.init)
     orphans = plan.orphans.map(SceneMembershipPlanDTO.RecordDTO.init)
+    scenes = plan.scenes.map(SceneDTO.init)
     warnings = plan.warnings.map(FindingDTO.init)
     refusals = plan.refusals.map(FindingDTO.init)
     consent = plan.requiredConsent.map { SceneMembershipPlanDTO.ConsentDTO(writeLinkRecords: $0.writeLinkRecords, readFingerprint: $0.readFingerprint) }
@@ -263,12 +291,13 @@ struct LinkPlanDTO: Encodable {
     try container.encode(devices, forKey: .devices)
     try container.encode(linksInPlace, forKey: .linksInPlace)
     try container.encode(orphans, forKey: .orphans)
+    try container.encode(scenes, forKey: .scenes)
     try container.encode(warnings, forKey: .warnings)
     try container.encode(refusals, forKey: .refusals)
     try container.encode(consent, forKey: .consent)
   }
 
-  private enum CodingKeys: String, CodingKey { case version, action, method, device, planId, expiresAt, isApplicable, isEmpty, steps, devices, linksInPlace, orphans, warnings, refusals, consent }
+  private enum CodingKeys: String, CodingKey { case version, action, method, device, planId, expiresAt, isApplicable, isEmpty, steps, devices, linksInPlace, orphans, scenes, warnings, refusals, consent }
 }
 
 /// A link plan applied, as it goes on the wire: each step's outcome, and what reading both databases again found.
