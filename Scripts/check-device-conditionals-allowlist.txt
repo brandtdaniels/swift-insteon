@@ -1,0 +1,88 @@
+# Lines that `repo-check device-conditionals` knows branch on what kind of device they deal
+# with, waiting to read it from the catalog. Each entry is a path from the repository's root,
+# the rule, and the line's code without comments or strings, separated by tabs. Entries only
+# go: CI fails a pull request that adds one.
+Packages/InsteonCLI/Tests/InsteonCLISupportTests/HubProObservationTests.swift	identity-comparison	return try await HubProObservationRun.observe(network, productName: { category, subcategory, _ in category == 1 ? "" : nil })
+Packages/InsteonCLI/Tests/InsteonCLISupportTests/HubProObservationTests.swift	identity-comparison	let dimmer = try #require(findings.devices.first { $0.category == "" })
+Packages/InsteonClient/Sources/InsteonClient/DeviceLinking.swift	engine-literal	switch engine {
+Packages/InsteonClient/Sources/InsteonClient/DeviceLinking.swift	engine-literal	case .i1: ""
+Packages/InsteonClient/Sources/InsteonClient/DeviceLinking.swift	engine-literal	case .i2: ""
+Packages/InsteonClient/Sources/InsteonClient/DeviceLinking.swift	engine-literal	case .i2cs: ""
+Packages/InsteonClient/Sources/InsteonClient/SceneManaging.swift	engine-literal	switch engine {
+Packages/InsteonClient/Sources/InsteonClient/SceneManaging.swift	engine-literal	case .i1: ""
+Packages/InsteonClient/Sources/InsteonClient/SceneManaging.swift	engine-literal	case .i2: ""
+Packages/InsteonClient/Sources/InsteonClient/SceneManaging.swift	engine-literal	case .i2cs: ""
+Packages/InsteonCore/Sources/InsteonCore/DatabaseLinkPlanner.swift	engine-literal	switch engine {
+Packages/InsteonCore/Sources/InsteonCore/DatabaseLinkPlanner.swift	engine-literal	case .i2cs?:
+Packages/InsteonCore/Sources/InsteonCore/DatabaseLinkPlanner.swift	engine-literal	case .i2?:
+Packages/InsteonCore/Sources/InsteonCore/DatabaseLinkPlanner.swift	engine-literal	guard registered?.info.engine == .i2 else {
+Packages/InsteonCore/Sources/InsteonCore/DatabaseLinkPlanner.swift	engine-literal	case .i1?:
+Packages/InsteonCore/Sources/InsteonCore/DatabaseLinking.swift	engine-literal	direction == .unlink && engine == .i2cs && steps.contains { (step: DatabaseLinkStep) -> Bool in step.kind == .removeDeviceRecord }
+Packages/InsteonCore/Sources/InsteonCore/DatabaseLinking.swift	engine-literal	switch engine {
+Packages/InsteonCore/Sources/InsteonCore/DatabaseLinking.swift	engine-literal	case .i1:
+Packages/InsteonCore/Sources/InsteonCore/DatabaseLinking.swift	engine-literal	case .i2:
+Packages/InsteonCore/Sources/InsteonCore/DatabaseLinking.swift	engine-literal	case .i2cs, nil:
+Packages/InsteonCore/Sources/InsteonCore/Device+SelfTest.swift	engine-literal	let checksChecksums: Bool = identification.engine == .i2cs
+Packages/InsteonCore/Sources/InsteonCore/Device+SettingWrites.swift	engine-literal	if try await engine(description) == .i2cs {
+Packages/InsteonCore/Sources/InsteonCore/DeviceControlModel.swift	device-kind	let isDimmer: Bool = kind == .dimmer
+Packages/InsteonCore/Sources/InsteonCore/DeviceLinkingCoordinator+Database.swift	device-kind	if relayState != nil, description.mainGroupType?.kind != .relay {
+Packages/InsteonCore/Sources/InsteonCore/DeviceLinkingCoordinator+Database.swift	engine-literal	switch identification.engine {
+Packages/InsteonCore/Sources/InsteonCore/DeviceLinkingCoordinator+Database.swift	engine-literal	case .i2cs:
+Packages/InsteonCore/Sources/InsteonCore/DeviceLinkingCoordinator+Database.swift	engine-literal	case .i2:
+Packages/InsteonCore/Sources/InsteonCore/DeviceLinkingCoordinator+Database.swift	engine-literal	guard description?.engine == .i2 else {
+Packages/InsteonCore/Sources/InsteonCore/DeviceLinkingCoordinator+Database.swift	engine-literal	case .i1, nil:
+Packages/InsteonCore/Sources/InsteonCore/DeviceLinkingCoordinator+Database.swift	engine-literal	if engine == .i2cs {
+Packages/InsteonCore/Sources/InsteonCore/DeviceLinkingCoordinator+Database.swift	device-kind	description?.groupType(forGroup: deviceGroup)?.kind == .relay
+Packages/InsteonCore/Sources/InsteonCore/DeviceLinkingCoordinator+Database.swift	engine-literal	let mayBecomeUnreadable: Bool = plan.engine == .i2cs && index == lastDeviceLinkIndex
+Packages/InsteonCore/Sources/InsteonCore/DeviceLinkingCoordinator+Database.swift	engine-literal	try await network.modem.slotHolds(expected, at: address, of: device, timeout: Modem.defaultExtendedRequestTimeout, checkingIntegrity: engine == .i2cs)
+Packages/InsteonCore/Sources/InsteonCore/DeviceLinkingCoordinator+Database.swift	engine-literal	return engine == .i2cs
+Packages/InsteonCore/Sources/InsteonCore/DeviceLinkingCoordinator+Database.swift	engine-literal	} catch ModemError.deviceRejected(_, .notLinked) where plan.engine == .i2cs && plan.direction == .unlink {
+Packages/InsteonCore/Sources/InsteonCore/DeviceLinkingCoordinator+RelayState.swift	device-kind	guard description.mainGroupType?.kind == .relay else {
+Packages/InsteonCore/Sources/InsteonCore/JSONFileDeviceRegistryStore.swift	engine-literal	switch engine {
+Packages/InsteonCore/Sources/InsteonCore/JSONFileDeviceRegistryStore.swift	engine-literal	case .i1: ""
+Packages/InsteonCore/Sources/InsteonCore/JSONFileDeviceRegistryStore.swift	engine-literal	case .i2: ""
+Packages/InsteonCore/Sources/InsteonCore/JSONFileDeviceRegistryStore.swift	engine-literal	case .i2cs: ""
+Packages/InsteonCore/Sources/InsteonCore/NetworkBackupRecords.swift	engine-literal	switch engine {
+Packages/InsteonCore/Sources/InsteonCore/NetworkBackupRecords.swift	engine-literal	case .i1:
+Packages/InsteonCore/Sources/InsteonCore/NetworkBackupRecords.swift	engine-literal	case .i2:
+Packages/InsteonCore/Sources/InsteonCore/NetworkBackupRecords.swift	engine-literal	case .i2cs:
+Packages/InsteonCore/Sources/InsteonCore/SceneMembershipApplying.swift	engine-literal	let sendsChecksums: Bool = await network.state(of: device)?.engine.map { (engine: InsteonEngine) -> Bool in engine == .i2cs } ?? true
+Packages/InsteonCore/Sources/InsteonCore/SceneMembershipApplying.swift	engine-literal	} catch ModemError.deviceRejected(_, .notLinked) where removesLastRecord && plan.devices.first(where: { (known: SceneMembershipDevice) -> Bool in known.address == device })?.engine == .i2cs {
+Packages/InsteonCore/Sources/InsteonCore/SceneMembershipPlanner.swift	engine-literal	switch engine {
+Packages/InsteonCore/Sources/InsteonCore/SceneMembershipPlanner.swift	engine-literal	case .i1, nil:
+Packages/InsteonCore/Sources/InsteonCore/SceneMembershipPlanner.swift	engine-literal	case .i2:
+Packages/InsteonCore/Sources/InsteonCore/SceneMembershipPlanner.swift	engine-literal	guard registered?.info.engine == .i2 else {
+Packages/InsteonCore/Sources/InsteonCore/SceneMembershipPlanner.swift	engine-literal	case .i2cs:
+Packages/InsteonCore/Sources/InsteonCore/SceneMembershipPlanner.swift	engine-literal	switch engine {
+Packages/InsteonCore/Sources/InsteonCore/SceneMembershipPlanner.swift	engine-literal	case .i1:
+Packages/InsteonCore/Sources/InsteonCore/SceneMembershipPlanner.swift	engine-literal	case .i2:
+Packages/InsteonCore/Sources/InsteonCore/SceneMembershipPlanner.swift	engine-literal	case .i2cs:
+Packages/InsteonCore/Sources/InsteonCore/SceneMembershipPlanner.swift	engine-literal	let risks: [SceneMembershipStep.Risk] = isLast && eligible.engine == .i2cs && otherLinks == 0 ? [.rejectsModemOnceUnlinked] : []
+Packages/InsteonCore/Sources/InsteonCore/TransferPlanner.swift	engine-literal	switch device.engine {
+Packages/InsteonCore/Sources/InsteonCore/TransferPlanner.swift	engine-literal	case .i2?:
+Packages/InsteonCore/Sources/InsteonCore/TransferPlanner.swift	engine-literal	case .i1?, .i2cs?, nil:
+Packages/InsteonCore/Sources/InsteonCore/TransferPlanner.swift	engine-literal	switch engine {
+Packages/InsteonCore/Sources/InsteonCore/TransferPlanner.swift	engine-literal	case .i1?:
+Packages/InsteonCore/Sources/InsteonCore/TransferPlanner.swift	engine-literal	case .i2cs?:
+Packages/InsteonCore/Sources/InsteonCore/TransferPlanner.swift	engine-literal	case .i2?, nil:
+Packages/InsteonCore/Tests/InsteonCoreTests/SceneMembershipApplyTests.swift	engine-literal	return DeviceNetwork(modem: modem, catalog: engine == .i2 ? Self.catalog(engine: .i2) : Self.catalog, snapshot: NetworkSnapshot(registry: DeviceRegistrySnapshot(identities: [lamp: identity, fan: identity, stranger: identity]), devices: states), clock: TestClock())
+Packages/InsteonDemo/Sources/InsteonDemo/DemoCatalog.swift	identity-literal	static let dimmerIdentity = ReportedIdentity(category: 0x01, subcategory: 0x7C, firmwareVersion: 0x45)
+Packages/InsteonDemo/Sources/InsteonDemo/DemoCatalog.swift	identity-literal	static let relayIdentity = ReportedIdentity(category: 0x02, subcategory: 0x7D, firmwareVersion: 0x45)
+Packages/InsteonDemo/Sources/InsteonDemo/DemoModem.swift	identity-literal	ModemInfo(address: address, category: 0x03, subcategory: 0x15, firmwareVersion: 0x9E)
+Packages/InsteonLinking/Sources/InsteonLinking/AllLinkDatabaseCache.swift	engine-literal	if let engine, engine != .i2cs {
+Packages/InsteonLinking/Sources/InsteonLinking/LinkingSession.swift	engine-literal	if engine >= .i2cs {
+Packages/InsteonModem/Sources/InsteonModem/ModemDiscovery.swift	identity-comparison	guard let info, info.category == .networkBridges else {
+Packages/InsteonServer/Sources/InsteonHTTP/LinkAPI.swift	engine-literal	switch engine {
+Packages/InsteonServer/Sources/InsteonHTTP/LinkAPI.swift	engine-literal	case .i1: ""
+Packages/InsteonServer/Sources/InsteonHTTP/LinkAPI.swift	engine-literal	case .i2: ""
+Packages/InsteonServer/Sources/InsteonHTTP/LinkAPI.swift	engine-literal	case .i2cs: ""
+Packages/InsteonServer/Sources/InsteonHTTP/SceneAPI.swift	engine-literal	switch engine {
+Packages/InsteonServer/Sources/InsteonHTTP/SceneAPI.swift	engine-literal	case .i1: ""
+Packages/InsteonServer/Sources/InsteonHTTP/SceneAPI.swift	engine-literal	case .i2: ""
+Packages/InsteonServer/Sources/InsteonHTTP/SceneAPI.swift	engine-literal	case .i2cs: ""
+Packages/InsteonService/Sources/InsteonService/LinkPlanning.swift	engine-literal	switch engine {
+Packages/InsteonService/Sources/InsteonService/LinkPlanning.swift	engine-literal	case .i1: .i1
+Packages/InsteonService/Sources/InsteonService/LinkPlanning.swift	engine-literal	case .i2: .i2
+Packages/InsteonService/Sources/InsteonService/LinkPlanning.swift	engine-literal	case .i2cs: .i2cs
+Packages/InsteonTestSupport/Sources/InsteonLinkingTestSupport/InMemoryModem.swift	identity-literal	let bytes: [UInt8] = [0x00] + data.productKey.bytes + [data.category.rawValue, data.subcategory.rawValue, 0xFF, 0xFF]
+Packages/InsteonTestSupport/Sources/InsteonLinkingTestSupport/InMemoryModem.swift	identity-literal	return ModemInfo(address: address, category: 0x03, subcategory: 0x15, firmwareVersion: 0x9E)

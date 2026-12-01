@@ -22,6 +22,7 @@ private let cliThin = "Scripts/check-cli-thin-allowlist.txt"
 private let concurrency = "Scripts/check-concurrency-allowlist.txt"
 private let credentials = "Scripts/check-credentials-allowlist.txt"
 private let deviceNeutral = "Scripts/check-device-neutral-allowlist.txt"
+private let deviceConditionals = "Scripts/check-device-conditionals-allowlist.txt"
 
 private struct Fixture {
   let directory = try! ScratchDirectory()
@@ -51,7 +52,7 @@ struct AllowListGrowthCheckTests {
     #expect(
       output == String(
         repeating: "The base branch has no allow-list yet, so there's nothing to compare.\n",
-        count: 4
+        count: 5
       )
     )
   }
@@ -67,13 +68,16 @@ struct AllowListGrowthCheckTests {
   @Test("passes when no list grew")
   func noGrowth() throws {
     let text = "# header\nentry\tone\tcode\treason\n"
-    var fixture = Fixture(base: [concurrency: text, credentials: text, deviceNeutral: text], head: [concurrency: text, credentials: text, deviceNeutral: text])
+    var fixture = Fixture(
+      base: [concurrency: text, credentials: text, deviceNeutral: text, deviceConditionals: text],
+      head: [concurrency: text, credentials: text, deviceNeutral: text, deviceConditionals: text]
+    )
     fixture.git.base[cliThin] = ""
 
     let (status, output) = try fixture.run()
 
     #expect(status == .passed)
-    #expect(output == String(repeating: "The allow-list didn't grow.\n", count: 4))
+    #expect(output == String(repeating: "The allow-list didn't grow.\n", count: 5))
   }
 
   @Test("fails on a line added to the cli-thin list, other than a comment or a diff header")
@@ -118,6 +122,21 @@ struct AllowListGrowthCheckTests {
     #expect(output.contains("The allow-list didn't grow."))
   }
 
+  @Test("fails on a line added to the device-conditionals list, counted by path, rule and code")
+  func deviceConditionalsGrowth() throws {
+    let base = "# header\nA.swift\tengine-literal\tif engine == .i2\n"
+    let head = "# header\nA.swift\tengine-literal\tif engine == .i2\nB.swift\tidentity-comparison\tif category == 1\n"
+    let fixture = Fixture(base: [deviceConditionals: base], head: [deviceConditionals: head])
+
+    let (status, output) = try fixture.run()
+
+    #expect(status == .failed)
+    #expect(
+      output.contains(
+        "These entries were added to \(deviceConditionals), which may only lose entries:\nB.swift\tidentity-comparison\tif category == 1\nRead it from the catalog instead of allowing it.\n"
+      ))
+  }
+
   @Test("gives each list its own advice")
   func advice() throws {
     let head = "n\tw\tr\n"
@@ -141,6 +160,7 @@ struct AllowListGrowthBytesTests {
     git.base[cliThin] = ""
     git.base[credentials] = ""
     git.base[deviceNeutral] = ""
+    git.base[deviceConditionals] = ""
     let console = RecordingConsole()
 
     let status = try AllowListGrowthCheck(base: "origin/main", git: git).run(in: directory.url, console: console)
