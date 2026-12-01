@@ -14,7 +14,8 @@ extension Device {
     button: UInt8?,
     description: DeviceDescription,
     commands: CommandSet,
-    others: OtherSettingsCheck
+    others: OtherSettingsCheck,
+    beforeSending: @Sendable () async -> Void
   ) async throws -> DeviceSettingChange {
 
     if button != nil {
@@ -54,9 +55,11 @@ extension Device {
 
     switch change {
     case let .setOperatingFlags(command2):
-      try await sendFlag(command2, flag: flag, description: description, commands: commands)
+      try await sendFlag(command2, flag: flag, description: description, commands: commands, beforeSending: beforeSending)
     case let .standardCommand(command):
-      _ = try await request(StandardMessage(to: address, command: try command.command()), timeout: network.requestTimeout, for: .setting(label: item.label))
+      let message = StandardMessage(to: address, command: try command.command())
+      await beforeSending()
+      _ = try await request(message, timeout: network.requestTimeout, for: .setting(label: item.label))
     }
 
     let after: UInt8? = try await answer(read)?.command.command2
@@ -105,14 +108,15 @@ extension Device {
   /// Sends Set Operating Flags as the device takes it: extended with a checksum for i2CS,
   /// extended with the command repeated when the flag's `extendedWhen` flag is set, and
   /// standard otherwise.
-  private func sendFlag(_ command2: UInt8, flag: OperatingFlag, description: DeviceDescription, commands: CommandSet) async throws {
+  private func sendFlag(_ command2: UInt8, flag: OperatingFlag, description: DeviceDescription, commands: CommandSet, beforeSending: @Sendable () async -> Void) async throws {
 
     try await sendSetOperatingFlags(
       command2,
       extendedWhen: flag.extendedWhen,
       description: description,
       commands: commands,
-      purpose: .setting(label: SettingItem(flag: flag).label)
+      purpose: .setting(label: SettingItem(flag: flag).label),
+      beforeSending: beforeSending
     )
 
   }
@@ -125,7 +129,8 @@ extension Device {
     extendedWhen: SettingName?,
     description: DeviceDescription,
     commands: CommandSet,
-    purpose: SendPurpose
+    purpose: SendPurpose,
+    beforeSending: @Sendable () async -> Void = {}
   ) async throws {
 
     let command = StandardDirectCommand.setOperatingFlags(flag: command2)
@@ -134,6 +139,7 @@ extension Device {
     // extendedWhen flag: i2CS is checked first, so the guarding flag isn't read for it.
     if try await engine(description) == .i2cs {
 
+      await beforeSending()
       _ = try await request(ExtendedMessage(to: address, command: command), timeout: Modem.defaultExtendedRequestTimeout, for: purpose)
 
       return
@@ -149,6 +155,7 @@ extension Device {
         let userData: UserData = DeviceStandardCommand.protectedUserData(for: command.command)
         let message = ExtendedMessage(to: address, command: command, userData: userData, integrity: UnprotectedIntegrity())
 
+        await beforeSending()
         _ = try await request(message, timeout: Modem.defaultExtendedRequestTimeout, for: purpose)
 
         return
@@ -157,6 +164,7 @@ extension Device {
 
     }
 
+    await beforeSending()
     _ = try await request(StandardMessage(to: address, command: command), timeout: network.requestTimeout, for: purpose)
 
   }
@@ -199,7 +207,8 @@ extension Device {
     to text: String,
     button: UInt8?,
     commands: CommandSet,
-    others: OtherSettingsCheck
+    others: OtherSettingsCheck,
+    beforeSending: @Sendable () async -> Void
   ) async throws -> DeviceSettingChange {
 
     guard let settings = commands.extendedSettings, let change = commands.change(for: value) else {
@@ -280,6 +289,7 @@ extension Device {
 
     // The send path checks every guarded bit on every route the message writes again, a kept
     // bit against the byte the device reported where its value is read.
+    await beforeSending()
     _ = try await request(message, timeout: Modem.defaultExtendedRequestTimeout, for: .setting(label: item.label, current: current))
 
     let after: [SettingName: UInt8]? = try await readValues(settings: settings, button: target)

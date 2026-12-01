@@ -81,11 +81,12 @@ public protocol ServedNetwork: Sendable {
   ///   when the settings aren't known, and the modem's error.
   func readSettings(of address: InsteonAddress) async throws -> DeviceSettingsReading
 
-  /// Writes one of a device's settings and reads it back. See `Device.writeSetting(_:to:button:)`.
+  /// Writes one of a device's settings and reads it back. See `Device.writeSetting(_:to:button:beforeSending:)`, whose
+  /// `beforeSending` is called just before the write is sent.
   ///
   /// - Throws: ``ServiceControlError/settingsUnavailable`` for a network that gives out none, ``DeviceSettingError``
   ///   for a setting or value the device doesn't take, and the modem's error.
-  func writeSetting(of address: InsteonAddress, key: String, to text: String, button: Int?) async throws -> DeviceSettingChange
+  func writeSetting(of address: InsteonAddress, key: String, to text: String, button: Int?, beforeSending: @Sendable () async -> Void) async throws -> DeviceSettingChange
 
   /// The local time the Hub reported when the connection opened, as it wrote it, or `nil` for a
   /// connection that doesn't report one. Reading it changes nothing on the Hub.
@@ -128,8 +129,8 @@ struct ModemServedNetwork: ServedNetwork {
     try await network.device(address).readSettings()
   }
 
-  func writeSetting(of address: InsteonAddress, key: String, to text: String, button: Int?) async throws -> DeviceSettingChange {
-    try await network.device(address).writeSetting(key, to: text, button: button)
+  func writeSetting(of address: InsteonAddress, key: String, to text: String, button: Int?, beforeSending: @Sendable () async -> Void) async throws -> DeviceSettingChange {
+    try await network.device(address).writeSetting(key, to: text, button: button, beforeSending: beforeSending)
   }
 
   func snapshot() async -> NetworkSnapshot { await network.snapshot() }
@@ -234,7 +235,7 @@ struct HubProServedNetwork: ServedNetwork {
 
   func readSettings(of address: InsteonAddress) async throws -> DeviceSettingsReading { throw ServiceControlError.settingsUnavailable }
 
-  func writeSetting(of address: InsteonAddress, key: String, to text: String, button: Int?) async throws -> DeviceSettingChange { throw ServiceControlError.settingsUnavailable }
+  func writeSetting(of address: InsteonAddress, key: String, to text: String, button: Int?, beforeSending: @Sendable () async -> Void) async throws -> DeviceSettingChange { throw ServiceControlError.settingsUnavailable }
 
   let network: HubProNetwork
 

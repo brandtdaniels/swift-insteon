@@ -592,8 +592,10 @@ public actor InsteonService: InsteonServiceAPI {
     guard network.servesSettings else { throw ServiceControlError.settingsUnavailable }
     if case let .unavailable(cause) = connection { throw ServiceControlError.modemUnavailable(cause) }
     let listing: DeviceSettingsListing
+    var answered = false
     do {
       let reading = try await network.readSettings(of: address)
+      answered = reading.deviceAnswered
       listing = DeviceSettingsListing(address: address, productName: reading.productName, entries: reading.entries)
     } catch let DeviceSettingError.settingsAbsent(product) {
       // The catalog knows the product and describes no setting for it, which is an answer.
@@ -601,8 +603,9 @@ public actor InsteonService: InsteonServiceAPI {
     } catch {
       throw Self.refusal(of: error)
     }
-    // A device that answered nothing says nothing about the link, so it is neither marked nor saved.
-    if listing.entries.contains(where: { $0.text != nil }) {
+    // A device that answered nothing says nothing about the link, so it is neither marked nor saved. Any reply proves
+    // it, even one the catalog gives no text for.
+    if answered {
       lastExchange = now()
       _ = await persist()
     }
@@ -628,8 +631,9 @@ public actor InsteonService: InsteonServiceAPI {
     let requested: String
     let reported: String?
     var others: [DeviceSettingReceipt.AlsoChanged] = []
+    let sending = SendMark()
     do {
-      let change = try await network.writeSetting(of: request.address, key: key, to: request.value, button: request.button)
+      let change = try await network.writeSetting(of: request.address, key: key, to: request.value, button: request.button, beforeSending: { await sending.mark() })
       outcome = change.isConfirmed ? .applied : .appliedUnverified
       before = change.before; requested = change.requested; reported = change.after
       others = change.changedSettings.map { DeviceSettingReceipt.AlsoChanged(key: $0.setting.key, label: $0.setting.label, button: $0.button, before: $0.before, after: $0.after) }
@@ -637,10 +641,9 @@ public actor InsteonService: InsteonServiceAPI {
       // The device answered, with another value: that is the result, not a failure to report.
       outcome = .notChanged; before = nil; requested = asked; reported = found
     } catch {
-      if Self.mayHaveReachedTheDevice(error) {
+      if await sending.isMarked, Self.mayHaveReachedTheDevice(error) {
         // The write may have gone out and nothing says what came of it: say so, so a client reads the setting again.
-        lastExchange = now()
-        _ = await persist()
+        // The device answered nothing, so the exchange is not marked and nothing is saved.
         publish(.settingChanged(SettingChanged(device: request.address, key: key, button: request.button, source: .api, outcome: .unknown, firedAt: now())))
       }
       throw Self.refusal(of: error)
@@ -653,8 +656,8 @@ public actor InsteonService: InsteonServiceAPI {
     return receipt
   }
 
-  /// Whether a failure leaves it unknown that the write went out: not a refusal the catalog or the value caused, and not
-  /// the modem's or the device's own refusal, which changed nothing.
+  /// Whether a failure after the write was attempted leaves it unknown that it went out: not the modem's or the device's
+  /// own refusal, which changed nothing. A failure before the write was attempted is never asked.
   private static func mayHaveReachedTheDevice(_ error: any Error) -> Bool {
     if error is ServiceControlError || error is DeviceControlError || error is DeviceSettingError { return false }
     if case ModemError.rejected = error { return false }
@@ -1055,4 +1058,10 @@ public actor InsteonService: InsteonServiceAPI {
     let linked = snapshot.modemDatabase?.filter { $0.flags.contains(.inUse) }.map { $0.address } ?? []
     return Set(snapshot.registry.identities.keys).union(snapshot.devices.keys).union(linked).sorted { $0.description < $1.description }
   }
+}
+
+/// Whether the message that writes a setting was about to be sent, so a failure before it is a plain failure.
+private actor SendMark {
+  private(set) var isMarked = false
+  func mark() { isMarked = true }
 }

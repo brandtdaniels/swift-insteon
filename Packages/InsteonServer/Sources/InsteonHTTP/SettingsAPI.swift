@@ -106,15 +106,30 @@ enum SettingInput {
   /// The button a write is for when the request names none, as InsteonCore takes it.
   static let firstButton = 1
 
-  /// A setting's key as the catalog writes it: a letter, then letters, digits, `.`, `_` and `-`. The route and the
-  /// description both use this pattern.
-  static let keyPattern = "^[A-Za-z][A-Za-z0-9._-]{0,\(longestKey - 1)}$"
+  /// The bytes a key starts with, and the ones it goes on with besides these, as ASCII ranges.
+  private static let letters: [ClosedRange<UInt8>] = [0x41...0x5A, 0x61...0x7A]
+  private static let digits: ClosedRange<UInt8> = 0x30...0x39
+  private static let punctuation: [UInt8] = [0x2E, 0x5F, 0x2D]
 
+  /// A setting's key as the catalog writes it: a letter, then letters, digits, `.`, `_` and `-`, up to ``longestKey``
+  /// bytes in all. The description's pattern is made from the same ranges the check below walks, and means the whole
+  /// text: a key never holds a line break or any other byte outside them, whatever a regular expression engine does
+  /// with `$`.
+  static let keyPattern: String = {
+    func text(_ ranges: [ClosedRange<UInt8>]) -> String { ranges.map { "\(Character(Unicode.Scalar($0.lowerBound)))-\(Character(Unicode.Scalar($0.upperBound)))" }.joined() }
+    let first = text(letters)
+    let rest = first + text([digits]) + String(punctuation.map { Character(Unicode.Scalar($0)) }.filter { $0 != "-" }) + (punctuation.contains(0x2D) ? "-" : "")
+    return "^[\(first)][\(rest)]{0,\(longestKey - 1)}$"
+  }()
+
+  /// Whether the text is a key, byte by byte.
   static func isKey(_ text: String) -> Bool {
-    // The pattern's `$` also matches before a final line break, so a control character is refused first.
-    guard !text.utf8.contains(where: { $0 < 0x20 }) else { return false }
-    return text.range(of: keyPattern, options: .regularExpression) != nil
+    let bytes = Array(text.utf8)
+    guard (1...longestKey).contains(bytes.count), let first = bytes.first, isLetter(first) else { return false }
+    return bytes.dropFirst().allSatisfy { isLetter($0) || digits.contains($0) || punctuation.contains($0) }
   }
+
+  private static func isLetter(_ byte: UInt8) -> Bool { letters.contains { $0.contains(byte) } }
 }
 
 /// The body of a setting write: a `value` and, for a setting that is per button, a `button`, and nothing else.

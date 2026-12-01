@@ -318,7 +318,7 @@ struct DeviceSettingsServiceTests {
     #expect(try await service.writeDeviceSetting(request("glow", "on")).outcome == .applied)
   }
 
-  @Test func aWriteThatFailsAfterItWasSentPublishesAnUnknownOutcomeMarksTheExchangeAndSavesACheckpoint() async throws {
+  @Test func aWriteThatFailsAfterItWasSentPublishesAnUnknownOutcomeButMarksNoExchangeAndSavesNothingSinceTheDeviceAnsweredNothing() async throws {
     let modem = await modem(flags: 0x08)
     let store = RecordingStore()
     let service = service(modem, persistence: NetworkSnapshotPersistence(store: store))
@@ -331,8 +331,32 @@ struct DeviceSettingsServiceTests {
 
     var reader = events.makeAsyncIterator()
     #expect(try await reader.next() == .settingChanged(SettingChanged(device: lamp, key: "glow", button: nil, source: .api, outcome: .unknown, firedAt: firedAt)))
-    #expect(await service.health().lastHardwareExchange == firedAt)
-    #expect(await store.saved != nil)
+    #expect(await service.health().lastHardwareExchange == nil)
+    #expect(await store.saved == nil)
+  }
+
+  @Test(arguments: [0, 1])
+  func aWriteThatFailsBeforeItWasSentIsAPlainFailureWithNoEventAndNoExchange(_ failure: Int) async throws {
+    let modem = await modem(flags: 0x08)
+    let store = RecordingStore()
+    let service = service(modem, persistence: NetworkSnapshotPersistence(store: store))
+    let events = await service.events()
+    // The read that comes before the write fails, or the request is canceled before the first message.
+    await modem.setBeforeOperation { operation in
+      if case let .standardRequest(message) = operation, message.command.command1 == 0x1F { throw failure == 0 ? ModemError.connectionClosed : CancellationError() }
+    }
+
+    if failure == 0 {
+      await #expect(throws: ModemError.connectionClosed) { try await service.writeDeviceSetting(request("glow", "on")) }
+    } else {
+      await #expect(throws: CancellationError.self) { try await service.writeDeviceSetting(request("glow", "on")) }
+    }
+
+    await modem.setBeforeOperation(nil)
+    #expect(await setFlagMessages(modem).isEmpty)
+    #expect(await service.health().lastHardwareExchange == nil)
+    #expect(await store.saved == nil)
+    try await expectOnlyTheEventOfAConfirmedWrite(events, service: service)
   }
 
   @Test func aCanceledWriteIsAlsoOfUnknownOutcome() async throws {

@@ -592,12 +592,25 @@ struct OpenAPIContractTests {
     // The key pattern in the description is the one the route enforces.
     let keyParameter = try #require((write.operation["parameters"] as? [[String: Any]] ?? []).first { $0["name"] as? String == "key" })
     let expression = try NSRegularExpression(pattern: try #require((keyParameter["schema"] as? [String: Any])?["pattern"] as? String))
-    for sample in ["glow", "a", "rampRate", "a.b_c-d", String(repeating: "k", count: 64), "", "1a", "-a", "a b", "a/b", "glow\n", "glow\r", "glow\u{2028}", String(repeating: "k", count: 65), "caf\u{E9}"] {
+    for sample in ["glow", "a", "rampRate", "a.b_c-d", String(repeating: "k", count: 64), "", "1a", "-a", "a b", "a/b", "glow\n", "glow\r", "glow\u{2028}", String(repeating: "k", count: 65), "caf\u{E9}"] + Self.generatedKeys {
       // The whole text must match: ICU's `$` also matches before a final line break, which JSON Schema's does not.
       let whole = NSRange(sample.startIndex..., in: sample)
       let matches = expression.firstMatch(in: sample, range: whole)?.range == whole
       #expect(matches == SettingInput.isKey(sample), "\(sample)")
     }
+  }
+
+  /// Keys and near keys: every ASCII byte in each place, the separators Unicode adds, and the lengths around the longest.
+  private static var generatedKeys: [String] {
+    let separators = ["\u{85}", "\u{2028}", "\u{2029}", "\u{0B}", "\u{0C}", "\u{A0}", "\u{FF21}", "\u{200B}"]
+    var keys: [String] = []
+    for byte in UInt8(1)...UInt8(127) {
+      let character = String(Character(Unicode.Scalar(byte)))
+      keys += [character, "a" + character, "a" + character + "b", character + "ab"]
+    }
+    for separator in separators { keys += [separator, "a" + separator, "a" + separator + "b", "glow" + separator] }
+    for count in [SettingInput.longestKey - 1, SettingInput.longestKey, SettingInput.longestKey + 1] { keys.append(String(repeating: "k", count: count)); keys.append("k" + String(repeating: ".", count: count - 1)) }
+    return keys
   }
 
   @Test func theErrorsASettingRouteListsAreExactlyTheOnesItEmits() async throws {
