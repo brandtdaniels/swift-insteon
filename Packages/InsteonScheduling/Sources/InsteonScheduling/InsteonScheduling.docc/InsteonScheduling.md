@@ -37,7 +37,7 @@ while let next = schedules.nextRun(of: porchLights, after: last) {
 }
 ```
 
-Sunrise and sunset come from a ``SunTimes``: ``SolarCalculator`` works them out for the home's
+Sunrise and sunset come from a ``SunTimes``: ``SolarCalculator`` works them out for the network's
 location with NOAA's equations, or an app can supply its own.
 
 ## Topics
