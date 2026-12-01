@@ -21,7 +21,7 @@ private let addPlan = json(
   {"acceptsRemoteWrite":true,"address":"1A.2B.3C","engine":"i2cs","product":"Example Dimmer"}],\#
   "expiresAt":"2026-11-29T12:05:00Z","isApplicable":true,"isEmpty":false,\#
   "linksInPlace":[{"address":"11.22.33","data":[0,0,0],"group":1,"memoryAddress":"0x0FF7","role":"controller"}],\#
-  "method":"database","orphans":[{"address":"0A.0B.0C","data":[0,0,0],"group":3,"memoryAddress":"0x0FDF","role":"responder"}],\#
+  "method":"database","scenes":[],"orphans":[{"address":"0A.0B.0C","data":[0,0,0],"group":3,"memoryAddress":"0x0FDF","role":"responder"}],\#
   "planId":"\#(planId)","refusals":[],"steps":[\#
   {"effect":"write","kind":"markEndOfDatabase","order":1,"record":{"address":"00.00.00","data":[0,0,0],"group":0,"memoryAddress":"0x0FE7","role":"responder"},"risks":["movesEndOfDatabase"],"target":"1A.2B.3C"},\#
   {"effect":"write","kind":"addDeviceRecord","order":2,"record":{"address":"11.22.33","data":[255,31,1],"group":1,"memoryAddress":"0x0FEF","role":"responder"},"risks":[],"target":"1A.2B.3C"},\#
@@ -33,7 +33,7 @@ private let removePlan = json(
   #"""
   {"action":"remove","consent":{"readFingerprint":"\#(planId)","writeLinkRecords":true},"device":"1A.2B.3C","devices":[\#
   {"acceptsRemoteWrite":true,"address":"1A.2B.3C","engine":"i2cs","product":null}],\#
-  "expiresAt":"2026-11-29T12:05:00.250Z","isApplicable":true,"isEmpty":false,"linksInPlace":[],"method":"database","orphans":[],"planId":"\#(planId)","refusals":[],"steps":[\#
+  "expiresAt":"2026-11-29T12:05:00.250Z","isApplicable":true,"isEmpty":false,"linksInPlace":[],"method":"database","scenes":[],"orphans":[],"planId":"\#(planId)","refusals":[],"steps":[\#
   {"effect":"delete","kind":"removeModemRecord","order":1,"record":{"address":"1A.2B.3C","data":[0,0,0],"group":1,"memoryAddress":null,"role":"controller"},"risks":["removesLink"],"target":"modem"},\#
   {"effect":"delete","kind":"removeOrphanRecord","order":2,"record":{"address":"0A.0B.0C","data":[0,0,0],"group":3,"memoryAddress":"0x0FDF","role":"responder"},"risks":[],"target":"1A.2B.3C"},\#
   {"effect":"delete","kind":"removeDeviceRecord","order":3,"record":{"address":"11.22.33","data":[255,31,1],"group":1,"memoryAddress":"0x0FEF","role":"responder"},"risks":["removesLink","rejectsModemOnceUnlinked"],"target":"1A.2B.3C"}],\#
@@ -43,7 +43,7 @@ private let removePlan = json(
 private let refusedPlan = json(
   #"""
   {"action":"add","consent":null,"device":"1A.2B.3C","devices":[{"acceptsRemoteWrite":false,"address":"1A.2B.3C","engine":null,"product":null}],\#
-  "expiresAt":"2026-11-29T12:05:00Z","isApplicable":false,"isEmpty":true,"linksInPlace":[],"method":"database","orphans":[],"planId":null,\#
+  "expiresAt":"2026-11-29T12:05:00Z","isApplicable":false,"isEmpty":true,"linksInPlace":[],"method":"database","scenes":[],"orphans":[],"planId":null,\#
   "refusals":[{"code":"notIdentified","detail":null,"device":"1A.2B.3C"},{"code":"databaseNotCached","detail":null,"device":null}],\#
   "steps":[],"version":1,"warnings":[]}
   """#)
@@ -61,13 +61,35 @@ private let inScenesRefusal = json(
 
 /// The same removal asked with `cascade`: applicable, with the scenes the modem controls marked removed.
 private let cascadePlan = json(
-  removePlan.bodyText.replacingOccurrences(
-    of: #""orphans":[],"#,
-    with: #""orphans":[],"scenes":[{"controlledBy":"modem","number":20,"removed":true,"role":"member"},{"controlledBy":"device","number":30,"removed":false,"role":"member"}],"#
-  ).replacingOccurrences(of: #""warnings":[{"code":"removesEveryLink""#, with: #""warnings":[{"code":"removesFromScenes","detail":"Scene 20.","device":"1A.2B.3C"},{"code":"scenesMayIncludeHubLink","detail":null,"device":"1A.2B.3C"},{"code":"removesEveryLink""#))
+  #"""
+  {"action":"remove","consent":{"readFingerprint":"\#(planId)","writeLinkRecords":true},"device":"1A.2B.3C","devices":[\#
+  {"acceptsRemoteWrite":true,"address":"1A.2B.3C","engine":"i2cs","product":null}],\#
+  "expiresAt":"2026-11-29T12:05:00Z","isApplicable":true,"isEmpty":false,"linksInPlace":[],"method":"database","orphans":[],"planId":"\#(planId)","refusals":[],\#
+  "scenes":[{"controlledBy":"modem","number":20,"removed":true,"role":"member"},{"controlledBy":"device","number":30,"removed":false,"role":"member"}],\#
+  "steps":[\#
+  {"effect":"delete","kind":"removeModemRecord","order":1,"record":{"address":"1A.2B.3C","data":[0,0,0],"group":1,"memoryAddress":null,"role":"controller"},"risks":["removesLink"],"target":"modem"},\#
+  {"effect":"delete","kind":"removeDeviceRecord","order":2,"record":{"address":"11.22.33","data":[255,31,1],"group":1,"memoryAddress":"0x0FEF","role":"responder"},"risks":["removesLink","rejectsModemOnceUnlinked"],"target":"1A.2B.3C"}],\#
+  "version":1,"warnings":[{"code":"removesFromScenes","detail":"Scene 20.","device":"1A.2B.3C"},{"code":"scenesMayIncludeHubLink","detail":null,"device":"1A.2B.3C"},\#
+  {"code":"removesEveryLink","detail":null,"device":"1A.2B.3C"}]}
+  """#)
 
+/// A cascaded removal the service refused because it could not take the device out of scene 20.
+private let sceneRemovalRefusal = json(
+  #"""
+  {"action":"remove","consent":null,"device":"1A.2B.3C","devices":[{"acceptsRemoteWrite":true,"address":"1A.2B.3C","engine":"i2cs","product":null}],\#
+  "expiresAt":"2026-11-29T12:05:00Z","isApplicable":false,"isEmpty":true,"linksInPlace":[],"method":"database","orphans":[],"planId":null,\#
+  "refusals":[{"code":"sceneRemovalRefused","detail":"Scene 20 could not be changed.","device":"1A.2B.3C"}],\#
+  "scenes":[{"controlledBy":"modem","number":20,"removed":false,"role":"member"}],\#
+  "steps":[],"version":1,"warnings":[{"code":"removesEveryLink","detail":null,"device":"1A.2B.3C"}]}
+  """#)
+
+/// A plan with one scene object, written out in full so that a scene that does not read cannot be hidden by an edit that matches nothing.
 private func planWithScene(_ scene: String) -> HTTPResponse {
-  json(refusedPlan.bodyText.replacingOccurrences(of: #""orphans":[],"#, with: #""orphans":[],"scenes":[\#(scene)],"#))
+  json(
+    #"""
+    {"action":"add","consent":null,"device":"1A.2B.3C","devices":[],"expiresAt":"2026-11-29T12:05:00Z","isApplicable":false,"isEmpty":true,"linksInPlace":[],"method":"database",\#
+    "orphans":[],"planId":null,"refusals":[],"scenes":[\#(scene)],"steps":[],"version":1,"warnings":[]}
+    """#)
 }
 
 private func refusal(_ code: String, sent: Bool, status: Int) -> HTTPResponse {
@@ -174,7 +196,7 @@ struct ServicePathLinkPlanTests {
       ("changedSincePlanned", .changedSincePlanned), ("aCodeFromALaterService", .other("aCodeFromALaterService"))
     ]
     for (name, code) in table {
-      let text = #"{"action":"add","consent":null,"device":"1A.2B.3C","devices":[],"expiresAt":"2026-11-29T12:05:00Z","isApplicable":false,"isEmpty":true,"linksInPlace":[],"method":"database","orphans":[],"planId":null,"refusals":[{"code":"\#(name)","detail":null,"device":null}],"steps":[],"version":1,"warnings":[]}"#
+      let text = #"{"action":"add","consent":null,"device":"1A.2B.3C","devices":[],"expiresAt":"2026-11-29T12:05:00Z","isApplicable":false,"isEmpty":true,"linksInPlace":[],"method":"database","scenes":[],"orphans":[],"planId":null,"refusals":[{"code":"\#(name)","detail":null,"device":null}],"steps":[],"version":1,"warnings":[]}"#
       let (c, _) = try await calls(json(text))
 
       let plan = try await c.planLink(action: .add, device: lamp, cascade: false)
@@ -233,7 +255,13 @@ struct ServicePathLinkPlanTests {
     #expect(plan.warnings.map(\.code) == [.removesFromScenes, .scenesMayIncludeHubLink, .removesEveryLink])
   }
 
-  @Test func aPlanFromAServiceThatSendsNoScenesHasNone() async throws {
+  @Test func aPlanWithNoScenesKeyIsABadResponseSoAMissingListIsNeverReadAsNoScenes() async throws {
+    let (c, _) = try await calls(json(addPlan.bodyText.replacingOccurrences(of: #""scenes":[],"#, with: "")))
+
+    await #expect(throws: ConnectionPathError.badResponse) { _ = try await c.planLink(action: .add, device: lamp, cascade: false) }
+  }
+
+  @Test func anEmptyScenesListIsNoScenes() async throws {
     let (c, _) = try await calls(addPlan)
 
     #expect(try await c.planLink(action: .add, device: lamp, cascade: false).scenes.isEmpty)
@@ -247,10 +275,21 @@ struct ServicePathLinkPlanTests {
     #expect(plan.scenes == [DeviceLinkPlan.Scene(number: 7, role: .other("observer"), controlledBy: .other("cloud"), isRemoved: false)])
   }
 
-  @Test func aSceneNumberOutsideOneThroughTwoFiftyFourOrAMissingFieldIsABadResponse() async throws {
+  @Test func aSceneNumberTheServiceDoesNotGiveInOneThroughTwoFiftyFourIsKeptNotTheWholePlanLost() async throws {
+    for number in [0, 255] {
+      let (c, _) = try await calls(planWithScene(#"{"controlledBy":"modem","number":\#(number),"removed":false,"role":"member"}"#))
+
+      let plan = try await c.planLink(action: .remove, device: lamp, cascade: false)
+
+      #expect(plan.scenes.map(\.number) == [number])
+    }
+  }
+
+  @Test func aSceneNumberOutsideZeroThroughTwoFiftyFiveOrAMissingOrMistypedFieldIsABadResponse() async throws {
     let broken = [
-      #"{"controlledBy":"modem","number":0,"removed":false,"role":"member"}"#,
-      #"{"controlledBy":"modem","number":255,"removed":false,"role":"member"}"#,
+      #"{"controlledBy":"modem","number":-1,"removed":false,"role":"member"}"#,
+      #"{"controlledBy":"modem","number":256,"removed":false,"role":"member"}"#,
+      #"{"controlledBy":"modem","number":2.5,"removed":false,"role":"member"}"#,
       #"{"controlledBy":"modem","number":2,"role":"member"}"#,
       #"{"controlledBy":"modem","number":"2","removed":false,"role":"member"}"#
     ]
@@ -259,6 +298,16 @@ struct ServicePathLinkPlanTests {
 
       await #expect(throws: ConnectionPathError.badResponse, "\(scene)") { _ = try await c.planLink(action: .add, device: lamp, cascade: false) }
     }
+  }
+
+  @Test func aCascadedRemovalTheServiceRefusesWholeIsASceneRemovalRefusedWithNoConsent() async throws {
+    let (c, _) = try await calls(sceneRemovalRefusal)
+
+    let plan = try await c.planLink(action: .remove, device: lamp, cascade: true)
+
+    #expect(!plan.isApplicable && plan.id == nil && plan.consent == nil && plan.steps.isEmpty)
+    #expect(plan.refusals == [DeviceLinkPlan.Finding(code: .sceneRemovalRefused, device: lamp, detail: "Scene 20 could not be changed.")])
+    #expect(plan.scenes == [DeviceLinkPlan.Scene(number: 20, role: .member, controlledBy: .modem, isRemoved: false)])
   }
 
   @Test func everySceneFindingCodeIsTypedAndOneItDoesNotKnowIsKeptByName() async throws {
@@ -277,7 +326,7 @@ struct ServicePathLinkPlanTests {
 
   @Test func aStepKindRiskActionOrEffectTheClientDoesNotKnowIsKeptByNameNotACrash() async throws {
     let text = #"""
-      {"action":"swap","consent":null,"device":"1A.2B.3C","devices":[],"expiresAt":"2026-11-29T12:05:00Z","isApplicable":false,"isEmpty":false,"linksInPlace":[],"method":"database","orphans":[],"planId":null,"refusals":[],\#
+      {"action":"swap","consent":null,"device":"1A.2B.3C","devices":[],"expiresAt":"2026-11-29T12:05:00Z","isApplicable":false,"isEmpty":false,"linksInPlace":[],"method":"database","scenes":[],"orphans":[],"planId":null,"refusals":[],\#
       "steps":[{"effect":"write","kind":"rewriteRecord","order":1,"record":{"address":"11.22.33","data":[0,0,0],"group":1,"memoryAddress":"0x0FEF","role":"responder"},"risks":["burnsTheFuse"],"target":"1A.2B.3C"}],"version":1,"warnings":[]}
       """#
     let (c, _) = try await calls(json(text))

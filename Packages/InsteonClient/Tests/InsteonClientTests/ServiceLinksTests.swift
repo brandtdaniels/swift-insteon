@@ -105,7 +105,7 @@ struct ServiceLinksTests {
     let plan = try await ServiceLinks(DemoNetwork.make()).planLink(action: .remove, device: DemoNetwork.lamp)
 
     #expect(!plan.isApplicable && plan.consent == nil)
-    #expect(plan.refusals.map(\.code).contains(.databaseNotCached))
+    #expect(plan.refusals.contains { $0.code == .databaseNotCached })
   }
 
   @Test func aRemovalOfADeviceInScenesWithoutCascadeIsRefusedAndListsTheScenesByNumber() async throws {

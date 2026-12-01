@@ -167,7 +167,7 @@ public struct DeviceLinkPlan: Equatable, Sendable {
       }
     }
 
-    /// The scene's number, from 1 through 254.
+    /// The scene's number, from 1 through 254 as the service gives it. A number outside that is kept as the service sent it, from 0 through 255.
     public let number: Int
     /// What the device is in the scene.
     public let role: Role
