@@ -815,7 +815,7 @@ public actor InMemoryModem: LinkingModem {
 
     wasAskedForItsAddress = true
 
-    // device-neutral: the invented modem's own identity, as a modem reports it in Get IM Info
+    // device-neutral: identity-literal: the invented modem's own identity, as a modem reports it in Get IM Info
     return ModemInfo(address: address, category: 0x03, subcategory: 0x15, firmwareVersion: 0x9E)
 
   }

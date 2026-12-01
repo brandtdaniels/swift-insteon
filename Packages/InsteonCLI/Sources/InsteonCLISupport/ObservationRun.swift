@@ -188,7 +188,7 @@ public enum ObservationRun {
       checks.append(ObservationCheckResult(
         name: Name.productData,
         outcome: .answered,
-        // device-neutral: the no-key sentinel, not a product
+        // device-neutral: identity-comparison: the no-key sentinel, not a product
         detail: productKey == Observation.noKey ? "The device answered and reported no product key." : "The device reported a product key."
       ))
     case .silent:

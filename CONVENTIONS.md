@@ -113,7 +113,7 @@ They don't branch on a kind of device either. `repo-check device-conditionals` f
 or `switch` on a category, subcategory, product key, model number or engine, such a value written
 as a literal, and an enumeration of device kinds, in every package but the catalog's reader and
 the protocol package, where those are protocol facts, and for engines also InsteonCore, InsteonLinking, InsteonModem, InsteonHubClient and InsteonHubPro, which speak the protocol. The finding says to read it from the
-catalog. A line that is itself a protocol fact or a sentinel is excused by `// device-neutral: REASON`, with
+catalog. A line that is itself a protocol fact or a sentinel is excused by `// device-neutral: RULE: REASON`, with
 the reason, and listed in `Scripts/check-device-conditionals-exemptions.txt`; any other exception is
 a line in `Scripts/check-device-conditionals-allowlist.txt`. Both lists only shrink, so an
 exemption can be removed but not added. Say an engine in the wire form with `InsteonEngine.wireName`.

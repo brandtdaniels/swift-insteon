@@ -53,7 +53,7 @@ public struct AllowListGrowthCheck: RepoCheck {
     ),
     List(
       path: "Scripts/check-device-conditionals-exemptions.txt",
-      kind: .entries(keyColumns: 2),
+      kind: .entries(keyColumns: 3),
       advice: "Write the code so it needs no exemption instead of adding one."
     )
   ]

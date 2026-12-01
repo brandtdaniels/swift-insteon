@@ -140,8 +140,8 @@ struct AllowListGrowthCheckTests {
 
   @Test("fails on an exemption added to the exemptions list, even one for code already exempted elsewhere")
   func exemptionGrowth() throws {
-    let base = "# header\nA.swift\tif engine == .i2\n"
-    let head = "# header\nA.swift\tif engine == .i2\nA.swift\tif engine == .i2\nB.swift\tlet none = Key(0)\n"
+    let base = "# header\nA.swift\tengine-literal\tif engine == .i2\n"
+    let head = "# header\nA.swift\tengine-literal\tif engine == .i2\nA.swift\tengine-literal\tif engine == .i2\nB.swift\tidentity-literal\tlet none = Key(0)\n"
     let fixture = Fixture(base: [exemptions: base], head: [exemptions: head])
 
     let (status, output) = try fixture.run()
@@ -149,7 +149,7 @@ struct AllowListGrowthCheckTests {
     #expect(status == .failed)
     #expect(
       output.contains(
-        "These entries were added to \(exemptions), which may only lose entries:\nA.swift\tif engine == .i2\nB.swift\tlet none = Key(0)\nWrite the code so it needs no exemption instead of adding one.\n"
+        "These entries were added to \(exemptions), which may only lose entries:\nA.swift\tengine-literal\tif engine == .i2\nB.swift\tidentity-literal\tlet none = Key(0)\nWrite the code so it needs no exemption instead of adding one.\n"
       ), "\(output)")
   }
 

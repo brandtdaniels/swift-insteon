@@ -276,7 +276,7 @@ struct DeviceConditionalsCheckTests {
   @Test("an exemption must be in the exemptions list, which a pull request can't add to")
   func exemptionsAreBaselined() throws {
     let fixture = Fixture()
-    try fixture.write("\(source)/Exempt.swift", "// device-neutral: a protocol fact\nif engine == .i2 {}\n")
+    try fixture.write("\(source)/Exempt.swift", "// device-neutral: engine-literal: a protocol fact\nif engine == .i2 {}\n")
 
     var (status, output) = try fixture.run()
     #expect(status == .failed)
@@ -291,18 +291,18 @@ struct DeviceConditionalsCheckTests {
   @Test("a second exemption of the same line of code, or one in another file, is new")
   func exemptionsAreCounted() throws {
     let fixture = Fixture()
-    try fixture.write("\(source)/Exempt.swift", "if engine == .i2 {} // device-neutral: a protocol fact\n")
+    try fixture.write("\(source)/Exempt.swift", "if engine == .i2 {} // device-neutral: engine-literal: a protocol fact\n")
     #expect(try fixture.run(update: true).status == .passed)
 
     try fixture.write(
       "\(source)/Exempt.swift",
-      "if engine == .i2 {} // device-neutral: a protocol fact\nif engine == .i2 {} // device-neutral: a protocol fact\n")
+      "if engine == .i2 {} // device-neutral: engine-literal: a protocol fact\nif engine == .i2 {} // device-neutral: engine-literal: a protocol fact\n")
     var (status, output) = try fixture.run()
     #expect(status == .failed)
     #expect(output.contains("Exempt.swift:2: exemption-baseline"), "\(output)")
 
-    try fixture.write("\(source)/Exempt.swift", "if engine == .i2 {} // device-neutral: a protocol fact\n")
-    try fixture.write("\(source)/Other.swift", "if engine == .i2 {} // device-neutral: a protocol fact\n")
+    try fixture.write("\(source)/Exempt.swift", "if engine == .i2 {} // device-neutral: engine-literal: a protocol fact\n")
+    try fixture.write("\(source)/Other.swift", "if engine == .i2 {} // device-neutral: engine-literal: a protocol fact\n")
     (status, output) = try fixture.run()
     #expect(status == .failed)
     #expect(output.contains("Other.swift:1: exemption-baseline"), "\(output)")
@@ -311,7 +311,7 @@ struct DeviceConditionalsCheckTests {
   @Test("an exemption that is gone must leave the list")
   func staleExemption() throws {
     let fixture = Fixture()
-    try fixture.write("\(source)/Exempt.swift", "if engine == .i2 {} // device-neutral: a protocol fact\n")
+    try fixture.write("\(source)/Exempt.swift", "if engine == .i2 {} // device-neutral: engine-literal: a protocol fact\n")
     #expect(try fixture.run(update: true).status == .passed)
     try fixture.write("\(source)/Exempt.swift", "")
 
@@ -320,11 +320,62 @@ struct DeviceConditionalsCheckTests {
     #expect(output.contains("exemptions.txt: no longer found, so remove it"), "\(output)")
   }
 
+  @Test("only a rule that means reading it from the catalog says so")
+  func adviceMatchesRule() throws {
+    let fixture = Fixture()
+    try fixture.write("\(source)/A.swift", "if info.category == 1 {}\nif engine == .i2 {}\nif engine == .i3 {} // device-neutral:\n")
+    let output = try fixture.run().output.split(separator: "\n").map(String.init)
+
+    func advice(after prefix: String) -> String {
+      let at = output.firstIndex { $0.contains(prefix) }!
+      return output[at + 1]
+    }
+
+    #expect(advice(after: "identity-comparison").contains("Read this from the catalog"))
+    #expect(!advice(after: "engine-literal").contains("Read this from the catalog"))
+    #expect(advice(after: "engine-literal").contains("InsteonCore"))
+    #expect(!advice(after: "exemption-reason").contains("Read this from the catalog"))
+    #expect(advice(after: "exemption-reason").contains("// device-neutral: RULE: REASON"))
+  }
+
+  @Test("with its own allow-list, the check reads and writes the exemptions beside it, not the repository's")
+  func exemptionsBesideTheAllowlist() throws {
+    let fixture = Fixture()
+    try fixture.write("Scripts/check-device-conditionals-exemptions.txt", "# real\n")
+    try fixture.write("\(source)/A.swift", "if engine == .i2 {} // device-neutral: engine-literal: a fact\n")
+    let console = RecordingConsole()
+
+    let status = try DeviceConditionalsCheck(allowlist: fixture.allowlist, update: true).run(in: fixture.directory.url, console: console)
+
+    #expect(status == .passed)
+    #expect(try String(contentsOf: fixture.directory.url(for: "Scripts/check-device-conditionals-exemptions.txt"), encoding: .utf8) == "# real\n")
+    let beside = try String(contentsOf: fixture.directory.url(for: "check-device-conditionals-exemptions.txt"), encoding: .utf8)
+    #expect(beside.contains("A.swift\tengine-literal\tif engine == .i2 {}"))
+  }
+
   @Test("an exemptions line that isn't an entry is refused")
   func refusesMalformedExemptions() throws {
     let fixture = Fixture()
     try fixture.write("exemptions.txt", "just a path\n")
     #expect(throws: CheckFailure.self) { try fixture.run() }
+  }
+
+  @Test("finds an enumeration whose brace is on a later line, or whose declaration is split")
+  func findsSplitEnumerations() throws {
+    let fixture = Fixture()
+    for code in [
+      "enum Kind\n{\n  case dimmer\n  case relay\n}\n",
+      "@frozen public enum Kind: String,\n  Sendable,\n  Hashable\n{\n  case dimmer, relay\n}\n",
+      "enum Kind<T>\n  where T: Hashable {\n  case dimmer\n  case relay\n}\n",
+      "public enum\n  Kind {\n  case fan, outlet\n}\n",
+    ] {
+      #expect(try fixture.rules(of: code) == ["device-kind-enum"], "\(code)")
+    }
+    // The finding is on the line the declaration starts.
+    try fixture.write("\(source)/Snippet.swift", "// x\npublic enum Kind\n{\n  case fan, outlet\n}\n")
+    #expect(try fixture.found().map(\.line) == [2])
+    // A brace that closes before the next enum doesn't carry over.
+    #expect(try fixture.rules(of: "enum Kind {\n  case dimmer\n}\nenum Other\n{\n  case relay\n}\n") == [])
   }
 
   // where it applies
@@ -386,8 +437,8 @@ struct DeviceConditionalsCheckTests {
     try fixture.write(
       "\(source)/Exempt.swift",
       """
-      if engine == .i2cs {} // device-neutral: the checksum form is a protocol fact
-      // device-neutral: the checksum form is a protocol fact
+      if engine == .i2cs {} // device-neutral: engine-literal: the checksum form is a protocol fact
+      // device-neutral: engine-literal: the checksum form is a protocol fact
       if engine == .i2 {}
       if engine == .i3 {}
 
@@ -410,13 +461,86 @@ struct DeviceConditionalsCheckTests {
   @Test("an exemption comment without a reason is a finding of its own")
   func exemptionNeedsReason() throws {
     let fixture = Fixture()
-    try fixture.write("\(source)/Exempt.swift", "if engine == .i2cs {} // device-neutral:\n// device-neutral\nif engine == .i2 {}\n")
+    try fixture.write("\(source)/Exempt.swift", 
+      """
+      if engine == .i2cs {} // device-neutral:
+      // device-neutral
+      if engine == .i2 {}
+      if engine == .i2 {} // device-neutral: a protocol fact
+      if engine == .i2 {} // device-neutral: engine-literal:
+      if engine == .i2 {} // device-neutral: no-such-rule: a protocol fact
+
+      """)
 
     let (status, output) = try fixture.run()
 
     #expect(status == .failed)
-    #expect(try fixture.found().map { "\($0.line) \($0.rule)" } == ["1 exemption-reason", "1 engine-literal", "2 exemption-reason", "3 engine-literal"])
+    #expect(try fixture.found().map { "\($0.line) \($0.rule)" } == [
+      "1 exemption-reason", "1 engine-literal", "2 exemption-reason", "3 engine-literal",
+      "4 exemption-reason", "4 engine-literal", "5 exemption-reason", "5 engine-literal",
+      "6 exemption-reason", "6 engine-literal",
+    ])
     #expect(output.contains("Exempt.swift:1: exemption-reason"))
+  }
+
+  @Test("an exemption excuses only the rule it names")
+  func exemptionNamesItsRule() throws {
+    let fixture = Fixture()
+    try fixture.write(
+      "\(source)/Exempt.swift",
+      """
+      if info.category == 1 && engine == .i2 {} // device-neutral: engine-literal: a protocol fact
+      // device-neutral: identity-comparison: the stub answers for one invented category
+      if info.category == 1 && engine == .i2 {}
+      let key = ProductKey(0, 0, 0) // device-neutral: identity-comparison: no key
+      """)
+
+    #expect(try fixture.found().map { "\($0.line) \($0.rule)" } == ["1 identity-comparison", "3 engine-literal", "4 identity-literal"])
+  }
+
+  @Test("a comment alone on a line excuses the next line of code, past blank lines and comments")
+  func exemptionFindsItsCode() throws {
+    let fixture = Fixture()
+    try fixture.write(
+      "\(source)/Exempt.swift",
+      """
+      // device-neutral: engine-literal: a protocol fact
+
+      // a note about it
+      /* and another */
+      if engine == .i2 {}
+      if engine == .i3 {}
+
+      """)
+
+    #expect(try fixture.found().map { "\($0.line) \($0.rule)" } == ["6 engine-literal"])
+    let uses = try DeviceConditionalsCheck.scan(in: fixture.directory.url).exemptions
+    #expect(uses.map { "\($0.rule) \($0.code)" } == ["engine-literal if engine == .i2 {}"])
+  }
+
+  @Test("a comment alone with no code after it excuses nothing and is a finding")
+  func exemptionWithoutCode() throws {
+    let fixture = Fixture()
+    try fixture.write("\(source)/Exempt.swift", "if engine == .i2 {} // device-neutral: engine-literal: x\n// device-neutral: engine-literal: nothing follows\n\n")
+
+    #expect(try fixture.found().map { "\($0.line) \($0.rule)" } == ["2 exemption-reason"])
+    #expect(try DeviceConditionalsCheck.scan(in: fixture.directory.url).exemptions.map(\.code) == ["if engine == .i2 {}"])
+  }
+
+  @Test("an exemption can excuse an enumeration of kinds, by its rule")
+  func exemptionOfEnum() throws {
+    let fixture = Fixture()
+    try fixture.write(
+      "\(source)/Kinds.swift",
+      """
+      // device-neutral: device-kind-enum: the invented demo's own kinds
+      enum Kind { case dimmer, relay }
+      // device-neutral: engine-literal: not the enum's rule
+      enum Other { case dimmer, relay }
+
+      """)
+
+    #expect(try fixture.found().map { "\($0.line) \($0.rule)" } == ["4 device-kind-enum"])
   }
 
   @Test("an allow-list entry excuses a known line, a new line fails, and a stale entry fails")

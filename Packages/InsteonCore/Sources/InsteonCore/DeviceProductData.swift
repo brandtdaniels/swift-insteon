@@ -39,13 +39,13 @@ public struct DeviceProductData: Hashable, Sendable {
   /// Reads a Product Data Response, taking a product key of zeros as none.
   init(_ data: ProductData) {
 
-    // device-neutral: a product key of zeros is the report of no key, not a product
+    // device-neutral: identity-literal: a product key of zeros is the report of no key, not a product
     let none: ProductKey = ProductKey(0, 0, 0)
 
     self.init(
       category: data.category,
       subcategory: data.subcategory,
-      // device-neutral: a product key of zeros is the report of no key, not a product
+      // device-neutral: identity-comparison: a product key of zeros is the report of no key, not a product
       productKey: data.productKey == none ? nil : data.productKey
     )
 
