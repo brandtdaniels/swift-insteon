@@ -68,7 +68,7 @@ public struct ServiceLinks<Service: LinkManaging>: DeviceLinking {
   /// service's HTTP route does; a refusal that wrote nothing is not recorded.
   ///
   /// - Throws: ``ConnectionError/idempotencyKeyReused`` for a key already used for another apply, and
-  ///   ``ServiceControlError/unknownPlan`` for a plan identifier that was never issued, before anything is asked.
+  ///   `ServiceControlError.unknownPlan` for a plan identifier that was never issued, before anything is asked.
   public func applyLink(planId: String, consent: DeviceLinkConsent, idempotencyKey: String? = nil) async throws -> DeviceLinkOutcome {
     try SceneMembershipRequest.check(planId: planId)
     let question = "\(planId)\n\(consent.writeLinkRecords)\n\(consent.readFingerprint)"
