@@ -321,7 +321,7 @@ public final class ScenesScreen<Network: SceneManaging> {
       case .idempotencyKeyReused: return .refused("The service already used that request's key for a different command.")
       case .invalidScene: return .refused("That isn't a scene the service can run.")
       case .invalidMembership: return .refused("The service refused that change to the scene's members.")
-      case .invalidBody: return .refused("The service couldn't read the request.")
+      case .invalidBody, .invalidLinkRequest: return .refused("The service couldn't read the request.")
       case .modemUnavailable: return .refused("The service can't reach its modem right now.")
       case let .rejected(code, sent): return sent ? .mayHaveBeenSent : .refused("The service refused the request (\(code)).")
       }

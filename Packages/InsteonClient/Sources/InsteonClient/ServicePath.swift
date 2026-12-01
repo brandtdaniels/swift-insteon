@@ -339,6 +339,7 @@ private struct ServiceCalls: ConnectionCalls {
     case "consentMismatch": return ServiceControlError.consentMismatch
     case "deviceNotAnswering": return ServiceControlError.deviceNotAnswering
     case "invalidMembership": return ConnectionError.invalidMembership
+    case "invalidLinkRequest": return ConnectionError.invalidLinkRequest
     case "invalidBody": return ConnectionError.invalidBody
     case "invalidScene": return ConnectionError.invalidScene
     case "idempotencyKeyReused": return ConnectionError.idempotencyKeyReused

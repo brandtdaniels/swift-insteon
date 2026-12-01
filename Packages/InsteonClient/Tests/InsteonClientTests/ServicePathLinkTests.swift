@@ -213,13 +213,19 @@ struct ServicePathLinkPlanTests {
       await #expect(throws: expected, "\(code)") { _ = try await c.planLink(action: .add, device: lamp) }
     }
     let others: [(String, Int)] = [
-      ("invalidLinkRequest", 400), ("invalidAddress", 400), ("apiMarkerMissing", 400), ("unsupportedMediaType", 415), ("bodyTooLarge", 413), ("requestRejected", 400), ("canceled", 499)
+      ("invalidAddress", 400), ("apiMarkerMissing", 400), ("unsupportedMediaType", 415), ("bodyTooLarge", 413), ("requestRejected", 400), ("canceled", 499)
     ]
     for (code, status) in others {
       let (c, _) = try await calls(refusal(code, sent: false, status: status))
 
       await #expect(throws: ConnectionError.rejected(code: code, sent: false), "\(code)") { _ = try await c.planLink(action: .add, device: lamp) }
     }
+  }
+
+  @Test func aPlanRequestTheServiceCallsInvalidIsInvalidLinkRequestAndNothingWasSent() async throws {
+    let (c, _) = try await calls(refusal("invalidLinkRequest", sent: false, status: 400))
+
+    await #expect(throws: ConnectionError.invalidLinkRequest) { _ = try await c.planLink(action: .add, device: lamp) }
   }
 
   @Test func aCredentialRefusedOrWithoutTheAdminScopeIsUnauthorizedOrForbidden() async throws {

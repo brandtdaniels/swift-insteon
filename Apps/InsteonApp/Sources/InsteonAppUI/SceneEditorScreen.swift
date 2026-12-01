@@ -492,7 +492,7 @@ public final class SceneEditorScreen<Network: SceneManaging & DeviceQuerying & D
     case is ServiceControlError: true
     case let error as ConnectionError:
       switch error {
-      case .invalidScene, .invalidMembership, .invalidBody, .idempotencyKeyReused: true
+      case .invalidScene, .invalidMembership, .invalidBody, .invalidLinkRequest, .idempotencyKeyReused: true
       case let .rejected(_, sent): !sent
       case let .outcomeUnknown(sent): !sent
       case .noPathReached, .unauthorized, .interrupted, .forbidden, .badResponse, .unsupported, .modemUnavailable: false
@@ -513,7 +513,7 @@ public final class SceneEditorScreen<Network: SceneManaging & DeviceQuerying & D
     case .modemUnavailable: return "The service can't reach its modem right now."
     case .invalidScene: return "That isn't a scene the service can change."
     case .invalidMembership: return "The service refused that change to the scene's members."
-    case .invalidBody: return "The service couldn't read the request."
+    case .invalidBody, .invalidLinkRequest: return "The service couldn't read the request."
     case .idempotencyKeyReused: return "The service already used that request's key for a different request."
     case .outcomeUnknown: return "The service couldn't finish the request."
     case let .rejected(code, _): return "The service refused the request (\(code))."
