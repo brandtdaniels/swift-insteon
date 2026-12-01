@@ -212,20 +212,25 @@ private struct ServiceCalls: ConnectionCalls {
   private func sendApply(_ route: String, writeLinkRecords: Bool, readFingerprint: String, idempotencyKey: String) async throws -> HTTPResponse {
     let object: [String: Any] = ["consent": ["writeLinkRecords": writeLinkRecords, "readFingerprint": readFingerprint] as [String: Any]]
     let body = try JSONSerialization.data(withJSONObject: object, options: [.sortedKeys])
-    var request = try path.request("POST", route, body: body)
+    return try await sendWrite("POST", route, body: body, idempotencyKey: idempotencyKey, isAnswer: WireApplication.isApplication)
+  }
+
+  /// Sends a request that may change something and answers the response that carries its answer: a 2xx, or a 502 whose
+  /// body `isAnswer` says is the write's own, such as a plan that stopped partway or a device that reported another value.
+  /// Once the request may have reached the service, a lost connection, or a server error that isn't the service's own
+  /// refusal, such as a gateway's page, says nothing about what was written, so it is an unknown outcome that was sent.
+  private func sendWrite(_ method: String, _ route: String, body: Data, idempotencyKey: String, isAnswer: (Data) -> Bool) async throws -> HTTPResponse {
+    var request = try path.request(method, route, body: body)
     request.setValue(idempotencyKey, forHTTPHeaderField: "Idempotency-Key")
-    // Once the request may have reached the service, a lost connection says nothing about what it wrote.
     let response: HTTPResponse
     do {
       response = try await path.send(request)
     } catch ConnectionPathError.interrupted {
       throw ConnectionError.outcomeUnknown(sent: true)
     }
-    // A plan that stopped partway answers 502 with its steps: it wrote, so it is an outcome, not a refusal.
-    if response.statusCode == 502, WireApplication.isApplication(response.body) { return response }
+    if response.statusCode == 502, isAnswer(response.body) { return response }
     guard (200..<300).contains(response.statusCode) else {
       let error = try failure(response)
-      // A server error that isn't the service's own refusal, such as a gateway's page, may follow a write.
       if let error = error as? ConnectionPathError, error == .interrupted { throw ConnectionError.outcomeUnknown(sent: true) }
       throw error
     }
@@ -244,6 +249,38 @@ private struct ServiceCalls: ConnectionCalls {
       // A plan writes nothing, so an answer that can't be read says nothing happened.
       throw ConnectionPathError.badResponse
     }
+  }
+
+  func deviceSettings(of address: InsteonAddress) async throws -> DeviceSettings {
+    let response = try await path.send(try path.request("GET", "/api/v1/devices/\(Self.dotted(address))/settings"))
+    guard (200..<300).contains(response.statusCode) else { throw try failure(response) }
+    do {
+      return try JSONDecoder().decode(WireSettings.self, from: response.body).listing()
+    } catch {
+      // A read writes nothing, so an answer that can't be read says nothing happened.
+      throw ConnectionPathError.badResponse
+    }
+  }
+
+  func setDeviceSetting(of address: InsteonAddress, key: String, value: String, button: Int?, idempotencyKey: String) async throws -> DeviceSettingOutcome {
+    try SettingAttempt.check(key: key)
+    var object: [String: Any] = ["value": value]
+    if let button { object["button"] = button }
+    let body = try JSONSerialization.data(withJSONObject: object, options: [.sortedKeys])
+    let response = try await sendWrite("PUT", "/api/v1/devices/\(Self.dotted(address))/settings/\(key)", body: body, idempotencyKey: idempotencyKey, isAnswer: WireSettingWrite.isWrite)
+    return try settingAnswer(response)
+  }
+
+  /// A write's answer. One that can't be read may have changed the device, so it is an unknown outcome, never a bad
+  /// response.
+  private func settingAnswer(_ response: HTTPResponse) throws -> DeviceSettingOutcome {
+    let write: WireSettingWrite
+    do {
+      write = try JSONDecoder().decode(WireSettingWrite.self, from: response.body)
+    } catch {
+      throw ConnectionError.outcomeUnknown(sent: true)
+    }
+    return try write.answer()
   }
 
   /// An apply's answer. One that can't be read may have written, so it is an unknown outcome, never a bad response.
@@ -338,6 +375,11 @@ private struct ServiceCalls: ConnectionCalls {
     case "consentRequired": return ServiceControlError.consentRequired
     case "consentMismatch": return ServiceControlError.consentMismatch
     case "deviceNotAnswering": return ServiceControlError.deviceNotAnswering
+    case "settingsUnavailable": return ServiceControlError.settingsUnavailable
+    case "unknownSetting": return ServiceControlError.unknownSetting
+    case "settingNotWritable": return ServiceControlError.settingNotWritable
+    case "settingValueRefused": return ServiceControlError.settingValueRefused
+    case "invalidSetting": return ConnectionError.invalidSetting
     case "invalidMembership": return ConnectionError.invalidMembership
     case "invalidLinkRequest": return ConnectionError.invalidLinkRequest
     case "invalidBody": return ConnectionError.invalidBody
