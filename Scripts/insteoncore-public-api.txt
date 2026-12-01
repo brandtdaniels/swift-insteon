@@ -53,6 +53,7 @@ case DatabaseLinkRefusal.unknownLinkDataByte(_:name:)
 case DatabaseLinkRefusal.unsupportedEngine(_:_:)
 case DatabaseLinkRefusal.wouldOverwriteRecord(_:memoryAddress:)
 case DatabaseLinkResult.DeviceCheck.checked
+case DatabaseLinkResult.DeviceCheck.notRead
 case DatabaseLinkResult.DeviceCheck.rejectsModemAfterUnlinking
 case DatabaseLinkResult.DeviceCheck.unanswered
 case DatabaseLinkStep.Kind.addDeviceRecord
@@ -628,9 +629,11 @@ init BackupRecord(state:role:group:address:data:memoryAddress:)
 init BackupRoute(kind:ticket:)
 init BackupUnreadable(reason:detail:)
 init BackupValue(from:)
+init DatabaseLinkCacheReload(isModemReloaded:unreadDevices:expectedUnreadable:)
 init DatabaseLinkConsent(writeLinkRecords:readFingerprint:)
 init DatabaseLinkInterrupted(result:cause:)
 init DatabaseLinkResult.StepResult(step:outcome:)
+init DatabaseLinkSlotChanged(device:made:total:)
 init DatabaseMismatch(isDevice:memoryAddress:expected:found:)
 init Device(address:network:beforeIdentifying:)
 init DeviceBeepResult(isListed:)
@@ -749,6 +752,9 @@ internal(set) var DatabaseLinkStep.kind
 internal(set) var DatabaseLinkStep.record
 let DatabaseLinkInterrupted.cause
 let DatabaseLinkInterrupted.result
+let DatabaseLinkSlotChanged.device
+let DatabaseLinkSlotChanged.made
+let DatabaseLinkSlotChanged.total
 let Device.address
 let Device.network
 let DeviceGroupKind.rawValue
@@ -797,6 +803,7 @@ static func InsteonErrorDescription.isRejectedHubCredentials(_:)
 static func InsteonErrorDescription.linkMismatch(_:direction:device:)
 static func InsteonErrorDescription.message(for:)
 static func InsteonErrorDescription.modemUnanswered(command:)
+static func InsteonErrorDescription.scrubbedReason(for:)
 static func JSONFileDeviceRegistryStore.json(_:)
 static func JSONFileDeviceRegistryStore.networkSnapshot(json:)
 static func JSONFileDeviceRegistryStore.snapshot(json:)
@@ -864,11 +871,13 @@ struct BackupModem
 struct BackupRecord
 struct BackupRoute
 struct BackupUnreadable
+struct DatabaseLinkCacheReload
 struct DatabaseLinkConsent
 struct DatabaseLinkInterrupted
 struct DatabaseLinkPlan
 struct DatabaseLinkResult
 struct DatabaseLinkResult.StepResult
+struct DatabaseLinkSlotChanged
 struct DatabaseLinkStep
 struct DatabaseMismatch
 struct Device
@@ -1032,6 +1041,10 @@ var BackupRoute.kind
 var BackupRoute.ticket
 var BackupUnreadable.detail
 var BackupUnreadable.reason
+var DatabaseLinkCacheReload.expectedUnreadable
+var DatabaseLinkCacheReload.isModemReloaded
+var DatabaseLinkCacheReload.isReloaded
+var DatabaseLinkCacheReload.unreadDevices
 var DatabaseLinkConsent.readFingerprint
 var DatabaseLinkConsent.writeLinkRecords
 var DatabaseLinkConsentRefusal.description
@@ -1046,11 +1059,20 @@ var DatabaseLinkRefusal.description
 var DatabaseLinkRefusal.errorDescription
 var DatabaseLinkResult.StepResult.outcome
 var DatabaseLinkResult.StepResult.step
+var DatabaseLinkResult.cacheReload
+var DatabaseLinkResult.changedDevices
 var DatabaseLinkResult.deviceCheck
 var DatabaseLinkResult.isComplete
+var DatabaseLinkResult.isModemChecked
+var DatabaseLinkResult.isUnverified
+var DatabaseLinkResult.madeSteps
 var DatabaseLinkResult.mismatches
 var DatabaseLinkResult.plan
+var DatabaseLinkResult.readingFailure
 var DatabaseLinkResult.steps
+var DatabaseLinkResult.unmadeSteps
+var DatabaseLinkSlotChanged.description
+var DatabaseLinkSlotChanged.errorDescription
 var DatabaseLinkStep.isDeviceStep
 var DatabaseLinkStepOutcome.isDone
 var DatabaseMismatch.expected
@@ -1456,6 +1478,7 @@ var SceneMembershipResult.isUnverified
 var SceneMembershipResult.madeSteps
 var SceneMembershipResult.mismatches
 var SceneMembershipResult.plan
+var SceneMembershipResult.readingFailure
 var SceneMembershipResult.steps
 var SceneMembershipResult.unmadeSteps
 var SceneMembershipSlotChanged.description

@@ -599,6 +599,30 @@ public actor DeviceNetwork {
 
   }
 
+  /// Forgets the copies of the databases that a plan found different from what it was made from, and nothing else, so a
+  /// plan made from the copies isn't the same plan again. The device answered the read that found the difference.
+  ///
+  /// - Parameters:
+  ///   - device: The device whose database differed, or `nil` when it didn't.
+  ///   - isModemStale: Whether the modem's records differed.
+  func forgetStaleCopies(ofDevice device: InsteonAddress?, isModemStale: Bool) async {
+
+    if let device {
+
+      await cache.invalidate(device)
+      markSeen(device)
+
+    }
+
+    if isModemStale {
+
+      await cache.invalidateModem()
+      modemRecords = nil
+
+    }
+
+  }
+
   /// The modem's records in use for a device, read through the cache of ALL-Link databases, which reads the
   /// modem's ALL-Link database when it has no copy. The records read are kept for the
   /// snapshot.

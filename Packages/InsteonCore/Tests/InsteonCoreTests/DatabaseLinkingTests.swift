@@ -846,7 +846,9 @@ struct DatabaseLinkingTests {
 
     #expect(error?.cause is CancellationError)
     #expect(error?.result.steps.map { $0.outcome } == [.written, .unanswered, .notReached])
-    #expect(error?.result.deviceCheck == .unanswered)
+    // A step was written, so the databases were read again though the request was canceled.
+    #expect(error?.result.deviceCheck == .checked)
+    #expect(error?.result.isModemChecked == true)
     #expect(await modem.modemRecords.isEmpty)
 
   }
@@ -881,7 +883,7 @@ struct DatabaseLinkingTests {
 
     }
 
-    #expect(error?.cause as? DatabaseLinkRefusal == .changedSincePlanned(device))
+    #expect(error?.cause as? DatabaseLinkSlotChanged == DatabaseLinkSlotChanged(device: device, made: 2, total: 4))
     #expect(error?.result.steps.map { $0.outcome } == [.written, .written, .notReached, .notReached])
     #expect(await modem.writes.isEmpty)
     #expect(await modem.record(of: device, at: 0x0FFF) == changed)

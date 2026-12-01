@@ -263,7 +263,7 @@ struct ServiceScenesMembershipTests {
       await #expect(throws: ConnectionError.invalidScene, "\(number)") { _ = try await scenes.planSceneMembership(scene: number, add: add, remove: []) }
     }
     await #expect(throws: ServiceControlError.unknownPlan) {
-      _ = try await scenes.applySceneMembership(scene: 20, planId: "sha256:" + String(repeating: "0", count: 64), consent: SceneMembershipConsent(writeLinkRecords: true, readFingerprint: "x"), idempotencyKey: nil)
+      _ = try await scenes.applySceneMembership(scene: 20, planId: "sha256:" + String(repeating: "0", count: 64), consent: SceneMembershipConsent(writeLinkRecords: true, readFingerprint: "sha256:" + String(repeating: "0", count: 64)), idempotencyKey: nil)
     }
   }
 
@@ -342,7 +342,7 @@ struct ServiceScenesMembershipTests {
     let plan = try await service.planSceneMembership(change).plan
     let steps = zip(plan.steps, outcomes).map { SceneMembershipResult.StepResult(step: $0, outcome: $1) }
     let found = (0..<mismatches).map { _ in SceneMembershipResult.Mismatch(device: DemoNetwork.lamp, mismatch: DatabaseMismatch(isDevice: true, memoryAddress: 0x0FFF, expected: nil, found: nil)) }
-    let result = SceneMembershipResult(plan: plan, steps: steps, mismatches: found, deviceChecks: [:], isModemChecked: finished)
+    let result = SceneMembershipResult(plan: plan, steps: steps, mismatches: found, deviceChecks: [DemoNetwork.lamp: .checked], isModemChecked: finished)
     return SceneMembershipApplication(scene: 20, planId: plan.id, result: result)
   }
 

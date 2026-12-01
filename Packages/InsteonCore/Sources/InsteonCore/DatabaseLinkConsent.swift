@@ -135,7 +135,9 @@ extension DeviceLinkingCoordinator {
   /// Carries out a plan once the consent names it, and sends nothing without.
   ///
   /// The consent is checked before any message is sent, so a plan that wasn't agreed to reads
-  /// and writes nothing. Past it, this is ``apply(_:)``.
+  /// and writes nothing. Past it, this is ``apply(_:)``, and afterward the databases the steps changed are read
+  /// into the network's cache again at once, inside the same turn, for a service that holds the cache for its
+  /// clients; ``DatabaseLinkResult/cacheReload`` says whether that worked.
   ///
   /// - Parameters:
   ///   - plan: The plan.
@@ -145,13 +147,17 @@ extension DeviceLinkingCoordinator {
   ///   what ``apply(_:)`` throws.
   public func apply(_ plan: DatabaseLinkPlan, consent: DatabaseLinkConsent) async throws -> DatabaseLinkResult {
 
+    // A step that doesn't fit the databases it names is refused before the consent is judged, so consent is
+    // never spent on a plan that can't be carried out.
+    try Self.checkLayout(of: plan)
+
     guard consent.grants(plan) else {
 
       throw DatabaseLinkConsentRefusal.consentRequired
 
     }
 
-    return try await apply(plan)
+    return try await apply(plan, reloadingCache: true)
 
   }
 

@@ -376,6 +376,14 @@ struct ServicePathMembershipApplyTests {
     #expect(outcome.message == text)
   }
 
+  @Test func aDeviceThatWasNotReadAgainIsANamedCheckAndNotAnUnknownOne() async throws {
+    let (c, _) = try await calls(json(incompleteBody.replacingOccurrences(of: #""check":"unanswered""#, with: #""check":"notRead""#), status: 502))
+
+    let outcome = try await c.applySceneMembership(scene: 4, planId: planId, consent: consent, idempotencyKey: "apply-1")
+
+    #expect(outcome.deviceChecks.map(\.check) == [.notRead, .rejectsModemAfterUnlinking])
+  }
+
   @Test func anApplyThatStoppedPartwayAnswers502YetIsAnIncompleteOutcomeNotAnError() async throws {
     let (c, _) = try await calls(json(incompleteBody, status: 502))
 

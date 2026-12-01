@@ -36,7 +36,7 @@ func makeRegisteredRouter<Service: InsteonServiceAPI>(service: Service, authenti
   let ruleAPI = NotificationRuleAPI(service: service)
   let backupAPI = BackupAPI(service: service, routes: routes)
   let scheduleAPI = ScheduleAPI(service: service)
-  let linkAPI = LinkAPI(service: service, logger: logger)
+  let linkAPI = LinkAPI(service: service, logger: logger, idempotency: idempotency, now: now)
   let sceneAPI = SceneAPI(service: service, logger: logger, idempotency: idempotency, now: now)
   let website = DeviceWebsite(service: service)
 
@@ -71,6 +71,7 @@ func makeRegisteredRouter<Service: InsteonServiceAPI>(service: Service, authenti
     case .planSceneMembership: { request, context in try await sceneAPI.planMembership(request, number: context.parameters.get("number")) }
     case .applySceneMembership: { request, context in try await sceneAPI.applyMembership(request, number: context.parameters.get("number"), planId: context.parameters.get("id"), requestID: "\(context.id)") }
     case .planLink: { request, _ in try await linkAPI.plan(request) }
+    case .applyLink: { request, context in try await linkAPI.apply(request, planId: context.parameters.get("id"), requestID: "\(context.id)") }
     case .browserIndex: { request, _ in try await website.index(request) }
     case .browserControls: { _, _ in Response(status: .ok, headers: [.contentType: "text/javascript; charset=utf-8"], body: .init(byteBuffer: ByteBuffer(string: BrowserControls.source))) }
     case .browserCard: { _, context in try await website.device(address: context.parameters.get("address")) }

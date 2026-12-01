@@ -640,6 +640,24 @@ actor FakeService: InsteonServiceAPI {
     guard let applyAnswer else { throw ServiceControlError.unknownPlan }
     return applyAnswer
   }
+  /// What the service was asked to apply of a link plan, what it answers and the error it answers with instead.
+  struct LinkApplyRequest: Equatable, Sendable {
+    let planId: String
+    let consent: DatabaseLinkConsent
+  }
+  private(set) var linkApplyRequests: [LinkApplyRequest] = []
+  private var linkApplyAnswer: LinkApplication?
+  private var linkApplyFailure: (any Error)?
+  func scriptLinkApply(answer: LinkApplication? = nil, failure: (any Error)? = nil) {
+    linkApplyAnswer = answer
+    linkApplyFailure = failure
+  }
+  func applyLink(planId: String, consent: DatabaseLinkConsent) async throws -> LinkApplication {
+    linkApplyRequests.append(LinkApplyRequest(planId: planId, consent: consent))
+    if let linkApplyFailure { throw linkApplyFailure }
+    guard let linkApplyAnswer else { throw ServiceControlError.unknownPlan }
+    return linkApplyAnswer
+  }
   func meaning(ofMemberData data: [UInt8], of device: InsteonAddress, group: UInt8) async -> LinkDataMeaning? {
     askedMeanings.append(MeaningQuestion(device: device, data: data, group: group))
     return memberMeanings[device]

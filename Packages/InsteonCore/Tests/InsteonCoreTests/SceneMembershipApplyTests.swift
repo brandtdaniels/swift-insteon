@@ -858,15 +858,105 @@ struct SceneMembershipApplyTests {
       if case .readModemDatabase = operation, await reads.raise() == false { throw ModemError.connectionClosed }
     }
 
-    let interrupted = await #expect(throws: SceneMembershipInterrupted.self) { try await network.linking.apply(plan, consent: consent(plan)) }
+    // Every step was made, so a read that fails afterward is not an interruption: the result keeps what was found.
+    let result = try await network.linking.apply(plan, consent: consent(plan))
 
-    let result = try #require(interrupted?.result)
-    #expect(interrupted?.cause as? ModemError == .connectionClosed)
     // The lamp was read again and compared before the modem's read failed, and what it found is kept.
     #expect(result.deviceChecks == [lamp: .checked])
     #expect(result.mismatches.map(\.device) == [lamp])
     #expect(result.isModemChecked == false)
     #expect(result.steps.map(\.outcome) == [.written, .written, .written])
+    #expect(!result.isUnverified)
+  }
+
+  @Test func callsAFinalReadThatFailedAfterEveryStepWasMadeUnverifiedWhenNothingWasFoundWrong() async throws {
+    let modem = await modem()
+    let network = network(modem)
+    let plan = try await plan(add(lamp), on: network)
+    let reads = Flag()
+    await modem.setBeforeOperation { operation in
+      if case .readModemDatabase = operation, await reads.raise() == false { throw ModemError.connectionClosed }
+    }
+
+    let result = try await network.linking.apply(plan, consent: consent(plan))
+
+    #expect(result.isUnverified)
+    #expect(!result.isComplete)
+    #expect(result.readingFailure == "the connection to the modem closed")
+  }
+
+  @Test func recordsEveryPlannedDeviceAsNotReadWhenTheReadingNeverRanBecauseNoStepWasReached() async throws {
+    let memory = await modem()
+    let network = network(memory)
+    let plan = try await plan(add(lamp), on: network)
+    await memory.setHonorsCancellation(false)
+
+    // Canceled before the first step, with the databases read for the comparison.
+    let running = Task { () async throws -> SceneMembershipResult in
+      withUnsafeCurrentTask { (task: UnsafeCurrentTask?) -> Void in task?.cancel() }
+      return try await network.linking.apply(plan, consent: consent(plan))
+    }
+    let outcome = await running.result
+
+    switch outcome {
+    case let .success(result):
+      Issue.record("expected an interruption, got \(result)")
+    case let .failure(error):
+      if let interrupted = error as? SceneMembershipInterrupted {
+        #expect(interrupted.result.deviceChecks == [lamp: .notRead])
+      } else {
+        // Nothing was tried, so the cancellation may be thrown plain; then there is no result to hold the entry.
+        #expect(error is CancellationError)
+      }
+    }
+  }
+
+  @Test func recordsADeviceTheFinalReadNeverReachedAsNotReadAndNeverCompleteBecauseOfIt() async throws {
+    let memory = await modem()
+    let damaging = DamagingModem(memory)
+    let network = network(damaging)
+    let plan = try await plan(add(lamp), on: network)
+    // The final read of the lamp's database fails because the connection closed, not because the lamp is silent.
+    await damaging.setFailingDatabaseReads([nil, ModemError.connectionClosed], of: lamp)
+
+    let result = try await network.linking.apply(plan, consent: consent(plan))
+
+    #expect(result.deviceChecks == [lamp: .notRead])
+    #expect(!result.isComplete)
+    #expect(result.isUnverified)
+  }
+
+  @Test func throwsCancellationWhenTheFinalReadIsCanceledAfterEveryStepWasMade() async throws {
+    let modem = await modem()
+    let network = network(modem)
+    let plan = try await plan(add(lamp), on: network)
+    let reads = Flag()
+    await modem.setBeforeOperation { operation in
+      if case .readModemDatabase = operation, await reads.raise() == false { throw CancellationError() }
+    }
+
+    let interrupted = await #expect(throws: SceneMembershipInterrupted.self) { try await network.linking.apply(plan, consent: consent(plan)) }
+
+    #expect(interrupted?.cause is CancellationError)
+    #expect(interrupted?.result.steps.map(\.outcome) == [.written, .written, .written])
+  }
+
+  @Test func forgetsOnlyTheModemsCopyWhenOnlyTheModemChangedSinceThePlan() async throws {
+    let modem = await modem()
+    let network = network(modem)
+    let plan = try await plan(add(lamp), on: network)
+    _ = try await network.allLinkDatabase(of: lamp)
+    _ = try await network.cache.modemRecords()
+    await modem.setModemRecords(await modem.modemRecords + [controller(group: 9, stranger)])
+
+    await #expect(throws: SceneMembershipRefusal.planStale(nil)) { try await network.linking.apply(plan, consent: consent(plan)) }
+
+    let deviceReads = await modem.databaseReads[lamp] ?? 0
+    let modemReads = await modem.modemDatabaseReads
+    _ = try await network.allLinkDatabase(of: lamp)
+    #expect(await modem.databaseReads[lamp] == deviceReads)
+    _ = try await network.cache.modemRecords()
+    #expect(await modem.modemDatabaseReads == modemReads + 1)
   }
 
   @Test func reportsADeviceRecordTheFinalReadFoundDifferentlyFromWhatWasWritten() async throws {

@@ -427,20 +427,141 @@ public struct DatabaseLinkResult: Hashable, Sendable {
     /// removed, as unlinking does, so its database can't be read again.
     case rejectsModemAfterUnlinking
 
-    /// The device didn't answer, or rejected the modem, or the databases couldn't be read
-    /// again, so the device's database wasn't compared.
+    /// The device didn't answer, or rejected the modem, when its database was read again, so it wasn't compared.
     case unanswered
+
+    /// The device's database wasn't read again because a read failed for a reason that isn't the device's, such as the
+    /// connection closing, so it wasn't compared. It says nothing about whether the device answered.
+    case notRead
 
   }
 
   /// What reading the device's database again afterward found.
   public var deviceCheck: DeviceCheck
 
+  /// Whether the modem's database was read again and compared. A result built from a reading that
+  /// didn't reach it says `false`.
+  public var isModemChecked: Bool = true
+
+  /// Why reading the databases again after the steps didn't finish, when a read failed, in words that carry no address or
+  /// credential. `nil` when the reading finished, or when only a device didn't answer.
+  public var readingFailure: String?
+
+  /// What reading the databases the steps changed into the network's copies found, or `nil` when no
+  /// step was tried and so nothing was forgotten.
+  public var cacheReload: DatabaseLinkCacheReload?
+
   /// Whether every step was made and both databases read back as expected, or, after
   /// unlinking an i2CS device, the modem's did and the device rejects the modem.
   public var isComplete: Bool {
 
-    steps.allSatisfy(\.outcome.isDone) && mismatches.isEmpty && deviceCheck != .unanswered
+    steps.allSatisfy(\.outcome.isDone) && mismatches.isEmpty && isModemChecked && (deviceCheck == .checked || deviceCheck == .rejectsModemAfterUnlinking)
+
+  }
+
+  /// Whether every step was made and no record was found other than expected, but reading the
+  /// databases again didn't finish: the modem's wasn't read, or the device didn't answer. What was
+  /// written isn't confirmed, and nothing says it is wrong.
+  public var isUnverified: Bool {
+
+    steps.allSatisfy(\.outcome.isDone) && mismatches.isEmpty && !isComplete
+
+  }
+
+  /// The steps made, in order: those whose record read back as written, or that can't be read back
+  /// only because they removed the device's last record of the modem.
+  public var madeSteps: [DatabaseLinkStep] {
+
+    steps.filter(\.outcome.isDone).map(\.step)
+
+  }
+
+  /// The steps that weren't made, in order, whether they failed or weren't reached.
+  public var unmadeSteps: [DatabaseLinkStep] {
+
+    steps.filter { (result: StepResult) -> Bool in !result.outcome.isDone }.map(\.step)
+
+  }
+
+  /// The devices a step was tried for, so the network forgets its copies of their databases and the
+  /// modem's and reads them again: the plan's device when any step was tried, and none otherwise.
+  public var changedDevices: [InsteonAddress] {
+
+    steps.contains { (result: StepResult) -> Bool in result.outcome != .notReached } ? [plan.device] : []
+
+  }
+
+}
+
+/// Whether the network's copies of the databases a plan changed were read again afterward.
+public struct DatabaseLinkCacheReload: Hashable, Sendable {
+
+  /// Whether the modem's database was read again.
+  public var isModemReloaded: Bool
+
+  /// The devices whose databases couldn't be read again, though they were expected to be readable.
+  public var unreadDevices: [InsteonAddress]
+
+  /// The devices that reject the modem once their last record of it is gone, so their databases aren't read
+  /// again. Expected after a removal that drops it.
+  public var expectedUnreadable: [InsteonAddress]
+
+  /// Whether every database that can be read was: the modem's and each device's, except the expected ones.
+  public var isReloaded: Bool {
+
+    isModemReloaded && unreadDevices.isEmpty
+
+  }
+
+  /// Creates a reload.
+  public init(isModemReloaded: Bool, unreadDevices: [InsteonAddress] = [], expectedUnreadable: [InsteonAddress] = []) {
+
+    self.isModemReloaded = isModemReloaded
+    self.unreadDevices = unreadDevices
+    self.expectedUnreadable = expectedUnreadable
+
+  }
+
+}
+
+/// A slot of the device's database changed after some steps were written, so the step for it and the steps after it
+/// weren't made. It is the cause inside ``DatabaseLinkInterrupted``, since the steps before it stay written. A slot
+/// found changed before the first step is ``DatabaseLinkRefusal/changedSincePlanned(_:)`` instead.
+public struct DatabaseLinkSlotChanged: Error, Hashable, Sendable {
+
+  /// The device whose slot changed.
+  public let device: InsteonAddress
+
+  /// How many steps were made before it was found.
+  public let made: Int
+
+  /// How many steps the plan has.
+  public let total: Int
+
+  /// Creates the error.
+  public init(device: InsteonAddress, made: Int, total: Int) {
+
+    self.device = device
+    self.made = made
+    self.total = total
+
+  }
+
+}
+
+extension DatabaseLinkSlotChanged: CustomStringConvertible, LocalizedError {
+
+  /// A one-line explanation that says how many steps were made.
+  public var description: String {
+
+    "\(device)'s ALL-Link database changed after \(made) of \(total) steps were made. The step for it and the \(max(total - made - 1, 0)) after it were not made, and nothing was undone. Read the databases again and plan again."
+
+  }
+
+  /// The same text as the error's `description`, for `localizedDescription`.
+  public var errorDescription: String? {
+
+    description
 
   }
 

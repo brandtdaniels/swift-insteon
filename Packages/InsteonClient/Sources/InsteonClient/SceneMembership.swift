@@ -537,6 +537,9 @@ public struct SceneMembershipOutcome: Equatable, Sendable {
     case rejectsModemAfterUnlinking
     /// The device didn't answer, so its database wasn't compared.
     case unanswered
+    /// The device's database wasn't read again because a read failed for a reason that isn't the device's, such as the
+    /// connection closing, so it wasn't compared.
+    case notRead
     /// A check the service names that this library has no case for, kept as the service wrote it.
     case other(String)
 
@@ -545,6 +548,7 @@ public struct SceneMembershipOutcome: Equatable, Sendable {
       case "checked": self = .checked
       case "rejectsModemAfterUnlinking": self = .rejectsModemAfterUnlinking
       case "unanswered": self = .unanswered
+      case "notRead": self = .notRead
       default: self = .other(name)
       }
     }

@@ -208,7 +208,20 @@ public enum DatabaseLinkText {
   /// - Returns: The failure, or `nil`.
   public static func failure(_ result: DatabaseLinkResult) -> CommandFailure? {
 
-    result.isComplete ? nil : CommandFailure(description: "Not every write to the ALL-Link databases went as planned.")
+    if result.isComplete {
+
+      return nil
+
+    }
+
+    // Every write was made and nothing was found wrong, but the reading afterward didn't finish: not a failed write.
+    if result.isUnverified {
+
+      return CommandFailure(description: "Every write to the ALL-Link databases was made, but reading them again didn't finish, so they aren't confirmed.")
+
+    }
+
+    return CommandFailure(description: "Not every write to the ALL-Link databases went as planned.")
 
   }
 
@@ -249,7 +262,7 @@ public enum DatabaseLinkText {
 
     // When something didn't go as planned, every write is listed, so it's clear which records
     // were written; otherwise only those that need a word.
-    for (index, stepResult) in result.steps.enumerated() where !result.isComplete || stepResult.outcome != .written {
+    for (index, stepResult) in result.steps.enumerated() where !(result.isComplete || result.isUnverified) || stepResult.outcome != .written {
 
       lines.append("  \(index + 1). \(outcome(stepResult.outcome))")
 
@@ -268,11 +281,30 @@ public enum DatabaseLinkText {
       lines.append("The device rejects the modem without a record of it, as an i2CS device does, so its database wasn't read again.")
     case .unanswered:
       lines.append("The device didn't answer when its database was read again, so it wasn't checked.")
+    case .notRead:
+      lines.append("The device's database wasn't read again, so it wasn't checked" + (result.readingFailure.map { (reason: String) -> String in ": \(reason)." } ?? "."))
     }
 
-    lines.append(result.isComplete
-      ? (result.plan.direction == .link ? "Linked." : "Unlinked.")
-      : "Not every write went as planned; read the databases with 'insteon device \(result.plan.device) links' and 'insteon links'.")
+    if !result.isModemChecked {
+
+      // When the device's read failed, the modem's was never attempted, so the reason is the device's and said once.
+      lines.append(result.deviceCheck == .notRead
+        ? "The modem's database wasn't read again either."
+        : "The modem's database wasn't read again, so it wasn't checked" + (result.readingFailure.map { (reason: String) -> String in ": \(reason)" } ?? "."))
+
+    }
+
+    if result.isUnverified {
+
+      lines.append("Every write was made, but reading the databases again didn't finish, so they aren't confirmed; nothing says a record is wrong. Check them with 'insteon device \(result.plan.device) links' and 'insteon links'.")
+
+    } else {
+
+      lines.append(result.isComplete
+        ? (result.plan.direction == .link ? "Linked." : "Unlinked.")
+        : "Not every write went as planned; read the databases with 'insteon device \(result.plan.device) links' and 'insteon links'.")
+
+    }
 
     return lines
 
@@ -450,13 +482,20 @@ public enum DatabaseLinkText {
     public var mismatches: [Mismatch]?
 
     /// What reading the device's database again found: `"checked"`,
-    /// `"rejectsModemAfterUnlinking"` or `"unanswered"`, or `nil` when the plan wasn't
-    /// carried out.
+    /// `"rejectsModemAfterUnlinking"`, `"unanswered"` or `"notRead"` (a read failed for a reason that isn't the
+    /// device's), or `nil` when the plan wasn't carried out.
     public var deviceCheck: String?
 
     /// Whether every write was made and read back as expected, or `nil` when the plan wasn't
     /// carried out.
     public var complete: Bool?
+
+    /// Whether every write was made and nothing was found wrong, but reading the databases again didn't finish, or `nil`
+    /// when the plan wasn't carried out.
+    public var unverified: Bool?
+
+    /// Why reading the databases again didn't finish, when a read failed, or `nil`.
+    public var readingFailure: String?
 
     /// The relay state asked for with `--relay-state`, `"on"` or `"off"`, or `nil`.
     public var relayState: String?
@@ -500,6 +539,8 @@ public enum DatabaseLinkText {
       mismatches: nil,
       deviceCheck: nil,
       complete: nil,
+      unverified: nil,
+      readingFailure: nil,
       relayState: plan.relayState?.rawValue,
       relayData1: plan.relayState.map { (state: RelayState) -> String in Hex.byte(state.data1) },
       relayFlagsOn: plan.relayHolding?.flagsOn.map(\.name),
@@ -532,6 +573,8 @@ public enum DatabaseLinkText {
     }
     report.deviceCheck = result.deviceCheck.rawValue
     report.complete = result.isComplete
+    report.unverified = result.isUnverified
+    report.readingFailure = result.readingFailure
 
     return report
 

@@ -754,7 +754,7 @@ struct SceneMembershipApplicationDTO: Encodable {
 
   struct DeviceCheckDTO: Encodable {
     let device: String
-    /// `checked`, `rejectsModemAfterUnlinking` or `unanswered`.
+    /// `checked`, `rejectsModemAfterUnlinking`, `unanswered` or `notRead`.
     let check: String
   }
 

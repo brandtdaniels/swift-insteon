@@ -123,6 +123,10 @@ public struct SceneMembershipResult: Hashable, Sendable {
   /// Whether the modem's database was read again and compared.
   public var isModemChecked: Bool
 
+  /// Why reading the databases again after the steps didn't finish, when a read failed, in words that carry no address
+  /// or credential. `nil` when the reading finished, or when only a device didn't answer.
+  public var readingFailure: String?
+
   /// What reading the databases the steps changed into the network's copies found, or `nil` when no step was tried and
   /// so nothing was forgotten.
   public var cacheReload: SceneMembershipCacheReload?
@@ -142,10 +146,31 @@ public struct SceneMembershipResult: Hashable, Sendable {
 
   }
 
+  /// The devices whose databases the plan's steps write, each of which the reading afterward has to have checked.
+  private var plannedDevices: Set<InsteonAddress> {
+
+    Set(plan.steps.compactMap { (step: SceneMembershipStep) -> InsteonAddress? in
+
+      if case let .device(address) = step.endpoint {
+
+        return address
+
+      }
+
+      return nil
+
+    })
+
+  }
+
   /// Whether every step was made and every database read back as expected.
   public var isComplete: Bool {
 
-    steps.allSatisfy(\.outcome.isDone) && mismatches.isEmpty && isModemChecked && !deviceChecks.values.contains(.unanswered)
+    steps.allSatisfy(\.outcome.isDone) && mismatches.isEmpty && isModemChecked && plannedDevices.allSatisfy { (device: InsteonAddress) -> Bool in
+
+      deviceChecks[device] == .checked || deviceChecks[device] == .rejectsModemAfterUnlinking
+
+    } && !deviceChecks.values.contains(.unanswered)
 
   }
 

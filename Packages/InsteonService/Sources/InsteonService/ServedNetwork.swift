@@ -61,6 +61,13 @@ public protocol ServedNetwork: Sendable {
   ///   Pro's doesn't, and what `DeviceLinkingCoordinator.apply(_:consent:)` throws.
   func applySceneMembership(_ plan: SceneMembershipPlan, consent: DatabaseLinkConsent) async throws -> SceneMembershipResult
 
+  /// Carries out a link plan: reads the databases from the devices, checks each slot before it is written, writes each
+  /// step, reads each back and reads the databases again. See `DeviceLinkingCoordinator.apply(_:consent:)` for a link plan.
+  ///
+  /// - Throws: ``ServiceControlError/databasesUnavailable`` for a network that takes no database writes, as a Hub
+  ///   Pro's doesn't, and what `DeviceLinkingCoordinator.apply(_:consent:)` throws.
+  func applyLink(_ plan: DatabaseLinkPlan, consent: DatabaseLinkConsent) async throws -> DatabaseLinkResult
+
   /// Whether the network gives out its ALL-Link databases: a modem's does, a Hub Pro's doesn't. It
   /// sends nothing.
   var servesDatabases: Bool { get }
@@ -128,6 +135,10 @@ struct ModemServedNetwork: ServedNetwork {
   }
 
   func applySceneMembership(_ plan: SceneMembershipPlan, consent: DatabaseLinkConsent) async throws -> SceneMembershipResult {
+    try await network.linking.apply(plan, consent: consent)
+  }
+
+  func applyLink(_ plan: DatabaseLinkPlan, consent: DatabaseLinkConsent) async throws -> DatabaseLinkResult {
     try await network.linking.apply(plan, consent: consent)
   }
 
@@ -210,6 +221,8 @@ struct HubProServedNetwork: ServedNetwork {
   func refreshDatabases() async throws -> [InsteonAddress: BackupUnreadableReason] { throw ServiceControlError.databasesUnavailable }
 
   func applySceneMembership(_ plan: SceneMembershipPlan, consent: DatabaseLinkConsent) async throws -> SceneMembershipResult { throw ServiceControlError.databasesUnavailable }
+
+  func applyLink(_ plan: DatabaseLinkPlan, consent: DatabaseLinkConsent) async throws -> DatabaseLinkResult { throw ServiceControlError.databasesUnavailable }
 
   func runScene(group: AllLinkGroupNumber, turningOn: Bool, wait: AllLinkCleanupWait) async throws -> SceneResult { throw ServiceControlError.databasesUnavailable }
 

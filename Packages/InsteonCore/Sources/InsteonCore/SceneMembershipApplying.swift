@@ -86,7 +86,26 @@ extension DeviceLinkingCoordinator {
 
       } catch let interrupted as SceneMembershipInterrupted {
 
+        // A stale plan found while the steps stopped is as stale as one refused outright.
+        if case let SceneMembershipRefusal.planStale(device) = interrupted.cause {
+
+          await self.network.forgetStaleCopies(ofDevice: device, isModemStale: device == nil)
+
+        }
+
         throw SceneMembershipInterrupted(result: await self.finish(interrupted.result), cause: interrupted.cause)
+
+      } catch let refusal as SceneMembershipRefusal {
+
+        // The databases are not as the plan read them, so the network's copies of what differs are old too: forget
+        // them and nothing else, so a plan made again from the copies isn't this plan.
+        if case let .planStale(device) = refusal {
+
+          await self.network.forgetStaleCopies(ofDevice: device, isModemStale: device == nil)
+
+        }
+
+        throw refusal
 
       }
 
@@ -186,7 +205,7 @@ extension DeviceLinkingCoordinator {
   }
 
   /// Reads the modem's database and each device's into the network's copies again.
-  private func reload(_ devices: [InsteonAddress], expected: [InsteonAddress]) async -> SceneMembershipCacheReload {
+  func reload(_ devices: [InsteonAddress], expected: [InsteonAddress]) async -> SceneMembershipCacheReload {
 
     var reload: SceneMembershipCacheReload = SceneMembershipCacheReload(isModemReloaded: false, expectedUnreadable: expected)
 
@@ -546,6 +565,13 @@ extension DeviceLinkingCoordinator {
 
     var verification: Verification = Verification()
 
+    // Every device the plan writes has an entry, even when the reading never ran.
+    for device in Self.devices(writtenBy: plan) {
+
+      verification.deviceChecks[device] = .notRead
+
+    }
+
     // When any step was tried the databases are read again, and the reading runs to its end even if the request is
     // canceled meanwhile: the writes were made, and a result without the comparison would say nothing about them. A
     // plan no step of which was tried wrote nothing, so there is nothing to compare.
@@ -555,11 +581,20 @@ extension DeviceLinkingCoordinator {
       let steps: [SceneMembershipResult.StepResult] = results
 
       verification = await Self.runToEnd { () async -> Verification in await coordinator.verify(plan, reading: reading, results: steps) }
-      interruption = interruption ?? verification.failure
+      // A cancellation that reached the reading is still a cancellation, and nothing else is: a read that fails for another
+      // reason after the steps is not what stopped them, whether or not the request was canceled afterward. The result
+      // keeps what was gathered and why, and whether every step was made says whether it is unverified or incomplete.
+      if let cancellation = verification.failure as? CancellationError {
+
+        interruption = interruption ?? cancellation
+
+      }
 
     }
 
-    let result = SceneMembershipResult(plan: plan, steps: results, mismatches: verification.mismatches, deviceChecks: verification.deviceChecks, isModemChecked: verification.isModemChecked)
+    var result = SceneMembershipResult(plan: plan, steps: results, mismatches: verification.mismatches, deviceChecks: verification.deviceChecks, isModemChecked: verification.isModemChecked)
+
+    result.readingFailure = verification.failure.map(InsteonErrorDescription.scrubbedReason)
 
     if let interruption {
 
@@ -610,6 +645,13 @@ extension DeviceLinkingCoordinator {
   private func verify(_ plan: SceneMembershipPlan, reading: Reading, results: [SceneMembershipResult.StepResult], into found: inout Verification) async throws {
 
     let modem: any LinkingModem = network.modem
+
+    // A device the reading doesn't reach is recorded as not read, so a client can tell it from one the plan never named.
+    for device in Self.devices(writtenBy: plan) {
+
+      found.deviceChecks[device] = .notRead
+
+    }
 
     for device in Self.devices(writtenBy: plan) {
 
