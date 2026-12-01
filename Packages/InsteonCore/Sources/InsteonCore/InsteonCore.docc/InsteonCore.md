@@ -224,7 +224,7 @@ in the Insteon device catalog says it means, whether it turns the group on or of
 product's name. A device is known from the identities the network's registry holds and from
 any identity a device reports while the stream runs, which the monitor records in the
 registry. It records nothing else: not when a device was heard, which for a sensor would be a
-record of what happens in a home, so a device's last-seen time stays the time it last
+record of what happens on a network, so a device's last-seen time stays the time it last
 answered a command. The stream runs in its reader's task, one task at a time, and ends when
 that task is canceled or the modem's replies finish:
 

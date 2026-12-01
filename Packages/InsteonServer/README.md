@@ -5,12 +5,12 @@ The service, HTML pages and request handling are implemented in Swift. A small, 
 browser helper submits controls in the background and replaces the affected device card.
 There are no required Insteon subscriptions or public cloud relays.
 
-A remote client connects through a user-supplied VPN to the home computer running the service.
+A remote client connects through a user-supplied VPN to the computer on your network that runs the service.
 Only the service connects to the Hub or serial modem. The Hub doesn't need to be routed to
 remote clients. The server's dependencies are declared in this directory's `Package.swift`,
 outside the root libraries' and existing CLI's dependency graph.
 
-## Run on a home computer
+## Run on a computer on your network
 
 Swift 6.3 or later is required. From the repository root:
 
@@ -68,7 +68,7 @@ swift run --package-path Packages/InsteonServer insteon-server --listen 100.100.
 
 Connect the client to the same private VPN, then open `http://100.100.20.30:8080/`. The server
 port is independent of the Hub's port. Do not advertise a route to the Hub, forward either
-port through the router, or publish a public tunnel. Keep the home computer awake and the
+port through the router, or publish a public tunnel. Keep that computer awake and the
 service running. A private listener doesn't itself encrypt HTTP: use the encrypted VPN
 path. Wildcard addresses, host names and public listener addresses are refused.
 
@@ -124,7 +124,7 @@ sudo tailscale serve --bg http://127.0.0.1:8080
 Follow the HTTPS setup prompt if needed. Use the printed `https://…ts.net` address in the
 browser and as the website in your password manager. Authenticate with the same service user
 and password. The HTTPS address is restricted to the private VPN; the Swift service and Hub
-are contacted locally. Keep the home computer awake and the service running. See the
+are contacted locally. Keep that computer awake and the service running. See the
 [HTTPS proxy reference](https://tailscale.com/kb/1312/serve) for installation-specific details.
 
 A direct HTTP connection over the encrypted VPN protects traffic on that VPN path. HTTPS
@@ -270,7 +270,7 @@ service. A QR code, a link or a file can carry it, and a client reads it the sam
 A client tries `routes` in order and uses the first that answers `GET /api/v1/health` with the
 credential. It skips a route `kind` it doesn't know and ignores fields it doesn't know, so a
 transport or a field can be added inside version 1. `serviceId` is chosen once and stays with the
-service, so a client can tell two homes apart. The `lan` route is `http://LISTEN:PORT` from
+service, so a client can tell two networks apart. The `lan` route is `http://LISTEN:PORT` from
 `--listen` and `--port`, or `--advertise-url` when the address a client uses differs, such as a
 name the router resolves. The service never binds a public address, so a route that crosses the
 internet is a `kind` that a separate transport process supplies: it registers the route with the
@@ -463,7 +463,7 @@ page does. Changing a field's meaning, the content-free default or the event id 
 
 ## Schedules and timers
 
-The service runs schedules and timers itself, with no cloud, so a home keeps its routines when the internet is
+The service runs schedules and timers itself, with no cloud, so a network keeps its routines when the internet is
 down and after a Hub is replaced. A schedule sends a device command at a time on chosen days; a timer sends one
 after a delay. An action is one of the service's own commands, turn a device's main group on (at a percentage for
 a device that dims) or off, sent the way a client's command is. Reading needs the `read` scope and changing needs `admin`.
@@ -490,7 +490,7 @@ a location, and a clock time needs a time zone the host has. The service keeps a
 
 ### Time zone and location
 
-`--time-zone NAME` (an IANA name such as `America/Los_Angeles`) and `--latitude` and `--longitude` say where the home is.
+`--time-zone NAME` (an IANA name such as `America/Los_Angeles`) and `--latitude` and `--longitude` say where the network's devices are.
 The server remembers what it was started with in the schedules file, so a later start without them keeps them, and a
 start with a new time zone recomputes every schedule from its wall-clock time. Without a time zone the computer's is used.
 Without a location, sunrise and sunset schedules are refused with `locationNotConfigured`. A time zone the host's
@@ -705,8 +705,8 @@ existing response. A client or plugin written against an earlier `/api/v1` keeps
 `GET /api/v1/backup` (`admin`) answers with the same document format `insteon backup` writes, as JSON with a `checksum`: the modem's address and ALL-Link database, each device's ALL-Link database, name and identity, the notification rules, the routes and the schedules (each without the time it runs next). Timers are left out, because a timer is a countdown and not configuration. It answers from the cache and sends nothing to the Hub or modem, so a device the service holds no ALL-Link database copy for is listed with the reason `notCached`; run `insteon backup` for a backup that reads each device. The document holds no gateway password, client token or Hub address. A rules, routes or schedules file that can't be read fails the request with `notificationRulesNotSaved`, `routeRegistrationsNotSaved` or `schedulesNotSaved`, rather than leaving it out.
 
 ```sh
-curl -s -H "Authorization: Bearer $(cat admin.token)" $BASE/api/v1/backup > home.json
-insteon backup --check home.json
+curl -s -H "Authorization: Bearer $(cat admin.token)" $BASE/api/v1/backup > network.json
+insteon backup --check network.json
 ```
 
 ## Scenes
@@ -1250,12 +1250,12 @@ package. Existing environment keys and state paths retain their names for compat
 
 ## Remote test from a phone
 
-Keep the home computer awake and the service running on its private VPN IPv4 address. Connect
+Keep that computer awake and the service running on its private VPN IPv4 address. Connect
 the phone to the same VPN, turn off the phone's Wi-Fi, and open the service's printed HTTP URL
 in the phone's browser. Authenticate with the separate server credential, then use Read status
 and a chosen test device's controls. Restore the device's original state after testing.
 
-The phone connects to the home service, and the service connects locally to the Hub. No Hub
+The phone connects to the service, and the service connects locally to the Hub. No Hub
 subnet route, router port forwarding or public tunnel is required. The VPN encrypts the remote
 path. The browser page subscribes to the event API and updates cards when other clients complete
 commands. Native clients can consume the same events.
