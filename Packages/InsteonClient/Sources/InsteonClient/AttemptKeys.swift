@@ -1,7 +1,7 @@
 import Foundation
 import InsteonService
 
-/// The idempotency key of each apply attempt, so asking again for the same plan and consent after a lost answer carries
+/// The idempotency key of each apply or write attempt, so asking again for the same plan and consent after a lost answer carries
 /// the same key, and a key made for one plan is never used for another.
 ///
 /// A key is made on the first ask and kept while the answer is lost: the call may have reached the service, so the next
@@ -79,7 +79,8 @@ actor AttemptKeys {
     case ConnectionError.interrupted, ConnectionError.outcomeUnknown(sent: true), ConnectionError.badResponse, ConnectionError.rejected(_, sent: true), ConnectionError.modemUnavailable,
       ServiceControlError.modemUnavailable, is CancellationError:
       true
-    case is ServiceControlError, is ConnectionError: false
+    // A device that reported another value is an answer: the attempt is settled and its key recorded by the service.
+    case is ServiceControlError, is ConnectionError, is DeviceSettingNotChanged: false
     default: true
     }
   }

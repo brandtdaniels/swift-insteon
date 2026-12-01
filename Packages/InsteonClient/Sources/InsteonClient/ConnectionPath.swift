@@ -54,6 +54,15 @@ public protocol ConnectionCalls: DeviceQuerying, DeviceCommanding {
   /// ``ConnectionPathError/unsupported``.
   func applyLink(planId: String, consent: DeviceLinkConsent, idempotencyKey: String) async throws -> DeviceLinkOutcome
 
+  /// Reads a device's settings from the service, which asks the device. It needs the `control` scope. The default throws
+  /// ``ConnectionPathError/unsupported``.
+  func deviceSettings(of address: InsteonAddress) async throws -> DeviceSettings
+
+  /// Changes one of a device's settings. The key makes a repeat of the same write return the answer recorded for it and
+  /// send nothing. It needs the `admin` scope. A device that reported another value afterward is
+  /// ``DeviceSettingNotChanged``. The default throws ``ConnectionPathError/unsupported``.
+  func setDeviceSetting(of address: InsteonAddress, key: String, value: String, button: Int?, idempotencyKey: String) async throws -> DeviceSettingOutcome
+
 }
 
 extension ConnectionCalls {
@@ -85,6 +94,14 @@ extension ConnectionCalls {
   }
 
   public func applyLink(planId: String, consent: DeviceLinkConsent, idempotencyKey: String) async throws -> DeviceLinkOutcome {
+    throw ConnectionPathError.unsupported
+  }
+
+  public func deviceSettings(of address: InsteonAddress) async throws -> DeviceSettings {
+    throw ConnectionPathError.unsupported
+  }
+
+  public func setDeviceSetting(of address: InsteonAddress, key: String, value: String, button: Int?, idempotencyKey: String) async throws -> DeviceSettingOutcome {
     throw ConnectionPathError.unsupported
   }
 

@@ -1,3 +1,4 @@
+import InsteonClient
 import InsteonCore
 import InsteonService
 
@@ -7,6 +8,7 @@ enum AppErrorText {
   /// The words for an error that a network call can throw.
   static func message(for error: any Error) -> String {
     if let message = InsteonErrorDescription.message(for: error) { return message }
+    if error is DeviceSettingNotChanged { return "The device was sent the change and holds another value. Read its settings." }
     switch error as? ServiceControlError {
     case .busy?: return "The service is busy with another request. Try again."
     case .modemUnavailable?: return "The service can't reach its modem right now."

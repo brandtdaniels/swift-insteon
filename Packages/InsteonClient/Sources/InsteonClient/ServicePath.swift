@@ -246,6 +246,54 @@ private struct ServiceCalls: ConnectionCalls {
     }
   }
 
+  func deviceSettings(of address: InsteonAddress) async throws -> DeviceSettings {
+    let response = try await path.send(try path.request("GET", "/api/v1/devices/\(Self.dotted(address))/settings"))
+    guard (200..<300).contains(response.statusCode) else { throw try failure(response) }
+    do {
+      return try JSONDecoder().decode(WireSettings.self, from: response.body).listing()
+    } catch {
+      // A read writes nothing, so an answer that can't be read says nothing happened.
+      throw ConnectionPathError.badResponse
+    }
+  }
+
+  func setDeviceSetting(of address: InsteonAddress, key: String, value: String, button: Int?, idempotencyKey: String) async throws -> DeviceSettingOutcome {
+    try SettingAttempt.check(key: key)
+    var object: [String: Any] = ["value": value]
+    if let button { object["button"] = button }
+    let body = try JSONSerialization.data(withJSONObject: object, options: [.sortedKeys])
+    var request = try path.request("PUT", "/api/v1/devices/\(Self.dotted(address))/settings/\(key)", body: body)
+    request.setValue(idempotencyKey, forHTTPHeaderField: "Idempotency-Key")
+    // Once the request may have reached the service, a lost connection says nothing about what the device holds.
+    let response: HTTPResponse
+    do {
+      response = try await path.send(request)
+    } catch ConnectionPathError.interrupted {
+      throw ConnectionError.outcomeUnknown(sent: true)
+    }
+    // A device that reported another value answers 502 with the write's own body: the write was sent.
+    if response.statusCode == 502, WireSettingWrite.isWrite(response.body) { return try settingAnswer(response) }
+    guard (200..<300).contains(response.statusCode) else {
+      let error = try failure(response)
+      // A server error that isn't the service's own refusal, such as a gateway's page, may follow a write.
+      if let error = error as? ConnectionPathError, error == .interrupted { throw ConnectionError.outcomeUnknown(sent: true) }
+      throw error
+    }
+    return try settingAnswer(response)
+  }
+
+  /// A write's answer. One that can't be read may have changed the device, so it is an unknown outcome, never a bad
+  /// response.
+  private func settingAnswer(_ response: HTTPResponse) throws -> DeviceSettingOutcome {
+    let write: WireSettingWrite
+    do {
+      write = try JSONDecoder().decode(WireSettingWrite.self, from: response.body)
+    } catch {
+      throw ConnectionError.outcomeUnknown(sent: true)
+    }
+    return try write.answer()
+  }
+
   /// An apply's answer. One that can't be read may have written, so it is an unknown outcome, never a bad response.
   private func outcome(_ response: HTTPResponse) throws -> SceneMembershipOutcome {
     do {
@@ -338,6 +386,11 @@ private struct ServiceCalls: ConnectionCalls {
     case "consentRequired": return ServiceControlError.consentRequired
     case "consentMismatch": return ServiceControlError.consentMismatch
     case "deviceNotAnswering": return ServiceControlError.deviceNotAnswering
+    case "settingsUnavailable": return ServiceControlError.settingsUnavailable
+    case "unknownSetting": return ServiceControlError.unknownSetting
+    case "settingNotWritable": return ServiceControlError.settingNotWritable
+    case "settingValueRefused": return ServiceControlError.settingValueRefused
+    case "invalidSetting": return ConnectionError.invalidSetting
     case "invalidMembership": return ConnectionError.invalidMembership
     case "invalidLinkRequest": return ConnectionError.invalidLinkRequest
     case "invalidBody": return ConnectionError.invalidBody

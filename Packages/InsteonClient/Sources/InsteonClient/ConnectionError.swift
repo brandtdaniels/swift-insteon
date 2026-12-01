@@ -58,6 +58,10 @@ public enum ConnectionError: Error, Equatable, Sendable {
   /// takes. Nothing was sent.
   case invalidLinkRequest
 
+  /// The service refused a request to change a device's setting: the key, value or button wasn't one it takes the shape
+  /// of. Nothing was sent. A key the service doesn't know for the device is `ServiceControlError.unknownSetting`.
+  case invalidSetting
+
   /// The service refused a request body: a field is of the wrong type. Nothing was sent.
   case invalidBody
 

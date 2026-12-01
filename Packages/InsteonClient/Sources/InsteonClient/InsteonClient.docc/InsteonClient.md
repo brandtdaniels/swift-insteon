@@ -64,6 +64,17 @@ incomplete, with each step, the records found other than expected and what readi
 A plan that stopped partway is an outcome, not an error. The connection makes one idempotency key for an apply and
 keeps it while the answer is lost, so asking again for the same plan never writes twice.
 
+A screen that edits a device's settings takes ``DeviceSettingsEditing``, which a ``ClientConnection`` and
+``ServiceSettings`` adopt the same way. ``DeviceSettingsEditing/deviceSettings(of:)`` answers a ``DeviceSettings``: each
+setting the catalog describes, with its kind, its choices or range, and the value the device reported, which is `nil`
+when the device did not answer. ``DeviceSettingsEditing/setDeviceSetting(of:key:value:button:idempotencyKey:)`` sends
+one write and answers a ``DeviceSettingOutcome``: applied when the device reported the value afterward, or applied but
+unverified when it did not report the setting. A device that reported another value is the error
+``DeviceSettingNotChanged``, which carries what the device reported, so a caller that only checks that the call
+returned never takes a change that did not take for one that did. The connection makes one idempotency key for a
+device, setting, button and value and keeps it while the answer is lost, so asking again never writes twice. The
+`settingChanged` event arrives as `ServiceEvent.settingChanged` with no value: read the settings again.
+
 The connection holds no user interface and no device knowledge. Each interface parses input, calls it
 and presents the answer.
 
@@ -101,6 +112,14 @@ and presents the answer.
 - ``DeviceLinkPlan``
 - ``DeviceLinkConsent``
 - ``DeviceLinkOutcome``
+
+### Settings
+
+- ``DeviceSettingsEditing``
+- ``ServiceSettings``
+- ``DeviceSettings``
+- ``DeviceSettingOutcome``
+- ``DeviceSettingNotChanged``
 
 ### Events
 
