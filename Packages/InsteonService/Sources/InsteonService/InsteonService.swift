@@ -581,6 +581,105 @@ public actor InsteonService: InsteonServiceAPI {
     return receipt
   }
 
+  // MARK: Device settings
+
+  public func deviceSettings(of address: InsteonAddress) async throws -> DeviceSettingsListing {
+    guard !busy else { throw ServiceControlError.busy }
+    busy = true
+    defer { busy = false }
+    let network = network
+    guard Self.addresses(in: await network.snapshot()).contains(address) else { throw ServiceControlError.unknownDevice }
+    guard network.servesSettings else { throw ServiceControlError.settingsUnavailable }
+    if case let .unavailable(cause) = connection { throw ServiceControlError.modemUnavailable(cause) }
+    let listing: DeviceSettingsListing
+    var answered = false
+    do {
+      let reading = try await network.readSettings(of: address)
+      answered = reading.deviceAnswered
+      listing = DeviceSettingsListing(address: address, productName: reading.productName, entries: reading.entries)
+    } catch let DeviceSettingError.settingsAbsent(product) {
+      // The catalog knows the product and describes no setting for it, which is an answer.
+      listing = DeviceSettingsListing(address: address, productName: product, entries: [])
+    } catch {
+      throw Self.refusal(of: error)
+    }
+    // A device that answered nothing says nothing about the link, so it is neither marked nor saved. Any reply proves
+    // it, even one the catalog gives no text for.
+    if answered {
+      lastExchange = now()
+      _ = await persist()
+    }
+    return listing
+  }
+
+  public func writeDeviceSetting(_ request: DeviceSettingRequest) async throws -> DeviceSettingReceipt {
+    guard !busy else { throw ServiceControlError.busy }
+    busy = true
+    defer { busy = false }
+    let network = network
+    guard Self.addresses(in: await network.snapshot()).contains(request.address) else { throw ServiceControlError.unknownDevice }
+    guard network.servesSettings else { throw ServiceControlError.settingsUnavailable }
+    if case let .unavailable(cause) = connection { throw ServiceControlError.modemUnavailable(cause) }
+    // The catalog's own key, so what is sent, answered, remembered and published never carries the caller's spelling.
+    guard let registered = await network.registeredDevice(request.address) else { throw ServiceControlError.notIdentified }
+    guard
+      let catalog = await network.catalog(),
+      let commands = catalog.commandSet(category: registered.identity.category, subcategory: registered.identity.subcategory, firmwareVersion: registered.identity.firmwareVersion),
+      let item = commands.settingItems.first(where: { $0.name.rawValue == request.key })
+    else { throw ServiceControlError.unknownSetting }
+    let key = item.name.rawValue
+    // The listing's own word on whether the setting can be written, judged before the value, so the refusal matches what
+    // the listing says.
+    let listed = DeviceSettingsReading(productName: nil, commandSet: commands, items: [item], operatingFlags: [:], values: [:], buttons: [0x01])
+    guard listed.entries.first?.setting.isWritable == true else { throw ServiceControlError.settingNotWritable }
+    let outcome: DeviceSettingReceipt.Outcome
+    let before: String?
+    let requested: String
+    let reported: String?
+    var others: [DeviceSettingReceipt.AlsoChanged] = []
+    let sending = SendMark()
+    do {
+      let change = try await network.writeSetting(of: request.address, key: key, to: request.value, button: request.button, beforeSending: { await sending.mark() })
+      outcome = change.isConfirmed ? .applied : .appliedUnverified
+      before = change.before; requested = change.requested; reported = change.after
+      others = change.changedSettings.map { DeviceSettingReceipt.AlsoChanged(key: $0.setting.key, label: $0.setting.label, button: $0.button, before: $0.before, after: $0.after) }
+    } catch let DeviceSettingError.notChanged(_, asked, found) {
+      // The device answered, with another value: that is the result, not a failure to report.
+      outcome = .notChanged; before = nil; requested = asked; reported = found
+    } catch {
+      if await sending.isMarked, Self.mayHaveReachedTheDevice(error) {
+        // The write may have gone out and nothing says what came of it: say so, so a client reads the setting again.
+        // The device answered nothing, so the exchange is not marked and nothing is saved.
+        publish(.settingChanged(SettingChanged(device: request.address, key: key, button: request.button, source: .api, outcome: .unknown, firedAt: now())))
+      }
+      throw Self.refusal(of: error)
+    }
+    lastExchange = now()
+    let saved = await persist()
+    let receipt = DeviceSettingReceipt(address: request.address, key: key, button: request.button, outcome: outcome, before: before, requested: requested, reported: reported, alsoChanged: others, persistence: saved)
+    // No suspension between publishing and releasing admission in defer, as for a device command.
+    publish(.settingChanged(SettingChanged(device: request.address, key: key, button: request.button, source: .api, outcome: SettingChanged.Outcome(outcome), firedAt: now())))
+    return receipt
+  }
+
+  /// Whether a failure after the write was attempted leaves it unknown that it went out: not the modem's or the device's
+  /// own refusal, which changed nothing. A failure before the write was attempted is never asked.
+  private static func mayHaveReachedTheDevice(_ error: any Error) -> Bool {
+    // A refusal of the send path is local: nothing left.
+    if error is ServiceControlError || error is DeviceControlError || error is DeviceSettingError || error is SendRefusal { return false }
+    if case ModemError.rejected = error { return false }
+    if case ModemError.deviceRejected = error { return false }
+    return true
+  }
+
+  /// What the service throws for an error the settings code threw: a refusal the catalog or the value caused becomes the
+  /// service's own, and anything else, such as the modem's error, passes through.
+  private static func refusal(of error: any Error) -> any Error {
+    if let error = error as? DeviceSettingError, let refusal = error.serviceError { return refusal }
+    if case DeviceControlError.noSuchGroup = error { return ServiceControlError.settingValueRefused }
+    return error
+  }
+
   /// Saves a snapshot through the same admission gate as operations. Storage failure is data.
   public func checkpoint() async throws -> PersistenceOutcome {
     guard !busy else { throw ServiceControlError.busy }
@@ -966,4 +1065,10 @@ public actor InsteonService: InsteonServiceAPI {
     let linked = snapshot.modemDatabase?.filter { $0.flags.contains(.inUse) }.map { $0.address } ?? []
     return Set(snapshot.registry.identities.keys).union(snapshot.devices.keys).union(linked).sorted { $0.description < $1.description }
   }
+}
+
+/// Whether the message that writes a setting was about to be sent, so a failure before it is a plain failure.
+private actor SendMark {
+  private(set) var isMarked = false
+  func mark() { isMarked = true }
 }

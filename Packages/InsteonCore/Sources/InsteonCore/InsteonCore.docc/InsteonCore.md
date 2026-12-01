@@ -125,7 +125,7 @@ group lists its ``DeviceGroup/armModes``.
 
 ``DeviceCapabilities`` says what to show for a device: its groups, whether it dims or beeps,
 and its settings with their controls. ``Device/readSettings(includingAdvanced:beforeReading:)``
-reads the settings, and ``Device/writeSetting(_:to:button:)`` changes one and reads it back.
+reads the settings, and ``Device/writeSetting(_:to:button:beforeSending:)`` changes one and reads it back.
 Each ``DeviceSetting`` carries what a settings page needs from the catalog: its label,
 section, whether it's advanced, its control, and its default as each reading's entry shows it.
 A write can change other settings too, as some devices turn a flag on when a value that isn't

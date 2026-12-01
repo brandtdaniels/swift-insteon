@@ -262,6 +262,9 @@ struct EventDTO: Encodable {
     case let .linkChanged(changed):
       ruleId = nil; ruleName = nil
       firedAt = ISO8601DateFormatter().string(from: changed.firedAt)
+    case let .settingChanged(changed):
+      ruleId = nil; ruleName = nil
+      firedAt = ISO8601DateFormatter().string(from: changed.firedAt)
     default:
       ruleId = nil; ruleName = nil; firedAt = nil
     }
@@ -297,6 +300,14 @@ struct EventDTO: Encodable {
       case .applied: outcome = "applied"
       case .appliedUnverified: outcome = "appliedUnverified"
       case .incomplete: outcome = "incomplete"
+      }
+    } else if case let .settingChanged(changed) = event {
+      scheduleId = nil; source = SceneSourceName.api.rawValue; reason = nil; nextRun = nil
+      switch changed.outcome {
+      case .applied: outcome = DeviceSettingOutcomeName.applied.rawValue
+      case .appliedUnverified: outcome = DeviceSettingOutcomeName.appliedUnverified.rawValue
+      case .notChanged: outcome = DeviceSettingOutcomeName.notChanged.rawValue
+      case .unknown: outcome = ScheduleOutcomeName.unknown.rawValue
       }
     } else {
       scheduleId = nil; source = nil; outcome = nil; reason = nil; nextRun = nil
@@ -350,6 +361,8 @@ struct EventDTO: Encodable {
       kind = EventKind.sceneMembership.rawValue; address = nil; group = nil; name = nil; productName = nil
     case let .linkChanged(changed):
       kind = EventKind.linkChanged.rawValue; address = changed.device.description; group = nil; name = nil; productName = nil
+    case let .settingChanged(changed):
+      kind = EventKind.settingChanged.rawValue; address = changed.device.description; group = changed.button; name = changed.key; productName = nil
     }
   }
 }

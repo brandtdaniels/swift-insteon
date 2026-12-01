@@ -3,6 +3,7 @@ import Hummingbird
 import HummingbirdTesting
 import HTTPTypes
 @testable import InsteonCore
+import InsteonModem
 import InsteonScheduling
 import InsteonService
 import Testing
@@ -359,6 +360,17 @@ struct OpenAPIContractTests {
     }
     validate(try json(LinkPlanDTO(try await LinkPlanExample.receipt(LinkPlanExample.add(), lampRecords: LinkPlanExample.linkedLampRecords, modemRecords: LinkPlanExample.linkedModemRecords))), as: "LinkPlan", in: document)
     validate(try json(LinkPlanDTO(try await LinkPlanExample.receipt(LinkPlanExample.remove(), lampRecords: LinkPlanExample.linkedLampRecords, modemRecords: LinkPlanExample.linkedModemRecords))), as: "LinkPlan", in: document)
+    validate(try json(DeviceSettingsDTO(DeviceSettingExample.listing)), as: "DeviceSettings", in: document)
+    validate(try json(DeviceSettingsDTO(DeviceSettingsListing(address: address, productName: nil, entries: []))), as: "DeviceSettings", in: document)
+    let alsoChanged = [DeviceSettingReceipt.AlsoChanged(key: "fade", label: "Fade", button: 2, before: "slow", after: "fast")]
+    for settingReceipt in [
+      DeviceSettingExample.receipt(),
+      DeviceSettingExample.receipt(button: 2, alsoChanged: alsoChanged),
+      DeviceSettingExample.receipt(.appliedUnverified, before: nil, reported: nil, persistence: .failed),
+      DeviceSettingExample.receipt(.notChanged, before: nil, reported: "off", persistence: .notConfigured)
+    ] {
+      validate(try json(DeviceSettingWriteDTO(settingReceipt, requestID: "abc123")), as: "DeviceSettingWrite", in: document)
+    }
     let receipt = CommandReceipt(address: address, outcome: .acknowledged, status: nil, persistence: .saved)
     let command = ServiceCommand(address: address, action: .on, levelPercent: 50)
     let events: [ServiceEvent] = [
@@ -375,6 +387,10 @@ struct OpenAPIContractTests {
       .linkChanged(LinkChanged(device: address, source: .api, outcome: .applied, stepsMade: 3, stepsNotMade: 0, firedAt: Date(timeIntervalSince1970: 1_800_000_000))),
       .linkChanged(LinkChanged(device: address, source: .api, outcome: .appliedUnverified, stepsMade: 3, stepsNotMade: 0, firedAt: Date(timeIntervalSince1970: 1_800_000_000))),
       .linkChanged(LinkChanged(device: address, source: .api, outcome: .incomplete, stepsMade: 1, stepsNotMade: 3, firedAt: Date(timeIntervalSince1970: 1_800_000_000))),
+      .settingChanged(SettingChanged(device: address, key: "glow", button: nil, source: .api, outcome: .applied, firedAt: Date(timeIntervalSince1970: 1_800_000_000))),
+      .settingChanged(SettingChanged(device: address, key: "shine", button: 2, source: .api, outcome: .appliedUnverified, firedAt: Date(timeIntervalSince1970: 1_800_000_000))),
+      .settingChanged(SettingChanged(device: address, key: "glow", button: nil, source: .api, outcome: .notChanged, firedAt: Date(timeIntervalSince1970: 1_800_000_000))),
+      .settingChanged(SettingChanged(device: address, key: "glow", button: nil, source: .api, outcome: .unknown, firedAt: Date(timeIntervalSince1970: 1_800_000_000))),
       .scene(SceneRun(number: 4, name: "Evening", source: .api, action: .off, receipt: SceneReceipt(scene: 4, action: .off, acknowledged: [], unacknowledged: [address], isComplete: false, responderCount: 1), firedAt: Date(timeIntervalSince1970: 1_800_000_000)))
     ] + [
       ScheduleRun.Outcome.acknowledged, .missed, .unavailable(.hubUnreachable), .refused(.notLinked), .unknown
@@ -547,6 +563,170 @@ struct OpenAPIContractTests {
     #expect(APIOperation.applyLink.requiredScope == .admin)
   }
 
+  @Test func theSettingRoutesAreDescribedWithTheirScopesMarkerKeyAndRepliesAndTheWriteRequestSchemaMatchesWhatTheServerAccepts() async throws {
+    let (_, document) = try await fetch()
+    let read = try #require(described(document).first { $0.operation["operationId"] as? String == "getDeviceSettings" })
+    let write = try #require(described(document).first { $0.operation["operationId"] as? String == "putDeviceSetting" })
+
+    #expect(read.method == "GET" && read.path == "/api/v1/devices/{address}/settings")
+    #expect(write.method == "PUT" && write.path == "/api/v1/devices/{address}/settings/{key}")
+    #expect((read.operation["parameters"] as? [[String: Any]] ?? []).map { $0["name"] as? String } == ["address"])
+    #expect((write.operation["parameters"] as? [[String: Any]] ?? []).map { $0["name"] as? String } == ["address", "key", "X-Insteon-Request", "Idempotency-Key"])
+    #expect(APIOperation.getDeviceSettings.requiredScope == .control)
+    #expect(APIOperation.putDeviceSetting.requiredScope == .admin)
+    let responses = try #require(write.operation["responses"] as? [String: [String: Any]])
+    #expect(Set(responses.keys).isSuperset(of: ["200", "502"]))
+
+    let validator = SchemaValidator(document: document)
+    let request: [String: Any] = ["$ref": "#/components/schemas/DeviceSettingRequest"]
+    for body in [#"{"value":"on"}"#, #"{"value":"0.5 s","button":2}"#, #"{"button":255,"value":"0x1C"}"#] {
+      let value = try JSONSerialization.jsonObject(with: Data(body.utf8))
+      #expect(validator.validate(value, against: request, path: "DeviceSettingRequest").isEmpty, "\(body)")
+      #expect((try? SettingWriteBody(Data(body.utf8))) != nil, "\(body)")
+    }
+    for body in [#"{}"#, #"{"value":5}"#, #"{"value":"on","button":-1}"#, #"{"value":"on","button":256}"#, #"{"value":"on","extra":true}"#] {
+      let value = try JSONSerialization.jsonObject(with: Data(body.utf8))
+      #expect(!validator.validate(value, against: request, path: "DeviceSettingRequest").isEmpty, "\(body)")
+      #expect((try? SettingWriteBody(Data(body.utf8))) == nil, "\(body)")
+    }
+    // The key pattern in the description is the one the route enforces.
+    let keyParameter = try #require((write.operation["parameters"] as? [[String: Any]] ?? []).first { $0["name"] as? String == "key" })
+    let expression = try NSRegularExpression(pattern: try #require((keyParameter["schema"] as? [String: Any])?["pattern"] as? String))
+    for sample in ["glow", "a", "rampRate", "a.b_c-d", String(repeating: "k", count: 64), "", "1a", "-a", "a b", "a/b", "glow\n", "glow\r", "glow\u{2028}", String(repeating: "k", count: 65), "caf\u{E9}"] + Self.generatedKeys {
+      // The whole text must match: ICU's `$` also matches before a final line break, which JSON Schema's does not.
+      let whole = NSRange(sample.startIndex..., in: sample)
+      let matches = expression.firstMatch(in: sample, range: whole)?.range == whole
+      #expect(matches == SettingInput.isKey(sample), "\(sample)")
+    }
+  }
+
+  /// Keys and near keys: every ASCII byte in each place, the separators Unicode adds, and the lengths around the longest.
+  private static var generatedKeys: [String] {
+    let separators = ["\u{85}", "\u{2028}", "\u{2029}", "\u{0B}", "\u{0C}", "\u{A0}", "\u{FF21}", "\u{200B}"]
+    var keys: [String] = []
+    for byte in UInt8(1)...UInt8(127) {
+      let character = String(Character(Unicode.Scalar(byte)))
+      keys += [character, "a" + character, "a" + character + "b", character + "ab"]
+    }
+    for separator in separators { keys += [separator, "a" + separator, "a" + separator + "b", "glow" + separator] }
+    for count in [SettingInput.longestKey - 1, SettingInput.longestKey, SettingInput.longestKey + 1] { keys.append(String(repeating: "k", count: count)); keys.append("k" + String(repeating: ".", count: count - 1)) }
+    return keys
+  }
+
+  @Test func theErrorsASettingRouteListsAreExactlyTheOnesItEmits() async throws {
+    let (_, document) = try await fetch()
+    let service = FakeService()
+    let clients = ClientStore(persistence: InMemoryClientPersistence())
+    let app = Application(responder: makeInsteonRouter(service: service, authentication: try HTTPAuthentication(password: password), clients: clients).buildResponder())
+    let control = "Bearer " + (try await clients.issue(name: "Control", scope: .control)).token
+    let basic = authorization[.authorization] ?? ""
+    let marker = HTTPField.Name("X-Insteon-Request")!
+    let json = "application/json"
+
+    /// One request, and the service's answer to it when it needs one.
+    struct Case {
+      let operation: APIOperation
+      let method: HTTPRequest.Method
+      let path: String
+      let headers: HTTPFields
+      let body: String?
+      let failure: (any Error)?
+    }
+    func read(_ path: String = "/api/v1/devices/1A.2B.3C/settings", _ headers: HTTPFields? = nil, failure: (any Error)? = nil) -> Case {
+      Case(operation: .getDeviceSettings, method: .get, path: path, headers: headers ?? [.authorization: basic], body: nil, failure: failure)
+    }
+    func write(_ path: String = "/api/v1/devices/1A.2B.3C/settings/glow", body: String = #"{"value":"on"}"#, _ headers: HTTPFields? = nil, failure: (any Error)? = nil) -> Case {
+      Case(operation: .putDeviceSetting, method: .put, path: path, headers: headers ?? [.authorization: basic, .contentType: json, marker: "1"], body: body, failure: failure)
+    }
+    let cases: [Case] = [
+      read(failure: nil),
+      read("/api/v1/devices/1A.2B.3C/settings", [:]),
+      read("/api/v1/devices/1A.2B.3C/settings", [.authorization: "Basic wrong"]),
+      read("/api/v1/devices/nope/settings"),
+      read(failure: ServiceControlError.unknownDevice), read(failure: ServiceControlError.busy), read(failure: ServiceControlError.notIdentified),
+      read(failure: ServiceControlError.notLinked), read(failure: ServiceControlError.settingsUnavailable),
+      read(failure: ServiceControlError.modemUnavailable(.hubUnreachable)), read(failure: ModemError.rejected(.getModemInfo)),
+      read(failure: CancellationError()), read(failure: ModemError.deviceTimedOut(address)),
+      read(failure: DeviceControlError.noSuchGroup(9, product: "Example")),
+      write(body: #"{"value":"on"}"#, [.authorization: control, .contentType: json, marker: "1"]),
+      write("/api/v1/devices/1A.2B.3C/settings/glow", [:]),
+      write("/api/v1/devices/1A.2B.3C/settings/glow", body: #"{"value":"on"}"#, [.authorization: "Basic wrong", .contentType: json, marker: "1"]),
+      write("/api/v1/devices/nope/settings/glow"),
+      write("/api/v1/devices/1A.2B.3C/settings/1glow"),
+      write(body: #"{"value":5}"#),
+      write(body: #"{"value":"on"}"#, [.authorization: basic, .contentType: json, marker: "1", .idempotencyKey: "has space"]),
+      write(body: #"{"value":"on"}"#, [.authorization: basic, .contentType: json]),
+      write(body: #"{"value":"on"}"#, [.authorization: basic, .contentType: "text/plain", marker: "1"]),
+      write(body: String(repeating: " ", count: 8193)),
+      write(failure: ServiceControlError.unknownDevice), write(failure: ServiceControlError.unknownSetting), write(failure: ServiceControlError.settingNotWritable),
+      write(failure: ServiceControlError.settingValueRefused), write(failure: ServiceControlError.settingsUnavailable), write(failure: ServiceControlError.busy),
+      write(failure: ServiceControlError.notIdentified), write(failure: ServiceControlError.notLinked), write(failure: ServiceControlError.modemUnavailable(.hubUnreachable)),
+      write(failure: ModemError.deviceRejected(address, NAKReason(rawValue: 0xFD))), write(failure: ModemError.rejected(.getModemInfo)), write(failure: CancellationError()),
+      write(failure: ModemError.deviceTimedOut(address)),
+      write(failure: DeviceControlError.noSuchGroup(9, product: "Example")),
+      // Any other failure the transport itself reports while the request is handled is a rejected request.
+      write(failure: HTTPError(.badRequest))
+    ]
+    var emitted: [APIOperation: Set<String>] = [:]
+    for scenario in cases {
+      await service.scriptSettings(failure: scenario.failure)
+      await service.scriptSettingWrite(failure: scenario.failure)
+      let answer: (status: Int, code: String?) = try await app.test(.router) { client in
+        let response = try await client.execute(uri: scenario.path, method: scenario.method, headers: scenario.headers, body: scenario.body.map { ByteBuffer(string: $0) })
+        let body = try? JSONSerialization.jsonObject(with: Data(response.body.readableBytesView)) as? [String: Any]
+        return (Int(response.status.code), response.status.code >= 400 ? body?["code"] as? String : nil)
+      }
+      if let code = answer.code {
+        emitted[scenario.operation, default: []].insert(code)
+        #expect(APIErrorCode(rawValue: code).map { Int($0.status.code) } == answer.status, "\(code)")
+      }
+    }
+    // A write the device answered with another value is an error body that names its own code.
+    await service.scriptSettingWrite(receipt: DeviceSettingExample.receipt(.notChanged, before: nil, reported: "off"))
+    let notChanged: (status: Int, code: String?) = try await app.test(.router) { client in
+      let response = try await client.execute(uri: "/api/v1/devices/1A.2B.3C/settings/glow", method: .put, headers: [.authorization: basic, .contentType: json, marker: "1"], body: ByteBuffer(string: #"{"value":"on"}"#))
+      return (Int(response.status.code), (try? JSONSerialization.jsonObject(with: Data(response.body.readableBytesView)) as? [String: Any])?["code"] as? String)
+    }
+    #expect(notChanged.status == 502 && notChanged.code == "settingNotChanged")
+    emitted[.putDeviceSetting, default: []].insert("settingNotChanged")
+    // A key used for another write is refused as reused.
+    await service.scriptSettingWrite()
+    let reuse: [Int] = try await app.test(.router) { client in
+      var statuses: [Int] = []
+      for value in ["on", "off"] {
+        let response = try await client.execute(uri: "/api/v1/devices/1A.2B.3C/settings/glow", method: .put, headers: [.authorization: basic, .contentType: json, marker: "1", .idempotencyKey: "k-1"], body: ByteBuffer(string: #"{"value":"\#(value)"}"#))
+        statuses.append(Int(response.status.code))
+      }
+      return statuses
+    }
+    #expect(reuse == [200, 422])
+    emitted[.putDeviceSetting, default: []].insert("idempotencyKeyReused")
+    // A scope that is too weak is refused: control for a write, read for a read of the settings.
+    let weak = "Bearer " + (try await clients.issue(name: "Read", scope: .read)).token
+    let refusals: [(APIOperation, Int)] = try await app.test(.router) { client in
+      let write = try await client.execute(uri: "/api/v1/devices/1A.2B.3C/settings/glow", method: .put, headers: [.authorization: control, .contentType: json, marker: "1"], body: ByteBuffer(string: #"{"value":"on"}"#))
+      let read = try await client.execute(uri: "/api/v1/devices/1A.2B.3C/settings", method: .get, headers: [.authorization: weak])
+      return [(.putDeviceSetting, Int(write.status.code)), (.getDeviceSettings, Int(read.status.code))]
+    }
+    for (operation, status) in refusals {
+      #expect(status == 403)
+      emitted[operation, default: []].insert("forbidden")
+    }
+
+    let described = described(document)
+    for operation in [APIOperation.getDeviceSettings, .putDeviceSetting] {
+      let route = try #require(described.first { $0.operation["operationId"] as? String == operation.rawValue })
+      let listedInDocument = Set((route.operation["responses"] as? [String: [String: Any]] ?? [:]).values.flatMap { reply -> [String] in
+        let text = (reply["description"] as? String ?? "")
+        guard text.hasPrefix("Failure: ") else { return [] }
+        return text.dropFirst("Failure: ".count).dropLast().split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }
+      })
+      let listedInCode = Set(operation.errorCodes.map(\.rawValue))
+      #expect(listedInDocument == listedInCode, "\(operation): the description and the route table differ")
+      #expect(emitted[operation] == listedInCode, "\(operation): emitted \(emitted[operation] ?? []) but lists \(listedInCode)")
+    }
+  }
+
   @Test func theIdempotencyKeyPatternMatchesTheKeysTheServerAccepts() async throws {
     let (_, document) = try await fetch()
     let route = try #require(described(document).first { $0.operation["operationId"] as? String == "executeCommand" })
@@ -632,6 +812,7 @@ struct SchemaValidator {
     switch type {
     case "string": value is String
     case "boolean": (value as? NSNumber).map { String(cString: $0.objCType) == "c" } ?? false
+    case "number": (value as? NSNumber).map { String(cString: $0.objCType) != "c" } ?? false
     case "integer": (value as? NSNumber).map { String(cString: $0.objCType) != "c" && $0.doubleValue == Double($0.intValue) } ?? false
     case "object": value is [String: Any]
     case "array": value is [Any]

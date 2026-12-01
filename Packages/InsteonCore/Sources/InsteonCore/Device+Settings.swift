@@ -137,6 +137,12 @@ extension Device {
   ///   - text: The value, such as `"on"`, `"0.5 s"`, `"50%"` or `"0x1C"`.
   ///   - button: The button or group, for a setting that's per button, or `nil` for button 1.
   ///     Defaults to `nil`.
+  ///   - beforeSending: Called once, just before the message that writes the setting is handed to the send path, after
+  ///     every refusal this method makes and every read that comes before it. An error thrown before it is called means
+  ///     nothing was written. An error thrown after it does not prove the message left: the send path can still refuse
+  ///     it (a ``SendRefusal``), the request can fail before it is transmitted (the modem busy or not connected), or
+  ///     the task can be canceled. Treat such an error as a write that may have landed unless it is one of those
+  ///     refusals. Defaults to doing nothing.
   /// - Returns: The value before and after, and the other settings the write changed. A
   ///   change the device didn't report afterward isn't confirmed, and its other settings
   ///   aren't compared.
@@ -146,7 +152,7 @@ extension Device {
   ///   or ``DeviceSettingError/notChanged(title:requested:reported:)`` when the device reports
   ///   another value afterward; ``DeviceControlError/noSuchGroup(_:product:)`` for a button
   ///   that isn't a group number; and the modem's errors.
-  public func writeSetting(_ key: String, to text: String, button: Int? = nil) async throws -> DeviceSettingChange {
+  public func writeSetting(_ key: String, to text: String, button: Int? = nil, beforeSending: @Sendable () async -> Void = {}) async throws -> DeviceSettingChange {
 
     let (description, commands): (DeviceDescription, CommandSet) = try await describedSettings()
 
@@ -185,9 +191,9 @@ extension Device {
     case .reading:
       throw DeviceSettingError.isReading(label: item.label)
     case let .flag(flag):
-      change = try await write(flag, item: item, setting: setting, to: text, button: buttonNumber, description: description, commands: commands, others: others)
+      change = try await write(flag, item: item, setting: setting, to: text, button: buttonNumber, description: description, commands: commands, others: others, beforeSending: beforeSending)
     case let .value(value):
-      change = try await write(value, item: item, setting: setting, to: text, button: buttonNumber, commands: commands, others: others)
+      change = try await write(value, item: item, setting: setting, to: text, button: buttonNumber, commands: commands, others: others, beforeSending: beforeSending)
     }
 
     if change.isConfirmed {

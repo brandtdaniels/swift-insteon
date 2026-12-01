@@ -150,7 +150,7 @@ public enum SendRefusal: Error, Hashable, Sendable {
   case neverSentToDevice(product: String)
 
   /// The message writes a byte that holds operating flags the catalog guards, which only
-  /// ``Device/writeSetting(_:to:button:)`` writes, once it has read the byte. The associated
+  /// ``Device/writeSetting(_:to:button:beforeSending:)`` writes, once it has read the byte. The associated
   /// value is the label of a guarded flag in the byte.
   case writesGuardedFlags(label: String)
 

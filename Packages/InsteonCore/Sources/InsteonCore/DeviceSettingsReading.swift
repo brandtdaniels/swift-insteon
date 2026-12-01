@@ -101,6 +101,13 @@ public struct DeviceSettingsReading: Hashable, Sendable {
 
   }
 
+  /// Whether the device answered any request the reading made, even with a byte the catalog gives no text for.
+  public var deviceAnswered: Bool {
+
+    !operatingFlags.isEmpty || values.values.contains { (reported: [SettingName: UInt8]) -> Bool in !reported.isEmpty }
+
+  }
+
   /// The byte the device reported for an item, or `nil` if it didn't.
   ///
   /// - Parameters:
@@ -163,7 +170,7 @@ public struct DeviceSettingsReading: Hashable, Sendable {
 
 }
 
-/// What ``Device/writeSetting(_:to:button:)`` changed, as the device reported it before and
+/// What ``Device/writeSetting(_:to:button:beforeSending:)`` changed, as the device reported it before and
 /// after: the setting written, and any other setting whose value the write changed as well.
 ///
 /// ```swift

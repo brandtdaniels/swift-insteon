@@ -24,6 +24,10 @@ enum AppErrorText {
     case .planNotApplicable?: return "That plan can't be applied."
     case .planStale?: return "A database differs from what the plan was made from. Refresh the scenes and plan again."
     case .consentRequired?, .consentMismatch?: return "Writing records needs consent that names the plan."
+    case .settingsUnavailable?: return "This network doesn't give out device settings."
+    case .unknownSetting?: return "That device has no such setting."
+    case .settingNotWritable?: return "That setting can't be changed."
+    case .settingValueRefused?: return "That setting doesn't take that value."
     case nil: return "The service couldn't be reached."
     }
   }
