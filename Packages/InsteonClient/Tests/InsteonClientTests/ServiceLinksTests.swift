@@ -110,7 +110,7 @@ struct ServiceLinksTests {
     #expect(outcome.action == .remove && outcome.device == DemoNetwork.lamp && outcome.planId == id)
     #expect(outcome.steps.allSatisfy { $0.outcome.isDone } && outcome.written == plan.steps.count && outcome.notWritten == 0)
     #expect(outcome.steps.map(\.kind) == plan.steps.map(\.kind))
-    let members = try await service.scenes().scenes.flatMap(\.members).map(\.address)
+    let members = await service.scenes().scenes.flatMap(\.members).map(\.address)
     #expect(!members.contains(DemoNetwork.lamp))
   }
 
