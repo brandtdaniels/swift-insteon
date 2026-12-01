@@ -434,6 +434,16 @@ struct LinkPlanRoutesTests {
     #expect(await setup.service.linkRequests.isEmpty)
   }
 
+  @Test func saysInTheMessageThatCascadeIsABooleanAndForARemoval() async throws {
+    let setup = try setup(await LinkPlanExample.receipt(LinkPlanExample.add()))
+    let response = try await plan(setup, body: #"{"action":"add","device":"1A.2B.3C","method":"database","cascade":true}"#, authorization: basic)
+    let message = try #require(try object(response)["message"] as? String)
+
+    #expect(message.contains("cascade"))
+    #expect(message.contains("boolean"))
+    #expect(message.contains("removal"))
+  }
+
   @Test(arguments: ["not an address", "1A.2B", "1A.2B.3C.4D", "GG.HH.II", ""])
   func refusesADeviceThatIsNotAnInsteonAddress(_ address: String) async throws {
     let setup = try setup(await LinkPlanExample.receipt(LinkPlanExample.add()))

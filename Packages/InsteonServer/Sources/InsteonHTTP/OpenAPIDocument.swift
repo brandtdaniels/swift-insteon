@@ -240,7 +240,7 @@ enum OpenAPIDocument {
         "code": Schema.string(enum: LinkPlanFinding.Code.allCases.map(\.rawValue)),
         "device": Schema.nullable(address),
         "detail": Schema.nullable(Schema.string())
-      ], required: ["code", "device", "detail"], description: "A warning, or a reason the plan can't be applied. A null `device` is the modem."),
+      ], required: ["code", "device", "detail"], description: "A warning, or a reason the plan can't be applied. A null `device` is the modem, except for `scenesMayBeIncomplete`, where it means the listing as a whole."),
       "LinkApplyRequest": Schema.object([
         "consent": Schema.object([
           "writeLinkRecords": ["type": "boolean", "const": true, "description": "Agrees that ALL-Link records are written. A missing or false value is `consentRequired`."],
