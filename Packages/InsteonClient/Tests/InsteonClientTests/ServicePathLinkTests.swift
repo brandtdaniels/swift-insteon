@@ -48,6 +48,28 @@ private let refusedPlan = json(
   "steps":[],"version":1,"warnings":[]}
   """#)
 
+/// A removal of a device in scenes, asked without `cascade`: refused, listing the scenes by number, with no steps and no consent.
+private let inScenesRefusal = json(
+  #"""
+  {"action":"remove","consent":null,"device":"1A.2B.3C","devices":[{"acceptsRemoteWrite":true,"address":"1A.2B.3C","engine":"i2cs","product":null}],\#
+  "expiresAt":"2026-11-29T12:05:00Z","isApplicable":false,"isEmpty":true,"linksInPlace":[],"method":"database","orphans":[],"planId":null,\#
+  "refusals":[{"code":"deviceInScenes","detail":"The device is in scenes 20 and 21.","device":"1A.2B.3C"}],\#
+  "scenes":[{"controlledBy":"modem","number":20,"removed":false,"role":"member"},{"controlledBy":"device","number":30,"removed":false,"role":"member"},\#
+  {"controlledBy":"modem","number":21,"removed":false,"role":"source"}],\#
+  "steps":[],"version":1,"warnings":[{"code":"scenesMayBeIncomplete","detail":null,"device":null},{"code":"scenesLeftInPlace","detail":null,"device":"1A.2B.3C"}]}
+  """#)
+
+/// The same removal asked with `cascade`: applicable, with the scenes the modem controls marked removed.
+private let cascadePlan = json(
+  removePlan.bodyText.replacingOccurrences(
+    of: #""orphans":[],"#,
+    with: #""orphans":[],"scenes":[{"controlledBy":"modem","number":20,"removed":true,"role":"member"},{"controlledBy":"device","number":30,"removed":false,"role":"member"}],"#
+  ).replacingOccurrences(of: #""warnings":[{"code":"removesEveryLink""#, with: #""warnings":[{"code":"removesFromScenes","detail":"Scene 20.","device":"1A.2B.3C"},{"code":"scenesMayIncludeHubLink","detail":null,"device":"1A.2B.3C"},{"code":"removesEveryLink""#))
+
+private func planWithScene(_ scene: String) -> HTTPResponse {
+  json(refusedPlan.bodyText.replacingOccurrences(of: #""orphans":[],"#, with: #""orphans":[],"scenes":[\#(scene)],"#))
+}
+
 private func refusal(_ code: String, sent: Bool, status: Int) -> HTTPResponse {
   json(#"{"version":1,"code":"\#(code)","message":"Refused.","sent":\#(sent),"requestId":"r-1"}"#, status: status)
 }
@@ -67,7 +89,7 @@ struct ServicePathLinkPlanTests {
   @Test func aPlanIsPostedAsJSONWithTheMarkerAndNoIdempotencyKey() async throws {
     let (c, http) = try await calls(addPlan)
 
-    _ = try await c.planLink(action: .add, device: lamp)
+    _ = try await c.planLink(action: .add, device: lamp, cascade: false)
 
     let request = try #require(await http.requests.last)
     #expect(request.httpMethod == "POST")
@@ -81,10 +103,10 @@ struct ServicePathLinkPlanTests {
   @Test func theBodyHoldsTheActionTheDeviceAndTheDatabaseMethodAndNothingElse() async throws {
     let (c, http) = try await calls(addPlan)
 
-    _ = try await c.planLink(action: .add, device: lamp)
+    _ = try await c.planLink(action: .add, device: lamp, cascade: false)
     #expect(body(await http.requests.last) == #"{"action":"add","device":"1A.2B.3C","method":"database"}"#)
 
-    _ = try await c.planLink(action: .remove, device: modem)
+    _ = try await c.planLink(action: .remove, device: modem, cascade: false)
     #expect(body(await http.requests.last) == #"{"action":"remove","device":"11.22.33","method":"database"}"#)
   }
 
@@ -93,7 +115,7 @@ struct ServicePathLinkPlanTests {
   @Test func anAdditionCarriesItsIdExpiryStepsAndTheConsentThatNamesThePlan() async throws {
     let (c, _) = try await calls(addPlan)
 
-    let plan = try await c.planLink(action: .add, device: lamp)
+    let plan = try await c.planLink(action: .add, device: lamp, cascade: false)
 
     #expect(plan.action == .add)
     #expect(plan.device == lamp)
@@ -118,7 +140,7 @@ struct ServicePathLinkPlanTests {
   @Test func aRemovalDeletesAndItsRisksAreTyped() async throws {
     let (c, _) = try await calls(removePlan)
 
-    let plan = try await c.planLink(action: .remove, device: lamp)
+    let plan = try await c.planLink(action: .remove, device: lamp, cascade: false)
 
     #expect(plan.action == .remove)
     #expect(plan.expiresAt == Date(timeIntervalSince1970: 1_795_953_900.25), "fractional seconds are read")
@@ -131,7 +153,7 @@ struct ServicePathLinkPlanTests {
   @Test func aPlanThatCannotBeAppliedHasNoIdNoConsentAndSaysWhyPerDeviceOrForTheModem() async throws {
     let (c, _) = try await calls(refusedPlan)
 
-    let plan = try await c.planLink(action: .add, device: lamp)
+    let plan = try await c.planLink(action: .add, device: lamp, cascade: false)
 
     #expect(plan.id == nil)
     #expect(plan.consent == nil)
@@ -155,9 +177,101 @@ struct ServicePathLinkPlanTests {
       let text = #"{"action":"add","consent":null,"device":"1A.2B.3C","devices":[],"expiresAt":"2026-11-29T12:05:00Z","isApplicable":false,"isEmpty":true,"linksInPlace":[],"method":"database","orphans":[],"planId":null,"refusals":[{"code":"\#(name)","detail":null,"device":null}],"steps":[],"version":1,"warnings":[]}"#
       let (c, _) = try await calls(json(text))
 
-      let plan = try await c.planLink(action: .add, device: lamp)
+      let plan = try await c.planLink(action: .add, device: lamp, cascade: false)
 
       #expect(plan.refusals.map(\.code) == [code], "\(name)")
+    }
+  }
+
+  // MARK: Cascade and scenes
+
+  @Test func aCascadeIsInTheBodyOnlyWhenAskedFor() async throws {
+    let (c, http) = try await calls(cascadePlan)
+
+    _ = try await c.planLink(action: .remove, device: lamp, cascade: true)
+    #expect(body(await http.requests.last) == #"{"action":"remove","cascade":true,"device":"1A.2B.3C","method":"database"}"#)
+
+    _ = try await c.planLink(action: .remove, device: lamp, cascade: false)
+    #expect(body(await http.requests.last) == #"{"action":"remove","device":"1A.2B.3C","method":"database"}"#)
+  }
+
+  @Test func aCascadeOnAnAdditionIsInvalidAndNothingIsSent() async throws {
+    let (c, http) = try await calls(addPlan)
+    let before = await http.requests.count
+
+    await #expect(throws: ConnectionError.invalidLinkRequest) { _ = try await c.planLink(action: .add, device: lamp, cascade: true) }
+    #expect(await http.requests.count == before)
+  }
+
+  @Test func aRemovalWithoutCascadeIsRefusedWithTheScenesInTheOrderTheServiceGivesAndNoConsent() async throws {
+    let (c, _) = try await calls(inScenesRefusal)
+
+    let plan = try await c.planLink(action: .remove, device: lamp, cascade: false)
+
+    #expect(!plan.isApplicable && plan.id == nil && plan.consent == nil && plan.steps.isEmpty)
+    #expect(plan.refusals == [DeviceLinkPlan.Finding(code: .deviceInScenes, device: lamp, detail: "The device is in scenes 20 and 21.")])
+    #expect(plan.scenes == [
+      DeviceLinkPlan.Scene(number: 20, role: .member, controlledBy: .modem, isRemoved: false),
+      DeviceLinkPlan.Scene(number: 30, role: .member, controlledBy: .device, isRemoved: false),
+      DeviceLinkPlan.Scene(number: 21, role: .source, controlledBy: .modem, isRemoved: false)
+    ])
+    #expect(plan.warnings == [
+      DeviceLinkPlan.Finding(code: .scenesMayBeIncomplete, device: nil, detail: nil),
+      DeviceLinkPlan.Finding(code: .scenesLeftInPlace, device: lamp, detail: nil)
+    ])
+  }
+
+  @Test func aCascadedRemovalIsApplicableWithRemovedScenesAndTheWarnings() async throws {
+    let (c, _) = try await calls(cascadePlan)
+
+    let plan = try await c.planLink(action: .remove, device: lamp, cascade: true)
+
+    #expect(plan.isApplicable && plan.id == planId && plan.refusals.isEmpty)
+    #expect(plan.consent == DeviceLinkConsent(writeLinkRecords: true, readFingerprint: planId))
+    #expect(plan.scenes.map(\.isRemoved) == [true, false])
+    #expect(plan.scenes.map(\.controlledBy) == [.modem, .device])
+    #expect(plan.warnings.map(\.code) == [.removesFromScenes, .scenesMayIncludeHubLink, .removesEveryLink])
+  }
+
+  @Test func aPlanFromAServiceThatSendsNoScenesHasNone() async throws {
+    let (c, _) = try await calls(addPlan)
+
+    #expect(try await c.planLink(action: .add, device: lamp, cascade: false).scenes.isEmpty)
+  }
+
+  @Test func aSceneRoleOrControllerTheClientDoesNotKnowIsKeptByNameNotACrash() async throws {
+    let (c, _) = try await calls(planWithScene(#"{"controlledBy":"cloud","number":7,"removed":false,"role":"observer"}"#))
+
+    let plan = try await c.planLink(action: .add, device: lamp, cascade: false)
+
+    #expect(plan.scenes == [DeviceLinkPlan.Scene(number: 7, role: .other("observer"), controlledBy: .other("cloud"), isRemoved: false)])
+  }
+
+  @Test func aSceneNumberOutsideOneThroughTwoFiftyFourOrAMissingFieldIsABadResponse() async throws {
+    let broken = [
+      #"{"controlledBy":"modem","number":0,"removed":false,"role":"member"}"#,
+      #"{"controlledBy":"modem","number":255,"removed":false,"role":"member"}"#,
+      #"{"controlledBy":"modem","number":2,"role":"member"}"#,
+      #"{"controlledBy":"modem","number":"2","removed":false,"role":"member"}"#
+    ]
+    for scene in broken {
+      let (c, _) = try await calls(planWithScene(scene))
+
+      await #expect(throws: ConnectionPathError.badResponse, "\(scene)") { _ = try await c.planLink(action: .add, device: lamp, cascade: false) }
+    }
+  }
+
+  @Test func everySceneFindingCodeIsTypedAndOneItDoesNotKnowIsKeptByName() async throws {
+    let table: [(String, DeviceLinkPlan.Finding.Code)] = [
+      ("deviceInScenes", .deviceInScenes), ("sceneRemovalRefused", .sceneRemovalRefused), ("removesFromScenes", .removesFromScenes),
+      ("scenesMayBeIncomplete", .scenesMayBeIncomplete), ("scenesMayIncludeHubLink", .scenesMayIncludeHubLink), ("scenesLeftInPlace", .scenesLeftInPlace),
+      ("scenesFromALaterService", .other("scenesFromALaterService"))
+    ]
+    for (name, code) in table {
+      let text = refusedPlan.bodyText.replacingOccurrences(of: #""refusals":[{"code":"notIdentified","detail":null,"device":"1A.2B.3C"},{"code":"databaseNotCached","detail":null,"device":null}]"#, with: #""refusals":[{"code":"\#(name)","detail":null,"device":null}]"#)
+      let (c, _) = try await calls(json(text))
+
+      #expect(try await c.planLink(action: .add, device: lamp, cascade: false).refusals.map(\.code) == [code], "\(name)")
     }
   }
 
@@ -168,7 +282,7 @@ struct ServicePathLinkPlanTests {
       """#
     let (c, _) = try await calls(json(text))
 
-    let plan = try await c.planLink(action: .add, device: lamp)
+    let plan = try await c.planLink(action: .add, device: lamp, cascade: false)
 
     #expect(plan.action == .other("swap"))
     #expect(plan.steps.map(\.kind) == [.other("rewriteRecord")])
@@ -187,7 +301,7 @@ struct ServicePathLinkPlanTests {
     for text in broken {
       let (c, _) = try await calls(json(text))
 
-      await #expect(throws: ConnectionPathError.badResponse) { _ = try await c.planLink(action: .add, device: lamp) }
+      await #expect(throws: ConnectionPathError.badResponse) { _ = try await c.planLink(action: .add, device: lamp, cascade: false) }
     }
   }
 
@@ -197,10 +311,10 @@ struct ServicePathLinkPlanTests {
       throw Unplugged()
     }
     let lost = try await ServicePath(name: "lan", baseURL: URL(string: "http://192.0.2.20:8080")!, token: token, http: http).open()
-    await #expect(throws: ConnectionPathError.interrupted) { _ = try await lost.planLink(action: .add, device: lamp) }
+    await #expect(throws: ConnectionPathError.interrupted) { _ = try await lost.planLink(action: .add, device: lamp, cascade: false) }
 
     let (page, _) = try await calls(HTTPResponse(statusCode: 404, body: Data("<html>Not Found</html>".utf8)))
-    await #expect(throws: ConnectionPathError.badResponse) { _ = try await page.planLink(action: .add, device: lamp) }
+    await #expect(throws: ConnectionPathError.badResponse) { _ = try await page.planLink(action: .add, device: lamp, cascade: false) }
   }
 
   // MARK: Refusals
@@ -210,7 +324,7 @@ struct ServicePathLinkPlanTests {
     for (code, status, expected) in controlErrors {
       let (c, _) = try await calls(refusal(code, sent: false, status: status))
 
-      await #expect(throws: expected, "\(code)") { _ = try await c.planLink(action: .add, device: lamp) }
+      await #expect(throws: expected, "\(code)") { _ = try await c.planLink(action: .add, device: lamp, cascade: false) }
     }
     let others: [(String, Int)] = [
       ("invalidAddress", 400), ("apiMarkerMissing", 400), ("unsupportedMediaType", 415), ("bodyTooLarge", 413), ("requestRejected", 400), ("canceled", 499)
@@ -218,21 +332,21 @@ struct ServicePathLinkPlanTests {
     for (code, status) in others {
       let (c, _) = try await calls(refusal(code, sent: false, status: status))
 
-      await #expect(throws: ConnectionError.rejected(code: code, sent: false), "\(code)") { _ = try await c.planLink(action: .add, device: lamp) }
+      await #expect(throws: ConnectionError.rejected(code: code, sent: false), "\(code)") { _ = try await c.planLink(action: .add, device: lamp, cascade: false) }
     }
   }
 
   @Test func aPlanRequestTheServiceCallsInvalidIsInvalidLinkRequestAndNothingWasSent() async throws {
     let (c, _) = try await calls(refusal("invalidLinkRequest", sent: false, status: 400))
 
-    await #expect(throws: ConnectionError.invalidLinkRequest) { _ = try await c.planLink(action: .add, device: lamp) }
+    await #expect(throws: ConnectionError.invalidLinkRequest) { _ = try await c.planLink(action: .add, device: lamp, cascade: false) }
   }
 
   @Test func aCredentialRefusedOrWithoutTheAdminScopeIsUnauthorizedOrForbidden() async throws {
     for (status, expected) in [(401, ConnectionPathError.unauthorized), (403, ConnectionPathError.forbidden)] {
       let (c, _) = try await calls(refusal("forbidden", sent: false, status: status))
 
-      await #expect(throws: expected) { _ = try await c.planLink(action: .add, device: lamp) }
+      await #expect(throws: expected) { _ = try await c.planLink(action: .add, device: lamp, cascade: false) }
     }
   }
 }

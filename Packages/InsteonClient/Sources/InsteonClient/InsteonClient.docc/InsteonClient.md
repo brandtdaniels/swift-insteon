@@ -57,8 +57,12 @@ A screen takes ``SceneManaging``, which a ``ClientConnection`` adopts and which 
 adopts for a service in the same process, so the same screen runs on a paired service and on a demo network.
 
 A screen that adds a device to the network or removes it takes ``DeviceLinking``, which a ``ClientConnection``
-and ``ServiceLinks`` adopt the same way. ``DeviceLinking/planLink(action:device:)`` answers a ``DeviceLinkPlan``
-and writes nothing. ``DeviceLinking/applyLink(planId:consent:idempotencyKey:)`` writes it once a person has
+and ``ServiceLinks`` adopt the same way. ``DeviceLinking/planLink(action:device:cascade:)`` answers a ``DeviceLinkPlan``
+and writes nothing. A removal of a device that is in scenes is refused with
+``DeviceLinkPlan/Finding/Code/deviceInScenes`` and the plan's ``DeviceLinkPlan/scenes`` lists them by number, so a person
+sees what the device is part of. Asking again with `cascade` plans the same removal and marks the scenes the modem controls
+as removed, under the one consent; the scenes another device controls stay, and the plan warns so. A cascade for an addition
+is ``ConnectionError/invalidLinkRequest``. ``DeviceLinking/applyLink(planId:consent:idempotencyKey:)`` writes it once a person has
 confirmed what the steps write, and answers a ``DeviceLinkOutcome``: applied, applied but unverified, or
 incomplete, with each step, the records found other than expected and what reading the databases afterward found.
 A plan that stopped partway is an outcome, not an error. The connection makes one idempotency key for an apply and
@@ -99,6 +103,7 @@ and presents the answer.
 - ``ServiceLinks``
 - ``DeviceLinkAction``
 - ``DeviceLinkPlan``
+- ``DeviceLinkPlan/Scene``
 - ``DeviceLinkConsent``
 - ``DeviceLinkOutcome``
 

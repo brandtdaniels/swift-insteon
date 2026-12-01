@@ -47,7 +47,10 @@ public protocol ConnectionCalls: DeviceQuerying, DeviceCommanding {
 
   /// Asks what adding a device to the network or removing it would write. The call writes nothing and sends
   /// nothing to hardware. It needs the `admin` scope. The default throws ``ConnectionPathError/unsupported``.
-  func planLink(action: DeviceLinkAction, device: InsteonAddress) async throws -> DeviceLinkPlan
+  ///
+  /// A `cascade` makes a removal of a device that is in scenes take it out of the scenes the modem controls, under the same
+  /// consent. A cascade for an addition throws ``ConnectionError/invalidLinkRequest``.
+  func planLink(action: DeviceLinkAction, device: InsteonAddress, cascade: Bool) async throws -> DeviceLinkPlan
 
   /// Writes a link plan's ALL-Link records, with consent that names the plan. The key makes a repeat of the same
   /// apply return the answer recorded for it and write nothing. It needs the `admin` scope. The default throws
@@ -80,7 +83,7 @@ extension ConnectionCalls {
     throw ConnectionPathError.unsupported
   }
 
-  public func planLink(action: DeviceLinkAction, device: InsteonAddress) async throws -> DeviceLinkPlan {
+  public func planLink(action: DeviceLinkAction, device: InsteonAddress, cascade: Bool) async throws -> DeviceLinkPlan {
     throw ConnectionPathError.unsupported
   }
 

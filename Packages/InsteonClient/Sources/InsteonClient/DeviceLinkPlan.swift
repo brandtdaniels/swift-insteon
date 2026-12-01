@@ -7,6 +7,13 @@ public enum DeviceLinkAction: Equatable, Sendable {
   case add
   /// Remove every link between the device and the modem.
   case remove
+
+  /// Refuses a cascade for an addition, as the service does: an addition removes nothing to cascade to.
+  ///
+  /// - Throws: ``ConnectionError/invalidLinkRequest``.
+  func checkCascade(_ cascade: Bool) throws {
+    if self == .add, cascade { throw ConnectionError.invalidLinkRequest }
+  }
 }
 
 /// What a client grants before the service writes a link plan's ALL-Link records.
@@ -122,6 +129,62 @@ public struct DeviceLinkPlan: Equatable, Sendable {
     }
   }
 
+  /// A scene the device is in, listed by its number alone: the plan names no other device.
+  public struct Scene: Equatable, Sendable {
+    /// What the device is in the scene.
+    public enum Role: Equatable, Sendable {
+      /// The device answers the scene.
+      case member
+      /// The device starts the scene, and other devices answer it.
+      case source
+      /// A role the service names that this library has no case for, kept as the service wrote it.
+      case other(String)
+
+      init(_ name: String) {
+        switch name {
+        case "member": self = .member
+        case "source": self = .source
+        default: self = .other(name)
+        }
+      }
+    }
+
+    /// Who controls the scene.
+    public enum Controller: Equatable, Sendable {
+      /// The modem controls it, so a cascade can take the device out of it.
+      case modem
+      /// Another device controls it. The service reads it and does not change it, so a cascade leaves it.
+      case device
+      /// A controller the service names that this library has no case for, kept as the service wrote it.
+      case other(String)
+
+      init(_ name: String) {
+        switch name {
+        case "modem": self = .modem
+        case "device": self = .device
+        default: self = .other(name)
+        }
+      }
+    }
+
+    /// The scene's number, from 1 through 254.
+    public let number: Int
+    /// What the device is in the scene.
+    public let role: Role
+    /// Who controls the scene.
+    public let controlledBy: Controller
+    /// Whether the plan takes the device out of the scene.
+    public let isRemoved: Bool
+
+    /// Creates a scene.
+    public init(number: Int, role: Role, controlledBy: Controller, isRemoved: Bool) {
+      self.number = number
+      self.role = role
+      self.controlledBy = controlledBy
+      self.isRemoved = isRemoved
+    }
+  }
+
   /// One write, in the order the service would make it.
   public struct Step: Equatable, Sendable {
     /// The step's place in the order, from 1.
@@ -190,6 +253,21 @@ public struct DeviceLinkPlan: Equatable, Sendable {
       case wouldOverwriteRecord
       /// A database changed since the plan was made.
       case changedSincePlanned
+      /// A removal of a device that is in scenes was asked without a cascade, so nothing is planned. ``DeviceLinkPlan/scenes``
+      /// lists them: a person chooses to take the device out of them first or to ask again with a cascade.
+      case deviceInScenes
+      /// The device could not be taken out of a scene the modem controls, so a cascaded removal is refused whole.
+      case sceneRemovalRefused
+      /// The plan takes the device out of the scenes the modem controls that ``DeviceLinkPlan/scenes`` marks removed.
+      case removesFromScenes
+      /// A database was not read whole, so the device may be in scenes the list doesn't show, and a removal takes it out
+      /// of those too. The finding has no device: it is about the list as a whole.
+      case scenesMayBeIncomplete
+      /// The catalog gives no links between the device and a Hub, so the list may show the device's own link as a scene.
+      case scenesMayIncludeHubLink
+      /// The device is in scenes another device controls, or controls scenes other devices answer, which the plan leaves as
+      /// they are. The device stays in them until it is taken out at the controlling device.
+      case scenesLeftInPlace
       /// A code the service names that this library has no case for, kept as the service wrote it.
       case other(String)
 
@@ -214,6 +292,12 @@ public struct DeviceLinkPlan: Equatable, Sendable {
         case "unexpectedDatabaseLayout": self = .unexpectedDatabaseLayout
         case "wouldOverwriteRecord": self = .wouldOverwriteRecord
         case "changedSincePlanned": self = .changedSincePlanned
+        case "deviceInScenes": self = .deviceInScenes
+        case "sceneRemovalRefused": self = .sceneRemovalRefused
+        case "removesFromScenes": self = .removesFromScenes
+        case "scenesMayBeIncomplete": self = .scenesMayBeIncomplete
+        case "scenesMayIncludeHubLink": self = .scenesMayIncludeHubLink
+        case "scenesLeftInPlace": self = .scenesLeftInPlace
         default: self = .other(name)
         }
       }
@@ -265,6 +349,11 @@ public struct DeviceLinkPlan: Equatable, Sendable {
   /// The device's records that name a device the modem doesn't know. A removal lists them and leaves them.
   public let orphans: [Record]
 
+  /// The scenes the device is in, by number, in the order of their numbers. A removal that would write lists them; an addition
+  /// and a device in no scene have none. A list is what the service's cached databases show: when it warns
+  /// ``Finding/Code/scenesMayBeIncomplete``, an empty list is no promise that the device is in no scene.
+  public let scenes: [Scene]
+
   /// What the plan notes without refusing.
   public let warnings: [Finding]
 
@@ -278,7 +367,7 @@ public struct DeviceLinkPlan: Equatable, Sendable {
   /// Creates a plan.
   public init(
     action: Action, device: InsteonAddress, id: String?, expiresAt: Date, isApplicable: Bool, isEmpty: Bool, steps: [Step], devices: [Device],
-    linksInPlace: [Record], orphans: [Record], warnings: [Finding], refusals: [Finding], consent: DeviceLinkConsent?
+    linksInPlace: [Record], orphans: [Record], scenes: [Scene] = [], warnings: [Finding], refusals: [Finding], consent: DeviceLinkConsent?
   ) {
     self.action = action
     self.device = device
@@ -290,6 +379,7 @@ public struct DeviceLinkPlan: Equatable, Sendable {
     self.devices = devices
     self.linksInPlace = linksInPlace
     self.orphans = orphans
+    self.scenes = scenes
     self.warnings = warnings
     self.refusals = refusals
     self.consent = consent

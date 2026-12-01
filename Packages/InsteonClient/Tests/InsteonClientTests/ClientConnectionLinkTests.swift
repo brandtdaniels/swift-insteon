@@ -26,6 +26,24 @@ struct ClientConnectionLinkPlanTests {
     #expect(await remote.calls.asked == ["planLink"])
   }
 
+  @Test func theCascadeAskedForIsThePathsAndDefaultsToNone() async throws {
+    let calls = ScriptedCalls(label: "local")
+    let connection = ClientConnection(paths: [ScriptedPath("local", calls: calls)])
+
+    _ = try await connection.planLink(action: .remove, device: lampAddress, cascade: true)
+    _ = try await connection.planLink(action: .remove, device: lampAddress)
+
+    #expect(await calls.cascades == [true, false])
+  }
+
+  @Test func aCascadeOnAnAdditionIsInvalidBeforeAnyPathIsAsked() async throws {
+    let calls = ScriptedCalls(label: "local")
+    let connection = ClientConnection(paths: [ScriptedPath("local", calls: calls)])
+
+    await #expect(throws: ConnectionError.invalidLinkRequest) { try await connection.planLink(action: .add, device: lampAddress, cascade: true) }
+    #expect(await calls.asked.isEmpty)
+  }
+
   @Test func aScopeTooLowIsForbiddenAndNothingIsRepeated() async throws {
     let calls = ScriptedCalls(label: "local", script: [.forbidden])
     let connection = ClientConnection(paths: [ScriptedPath("local", calls: calls)])

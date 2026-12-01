@@ -57,27 +57,12 @@ private struct LosingLinks: LinkManaging {
   }
 }
 
-/// The real service, asked to cascade a removal: the demo devices are in scenes, and a removal that doesn't cascade is refused for them.
-private struct CascadingLinks: LinkManaging {
-  let service: InsteonService
-
-  func planLink(_ change: LinkChange) async throws -> LinkPlanReceipt {
-    var change = change
-    change.cascade = change.action == .remove
-    return try await service.planLink(change)
-  }
-
-  func applyLink(planId: String, consent: DatabaseLinkConsent) async throws -> LinkApplication {
-    try await service.applyLink(planId: planId, consent: consent)
-  }
-}
-
 @Suite("A service's linking gives the client's shapes", .timeLimit(.minutes(1)))
 struct ServiceLinksTests {
-  private func readyLinks() async throws -> (ServiceLinks<CascadingLinks>, InsteonService) {
+  private func readyLinks() async throws -> (ServiceLinks<InsteonService>, InsteonService) {
     let service = DemoNetwork.make()
     _ = try await service.refreshScenes()
-    return (ServiceLinks(CascadingLinks(service: service)), service)
+    return (ServiceLinks(service), service)
   }
 
   @Test func aConnectionIsAlsoALinkingSourceSoAScreenTakesEither() {
@@ -90,7 +75,7 @@ struct ServiceLinksTests {
   @Test func aRemovalPlanMapsStepsRisksAndTheConsentThatNamesIt() async throws {
     let (links, _) = try await readyLinks()
 
-    let plan = try await links.planLink(action: .remove, device: DemoNetwork.lamp)
+    let plan = try await links.planLink(action: .remove, device: DemoNetwork.lamp, cascade: true)
 
     #expect(plan.action == .remove && plan.device == DemoNetwork.lamp)
     #expect(plan.isApplicable && !plan.isEmpty)
@@ -117,10 +102,54 @@ struct ServiceLinksTests {
   }
 
   @Test func aRefusalIsATypedFindingAndThePlanHasNoConsent() async throws {
-    let plan = try await ServiceLinks(CascadingLinks(service: DemoNetwork.make())).planLink(action: .remove, device: DemoNetwork.lamp)
+    let plan = try await ServiceLinks(DemoNetwork.make()).planLink(action: .remove, device: DemoNetwork.lamp)
 
     #expect(!plan.isApplicable && plan.consent == nil)
     #expect(plan.refusals.map(\.code).contains(.databaseNotCached))
+  }
+
+  @Test func aRemovalOfADeviceInScenesWithoutCascadeIsRefusedAndListsTheScenesByNumber() async throws {
+    let (links, service) = try await readyLinks()
+
+    let plan = try await links.planLink(action: .remove, device: DemoNetwork.lamp)
+
+    #expect(!plan.isApplicable && plan.id == nil && plan.consent == nil && plan.steps.isEmpty)
+    #expect(plan.refusals.map(\.code) == [.deviceInScenes])
+    #expect(plan.scenes == [
+      DeviceLinkPlan.Scene(number: 20, role: .member, controlledBy: .modem, isRemoved: false),
+      DeviceLinkPlan.Scene(number: 21, role: .member, controlledBy: .modem, isRemoved: false)
+    ])
+    let members = await service.scenes().scenes.flatMap(\.members).map(\.address)
+    #expect(members.contains(DemoNetwork.lamp), "a plan writes nothing")
+  }
+
+  @Test func aCascadedRemovalIsApplicableMarksTheScenesRemovedAndWarns() async throws {
+    let (links, _) = try await readyLinks()
+
+    let plan = try await links.planLink(action: .remove, device: DemoNetwork.lamp, cascade: true)
+
+    #expect(plan.isApplicable && plan.refusals.isEmpty)
+    #expect(plan.scenes.map(\.number) == [20, 21])
+    #expect(plan.scenes.allSatisfy { $0.isRemoved && $0.role == .member && $0.controlledBy == .modem })
+    #expect(plan.warnings.map(\.code).contains(.removesFromScenes))
+  }
+
+  @Test func aCascadeOnAnAdditionIsInvalidAndNothingIsAskedOfTheService() async throws {
+    let service = FakeLinkService()
+
+    await #expect(throws: ConnectionError.invalidLinkRequest) { _ = try await ServiceLinks(service).planLink(action: .add, device: DemoNetwork.lamp, cascade: true) }
+    #expect(await service.changes.isEmpty)
+  }
+
+  @Test func theCascadeTheCallerAsksForIsTheOneTheServiceIsAsked() async throws {
+    let service = FakeLinkService()
+    let links = ServiceLinks(service)
+
+    _ = try? await links.planLink(action: .remove, device: DemoNetwork.lamp, cascade: true)
+    _ = try? await links.planLink(action: .remove, device: DemoNetwork.lamp)
+    _ = try? await links.planLink(action: .add, device: DemoNetwork.lamp)
+
+    #expect(await service.changes.map(\.cascade) == [true, false, false])
   }
 
   @Test func theServicesRefusalPassesThroughAsItsOwnError() async throws {
@@ -129,7 +158,7 @@ struct ServiceLinksTests {
 
   @Test func anAppliedPlanIsAnAppliedOutcomeAndTheScenesShowIt() async throws {
     let (links, service) = try await readyLinks()
-    let plan = try await links.planLink(action: .remove, device: DemoNetwork.lamp)
+    let plan = try await links.planLink(action: .remove, device: DemoNetwork.lamp, cascade: true)
     let id = try #require(plan.id)
 
     let outcome = try await links.applyLink(planId: id, consent: try #require(plan.consent), idempotencyKey: nil)
@@ -144,7 +173,7 @@ struct ServiceLinksTests {
 
   @Test func consentThatDoesNotAgreeIsRefusedByTheService() async throws {
     let (links, _) = try await readyLinks()
-    let plan = try await links.planLink(action: .remove, device: DemoNetwork.lamp)
+    let plan = try await links.planLink(action: .remove, device: DemoNetwork.lamp, cascade: true)
     let id = try #require(plan.id)
 
     await #expect(throws: ServiceControlError.consentRequired) {
@@ -162,7 +191,7 @@ struct ServiceLinksTests {
 
   @Test func aRepeatOfAnApplyWithTheSameKeyReplaysTheRecordedAnswerAndWritesNothingMore() async throws {
     let (links, _) = try await readyLinks()
-    let plan = try await links.planLink(action: .remove, device: DemoNetwork.lamp)
+    let plan = try await links.planLink(action: .remove, device: DemoNetwork.lamp, cascade: true)
     let id = try #require(plan.id)
     let consent = try #require(plan.consent)
 
@@ -175,7 +204,7 @@ struct ServiceLinksTests {
 
   @Test func anotherKeyForTheSamePlanIsRefusedAsAlreadyAppliedAndTheSameKeyForAnotherPlanAsReused() async throws {
     let (links, _) = try await readyLinks()
-    let plan = try await links.planLink(action: .remove, device: DemoNetwork.lamp)
+    let plan = try await links.planLink(action: .remove, device: DemoNetwork.lamp, cascade: true)
     let id = try #require(plan.id)
     let consent = try #require(plan.consent)
     _ = try await links.applyLink(planId: id, consent: consent, idempotencyKey: "apply-1")
@@ -340,7 +369,7 @@ struct ServiceLinksTests {
   @Test(arguments: [0, 1]) func aLostApplyAskedAgainIsRefusedByTheRealServiceAndNothingIsWrittenTwice(which: Int) async throws {
     let service = DemoNetwork.make()
     _ = try await service.refreshScenes()
-    let plan = try await ServiceLinks(CascadingLinks(service: service)).planLink(action: .remove, device: DemoNetwork.lamp)
+    let plan = try await ServiceLinks(service).planLink(action: .remove, device: DemoNetwork.lamp, cascade: true)
     let id = try #require(plan.id)
     let consent = try #require(plan.consent)
     let losing = ServiceLinks(LosingLinks(service: service, loss: which == 0 ? Lost() : CancellationError()))
