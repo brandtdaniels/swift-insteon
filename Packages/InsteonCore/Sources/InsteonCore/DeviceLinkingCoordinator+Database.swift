@@ -765,25 +765,36 @@ extension DeviceLinkingCoordinator {
     let device: InsteonAddress = plan.device
     let modem: any LinkingModem = network.modem
 
+    // A plan with no device records and no device step has nothing of the device to compare or write: it was made for a
+    // device that rejects the modem, so only the modem's records are removed. The device isn't asked, since it would
+    // reject the read and that is no reason to leave the modem's records in place.
+    let hasDeviceBasis: Bool = !plan.deviceRecords.isEmpty || !plan.deviceSteps.isEmpty
+    var isDevicePlanned: Bool = true
+
     // Nothing is written unless both databases are as the plan read them.
-    let records: [AllLinkRecordResponse] = try await modem.readAllLinkDatabase(of: device, timeout: Modem.defaultExtendedRequestTimeout)
+    if hasDeviceBasis {
 
-    do {
+      let records: [AllLinkRecordResponse] = try await modem.readAllLinkDatabase(of: device, timeout: Modem.defaultExtendedRequestTimeout)
 
-      try Self.checkReadable(records, of: device, engine: plan.engine)
+      do {
 
-    } catch {
+        try Self.checkReadable(records, of: device, engine: plan.engine)
 
-      await network.forgetStaleCopies(ofDevice: device, isModemStale: true)
+      } catch {
 
-      throw error
+        await network.forgetStaleCopies(ofDevice: device, isModemStale: true)
+
+        throw error
+
+      }
+
+      isDevicePlanned = Self.isPlanned(records, plan.deviceRecords)
 
     }
 
     let modemAddress: InsteonAddress = try await network.modemInfo().address
     let modemRecords: [AllLinkRecord] = try await modem.allLinkRecords().filter { (record: AllLinkRecord) -> Bool in record.flags.contains(.inUse) }
 
-    let isDevicePlanned: Bool = Self.isPlanned(records, plan.deviceRecords)
     let isModemPlanned: Bool = modemAddress == plan.modem && Self.isPlanned(modemRecords, plan.allModemRecords)
 
     guard isDevicePlanned, isModemPlanned else {

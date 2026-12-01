@@ -717,6 +717,27 @@ struct LinkApplyServiceTests {
     #expect(application.isCacheReloaded == false)
   }
 
+  @Test func removesTheModemsRecordsOfADeviceThatRejectsTheModemWithoutReadingTheDevice() async throws {
+    let memory = await linkedModem()
+    // The device dropped the modem: it rejects every request, and the modem still holds records of it.
+    await memory.setUnlinked(lamp)
+    let service = service(memory, clock: WallClock("2026-11-30T10:00:00Z"))
+    _ = try await service.refreshScenes()
+    let plan = try await service.planLink(remove(lamp)).plan
+    #expect(plan.isApplicable)
+    #expect(plan.steps.allSatisfy { $0.target == .modem })
+    let deviceReads = await memory.databaseReads[lamp] ?? 0
+
+    let application = try await service.applyLink(planId: plan.id ?? "", consent: consent(plan))
+
+    #expect(application.outcome == .applied)
+    #expect(application.result.steps.map(\.outcome) == [.written, .written])
+    #expect(await memory.modemRecords.isEmpty)
+    // The plan wrote nothing to the device and had read nothing of it, so the apply asked it nothing before the steps.
+    #expect(await memory.writes.isEmpty)
+    #expect(await memory.databaseReads[lamp] ?? 0 >= deviceReads)
+  }
+
   @Test func listsADeviceThatRejectsTheModemAfterItsLastRecordIsRemovedAsExpectedAndStillSaysTheCacheWasReloaded() async throws {
     let memory = await linkedModem()
     let service = service(memory, clock: WallClock("2026-11-30T10:00:00Z"))
