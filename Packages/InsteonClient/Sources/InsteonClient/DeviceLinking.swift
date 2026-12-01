@@ -11,7 +11,7 @@ import InsteonService
 public protocol DeviceLinking: Sendable {
 
   /// Asks what adding a device to the network or removing it would write. Nothing is written and nothing is sent to
-  /// hardware. The plan is for writing the ALL-Link records of the device and the modem directly, which an apply does and a plan does not.
+  /// hardware.
   ///
   /// - Parameters:
   ///   - action: Whether to link the device or remove its links.
@@ -25,8 +25,9 @@ public protocol DeviceLinking: Sendable {
   ///   - planId: The plan's identifier, from ``DeviceLinkPlan/id``.
   ///   - consent: What the person agreed to, from ``DeviceLinkPlan/consent``.
   ///   - idempotencyKey: A token that makes a repeat of the same apply return the recorded answer and write nothing,
-  ///     or `nil` to use the key of this apply: one key is made for a plan and its consent, kept while the answer is lost, so
-  ///     asking again with `nil` carries the same key and the service never writes twice for one attempt.
+  ///     or `nil` to use the key of this attempt. One key is made for a plan and its consent and kept while the answer is
+  ///     lost, so asking again with `nil` carries the same key. Once an answer settles the attempt, asking again is
+  ///     another attempt, which the service refuses as already applied.
   func applyLink(planId: String, consent: DeviceLinkConsent, idempotencyKey: String?) async throws -> DeviceLinkOutcome
 
 }
@@ -49,7 +50,7 @@ extension ClientConnection: DeviceLinking {}
 public struct ServiceLinks<Service: LinkManaging>: DeviceLinking {
 
   private let service: Service
-  private let applied = AppliedPlans<DeviceLinkOutcome>()
+  private let applied = AppliedPlans<DeviceLinkOutcome>(remembersUnknown: false)
   private let attempts = AttemptKeys()
 
   /// Creates the adapter.
@@ -76,19 +77,7 @@ public struct ServiceLinks<Service: LinkManaging>: DeviceLinking {
       let application = try await self.service.applyLink(planId: planId, consent: DatabaseLinkConsent(writeLinkRecords: consent.writeLinkRecords, readFingerprint: consent.readFingerprint))
       return Self.outcome(application)
     }
-    // With no key, one is made for the attempt and kept while the answer is lost, as a connection does.
-    guard let idempotencyKey else {
-      let key = await attempts.key(for: question)
-      do {
-        let outcome = try await applied.perform(key: key, question: question, write)
-        await attempts.settle(question)
-        return outcome
-      } catch {
-        if !AttemptKeys.isLost(error) { await attempts.settle(question) }
-        throw error
-      }
-    }
-    return try await applied.perform(key: idempotencyKey, question: question, write)
+    return try await attempts.run(attempt: question, idempotencyKey: idempotencyKey) { key in try await self.applied.perform(key: key, question: question, write) }
   }
 
   /// How many applies wait for another apply of the same key that is running.

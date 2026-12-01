@@ -5,7 +5,7 @@ import InsteonService
 /// What applying a link plan did: each step's outcome and what reading the modem's database and the device's again
 /// found.
 ///
-/// A plan that stopped partway is an outcome whose ``result`` is ``SceneMembershipOutcome/Result/incomplete``, not an error: the steps
+/// A plan that stopped partway is an outcome whose ``result`` is `incomplete`, not an error: the steps
 /// before the first failure stay written, nothing was undone, and the outcome says which were made.
 public struct DeviceLinkOutcome: Equatable, Sendable {
 

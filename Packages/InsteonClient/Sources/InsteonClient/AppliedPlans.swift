@@ -13,6 +13,15 @@ actor AppliedPlans<Outcome: Sendable> {
     case unknown
   }
 
+  /// Whether an apply that failed after it may have written is remembered as unknown, so a repeat of its key is told so
+  /// and never applies. An adapter whose service keeps its own record of what it applied sets it `false`: the key is
+  /// freed, and a repeat asks the service, which reports or applies.
+  private let remembersUnknown: Bool
+
+  init(remembersUnknown: Bool = true) {
+    self.remembersUnknown = remembersUnknown
+  }
+
   private var entries: [(key: String, question: String, state: State)] = []
 
   /// How many calls wait for an apply that is running.
@@ -48,7 +57,7 @@ actor AppliedPlans<Outcome: Sendable> {
       finish(key, nil, result: .failure(refusal))
       throw refusal
     } catch {
-      finish(key, .unknown, result: .failure(ConnectionError.outcomeUnknown(sent: true)))
+      finish(key, remembersUnknown ? .unknown : nil, result: .failure(ConnectionError.outcomeUnknown(sent: true)))
       throw error
     }
   }

@@ -192,16 +192,8 @@ public actor ClientConnection: DeviceQuerying, DeviceCommanding {
   ///     `:`, `-`, or `nil` to use the key of this apply.
   public func applyLink(planId: String, consent: DeviceLinkConsent, idempotencyKey: String? = nil) async throws -> DeviceLinkOutcome {
     let attempt = "\(planId)\n\(consent.writeLinkRecords)\n\(consent.readFingerprint)"
-    let key: String
-    if let idempotencyKey { key = idempotencyKey } else { key = await linkKeys.key(for: attempt) }
-    do {
-      let outcome = try await perform(retryable: false) { try await $0.applyLink(planId: planId, consent: consent, idempotencyKey: key) }
-      await linkKeys.settle(attempt)
-      return outcome
-    } catch {
-      // Only an answer that was lost may be asked again with the same key. Anything else is settled.
-      if !AttemptKeys.isLost(error) { await linkKeys.settle(attempt) }
-      throw error
+    return try await linkKeys.run(attempt: attempt, idempotencyKey: idempotencyKey) { key in
+      try await self.perform(retryable: false) { try await $0.applyLink(planId: planId, consent: consent, idempotencyKey: key) }
     }
   }
 

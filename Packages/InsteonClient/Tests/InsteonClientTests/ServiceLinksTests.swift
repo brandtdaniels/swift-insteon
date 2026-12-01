@@ -243,16 +243,37 @@ struct ServiceLinksTests {
     #expect(await service.applyCount == 1)
   }
 
-  @Test func anApplyWithNoKeyThatFailedAfterItMayHaveWrittenIsNotAppliedAgainByAnotherAskWithNoKey() async throws {
+  @Test func anApplyThatWasLostIsAskedAgainWithTheSameKeySoTheServiceReportsOrApplies() async throws {
     let application = try await application([.written, .written])
     let service = FakeLinkService()
     await service.failApply(with: Lost())
     let links = ServiceLinks(service)
 
-    await #expect(throws: Lost.self) { _ = try await links.applyLink(planId: application.planId, consent: consent(application), idempotencyKey: nil) }
-    await #expect(throws: ConnectionError.outcomeUnknown(sent: true)) { _ = try await links.applyLink(planId: application.planId, consent: consent(application), idempotencyKey: nil) }
+    for key in [nil, "apply-1"] as [String?] {
+      await #expect(throws: Lost.self) { _ = try await links.applyLink(planId: application.planId, consent: consent(application), idempotencyKey: key) }
+    }
+    await service.failApply(with: nil)
+    await service.answer(with: application)
+    let again = try await links.applyLink(planId: application.planId, consent: consent(application), idempotencyKey: "apply-1")
+    let viaNoKey = try await links.applyLink(planId: application.planId, consent: consent(application), idempotencyKey: nil)
 
-    #expect(await service.applyCount == 1)
+    #expect(again.result == .applied && viaNoKey.result == .applied)
+    #expect(await service.applyCount == 4, "a lost apply is asked of the service again, which says whether it wrote")
+  }
+
+  @Test func anApplyCanceledBeforeItReachedTheServiceCanBeAppliedByTheNextAsk() async throws {
+    let application = try await application([.written, .written])
+    let service = FakeLinkService()
+    await service.failApply(with: CancellationError())
+    let links = ServiceLinks(service)
+
+    await #expect(throws: CancellationError.self) { _ = try await links.applyLink(planId: application.planId, consent: consent(application), idempotencyKey: nil) }
+    await service.failApply(with: nil)
+    await service.answer(with: application)
+
+    let outcome = try await links.applyLink(planId: application.planId, consent: consent(application), idempotencyKey: nil)
+
+    #expect(outcome.result == .applied)
   }
 
   @Test func anApplyWithNoKeyThatWasRefusedBeforeAnyWriteAsksTheServiceAgainAndAnAnsweredOneIsDone() async throws {
@@ -271,18 +292,6 @@ struct ServiceLinksTests {
     _ = try await links.applyLink(planId: application.planId, consent: consent(application), idempotencyKey: nil)
     _ = try await links.applyLink(planId: application.planId, consent: consent(application), idempotencyKey: nil)
     #expect(await service.applyCount == 4, "an answered apply is settled, so the next ask is a new attempt")
-  }
-
-  @Test func anApplyThatFailsAfterItMayHaveWrittenIsRecordedAsUnknownAndARetryDoesNotApplyAgain() async throws {
-    let application = try await application([.written, .written])
-    let service = FakeLinkService()
-    await service.failApply(with: Lost())
-    let links = ServiceLinks(service)
-
-    await #expect(throws: Lost.self) { _ = try await links.applyLink(planId: application.planId, consent: consent(application), idempotencyKey: "apply-1") }
-    await #expect(throws: ConnectionError.outcomeUnknown(sent: true)) { _ = try await links.applyLink(planId: application.planId, consent: consent(application), idempotencyKey: "apply-1") }
-
-    #expect(await service.applyCount == 1)
   }
 
   @Test func aTypedRefusalBeforeAnyWriteIsNotRecordedSoARetryAsksTheServiceAgain() async throws {
