@@ -315,6 +315,39 @@ struct SceneRefreshTests {
     #expect(await modem.databaseReads[lamp] == 1)
   }
 
+  /// A device that doesn't answer Get Insteon Engine Version still has its database read, as before the engine was asked.
+  @Test func readsTheDatabaseOfADeviceThatDoesNotAnswerTheEngineRequest() async throws {
+    let modem = await modemWithOneScene()
+    let lamp = lamp
+    await modem.setBeforeOperation { operation in
+      if case let .standardRequest(message) = operation, message.destination == lamp, message.command.command1 == 0x0D {
+        throw ModemError.deviceTimedOut(lamp)
+      }
+    }
+    let service = InsteonService(network: network(modem, knowing: [lamp]))
+
+    let listing = try await service.refreshScenes()
+
+    #expect(listing.unreadable.isEmpty)
+    #expect(listing.scenes.first?.members.map(\.address) == [lamp])
+  }
+
+  @Test func checksTheRecordsOfADeviceThatDoesNotAnswerTheEngineRequest() async throws {
+    let modem = await modemWithOneScene()
+    await modem.setDamaged(true, record: 0x0FFF, of: lamp)
+    let lamp = lamp
+    await modem.setBeforeOperation { operation in
+      if case let .standardRequest(message) = operation, message.destination == lamp, message.command.command1 == 0x0D {
+        throw ModemError.deviceTimedOut(lamp)
+      }
+    }
+    let service = InsteonService(network: network(modem, knowing: [lamp]))
+
+    let listing = try await service.refreshScenes()
+
+    #expect(listing.unreadableReason(of: lamp) == .damagedRecords)
+  }
+
   @Test func dropsAnEarlierCopyWhenTheDeviceChangedAndNowReadsDamagedTwice() async throws {
     let modem = await modemWithOneScene()
     await modem.setEngine(.i2cs, of: lamp)

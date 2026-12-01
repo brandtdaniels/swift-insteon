@@ -159,7 +159,10 @@ struct ModemServedNetwork: ServedNetwork {
   private func readDatabase(of address: InsteonAddress) async throws -> BackupUnreadableReason? {
     do {
       // Only an i2CS device sends checksums to check, so a device whose engine isn't known is asked first.
-      if await network.state(of: address)?.engine == nil { _ = try await network.identify(address) }
+      // A device that doesn't answer the engine request is read as it was before, checking every record.
+      if await network.state(of: address)?.engine == nil {
+        do { _ = try await network.identify(address) } catch is CancellationError { throw CancellationError() } catch ModemError.connectionClosed { throw ModemError.connectionClosed } catch {}
+      }
       var database = try await network.allLinkDatabase(of: address)
       if !database.hasIntactChecksums {
         // A damaged reading isn't kept, so asking again reads the device again.
