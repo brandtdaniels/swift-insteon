@@ -352,7 +352,7 @@ public struct LinkPlan: Hashable, Sendable {
     var scenes: [LinkPlanScene] = []
     // A removal that writes nothing has nothing to guard.
     if direction == .unlink, !steps.isEmpty {
-      let found = SceneListing(backup).scenes(of: change.device, hubControlledGroups: registered?.hubControlledGroups, modemRecords: backup.modem?.allLinkDatabase ?? [])
+      let found = SceneListing(backup).scenes(of: change.device, hubControlledGroups: registered?.hubControlledGroups, modem: backup.modem?.address, modemRecords: backup.modem?.allLinkDatabase)
       scenes = found.scenes.map { (scene: DeviceScene) -> LinkPlanScene in
         let role: LinkPlanScene.Role
         switch scene.role {

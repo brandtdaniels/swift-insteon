@@ -88,9 +88,11 @@ extension SceneListing {
   ///   - device: The device.
   ///   - hubControlledGroups: ``RegisteredDevice/hubControlledGroups``, or `nil` when the catalog doesn't give them. Then
   ///     every group the modem controls that the device is in is listed, and may be its own link.
-  ///   - modemRecords: The records of the modem's database, from the cache.
+  ///   - modem: The modem's address, or `nil` when it isn't known.
+  ///   - modemRecords: The records of the modem's database, from the cache, or `nil` when they aren't held. Then no group is
+  ///     taken for the device's own link, and the list is marked incomplete.
   /// - Returns: The scenes and why they may not be exact.
-  public func scenes(of device: InsteonAddress, hubControlledGroups: Set<UInt8>?, modemRecords: [BackupRecord]) -> DeviceScenes {
+  public func scenes(of device: InsteonAddress, hubControlledGroups: Set<UInt8>?, modem: InsteonAddress?, modemRecords: [BackupRecord]?) -> DeviceScenes {
 
     let linkGroups: Set<UInt8> = hubControlledGroups ?? []
     let halfLinks: [AllLinkGroupReading.HalfLink] = looseHalfLinks + scenes.flatMap(\.halfLinks)
@@ -112,7 +114,7 @@ extension SceneListing {
 
       } else if scene.members.contains(where: { (member: Member) -> Bool in member.address == device }) {
 
-        if scene.controller == .modem, linkGroups.contains(scene.number), isAlone(device, in: scene.number, modemRecords: modemRecords, halfLinks: halfLinks), Set(scene.members.map(\.address)) == [device] {
+        if scene.controller == .modem, linkGroups.contains(scene.number), isAlone(device, in: scene.number, modem: modem, modemRecords: modemRecords, halfLinks: halfLinks), Set(scene.members.map(\.address)) == [device] {
 
           continue
 
@@ -163,7 +165,7 @@ extension SceneListing {
 
     }
 
-    if !isWhole {
+    if !isWhole || modemRecords == nil {
 
       gaps.append(.listingIncomplete)
 
@@ -174,8 +176,16 @@ extension SceneListing {
   }
 
   /// Whether nothing but the device is in a group of the modem's: the modem's records of the group name only the device, and
-  /// no half of a link in the group is held by or names another device.
-  private func isAlone(_ device: InsteonAddress, in group: UInt8, modemRecords: [BackupRecord], halfLinks: [AllLinkGroupReading.HalfLink]) -> Bool {
+  /// no half of a link in the group names another device or is held by another device. A record the device holds that
+  /// answers another device in the group, and not the modem, counts. Without the modem's records nothing is known, so the
+  /// answer is no.
+  private func isAlone(_ device: InsteonAddress, in group: UInt8, modem: InsteonAddress?, modemRecords: [BackupRecord]?, halfLinks: [AllLinkGroupReading.HalfLink]) -> Bool {
+
+    guard let modemRecords else {
+
+      return false
+
+    }
 
     if modemRecords.contains(where: { (record: BackupRecord) -> Bool in record.isInUse && record.group == group && record.address != device }) {
 
@@ -195,7 +205,15 @@ extension SceneListing {
       case .modem:
         return half.record.address != device
       case let .device(holder):
-        return holder != device
+        guard holder == device else {
+
+          return true
+
+        }
+
+        // The device's own responder record that answers a device other than the modem.
+        return !half.record.flags.contains(.controller) && half.record.address != modem
+
       }
 
     }

@@ -203,6 +203,24 @@ struct LinkRemovalScenesTests {
     #expect(plan.scenes == [LinkPlanScene(number: 4, role: .member, controlledBy: .modem, isRemoved: false)])
   }
 
+  @Test func changesThePlanIdWhenARecordThatFlipsAGroupBetweenTheHubLinkAndASceneChanges() async throws {
+    let catalog = Self.catalog(controllerGroup: 4)
+    let alone = try await read(await modem(linkGroup: 4), catalog: catalog)
+    let shared = await modem(linkGroup: 4)
+    await shared.setModemRecords(await shared.modemRecords + [controller(4, naming: porch)])
+    await shared.setDatabase([0x0FFF: responder(0, naming: modemAddress), 0x0FF7: responder(4, naming: modemAddress)], of: porch)
+    let sharedService = try await read(shared, catalog: catalog)
+
+    let first = try await alone.planLink(remove(cascade: true)).plan
+    let second = try await sharedService.planLink(remove(cascade: true)).plan
+
+    // The group is the lamp's own link in the first and a scene in the second, and the plan ids differ.
+    #expect(first.scenes.isEmpty)
+    #expect(second.scenes.count == 1)
+    #expect(first.id != nil && second.id != nil)
+    #expect(first.id != second.id)
+  }
+
   @Test func refusesADeviceTheCatalogDoesNotDescribeForEveryGroupTheModemControlsAndSaysItMayBeItsOwnLink() async throws {
     let memory = await modem(scenes: [3])
     let service = try await read(memory)
