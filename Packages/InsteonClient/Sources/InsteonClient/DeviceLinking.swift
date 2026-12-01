@@ -24,10 +24,13 @@ public protocol DeviceLinking: Sendable {
   /// - Parameters:
   ///   - planId: The plan's identifier, from ``DeviceLinkPlan/id``.
   ///   - consent: What the person agreed to, from ``DeviceLinkPlan/consent``.
-  ///   - idempotencyKey: A token that makes a repeat of the same apply return the recorded answer and write nothing,
-  ///     or `nil` to use the key of this attempt. One key is made for a plan and its consent and kept while the answer is
-  ///     lost, so asking again with `nil` carries the same key. Once an answer settles the attempt, asking again is
-  ///     another attempt, which the service refuses as already applied.
+  ///   - idempotencyKey: A token of the caller's own, or `nil` to use the key of this attempt. A repeat with the key of an
+  ///     apply that was answered returns that answer. A repeat after a lost answer asks the service again with the same
+  ///     key, and the service replays the answer it recorded or refuses a plan it closed as `planAlreadyApplied`; it
+  ///     never writes twice. A caller's key is kept nowhere by the client: asking again is the caller's to do with the
+  ///     same key. With `nil`, one key is made for a plan and its consent and kept while the answer is lost, so asking
+  ///     again carries the same key. Once an answer settles the attempt, asking again is another attempt, which the
+  ///     service refuses as already applied.
   func applyLink(planId: String, consent: DeviceLinkConsent, idempotencyKey: String?) async throws -> DeviceLinkOutcome
 
 }
@@ -50,7 +53,7 @@ extension ClientConnection: DeviceLinking {}
 public struct ServiceLinks<Service: LinkManaging>: DeviceLinking {
 
   private let service: Service
-  private let applied = AppliedPlans<DeviceLinkOutcome>(remembersUnknown: false)
+  private let applied = AppliedPlans<DeviceLinkOutcome>(remembersUnknown: false, isLost: AttemptKeys.isLost)
   private let attempts = AttemptKeys()
 
   /// Creates the adapter.
@@ -65,8 +68,17 @@ public struct ServiceLinks<Service: LinkManaging>: DeviceLinking {
     return Self.plan(try await service.planLink(change))
   }
 
-  /// Writes a plan once. A repeat with the same key replays the answer recorded for it and writes nothing, as the
-  /// service's HTTP route does; a refusal that wrote nothing is not recorded.
+  /// Writes a plan. The service closes a plan once any step was tried, so asking again for a plan that was applied,
+  /// with any key, is refused as `ServiceControlError.planAlreadyApplied` and writes nothing: a repeat is never written
+  /// twice.
+  ///
+  /// - A repeat with the key of an apply that was answered returns that answer.
+  /// - A call that arrives while another call with its key is running waits and shares its answer. If that call failed
+  ///   after it may have written, or the modem went away, the waiter is told ``ConnectionError/outcomeUnknown(sent:)``.
+  /// - An apply that failed after it may have written, or was canceled, is not recorded, with a key of the caller's or
+  ///   with none. Asking again, with the same key, asks the service again, which refuses a plan it closed and applies
+  ///   one it never wrote for.
+  /// - A refusal that wrote nothing is not recorded either.
   ///
   /// - Throws: ``ConnectionError/idempotencyKeyReused`` for a key already used for another apply, and
   ///   `ServiceControlError.unknownPlan` for a plan identifier that was never issued, before anything is asked.

@@ -18,8 +18,13 @@ actor AppliedPlans<Outcome: Sendable> {
   /// freed, and a repeat asks the service, which reports or applies.
   private let remembersUnknown: Bool
 
-  init(remembersUnknown: Bool = true) {
+  /// Whether a failure may have followed a write. One that may not is a refusal: it frees the key and its waiters are
+  /// told the same refusal. Any other failure is lost: its waiters are told the outcome is unknown.
+  private let isLost: @Sendable (any Error) -> Bool
+
+  init(remembersUnknown: Bool = true, isLost: @escaping @Sendable (any Error) -> Bool = { !($0 is ServiceControlError) }) {
     self.remembersUnknown = remembersUnknown
+    self.isLost = isLost
   }
 
   private var entries: [(key: String, question: String, state: State)] = []
@@ -52,11 +57,12 @@ actor AppliedPlans<Outcome: Sendable> {
       let outcome = try await write()
       finish(key, .done(outcome), result: .success(outcome))
       return outcome
-    } catch let refusal as ServiceControlError {
-      // Refused before the first write: nothing happened, so the key is free again.
-      finish(key, nil, result: .failure(refusal))
-      throw refusal
     } catch {
+      guard isLost(error) else {
+        // Refused before the first write: nothing happened, so the key is free again.
+        finish(key, nil, result: .failure(error))
+        throw error
+      }
       finish(key, remembersUnknown ? .unknown : nil, result: .failure(ConnectionError.outcomeUnknown(sent: true)))
       throw error
     }

@@ -44,6 +44,19 @@ private actor FakeLinkService: LinkManaging {
 
 private struct Lost: Error {}
 
+/// The real service, whose answer is lost after it wrote: the apply is made, then the call fails as a lost one does.
+private struct LosingLinks: LinkManaging {
+  let service: InsteonService
+  let loss: any Error
+
+  func planLink(_ change: LinkChange) async throws -> LinkPlanReceipt { try await service.planLink(change) }
+
+  func applyLink(planId: String, consent: DatabaseLinkConsent) async throws -> LinkApplication {
+    _ = try await service.applyLink(planId: planId, consent: consent)
+    throw loss
+  }
+}
+
 @Suite("A service's linking gives the client's shapes", .timeLimit(.minutes(1)))
 struct ServiceLinksTests {
   private func readyLinks() async throws -> (ServiceLinks<InsteonService>, InsteonService) {
@@ -305,5 +318,73 @@ struct ServiceLinksTests {
     }
 
     #expect(await service.applyCount == 2)
+  }
+
+  // MARK: A lost apply against the real service
+
+  @Test(arguments: [0, 1]) func aLostApplyAskedAgainIsRefusedByTheRealServiceAndNothingIsWrittenTwice(which: Int) async throws {
+    let service = DemoNetwork.make()
+    _ = try await service.refreshScenes()
+    let plan = try await ServiceLinks(service).planLink(action: .remove, device: DemoNetwork.lamp)
+    let id = try #require(plan.id)
+    let consent = try #require(plan.consent)
+    let losing = ServiceLinks(LosingLinks(service: service, loss: which == 0 ? Lost() : CancellationError()))
+
+    if which == 0 {
+      await #expect(throws: Lost.self) { _ = try await losing.applyLink(planId: id, consent: consent, idempotencyKey: nil) }
+    } else {
+      await #expect(throws: CancellationError.self) { _ = try await losing.applyLink(planId: id, consent: consent, idempotencyKey: nil) }
+    }
+    let written = await service.scenes().scenes.flatMap(\.members).map(\.address)
+    #expect(!written.contains(DemoNetwork.lamp), "the first apply wrote")
+
+    for key in [nil, "apply-1"] as [String?] {
+      await #expect(throws: ServiceControlError.planAlreadyApplied) { _ = try await losing.applyLink(planId: id, consent: consent, idempotencyKey: key) }
+    }
+
+    #expect(await service.scenes().scenes.flatMap(\.members).map(\.address) == written, "a repeat wrote nothing")
+  }
+
+  // MARK: What a waiter and a retry are told
+
+  @Test func aWaiterOfAnApplyThatWasLostIsToldTheOutcomeIsUnknownAndItsRetryAsksTheServiceAgain() async throws {
+    let application = try await application([.written, .written])
+    let service = FakeLinkService()
+    await service.failApply(with: Lost())
+    await service.holdApply()
+    let links = ServiceLinks(service)
+    let consent = consent(application)
+
+    let first = Task { try await links.applyLink(planId: application.planId, consent: consent, idempotencyKey: "apply-1") }
+    await service.waitUntilHeld()
+    let second = Task { try await links.applyLink(planId: application.planId, consent: consent, idempotencyKey: "apply-1") }
+    while await links.waitingApplies < 1 { await Task.yield() }
+    await service.letGo()
+
+    await #expect(throws: Lost.self) { _ = try await first.value }
+    await #expect(throws: ConnectionError.outcomeUnknown(sent: true)) { _ = try await second.value }
+    #expect(await service.applyCount == 1)
+
+    await service.failApply(with: ServiceControlError.planAlreadyApplied)
+    await #expect(throws: ServiceControlError.planAlreadyApplied) { _ = try await links.applyLink(planId: application.planId, consent: consent, idempotencyKey: "apply-1") }
+    #expect(await service.applyCount == 2, "a retry asks the service again, which refuses")
+  }
+
+  @Test func aModemThatWentAwayIsLostInBothLayersSoAWaiterIsToldTheOutcomeIsUnknown() async throws {
+    let application = try await application([.written, .written])
+    let service = FakeLinkService()
+    await service.failApply(with: ServiceControlError.modemUnavailable(.connecting))
+    await service.holdApply()
+    let links = ServiceLinks(service)
+    let consent = consent(application)
+
+    let first = Task { try await links.applyLink(planId: application.planId, consent: consent, idempotencyKey: "apply-1") }
+    await service.waitUntilHeld()
+    let second = Task { try await links.applyLink(planId: application.planId, consent: consent, idempotencyKey: "apply-1") }
+    while await links.waitingApplies < 1 { await Task.yield() }
+    await service.letGo()
+
+    await #expect(throws: ServiceControlError.modemUnavailable(.connecting)) { _ = try await first.value }
+    await #expect(throws: ConnectionError.outcomeUnknown(sent: true)) { _ = try await second.value }
   }
 }

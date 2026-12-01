@@ -100,4 +100,38 @@ struct AttemptKeysTests {
     #expect(seen[0] == seen[1] && seen[1] == seen[2], "callers of one attempt share its key while one still holds it")
     #expect(seen[3] != seen[0], "once no caller holds an answered attempt, the next ask is another attempt")
   }
+
+  @Test func anAnswerFromOneCallerSettlesTheAttemptEvenWhenAnotherCallerLostItsAnswer() async throws {
+    let attempts = AttemptKeys()
+    let keys = Keys()
+    let started = Gate()
+    let gate = Gate()
+    let held = Task { try await attempts.run(attempt: "a") { key in await keys.add(key); await started.release(); await gate.wait(); throw Lost() } as Int }
+    await started.wait()
+
+    _ = try await attempts.run(attempt: "a") { key in await keys.add(key); return 1 }
+    await gate.release()
+    _ = try? await held.value
+    _ = try await attempts.run(attempt: "a") { key in await keys.add(key); return 1 }
+
+    let seen = await keys.seen
+    #expect(seen.count == 3 && seen[0] == seen[1] && seen[2] != seen[0], "the answer settled the attempt, so its key is freed")
+  }
+
+  @Test func aCallerThatLostItsAnswerBeforeAnotherGotOneDoesNotKeepAStaleKey() async throws {
+    let attempts = AttemptKeys()
+    let keys = Keys()
+    let started = Gate()
+    let gate = Gate()
+    let held = Task { try await attempts.run(attempt: "a") { key in await keys.add(key); await started.release(); await gate.wait(); return 1 } }
+    await started.wait()
+
+    await #expect(throws: Lost.self) { try await attempts.run(attempt: "a") { key in await keys.add(key); throw Lost() } }
+    await gate.release()
+    _ = try await held.value
+    _ = try await attempts.run(attempt: "a") { key in await keys.add(key); return 1 }
+
+    let seen = await keys.seen
+    #expect(seen.count == 3 && seen[2] != seen[0])
+  }
 }

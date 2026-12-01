@@ -18,6 +18,7 @@ actor AttemptKeys {
     let key: String
     var holders: Int
     var isLost: Bool
+    var isSettled: Bool
   }
 
   private var entries: [Entry] = []
@@ -45,12 +46,12 @@ actor AttemptKeys {
   private func begin(_ attempt: String) -> String {
     if let index = entries.firstIndex(where: { $0.attempt == attempt }) {
       // An attempt kept for a lost answer starts a new round when it is asked again.
-      if entries[index].holders == 0 { entries[index].isLost = false }
+      if entries[index].holders == 0 { entries[index].isLost = false; entries[index].isSettled = false }
       entries[index].holders += 1
       return entries[index].key
     }
     let key = UUID().uuidString
-    entries.append(Entry(attempt: attempt, key: key, holders: 1, isLost: false))
+    entries.append(Entry(attempt: attempt, key: key, holders: 1, isLost: false, isSettled: false))
     if entries.count > Self.capacity, let oldest = entries.firstIndex(where: { $0.holders == 0 }) { entries.remove(at: oldest) }
     return key
   }
@@ -58,7 +59,14 @@ actor AttemptKeys {
   private func end(_ attempt: String, isLost: Bool) {
     guard let index = entries.firstIndex(where: { $0.attempt == attempt }) else { return }
     entries[index].holders -= 1
-    if isLost { entries[index].isLost = true }
+    // An answer settles the attempt, whether it came before or after another caller lost its own: the service holds the
+    // answer under the key, so there is nothing left to ask again.
+    if !isLost {
+      entries[index].isSettled = true
+      entries[index].isLost = false
+    } else if !entries[index].isSettled {
+      entries[index].isLost = true
+    }
     if entries[index].holders == 0, !entries[index].isLost { entries.remove(at: index) }
   }
 
