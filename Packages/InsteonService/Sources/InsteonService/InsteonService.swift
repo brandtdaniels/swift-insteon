@@ -659,7 +659,8 @@ public actor InsteonService: InsteonServiceAPI {
   /// Whether a failure after the write was attempted leaves it unknown that it went out: not the modem's or the device's
   /// own refusal, which changed nothing. A failure before the write was attempted is never asked.
   private static func mayHaveReachedTheDevice(_ error: any Error) -> Bool {
-    if error is ServiceControlError || error is DeviceControlError || error is DeviceSettingError { return false }
+    // A refusal of the send path is local: nothing left.
+    if error is ServiceControlError || error is DeviceControlError || error is DeviceSettingError || error is SendRefusal { return false }
     if case ModemError.rejected = error { return false }
     if case ModemError.deviceRejected = error { return false }
     return true

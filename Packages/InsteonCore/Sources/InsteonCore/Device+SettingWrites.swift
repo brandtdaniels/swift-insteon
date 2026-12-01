@@ -124,13 +124,17 @@ extension Device {
   /// Sends Set Operating Flags with a cmd2 as the device takes it: extended with a checksum
   /// for i2CS, extended with the command repeated when the `extendedWhen` flag is set, and
   /// standard otherwise.
+  ///
+  /// `beforeSending` is called just before the request that carries the command is handed to the send path, once the
+  /// engine and any guarding flag are read. It does not say the message left: the send path can still refuse it, the
+  /// request can fail before it is transmitted (the modem busy or not connected), or the task can be canceled.
   func sendSetOperatingFlags(
     _ command2: UInt8,
     extendedWhen: SettingName?,
     description: DeviceDescription,
     commands: CommandSet,
     purpose: SendPurpose,
-    beforeSending: @Sendable () async -> Void = {}
+    beforeSending: @Sendable () async -> Void
   ) async throws {
 
     let command = StandardDirectCommand.setOperatingFlags(flag: command2)

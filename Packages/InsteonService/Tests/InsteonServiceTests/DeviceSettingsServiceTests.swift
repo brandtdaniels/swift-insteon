@@ -359,6 +359,40 @@ struct DeviceSettingsServiceTests {
     try await expectOnlyTheEventOfAConfirmedWrite(events, service: service)
   }
 
+  @Test func aLocalRefusalOfTheSendIsNotAWriteThatMayHaveLanded() async throws {
+    let modem = await modem(flags: 0x08)
+    let service = service(modem)
+    let events = await service.events()
+    // The send path refuses the message after the write was about to be sent: nothing left.
+    await modem.setBeforeOperation { operation in
+      if case let .standardRequest(message) = operation, message.command.command1 == 0x20 { throw SendRefusal.writesGuardedFlags(label: "Seal") }
+    }
+
+    await #expect(throws: SendRefusal.self) { try await service.writeDeviceSetting(request("glow", "on")) }
+
+    await modem.setBeforeOperation(nil)
+    #expect(await service.health().lastHardwareExchange == nil)
+    try await expectOnlyTheEventOfAConfirmedWrite(events, service: service)
+  }
+
+  @Test func theServiceHoldsNoSettingsSoAReadAfterAnUnknownOutcomeAsksTheDeviceAgain() async throws {
+    let modem = await modem(flags: 0x08)
+    let service = service(modem)
+    await modem.setBeforeOperation { operation in
+      if case let .standardRequest(message) = operation, message.command.command1 == 0x20 { throw ModemError.connectionClosed }
+    }
+    await #expect(throws: ModemError.connectionClosed) { try await service.writeDeviceSetting(request("glow", "on")) }
+    await modem.setBeforeOperation(nil)
+    // The write landed after all, which the failed read-back could not say.
+    await modem.setOperatingFlags(0x0A, of: lamp)
+    let readsBefore = await modem.linkingSteps.count
+
+    let settings = try await service.deviceSettings(of: lamp)
+
+    #expect(settings.entries.first { $0.setting.key == "glow" }?.text == "on")
+    #expect(await modem.linkingSteps.count > readsBefore)
+  }
+
   @Test func aCanceledWriteIsAlsoOfUnknownOutcome() async throws {
     let modem = await modem(flags: 0x08)
     let service = service(modem)

@@ -137,9 +137,12 @@ extension Device {
   ///   - text: The value, such as `"on"`, `"0.5 s"`, `"50%"` or `"0x1C"`.
   ///   - button: The button or group, for a setting that's per button, or `nil` for button 1.
   ///     Defaults to `nil`.
-  ///   - beforeSending: Called once, just before the message that writes the setting is sent, after every refusal
-  ///     and every read that comes before it. An error thrown before it is called means nothing was written; an error
-  ///     thrown after it may mean the write reached the device. Defaults to doing nothing.
+  ///   - beforeSending: Called once, just before the message that writes the setting is handed to the send path, after
+  ///     every refusal this method makes and every read that comes before it. An error thrown before it is called means
+  ///     nothing was written. An error thrown after it does not prove the message left: the send path can still refuse
+  ///     it (a ``SendRefusal``), the request can fail before it is transmitted (the modem busy or not connected), or
+  ///     the task can be canceled. Treat such an error as a write that may have landed unless it is one of those
+  ///     refusals. Defaults to doing nothing.
   /// - Returns: The value before and after, and the other settings the write changed. A
   ///   change the device didn't report afterward isn't confirmed, and its other settings
   ///   aren't compared.

@@ -681,6 +681,39 @@ struct DeviceTests {
 
   }
 
+  @Test(.timeLimit(.minutes(1))) func saysTheDeviceAnsweredWhenOnlyItsFlagRepliesOrOnlyItsValueRepliesCame() async throws {
+
+    // Each kind of request in turn is unanswered, as a device that doesn't answer it does.
+    for unanswered in ["1F", "2E"] {
+
+      let modem = SettingsModem(device: ControlExample.dimmer, flags: 0x02, values: [7: 0x1C, 8: 0xFF])
+      await modem.setBeforeSending { (sent: String) throws -> Void in
+
+        if sent.hasPrefix(unanswered) {
+
+          throw ModemError.deviceTimedOut(ControlExample.dimmer)
+
+        }
+
+      }
+
+      let reading: DeviceSettingsReading = try await self.network(modem).device(ControlExample.dimmer).readSettings()
+
+      #expect(reading.deviceAnswered, "only \(unanswered) went unanswered")
+      #expect(unanswered == "1F" ? reading.operatingFlags.isEmpty : reading.values.isEmpty)
+
+    }
+
+    // Neither answered.
+    let modem = SettingsModem(device: ControlExample.dimmer, flags: 0x02, values: [7: 0x1C, 8: 0xFF])
+    await modem.setBeforeSending { (_: String) throws -> Void in throw ModemError.deviceTimedOut(ControlExample.dimmer) }
+    let silent: DeviceSettingsReading = try await self.network(modem).device(ControlExample.dimmer).readSettings()
+
+    #expect(silent.deviceAnswered == false)
+    #expect(silent.entries.allSatisfy { (entry: DeviceSettingsReading.Entry) -> Bool in entry.raw == nil })
+
+  }
+
   @Test(.timeLimit(.minutes(1))) func callsBeforeSendingOnceJustBeforeAFlagIsWritten() async throws {
 
     let modem = SettingsModem(device: ControlExample.buttons, flags: 0x02, values: [:])
