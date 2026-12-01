@@ -174,6 +174,24 @@ struct HubProServiceTests {
     }
   }
 
+  @Test func refusesToReadOrWriteASettingBecauseAHubProGivesOutNoSettingsAndSendsNothing() async throws {
+    let unit = Unit()
+    let service = service(unit)
+    try await running(service) { events in
+      _ = try await next(events) { $0 == .modemReconnected }
+      let before = await unit.routes.sent.count
+      await #expect(throws: ServiceControlError.settingsUnavailable) {
+        try await service.deviceSettings(of: address)
+      }
+      await #expect(throws: ServiceControlError.settingsUnavailable) {
+        try await service.writeDeviceSetting(DeviceSettingRequest(address: address, key: "rampRate", value: "0.5 s"))
+      }
+      #expect(await unit.routes.sent.count == before)
+      // The gate is free again.
+      #expect(try await service.execute(ServiceCommand(address: address, action: .status)).outcome == .read)
+    }
+  }
+
   @Test func refusesToApplyALinkPlanBecauseAHubProTakesNoDatabaseWriteAndSendsNothing() async throws {
     let unit = Unit()
     let service = service(unit)

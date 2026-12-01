@@ -509,7 +509,7 @@ public protocol LinkManaging: Sendable {
 
 /// The cohesive API consumed by an adapter that needs queries, commands, events and health.
 /// A single instance supplies all four roles, preventing mismatched device networks.
-public protocol InsteonServiceAPI: DeviceQuerying, DeviceCommanding, DeviceEventSource, HealthReporting, NotificationRuleManaging, ScheduleManaging, NetworkBackupProviding, SceneProviding, LinkManaging {}
+public protocol InsteonServiceAPI: DeviceQuerying, DeviceCommanding, DeviceEventSource, HealthReporting, NotificationRuleManaging, ScheduleManaging, NetworkBackupProviding, SceneProviding, LinkManaging, DeviceSettingsManaging {}
 
 /// A refused operation, independent of HTTP status codes or display wording.
 public enum ServiceControlError: Error, Equatable {
@@ -553,6 +553,15 @@ public enum ServiceControlError: Error, Equatable {
   case consentMismatch
   /// A device didn't answer the read of the slot the first step writes, so nothing was written. The plan stays usable.
   case deviceNotAnswering
+  /// The network gives out no device settings, as a Hub Pro's gives none. Nothing was sent.
+  case settingsUnavailable
+  /// The Insteon device catalog lists no such setting for the device. Nothing was sent.
+  case unknownSetting
+  /// The catalog lists the setting but gives no way to write it, or keeps it as it is because a wrong value can cut the
+  /// device off from the modem. Nothing was sent.
+  case settingNotWritable
+  /// The device's setting does not take that value, or that button. Nothing was sent.
+  case settingValueRefused
 }
 
 /// A service runtime failure, independent of its host.
@@ -598,6 +607,9 @@ public enum ServiceEvent: Equatable, Sendable {
   /// The ALL-Link records of a device's links changed, or may have: a link plan was applied, in whole or in part.
   /// Numbered and retained like every other event.
   case linkChanged(LinkChanged)
+  /// One of a device's settings was written, and the write came to something a client should read again, whether it
+  /// was confirmed or not. Numbered and retained like every other event.
+  case settingChanged(SettingChanged)
 
   init?(_ event: DeviceMonitorEvent) {
     switch event {

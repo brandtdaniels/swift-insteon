@@ -72,6 +72,21 @@ public protocol ServedNetwork: Sendable {
   /// sends nothing.
   var servesDatabases: Bool { get }
 
+  /// Whether the network gives out device settings: a modem's does, a Hub Pro's doesn't. It sends nothing.
+  var servesSettings: Bool { get }
+
+  /// Reads a device's settings the catalog describes from the device.
+  ///
+  /// - Throws: ``ServiceControlError/settingsUnavailable`` for a network that gives out none, ``DeviceSettingError``
+  ///   when the settings aren't known, and the modem's error.
+  func readSettings(of address: InsteonAddress) async throws -> DeviceSettingsReading
+
+  /// Writes one of a device's settings and reads it back. See `Device.writeSetting(_:to:button:)`.
+  ///
+  /// - Throws: ``ServiceControlError/settingsUnavailable`` for a network that gives out none, ``DeviceSettingError``
+  ///   for a setting or value the device doesn't take, and the modem's error.
+  func writeSetting(of address: InsteonAddress, key: String, to text: String, button: Int?) async throws -> DeviceSettingChange
+
   /// The local time the Hub reported when the connection opened, as it wrote it, or `nil` for a
   /// connection that doesn't report one. Reading it changes nothing on the Hub.
   func reportedLocalTime() async -> String?
@@ -106,6 +121,16 @@ struct ModemServedNetwork: ServedNetwork {
   let network: DeviceNetwork
 
   var servesDatabases: Bool { true }
+
+  var servesSettings: Bool { true }
+
+  func readSettings(of address: InsteonAddress) async throws -> DeviceSettingsReading {
+    try await network.device(address).readSettings()
+  }
+
+  func writeSetting(of address: InsteonAddress, key: String, to text: String, button: Int?) async throws -> DeviceSettingChange {
+    try await network.device(address).writeSetting(key, to: text, button: button)
+  }
 
   func snapshot() async -> NetworkSnapshot { await network.snapshot() }
 
@@ -204,6 +229,12 @@ struct ModemServedNetwork: ServedNetwork {
 struct HubProServedNetwork: ServedNetwork {
 
   var servesDatabases: Bool { false }
+
+  var servesSettings: Bool { false }
+
+  func readSettings(of address: InsteonAddress) async throws -> DeviceSettingsReading { throw ServiceControlError.settingsUnavailable }
+
+  func writeSetting(of address: InsteonAddress, key: String, to text: String, button: Int?) async throws -> DeviceSettingChange { throw ServiceControlError.settingsUnavailable }
 
   let network: HubProNetwork
 

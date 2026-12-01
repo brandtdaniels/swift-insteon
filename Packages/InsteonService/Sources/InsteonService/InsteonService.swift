@@ -581,6 +581,65 @@ public actor InsteonService: InsteonServiceAPI {
     return receipt
   }
 
+  // MARK: Device settings
+
+  public func deviceSettings(of address: InsteonAddress) async throws -> DeviceSettingsListing {
+    guard !busy else { throw ServiceControlError.busy }
+    busy = true
+    defer { busy = false }
+    let network = network
+    guard Self.addresses(in: await network.snapshot()).contains(address) else { throw ServiceControlError.unknownDevice }
+    guard network.servesSettings else { throw ServiceControlError.settingsUnavailable }
+    if case let .unavailable(cause) = connection { throw ServiceControlError.modemUnavailable(cause) }
+    let listing: DeviceSettingsListing
+    do {
+      let reading = try await network.readSettings(of: address)
+      listing = DeviceSettingsListing(address: address, productName: reading.productName, entries: reading.entries)
+    } catch let DeviceSettingError.settingsAbsent(product) {
+      // The catalog knows the product and describes no setting for it, which is an answer.
+      listing = DeviceSettingsListing(address: address, productName: product, entries: [])
+    } catch {
+      throw Self.refusal(of: error)
+    }
+    lastExchange = now()
+    _ = await persist()
+    return listing
+  }
+
+  public func writeDeviceSetting(_ request: DeviceSettingRequest) async throws -> DeviceSettingReceipt {
+    guard !busy else { throw ServiceControlError.busy }
+    busy = true
+    defer { busy = false }
+    let network = network
+    guard Self.addresses(in: await network.snapshot()).contains(request.address) else { throw ServiceControlError.unknownDevice }
+    guard network.servesSettings else { throw ServiceControlError.settingsUnavailable }
+    if case let .unavailable(cause) = connection { throw ServiceControlError.modemUnavailable(cause) }
+    var receipt: DeviceSettingReceipt
+    do {
+      let change = try await network.writeSetting(of: request.address, key: request.key, to: request.value, button: request.button)
+      let others = change.changedSettings.map { DeviceSettingReceipt.AlsoChanged(key: $0.setting.key, label: $0.setting.label, button: $0.button, before: $0.before, after: $0.after) }
+      receipt = DeviceSettingReceipt(address: request.address, key: request.key, button: request.button, outcome: change.isConfirmed ? .applied : .appliedUnverified, before: change.before, requested: change.requested, reported: change.after, alsoChanged: others)
+    } catch let DeviceSettingError.notChanged(_, requested, reported) {
+      // The device answered, with another value: that is the result, not a failure to report.
+      receipt = DeviceSettingReceipt(address: request.address, key: request.key, button: request.button, outcome: .notChanged, before: nil, requested: requested, reported: reported)
+    } catch {
+      throw Self.refusal(of: error)
+    }
+    lastExchange = now()
+    receipt = DeviceSettingReceipt(address: receipt.address, key: receipt.key, button: receipt.button, outcome: receipt.outcome, before: receipt.before, requested: receipt.requested, reported: receipt.reported, alsoChanged: receipt.alsoChanged, persistence: await persist())
+    // No suspension between publishing and releasing admission in defer, as for a device command.
+    publish(.settingChanged(SettingChanged(device: request.address, key: request.key, button: request.button, source: .api, outcome: receipt.outcome, firedAt: now())))
+    return receipt
+  }
+
+  /// What the service throws for an error the settings code threw: a refusal the catalog or the value caused becomes the
+  /// service's own, and anything else, such as the modem's error, passes through.
+  private static func refusal(of error: any Error) -> any Error {
+    if let error = error as? DeviceSettingError, let refusal = error.serviceError { return refusal }
+    if case DeviceControlError.noSuchGroup = error { return ServiceControlError.settingValueRefused }
+    return error
+  }
+
   /// Saves a snapshot through the same admission gate as operations. Storage failure is data.
   public func checkpoint() async throws -> PersistenceOutcome {
     guard !busy else { throw ServiceControlError.busy }
