@@ -48,13 +48,15 @@ enum AppErrorText {
 
   /// The words for a connection error that says what became of a call, so a lost call is never told the service couldn't
   /// be reached, and one that may have changed something is never told nothing happened. Only a settings write says to
-  /// read the settings.
+  /// read the settings, and only a settings read, which changes nothing, is told to try again.
   private static func connectionMessage(for error: ConnectionError, during context: Context) -> String? {
     switch (error, context) {
     case (.outcomeUnknown(sent: true), .settingsWrite), (.interrupted, .settingsWrite): "The change may have been made. Read the settings again to see."
     case (.outcomeUnknown(sent: true), _): "The change may have been made. Check its current state before trying again."
     case (.outcomeUnknown(sent: false), _): "The service couldn't finish the request. Nothing was sent."
-    case (.interrupted, _): "The connection was lost. Try again."
+    case (.interrupted, .settingsRead): "The connection was lost. Try again."
+    // A command, a scene run or a link apply may already have taken effect when its connection was lost.
+    case (.interrupted, .general): "The connection was lost. The change may have been made. Check its current state before trying again."
     case (.invalidSetting, _): "The service doesn't take that setting change."
     case (.idempotencyKeyReused, .settingsWrite): "Read the settings and try again."
     case (.idempotencyKeyReused, _): "The service refused that request. Try again."

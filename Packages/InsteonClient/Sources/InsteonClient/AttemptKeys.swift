@@ -55,6 +55,9 @@ actor AttemptKeys {
   /// those lost at or before `mark`. A caller that read what the device holds has seen the truth as of its read, so the
   /// same write asked next is a new attempt; an answer lost while the read was in flight may have landed after the device
   /// was asked, so its key is kept.
+  ///
+  /// A write lost before the read began is safe to free: the service holds its one admission gate for a write, so a read
+  /// at the service cannot run until the write has finished or never started, and the read has seen what that write did.
   func forget(attemptsStartingWith prefix: String, lostThrough mark: Int) {
     entries.removeAll { $0.holders == 0 && $0.isLost && $0.lostAt <= mark && $0.attempt.hasPrefix(prefix) }
   }

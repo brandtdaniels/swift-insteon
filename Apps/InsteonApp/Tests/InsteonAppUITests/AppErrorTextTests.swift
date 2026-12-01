@@ -23,10 +23,12 @@ struct AppErrorTextTests {
     #expect(text != "The service couldn't be reached.")
   }
 
-  @Test func aLostConnectionInTheSharedMappingIsAskedAgainNotSaidToHaveChangedAnything() {
+  // A device command, a scene run or a link apply may already have taken effect when its connection was lost.
+  @Test func aLostConnectionInTheSharedMappingSaysTheChangeMayHaveBeenMadeAndNeverJustTryAgain() {
     let text = AppErrorText.message(for: ConnectionError.interrupted(path: "lan"))
 
-    #expect(text == "The connection was lost. Try again.")
+    #expect(text == "The connection was lost. The change may have been made. Check its current state before trying again.")
+    #expect(!text.lowercased().contains("setting"))
   }
 
   @Test func aSettingsReadThatLostItsConnectionIsNeverToldAChangeWasMade() {
