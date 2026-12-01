@@ -52,10 +52,11 @@ struct LinkApplyServiceTests {
     AllLinkRecord(flags: AllLinkRecordFlags(rawValue: flags), group: AllLinkGroupNumber(rawValue: group), address: address, data1: data[0], data2: data[1], data3: data[2])
   }
 
-  /// A modem and a lamp that hold a record of each other for group 3 only. The lamp holds a record of the modem, which an i2CS
+  /// A modem and a lamp, an i2CS device whose engine the modem is asked for, that hold a record of each other for group 3 only. The lamp holds a record of the modem, which an i2CS
   /// device needs to take a write, and its database has no free slot, so adding it moves the end first.
   private func modem() async -> InMemoryModem {
     let modem = InMemoryModem()
+    await modem.setEngine(.i2cs, of: lamp)
     await modem.setModemRecords([controller(3, naming: lamp)])
     await modem.setDatabase([0x0FFF: responder(3, naming: modemAddress, data: [0xFF, 0x1F, 0x01]), 0x0FF7: controller(1, naming: modemAddress)], of: lamp)
     return modem
@@ -64,6 +65,7 @@ struct LinkApplyServiceTests {
   /// A lamp linked as the catalog says, with a record of the modem for group 1 as well.
   private func linkedModem() async -> InMemoryModem {
     let modem = InMemoryModem()
+    await modem.setEngine(.i2cs, of: lamp)
     await modem.setModemRecords([controller(0, naming: lamp), responder(1, naming: lamp)])
     await modem.setDatabase([0x0FFF: responder(0, naming: modemAddress), 0x0FF7: controller(1, naming: modemAddress)], of: lamp)
     return modem
@@ -122,6 +124,8 @@ struct LinkApplyServiceTests {
     let (service, modem, plan, _) = try await planned()
     let lampReads = await modem.databaseReads[lamp] ?? 0
     let modemReads = await modem.modemDatabaseReads
+    // Refreshing the databases asked the lamp for its engine, which is a command sent before the apply.
+    let stepsBefore = await modem.linkingSteps.count
 
     _ = try await service.applyLink(planId: plan.id ?? "", consent: consent(plan))
 
@@ -129,11 +133,12 @@ struct LinkApplyServiceTests {
     #expect(await modem.modemDatabaseReads > modemReads)
     #expect(Set(await modem.writes.map(\.device)) == [lamp])
     #expect(await modem.groupCommands.isEmpty)
-    #expect(await modem.linkingSteps.isEmpty)
+    #expect(await modem.linkingSteps.count == stepsBefore)
   }
 
   @Test func comparesTheCacheToTheHardwareByTheLinkEachRecordHoldsNotByFlagBitsTheCacheCannotKnow() async throws {
     let memory = InMemoryModem()
+    await memory.setEngine(.i2cs, of: lamp)
     // The records carry flag bits a copy of a database rebuilds differently: the product bit is clear on the devices.
     await memory.setModemRecords([controller(3, naming: lamp, flags: 0xC2)])
     await memory.setDatabase([0x0FFF: responder(3, naming: modemAddress, data: [0xFF, 0x1F, 0x01], flags: 0x82), 0x0FF7: controller(1, naming: modemAddress, flags: 0xC2)], of: lamp)
