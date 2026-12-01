@@ -1,6 +1,6 @@
 # InsteonCLI
 
-`insteon`, a command for driving an Insteon Hub or modem, and its devices, from a terminal on your home network. It's built on InsteonCore, the one library in this package it depends on, which opens the Hub or modem, finds Hubs, keeps the devices it has identified, links them, and names products and events from the Insteon device catalog, with the package's lower-level libraries underneath.
+`insteon`, a command for driving an Insteon Hub or modem, and its devices, from a terminal on your local network. It's built on InsteonCore, the one library in this package it depends on, which opens the Hub or modem, finds Hubs, keeps the devices it has identified, links them, and names products and events from the Insteon device catalog, with the package's lower-level libraries underneath.
 
 ```sh
 swift run insteon --hub 192.168.1.20 info
@@ -55,7 +55,7 @@ A name with no file is an error that names the file the command looked for and t
 
 Each line is `KEY=VALUE`, optionally after `export`; lines starting with `#` are comments. A value can be wrapped in single or double quotes, and nothing in it is expanded. A variable set in the environment wins over the file.
 
-The command sends the Hub's user name and password only to an IPv4 address in `10.0.0.0/8`, `172.16.0.0/12` or `192.168.0.0/16`, where a Hub on a home network is, whether the address comes from `--hub` or `INSTEON_HUB_HOST`. A host name, an IPv6, loopback or link-local address, and a public address, such as a mistyped one, are refused before anything is sent, and there's no option to allow them. Through a VPN, give the Hub's address on the home network. Requests go to the Hub directly, never through a proxy, which would read the password. On Linux, where `http_proxy`, `HTTP_PROXY`, `all_proxy` or `ALL_PROXY` can name a proxy the command can't turn off, it refuses to connect unless `no_proxy` names the Hub's exact address, such as `no_proxy=192.168.1.20`; an address range there isn't read, and `*` counts only as the whole value.
+The command sends the Hub's user name and password only to an IPv4 address in `10.0.0.0/8`, `172.16.0.0/12` or `192.168.0.0/16`, where a Hub on a local network is, whether the address comes from `--hub` or `INSTEON_HUB_HOST`. A host name, an IPv6, loopback or link-local address, and a public address, such as a mistyped one, are refused before anything is sent, and there's no option to allow them. Through a VPN, give the Hub's address on the local network. Requests go to the Hub directly, never through a proxy, which would read the password. On Linux, where `http_proxy`, `HTTP_PROXY`, `all_proxy` or `ALL_PROXY` can name a proxy the command can't turn off, it refuses to connect unless `no_proxy` names the Hub's exact address, such as `no_proxy=192.168.1.20`; an address range there isn't read, and `*` counts only as the whole value.
 
 Before it connects, the command prints the Hub's address to standard error, as `Connecting to the Hub at HOST:PORT`, so you can see where the password is going.
 

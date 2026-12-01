@@ -3,7 +3,7 @@
 [![CI](https://github.com/brandtdaniels/swift-insteon/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/brandtdaniels/swift-insteon/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-Swift packages for working with [Insteon](https://www.insteon.com) home automation devices.
+Swift packages for working with [Insteon](https://www.insteon.com) devices, from a modem or Hub to a service and an app.
 
 | Library | Description |
 | --- | --- |
@@ -18,10 +18,32 @@ Swift packages for working with [Insteon](https://www.insteon.com) home automati
 | [InsteonDeviceCatalog](Packages/InsteonDeviceCatalog) | Look a device up in the [Insteon device catalog](https://github.com/brandtdaniels/insteon-device-catalog) by the category, subcategory and firmware version it reports, to find what it is and can do, such as its groups, what its group commands mean and its heartbeat interval, and read its messages as named events |
 | [InsteonNotifications](Packages/InsteonNotifications) | Let people know when their devices do something they care about, such as a leak sensor turning wet, a door opening or a sensor going quiet |
 | [InsteonNetworking](Packages/InsteonNetworking) | The `HTTPClient` abstraction the Insteon clients send requests through |
+| [InsteonService](Packages/InsteonService) | Serve one Insteon network: device queries and commands, monitoring, scenes, planning and applying device links and settings, schedules, notification rules, events and snapshots, behind one admission gate, with no HTTP in it |
+| [InsteonServer](Packages/InsteonServer) | An optional HTTP/JSON API and browser pages for one InsteonService, with paired clients, scopes, server-sent events and a generated OpenAPI description; its own package, so its HTTP dependencies stay out of the libraries |
+| [InsteonClient](Packages/InsteonClient) | One connection from an app to a service, over the local network or a remote route, with pairings, events that resume after a lost path, scenes, and device links planned then applied |
+| [InsteonDemo](Packages/InsteonDemo) | A made-up Insteon network with invented devices and scenes, for an app to run on with no Hub |
 
 The package also has a command, [`insteon`](Packages/InsteonCLI), for driving a Hub or modem, and its devices, from a terminal: finding Hubs, reading ALL-Link databases, linking devices by their addresses or SET buttons, sending commands and watching events.
 
-For a persistent home service, [InsteonService](Packages/InsteonService) owns device operations, monitoring and snapshot policy. The optional [Swift server](Packages/InsteonServer) supplies authenticated HTTP and browser adapters at a chosen local or VPN interface. Remote clients connect to the service; the service talks to the Hub or serial modem. It uses no Insteon cloud subscription and supplies no VPN. HTTP framework and authentication dependencies stay in the optional package.
+The [InsteonApp](Apps/InsteonApp) package holds the screens shared by an iPhone, iPad and Mac app: devices, scenes and a scene's members. They call InsteonClient and the other libraries and present the results, and they run on InsteonDemo when no Hub is at hand.
+
+## The service and its clients
+
+One service serves one Insteon network, a Hub or modem and the devices linked to it. Run one for each network. [InsteonService](Packages/InsteonService) owns the device operations, monitoring, reconnection and snapshots. The optional [InsteonServer](Packages/InsteonServer) puts an authenticated HTTP/JSON API and browser pages in front of it, on an interface you choose, such as loopback behind a VPN's HTTPS proxy. Clients reach the service, and only the service talks to the Hub or modem. It needs no Insteon cloud subscription, and it supplies no VPN or public relay. Remote access is a route a client is paired with and a transport plugin supplies, such as the reference loopback transport; the service doesn't provide it.
+
+The HTTP/JSON API, whose routes table and OpenAPI description are in the [InsteonServer](Packages/InsteonServer) README, covers:
+
+- devices, with commands, status reads and a device's settings read and changed;
+- scenes: listing them, reading their ALL-Link databases from the hardware, running a scene, and changing its members;
+- device links: adding a device to the network or removing it, with its scenes if asked;
+- schedules, timers and notification rules, and server-sent events a client can resume;
+- clients and their scopes, paired with a QR code or a pairing document.
+
+Each write that changes a device's records goes in two steps. A client asks for a plan, which reads what is stored and says what would be written, with its warnings and refusals. The person consents to that plan, and the client applies it. The service reads the hardware again first, writes nothing if the plan is stale, and says whether the result was applied, applied but not verified, or incomplete.
+
+### What has been run on hardware
+
+Reading the Hub Pro's settings and devices, and running commands on them, has been run against a Hub Pro. It is read only here: adding, removing and updating haven't been run, and it gives out no ALL-Link databases, so scene and link writes refuse on it. Link and settings writes have been run on a bench Hub 2 with test devices, and a write the catalog doesn't confirm for a device is refused or marked unverified. Tests run against an in-memory modem. The server is a prototype for local and VPN testing, and the app has been run on the demo network; each needs a run on your own hardware before you rely on it unattended.
 
 InsteonScheduling and InsteonNotifications stand on their own: neither InsteonCore nor the `insteon` command uses them. They're kept for apps that want them. InsteonHubDiscovery reads a Hub Pro's settings with InsteonHubPro to recognize one. InsteonHubPro's adding, removing and updating follow the Hub Pro's local interface without having been run against a Hub Pro, so treat them as untested; nothing here calls them.
 
@@ -154,6 +176,9 @@ CI also runs these checks, each a subcommand of `repo-check`, the Swift package 
 - `repo-check device-conditionals`: no code outside the catalog's reader and the protocol package branches on a device's category, subcategory, product key, model number or engine, holds one as a literal, or enumerates device kinds; `Scripts/check-device-conditionals-allowlist.txt` lists the known lines and only shrinks, and `// device-neutral: REASON` excuses a line that is a sentinel or a protocol fact, each listed in `Scripts/check-device-conditionals-exemptions.txt`, which only shrinks too. An engine is a protocol fact in InsteonCore, InsteonLinking, InsteonModem, InsteonHubClient and InsteonHubPro, so `engine-literal` reads only the other packages.
 - `repo-check workflows`: the workflows pin each action to a commit and each image to a digest, and give each job a time limit.
 - `repo-check credentials`: no string in the sources interpolates a name or string literal whose words say it's a credential, such as `hub.password`, `bearerToken` or `"INSTEON_PASSWORD"`, and every interpolation closes on its line so the check can read it; `Scripts/check-credentials-allowlist.txt` lists the known ones, each with a reason, and only shrinks.
+- `repo-check terms`: names, spelling and the domain language of CONVENTIONS.md, in code, docs and comments.
+- `repo-check device-neutral`: InsteonCore, the command and their tests name no real product or operating flag.
+- `repo-check app-thin`: the app's sources import only the libraries and the frameworks that host an interface.
 - `repo-check public-api`: the names of InsteonCore's public declarations, with their argument labels, match `Scripts/insteoncore-public-api.txt`, so adding, removing or renaming part of the API front ends build on shows in review. It reads names, not whole signatures or conformances, so a change to a type or a conformance doesn't show. After a deliberate change, run `repo-check public-api --update` and commit the list with it.
 
 - `repo-check allowlist-growth`: on a pull request, no allow-list gains an entry compared with its base; it replaces the shell steps that did this.

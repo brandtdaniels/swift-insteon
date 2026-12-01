@@ -73,7 +73,7 @@ struct LinkPlanServiceTests {
   }
 
   private func add(_ device: InsteonAddress) -> LinkChange { LinkChange(action: .add, device: device, method: .database) }
-  private func remove(_ device: InsteonAddress) -> LinkChange { LinkChange(action: .remove, device: device, method: .database) }
+  private func remove(_ device: InsteonAddress, cascade: Bool = false) -> LinkChange { LinkChange(action: .remove, device: device, method: .database, cascade: cascade) }
 
   @Test func plansAnAddFromTheCachedDatabasesAndTheCatalogAndSendsNothing() async throws {
     let clock = WallClock("2026-11-30T10:00:00Z")
@@ -110,7 +110,8 @@ struct LinkPlanServiceTests {
     let service = service(await modem(linked: true), clock: clock)
     _ = try await service.refreshScenes()
 
-    let receipt = try await service.planLink(remove(lamp))
+    // The lamp is in scene 3, so the removal cascades.
+    let receipt = try await service.planLink(remove(lamp, cascade: true))
 
     // Every record of a link between the device and the modem goes, the group 3 scene's among them.
     let kinds = receipt.plan.steps.map(\.kind)
@@ -195,7 +196,7 @@ struct LinkPlanServiceTests {
     let unlinked = service(await modem(), clock: clock)
     _ = try await unlinked.refreshScenes()
     // The lamp holds no record of a link the catalog gives, but a plan to remove finds the records of the modem it has.
-    let gone = try await unlinked.planLink(remove(lamp))
+    let gone = try await unlinked.planLink(remove(lamp, cascade: true))
 
     #expect(gone.plan.steps.map(\.kind) == [.removeModemRecord, .removeDeviceRecord, .removeDeviceRecord])
   }

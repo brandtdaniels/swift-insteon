@@ -31,11 +31,58 @@ public struct LinkChange: Hashable, Sendable {
   /// How.
   public var method: Method
 
+  /// Whether a removal also takes the device out of the scenes the modem controls, in the same plan and with the
+  /// same consent. Without it, a removal of a device that is in scenes is refused and lists them. It changes
+  /// nothing for an addition, or for a removal of a device that is in no scene.
+  public var cascade: Bool
+
   /// Creates a change.
-  public init(action: Action, device: InsteonAddress, method: Method) {
+  public init(action: Action, device: InsteonAddress, method: Method, cascade: Bool = false) {
     self.action = action
     self.device = device
     self.method = method
+    self.cascade = cascade
+  }
+}
+
+/// A scene a device is in, as a removal's plan reports it: the scene's number and what the plan does about it, and
+/// never an address.
+public struct LinkPlanScene: Hashable, Sendable {
+
+  /// What the device is in the scene.
+  public enum Role: String, Hashable, Sendable, CaseIterable {
+    /// The device answers the scene.
+    case member
+    /// The device starts the scene, and other devices answer it.
+    case source
+  }
+
+  /// Who controls the scene.
+  public enum Controller: String, Hashable, Sendable, CaseIterable {
+    /// The modem controls it, so the service can change its members.
+    case modem
+    /// A device controls it, so the service can read it and can't change it.
+    case device
+  }
+
+  /// The scene's ALL-Link group, from 1 through 254.
+  public var number: UInt8
+
+  /// What the device is in the scene.
+  public var role: Role
+
+  /// Who controls the scene.
+  public var controlledBy: Controller
+
+  /// Whether the plan removes the device from the scene: the removal cascades and the modem controls the scene.
+  public var isRemoved: Bool
+
+  /// Creates a scene.
+  public init(number: UInt8, role: Role, controlledBy: Controller, isRemoved: Bool) {
+    self.number = number
+    self.role = role
+    self.controlledBy = controlledBy
+    self.isRemoved = isRemoved
   }
 }
 
@@ -120,6 +167,25 @@ public struct LinkPlanFinding: Hashable, Sendable {
     case wouldOverwriteRecord
     /// A database changed since the plan was made.
     case changedSincePlanned
+    /// The device is still in scenes, and the request didn't ask to remove it from them. Nothing is planned: ask again
+    /// with `cascade`, or take the device out of the scenes first. ``LinkPlan/scenes`` lists them.
+    case deviceInScenes
+    /// The removal of the device from a scene the modem controls was refused, so the cascade is refused whole. The
+    /// detail names the scene and the scene planner's reason.
+    case sceneRemovalRefused
+    /// The plan removes the device from the scenes the modem controls that ``LinkPlan/scenes`` marks removed, with
+    /// the records of the unlink.
+    case removesFromScenes
+    /// A database was not read whole, so the device may be in scenes ``LinkPlan/scenes`` doesn't list. The list says what the
+    /// databases the service holds show, and the removal also takes the device out of scenes it doesn't list. Its `device`
+    /// is `nil` and means the listing as a whole, not the modem.
+    case scenesMayBeIncomplete
+    /// The catalog gives no links between the device and a Hub, so ``LinkPlan/scenes`` may list the device's own link as a
+    /// scene.
+    case scenesMayIncludeHubLink
+    /// The device is still in scenes a device controls, or controls scenes that other devices answer, which the plan
+    /// leaves as they are: the service doesn't change another device's scenes.
+    case scenesLeftInPlace
   }
 
   /// What the finding says.
@@ -192,6 +258,10 @@ public struct LinkPlan: Hashable, Sendable {
   /// The core plan the steps come from, or `nil` for a plan that could not be made.
   public var databasePlan: DatabaseLinkPlan?
 
+  /// For a removal, the scenes the device is in, in the order of their numbers: empty for an addition and for a device in
+  /// no scene. A refusal for ``LinkPlanFinding/Code/deviceInScenes`` lists them all, and a cascade marks the ones it removes.
+  public var scenes: [LinkPlanScene]
+
   /// Whether the plan writes nothing.
   public var isEmpty: Bool { steps.isEmpty }
 
@@ -204,7 +274,7 @@ public struct LinkPlan: Hashable, Sendable {
     return DatabaseLinkConsent(writeLinkRecords: true, readFingerprint: id)
   }
 
-  init(change: LinkChange, id: String?, steps: [LinkPlanStep], devices: [LinkPlanDevice], warnings: [LinkPlanFinding], refusals: [LinkPlanFinding], linksInPlace: [LinkRecord], orphans: [LinkRecord], databasePlan: DatabaseLinkPlan? = nil) {
+  init(change: LinkChange, id: String?, steps: [LinkPlanStep], devices: [LinkPlanDevice], warnings: [LinkPlanFinding], refusals: [LinkPlanFinding], linksInPlace: [LinkRecord], orphans: [LinkRecord], databasePlan: DatabaseLinkPlan? = nil, scenes: [LinkPlanScene] = []) {
     self.change = change
     self.id = id
     self.steps = steps
@@ -214,6 +284,7 @@ public struct LinkPlan: Hashable, Sendable {
     self.linksInPlace = linksInPlace
     self.orphans = orphans
     self.databasePlan = databasePlan
+    self.scenes = scenes
   }
 
   /// Plans the change from the ALL-Link databases and identities a service holds, and sends nothing.
@@ -272,7 +343,82 @@ public struct LinkPlan: Hashable, Sendable {
       }
     }
 
-    return LinkPlan(change: change, id: steps.isEmpty ? nil : core.fingerprint, steps: steps, devices: [fact], warnings: warnings, refusals: [], linksInPlace: core.linksInPlace, orphans: core.orphans, databasePlan: core)
+    var scenes: [LinkPlanScene] = []
+    // A removal that writes nothing has nothing to guard.
+    if direction == .unlink, !steps.isEmpty {
+      let found = SceneListing(backup).scenes(of: change.device, hubControlledGroups: registered?.hubControlledGroups, modem: backup.modem?.address, modemRecords: backup.modem?.allLinkDatabase)
+      scenes = found.scenes.map { (scene: DeviceScene) -> LinkPlanScene in
+        let role: LinkPlanScene.Role
+        switch scene.role {
+        case .member: role = .member
+        case .source: role = .source
+        }
+        let controller: LinkPlanScene.Controller
+        switch scene.controller {
+        case .modem: controller = .modem
+        case .device: controller = .device
+        }
+        return LinkPlanScene(number: scene.number, role: role, controlledBy: controller, isRemoved: false)
+      }
+      for gap in found.gaps {
+        switch gap {
+        case .linksNotDescribed:
+          warnings.append(LinkPlanFinding(code: .scenesMayIncludeHubLink, device: change.device, detail: "The catalog gives no links between the device and a Hub, so the plan can't tell the device's own link from a scene. A group the modem controls that the device is in is listed as a scene and may be that link."))
+        case .listingIncomplete:
+          warnings.append(LinkPlanFinding(code: .scenesMayBeIncomplete, device: nil, detail: "A database was not read whole, so the device may be in scenes this plan doesn't list. The removal also takes the device out of every scene it holds a record of the modem for, including scenes whose controllers could not be read and so are not listed. Refresh the scenes first."))
+        }
+      }
+      let isDescribed = !found.gaps.contains(.linksNotDescribed)
+      if !scenes.isEmpty {
+        guard change.cascade else {
+          let detail = "The device is in \(Self.describe(scenes.map(\.number))). Removing it from the network takes it out of the ones the modem controls and leaves the others. Ask again with cascade to remove it, or take it out of the scenes first."
+          return LinkPlan(change: change, id: nil, steps: [], devices: [fact], warnings: warnings, refusals: [LinkPlanFinding(code: .deviceInScenes, device: change.device, detail: detail)], linksInPlace: [], orphans: [], scenes: scenes)
+        }
+        // The scene planner's removal of the device from each scene the modem controls, which the unlink's steps must contain.
+        for index in scenes.indices where scenes[index].role == .member && scenes[index].controlledBy == .modem {
+          // A device the catalog doesn't describe can't be planned for by the scene planner, so its scenes are removed with the
+          // records of its links and not checked against it.
+          if isDescribed, let reason = Self.sceneRemovalRefusal(scenes[index].number, of: change.device, in: steps, from: backup, registered: registered, modemLinkData: modemLinkData) {
+            let detail = "Removing the device from scene \(scenes[index].number) is refused: \(reason)"
+            return LinkPlan(change: change, id: nil, steps: [], devices: [fact], warnings: warnings, refusals: [LinkPlanFinding(code: .sceneRemovalRefused, device: change.device, detail: detail)], linksInPlace: [], orphans: [], scenes: scenes)
+          }
+          scenes[index].isRemoved = true
+        }
+        let removed = scenes.filter(\.isRemoved).map(\.number)
+        let left = scenes.filter { !$0.isRemoved }.map(\.number)
+        if !removed.isEmpty {
+          let unchecked = isDescribed ? "" : " The scenes could not be checked, because the catalog gives no links for the device."
+          warnings.append(LinkPlanFinding(code: .removesFromScenes, device: change.device, detail: "The plan takes the device out of \(Self.describe(removed)). Its records for them are among the records of its links with the modem that the steps remove.\(unchecked)"))
+        }
+        if !left.isEmpty {
+          warnings.append(LinkPlanFinding(code: .scenesLeftInPlace, device: change.device, detail: "The device stays in \(Self.describe(left)), which another device controls or the device itself controls. The plan changes no other device's records."))
+        }
+      }
+    }
+
+    return LinkPlan(change: change, id: steps.isEmpty ? nil : core.fingerprint, steps: steps, devices: [fact], warnings: warnings, refusals: [], linksInPlace: core.linksInPlace, orphans: core.orphans, databasePlan: core, scenes: scenes)
+  }
+
+  /// "1 scene: 3" or "2 scenes: 3, 5".
+  private static func describe(_ numbers: [UInt8]) -> String {
+    "\(numbers.count) \(numbers.count == 1 ? "scene" : "scenes"): \(numbers.map(String.init).joined(separator: ", "))"
+  }
+
+  /// Why the scene planner's removal of the device from a scene can't be one with the unlink's steps, or `nil` when it can:
+  /// the scene planner refuses it, finds nothing to remove, or makes a step the unlink doesn't.
+  static func sceneRemovalRefusal(_ scene: UInt8, of device: InsteonAddress, in steps: [LinkPlanStep], from backup: NetworkBackup, registered: RegisteredDevice?, modemLinkData: ModemLinkData?) -> String? {
+    guard let change = SceneMembershipChange(scene: scene, additions: [], removals: [.init(device: device)]) else { return "it isn't a scene." }
+    let plan = SceneMembershipPlanner.plan(change, from: backup, devices: registered.map { [device: $0] } ?? [:], modemLinkData: modemLinkData)
+    if let refusal = plan.refusals.first { return "the scene planner says \(refusal.code.rawValue)." }
+    guard !plan.steps.isEmpty else { return "the scene planner finds no record to remove." }
+    for step in plan.steps {
+      let covered = steps.contains { (linked: LinkPlanStep) -> Bool in
+        linked.kind.rawValue == step.kind.rawValue && linked.target == step.endpoint && linked.record.group == step.record.group && linked.record.address == step.record.address
+          && linked.record.isController == step.record.isController && linked.record.memoryAddress == step.record.memoryAddress
+      }
+      if !covered { return "a record it removes is not among the steps that unlink the device." }
+    }
+    return nil
   }
 
   private static func finding(_ refusal: DatabaseLinkRefusal) -> LinkPlanFinding {

@@ -5,12 +5,12 @@ The service, HTML pages and request handling are implemented in Swift. A small, 
 browser helper submits controls in the background and replaces the affected device card.
 There are no required Insteon subscriptions or public cloud relays.
 
-A remote client connects through a user-supplied VPN to the home computer running the service.
+A remote client connects through a user-supplied VPN to the computer on your network that runs the service.
 Only the service connects to the Hub or serial modem. The Hub doesn't need to be routed to
 remote clients. The server's dependencies are declared in this directory's `Package.swift`,
 outside the root libraries' and existing CLI's dependency graph.
 
-## Run on a home computer
+## Run on a computer on your network
 
 Swift 6.3 or later is required. From the repository root:
 
@@ -68,7 +68,7 @@ swift run --package-path Packages/InsteonServer insteon-server --listen 100.100.
 
 Connect the client to the same private VPN, then open `http://100.100.20.30:8080/`. The server
 port is independent of the Hub's port. Do not advertise a route to the Hub, forward either
-port through the router, or publish a public tunnel. Keep the home computer awake and the
+port through the router, or publish a public tunnel. Keep that computer awake and the
 service running. A private listener doesn't itself encrypt HTTP: use the encrypted VPN
 path. Wildcard addresses, host names and public listener addresses are refused.
 
@@ -124,7 +124,7 @@ sudo tailscale serve --bg http://127.0.0.1:8080
 Follow the HTTPS setup prompt if needed. Use the printed `https://…ts.net` address in the
 browser and as the website in your password manager. Authenticate with the same service user
 and password. The HTTPS address is restricted to the private VPN; the Swift service and Hub
-are contacted locally. Keep the home computer awake and the service running. See the
+are contacted locally. Keep that computer awake and the service running. See the
 [HTTPS proxy reference](https://tailscale.com/kb/1312/serve) for installation-specific details.
 
 A direct HTTP connection over the encrypted VPN protects traffic on that VPN path. HTTPS
@@ -270,7 +270,7 @@ service. A QR code, a link or a file can carry it, and a client reads it the sam
 A client tries `routes` in order and uses the first that answers `GET /api/v1/health` with the
 credential. It skips a route `kind` it doesn't know and ignores fields it doesn't know, so a
 transport or a field can be added inside version 1. `serviceId` is chosen once and stays with the
-service, so a client can tell two homes apart. The `lan` route is `http://LISTEN:PORT` from
+service, so a client can tell two networks apart. The `lan` route is `http://LISTEN:PORT` from
 `--listen` and `--port`, or `--advertise-url` when the address a client uses differs, such as a
 name the router resolves. The service never binds a public address, so a route that crosses the
 internet is a `kind` that a separate transport process supplies: it registers the route with the
@@ -463,7 +463,7 @@ page does. Changing a field's meaning, the content-free default or the event id 
 
 ## Schedules and timers
 
-The service runs schedules and timers itself, with no cloud, so a home keeps its routines when the internet is
+The service runs schedules and timers itself, with no cloud, so a network keeps its routines when the internet is
 down and after a Hub is replaced. A schedule sends a device command at a time on chosen days; a timer sends one
 after a delay. An action is one of the service's own commands, turn a device's main group on (at a percentage for
 a device that dims) or off, sent the way a client's command is. Reading needs the `read` scope and changing needs `admin`.
@@ -490,7 +490,7 @@ a location, and a clock time needs a time zone the host has. The service keeps a
 
 ### Time zone and location
 
-`--time-zone NAME` (an IANA name such as `America/Los_Angeles`) and `--latitude` and `--longitude` say where the home is.
+`--time-zone NAME` (an IANA name such as `America/Los_Angeles`) and `--latitude` and `--longitude` say where the network's devices are.
 The server remembers what it was started with in the schedules file, so a later start without them keeps them, and a
 start with a new time zone recomputes every schedule from its wall-clock time. Without a time zone the computer's is used.
 Without a location, sunrise and sunset schedules are refused with `locationNotConfigured`. A time zone the host's
@@ -705,8 +705,8 @@ existing response. A client or plugin written against an earlier `/api/v1` keeps
 `GET /api/v1/backup` (`admin`) answers with the same document format `insteon backup` writes, as JSON with a `checksum`: the modem's address and ALL-Link database, each device's ALL-Link database, name and identity, the notification rules, the routes and the schedules (each without the time it runs next). Timers are left out, because a timer is a countdown and not configuration. It answers from the cache and sends nothing to the Hub or modem, so a device the service holds no ALL-Link database copy for is listed with the reason `notCached`; run `insteon backup` for a backup that reads each device. The document holds no gateway password, client token or Hub address. A rules, routes or schedules file that can't be read fails the request with `notificationRulesNotSaved`, `routeRegistrationsNotSaved` or `schedulesNotSaved`, rather than leaving it out.
 
 ```sh
-curl -s -H "Authorization: Bearer $(cat admin.token)" $BASE/api/v1/backup > home.json
-insteon backup --check home.json
+curl -s -H "Authorization: Bearer $(cat admin.token)" $BASE/api/v1/backup > network.json
+insteon backup --check network.json
 ```
 
 ## Scenes
@@ -806,7 +806,7 @@ A client with the `admin` scope can ask what adding a device to the network or r
 
 ### Planning a device's addition or removal
 
-`POST /api/v1/links/plans` (`admin`, with `X-Insteon-Request: 1` and `Content-Type: application/json`) takes `{"action": "add", "device": "1A.2B.3C", "method": "database"}` and nothing else, at most 8 KiB. `action` is `add` or `remove`, and `device` is the device's address. `method` says how the links are made: `database` writes the ALL-Link records of the device and the modem directly, for a device that answers the modem and whose database can be read and written remotely, as `insteon link ADDRESS --database --dry-run` plans them. The SET button and linking mode are not methods of this route. Any other body is `invalidLinkRequest` (400), and an address that is not an Insteon address is `invalidAddress`. A Hub Pro gives out no ALL-Link databases, so a plan on one is `databasesUnavailable` (422).
+`POST /api/v1/links/plans` (`admin`, with `X-Insteon-Request: 1` and `Content-Type: application/json`) takes `{"action": "add", "device": "1A.2B.3C", "method": "database"}` and, for a removal, an optional boolean `cascade` (below), and nothing else, at most 8 KiB. `action` is `add` or `remove`, and `device` is the device's address. `method` says how the links are made: `database` writes the ALL-Link records of the device and the modem directly, for a device that answers the modem and whose database can be read and written remotely, as `insteon link ADDRESS --database --dry-run` plans them. The SET button and linking mode are not methods of this route. Any other body is `invalidLinkRequest` (400), and an address that is not an Insteon address is `invalidAddress`. A Hub Pro gives out no ALL-Link databases, so a plan on one is `databasesUnavailable` (422).
 
 The service plans from the ALL-Link databases it has cached, which `POST /api/v1/scenes/refresh` reads, so a device that was never read is a refusal in the plan (`databaseNotCached`), not an error. The planner is the one the command line uses on databases it reads from the devices, so the steps, the records in place and the fingerprint are the ones a plan read from the devices would hold if the cache were current. Applying a plan reads both databases again and writes nothing if either changed.
 
@@ -815,10 +815,32 @@ The answer is a plan, in the shape of a scene's:
 - `planId` is the plan's SHA-256 fingerprint, over the device, the modem, the direction, the steps and the records they were made from, the same as the consent's `readFingerprint`. `expiresAt` is five minutes after the plan was made, on the service's clock. The service keeps a plan that can be applied in memory by its `planId` until then, and a restart forgets it. A plan with no steps, or with a refusal, has a null `planId` and is not kept: nothing can be applied.
 - `steps` lists each write in the order it would be made: `order`, `kind`, `target` (`modem` or the device's address), `effect` (`write` or `delete`), the `record` with its `role`, `group`, `address`, the three `data` bytes and the `memoryAddress` in the device's database (null for the modem's), and `risks`. An `add` writes the records the catalog gives the device's links to a Hub that are missing and leaves the others as they are: a record in use is never written over, a device with no free slot gets `markEndOfDatabase` first (risk `movesEndOfDatabase`), and the records the catalog's links need that are already in place are listed in `linksInPlace`. A `remove` deletes every record of a link between the device and the modem, the modem's first and the device's last, so an i2CS device keeps its record of the modem until its last write. Every one of those steps carries the risk `removesLink`, and the last device step of an i2CS device also carries `rejectsModemOnceUnlinked`: the device rejects the modem from then on, so that write can't be read back. The device's records that name a device the modem does not know are listed as `orphans` and left in place.
 - `devices` says whether the device takes a remote write (`acceptsRemoteWrite`), with its `engine` and `product`. An i1 device doesn't, an i2 device does only when the catalog confirms it runs i2, and an i2CS device rejects a modem it isn't linked to, which the plan reads from its cached database holding no record of the modem.
-- `warnings` and `refusals` are lists of `{code, device, detail}`. Warnings: `alreadyLinked` and `notLinked` (no steps), `partlyLinked`, `removesEveryLink` (how many records go) and `orphansLeftInPlace`. A refusal means the plan can't be applied as it is: `notIdentified` (the service holds no identity for the address), `notInCatalog`, `noCatalogLinks`, `undescribedLinkData`, `unknownLinkDataByte`, `unsupportedEngine`, `rejectsModem`, `damagedRecords`, `noEndOfDatabase`, `databaseFull`, `databaseNotCached` (a null `device` is the modem's), `unexpectedDatabaseLayout` (the cached records are not in descending order with the end last, so nothing is written over them) and `wouldOverwriteRecord`.
+- `warnings` and `refusals` are lists of `{code, device, detail}`. Warnings: `alreadyLinked` and `notLinked` (no steps), `partlyLinked`, `removesEveryLink` (how many records go), `orphansLeftInPlace`, `scenesMayBeIncomplete`, `scenesMayIncludeHubLink`, and for a cascade `removesFromScenes` and `scenesLeftInPlace`. A refusal means the plan can't be applied as it is: `notIdentified` (the service holds no identity for the address), `notInCatalog`, `noCatalogLinks`, `undescribedLinkData`, `unknownLinkDataByte`, `unsupportedEngine`, `rejectsModem`, `damagedRecords`, `noEndOfDatabase`, `databaseFull`, `databaseNotCached` (a null `device` is the modem's), `unexpectedDatabaseLayout` (the cached records are not in descending order with the end last, so nothing is written over them), `wouldOverwriteRecord`, and for a removal `deviceInScenes` and `sceneRemovalRefused` (below).
 - `isApplicable` is true when the plan has steps and no refusal, and `consent` is then `{"writeLinkRecords": true, "readFingerprint": "sha256:..."}`, the consent that applying a database link plan takes. A plan that can't be applied has a null `consent`.
 
 A removal of a device the catalog doesn't describe is planned from the records alone, as `insteon unlink ADDRESS --database` does. An addition needs the device's identity and the catalog's links.
+
+#### Removing a device that is in scenes
+
+A removal writes every record of a link between the device and the modem, and a scene the modem controls is such a link: the modem's controller record for the device in the scene and the device's responder record for it. So removing a device that is a member of one of the modem's scenes takes it out of that scene. A removal that would write looks at the scenes the service knows, from the same cached databases, and the plan's `scenes` lists those the device is in, in the order of their numbers, with no address: `number` (1 through 254), `role` (`member` answers the scene, `source` starts it and other devices answer it), `controlledBy` (`modem` or `device`) and `removed` (whether the plan takes the device out of the scene). The links the catalog gives the device to a Hub (the modem's group 0, or whichever group the catalog names) are not scenes while the device is the only member of the group, and a group another device joined is a scene. Group 0, group 255 and a group the device controls that only the modem answers are not scenes. Two devices that each control a scene of the same number are two scenes in the list. A removal that writes nothing, and an addition, have no `scenes` and no guard.
+
+- **Without `cascade`** the plan is refused with `deviceInScenes`, lists the scenes, has no steps, a null `planId` and a null `consent`, and nothing can be applied. A person sees what the device is part of before it is removed, and chooses to take it out of the scenes first or to ask again with `cascade`.
+- **With `"cascade": true`** the removal is the same plan, with the same steps, fingerprint and consent, and the plan marks each scene the modem controls as `removed` and warns `removesFromScenes`. The scene planner's removal of the device from each of those scenes is made too, and every step it makes must be one of the plan's: if it refuses, or finds no record to remove, or makes a step the unlink doesn't, the whole plan is refused as `sceneRemovalRefused` and names the scene. One apply with the one consent removes the device from its scenes and then unlinks it, under every rule of applying a link plan: the hardware read, the fingerprint, the read before each slot, the three outcomes, the read back to the end, the cache reload of the device and the modem and no other, and no address in a detail.
+- **A scene another device controls** (the device answers a button of a remote, or controls a scene that other devices answer) is listed with `removed` false in both cases. The service does not change another device's records, so a cascade leaves these scenes as they are, says so in a `scenesLeftInPlace` warning and writes nothing to the other devices. A device still answers a remote's button after it is removed from the network, until it is removed from that scene at the remote.
+
+A limit: the service changes no other device's records, so a cascade never takes the device out of a scene another device controls. Those scenes stay, listed and warned, until the device is taken out of them at the controlling device.
+
+**An incomplete list.** The scene list is what the cached databases show. When any device's database, or the modem's, was not read whole, or a record has no other half, the plan warns `scenesMayBeIncomplete` (with or without `cascade`, and on a refusal too): the device may be in scenes the plan does not list, and a plan with no `scenes` is not a promise that there are none. The `device` of this warning is null and means the listing as a whole, not the modem as it does in `databaseNotCached`, which is a different finding: a plan that can't be made. A removal takes the device out of every scene it holds a record of the modem for, including scenes the plan does not list because their controllers could not be read, so a cascade under this warning removes more than `scenes` shows. Refresh the scenes (`POST /api/v1/scenes/refresh`) and plan again.
+
+**A device the catalog does not describe.** When the catalog gives no links between the device and a Hub (or the service holds no identity for it), a link can't be told from a scene, so every group 1 through 254 that the modem controls and the device is in is listed as a scene, and the plan warns `scenesMayIncludeHubLink` (the `device` is the device). Without `cascade` the removal is refused as `deviceInScenes`. With `cascade` the plan is made, takes the device out of those scenes with the records of its links, and warns `removesFromScenes` with the note that the scenes could not be checked, because the scene planner can't plan them without the catalog; `sceneRemovalRefused` is never answered for such a device. A group the catalog names for the device's own link is a scene only when another device is in it: the modem holds a record of another device in the group, or another device holds a record that names the group, whether or not its database was read.
+
+The `planId` covers the modem's records and the device's, which is what the plan writes and what applying it reads again, so a change to them that turns a link group into a scene changes the `planId`. The scenes another device controls come from that device's cached database, which neither the `planId` nor applying a plan reads again: the list of those scenes is as old as the cache, and a plan never writes another device's records.
+
+The warnings of a removal (`removesEveryLink`, `orphansLeftInPlace`, `scenesMayBeIncomplete`, `scenesMayIncludeHubLink`) are in a refusal for `deviceInScenes` or `sceneRemovalRefused` too, so a client sees what the removal would do before it asks again with `cascade`.
+
+`insteon unlink ADDRESS --database` reads the databases from the devices and does not ask about scenes: it takes a device out of the modem's scenes with the rest of its links, as it did.
+
+`cascade` true on an addition, or a value that is not a boolean (a number, a string or null), is `invalidLinkRequest`; `cascade` false on an addition is taken and changes nothing. A cascade for a device in no scene adds nothing: the plan is the one without it.
 
 ```sh
 curl -s -X POST -H "Authorization: Bearer $(cat admin.token)" -H "X-Insteon-Request: 1" -H "Content-Type: application/json" -d '{"action":"add","device":"1A.2B.3C","method":"database"}' $BASE/api/v1/links/plans
@@ -1008,7 +1030,7 @@ same status for the same failure.
 | `unknownDevice` | 404 | false | The service doesn't know the device. |
 | `invalidScene` | 400 | false | The scene number is not a group from 1 through 254. |
 | `invalidMembership` | 400 | false | A membership change needs `add` and `remove` lists of at most 32 devices each, at least one in all, with an `onLevel` and `rampRate` of 0 through 255, and no other field. |
-| `invalidLinkRequest` | 400 | false | A link plan needs `action` (`add` or `remove`), `device` (an Insteon address), `method` (`database`) and no other field. |
+| `invalidLinkRequest` | 400 | false | A link plan needs `action` (`add` or `remove`), `device` (an Insteon address), `method` (`database`), a boolean `cascade` only on a removal (`false` is also taken on an addition), and no other field. |
 | `unknownScene` | 404 | false | The service holds no scene of that number that the modem controls. |
 | `sceneEmpty` | 422 | false | The scene has no members, so nothing was sent. |
 | `routeNotFound` | 404 | false | No such route. |
@@ -1228,12 +1250,12 @@ package. Existing environment keys and state paths retain their names for compat
 
 ## Remote test from a phone
 
-Keep the home computer awake and the service running on its private VPN IPv4 address. Connect
+Keep that computer awake and the service running on its private VPN IPv4 address. Connect
 the phone to the same VPN, turn off the phone's Wi-Fi, and open the service's printed HTTP URL
 in the phone's browser. Authenticate with the separate server credential, then use Read status
 and a chosen test device's controls. Restore the device's original state after testing.
 
-The phone connects to the home service, and the service connects locally to the Hub. No Hub
+The phone connects to the service, and the service connects locally to the Hub. No Hub
 subnet route, router port forwarding or public tunnel is required. The VPN encrypts the remote
 path. The browser page subscribes to the event API and updates cards when other clients complete
 commands. Native clients can consume the same events.

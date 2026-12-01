@@ -86,8 +86,8 @@ every command cross the network unencrypted, and the Hub has no way to be reache
 from outside. Insteon's apps reached Hubs away from home through Insteon's own cloud
 services rather than the Hub's interface, and this library doesn't use those.
 
-To reach a Hub away from home, bring the app onto the home network instead of exposing the
-Hub: connect through a VPN or tunnel into the home network, such as WireGuard or a mesh VPN,
+To reach a Hub away from home, bring the app onto the local network instead of exposing the
+Hub: connect through a VPN or tunnel into the local network, such as WireGuard or a mesh VPN,
 and use the Hub's local address as usual. Or run an always-on app at home, on a Mac or a
 small server, that talks to the Hub locally and offers its own authenticated, encrypted
 interface to your other devices. Don't forward the Hub's port through the router.
