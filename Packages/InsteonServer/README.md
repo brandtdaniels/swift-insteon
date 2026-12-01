@@ -866,7 +866,7 @@ What a device lets a person set (a ramp rate, an on-level, a light's brightness)
 
 ### Changing a setting
 
-`PUT /api/v1/devices/{address}/settings/{key}` (`admin`, with `X-Insteon-Request: 1`, `Content-Type: application/json` and an optional `Idempotency-Key`) takes `{"value": "on"}`, with `"button": 2` for a value that is per button, and nothing else. `{key}` is a `key` from the listing; a label or a key the catalog does not list for the device is `unknownSetting` (404). It needs `admin`, not `control`, because a setting changes what the device does, and a plan is not needed: one value of one device is written, never a record of a database.
+`PUT /api/v1/devices/{address}/settings/{key}` (`admin`, with `X-Insteon-Request: 1`, `Content-Type: application/json` and an optional `Idempotency-Key`) takes `{"value": "on"}`, with `"button": 2` for a value that is per button, and nothing else. `{key}` is a `key` from the listing. The shape of the path comes first: a key that is not a letter followed by letters, digits, `.`, `_` and `-` (a label with a space, even percent-encoded) is `invalidSetting` (400). A well-formed key that is not the catalog's exact key for the device (another case, or a label with no space) is `unknownSetting` (404). A setting the listing marks `isWritable` false is `settingNotWritable` whatever the value is; a value is judged only for a setting that can be written. It needs `admin`, not `control`, because a setting changes what the device does, and a plan is not needed: one value of one device is written, never a record of a database.
 
 The service reads the setting from the device before it writes, writes once, and reads it again, and the answer says only what it read:
 

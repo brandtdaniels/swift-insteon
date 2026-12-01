@@ -27,13 +27,16 @@ struct DeviceSettingsServiceTests {
   /// A flag the catalog only ever turns off, so a device is never left locked.
   private static let lock = OperatingFlag(name: "lock", summary: "Locks.", query: .operatingFlags, bit: 0x20, on: 0x10, off: 0x11, label: "Lock", writeGuard: .neverSet)
 
+  /// A flag the catalog describes and gives no command for, so nothing writes it.
+  private static let gauge = OperatingFlag(name: "gauge", summary: "Gauges.", query: .operatingFlags, bit: 0x40, label: "Gauge")
+
   private static let light = GroupType(name: "light", label: "Light", kind: .dimmer, state: GroupType.State(command: "readStatus"), actions: [])
 
   private static let lampCommands = CommandSet(
     id: "exampleSettingsLamp",
     name: "Example settings lamp",
     summary: "A glow and a seal.",
-    operatingFlags: [glow, seal, lock],
+    operatingFlags: [glow, seal, lock, gauge],
     standardCommands: [
       DeviceStandardCommand(name: "readStatus", summary: "Reads the load's level.", command1: 0x19, command2: .fixed(0x00), reply: MessageField(name: "onLevel", summary: "The level.", location: .command2, kind: .number(scale: 0.392157, unit: .percent)), effect: .readOnly, isIdempotent: true)
     ],
@@ -94,11 +97,11 @@ struct DeviceSettingsServiceTests {
 
     #expect(settings.address == lamp)
     #expect(settings.productName?.contains("Example Settings Lamp") == true)
-    #expect(settings.entries.map(\.setting.key) == ["glow", "seal", "lock"])
-    #expect(settings.entries.map(\.setting.label) == ["Glow", "Seal", "Lock"])
-    #expect(settings.entries.map(\.text) == ["on", "on", "off"])
-    #expect(settings.entries.map(\.setting.isWritable) == [true, false, true])
-    #expect(settings.entries.map(\.setting.control) == [.toggle, .toggle, .toggle])
+    #expect(settings.entries.map(\.setting.key) == ["glow", "seal", "lock", "gauge"])
+    #expect(settings.entries.map(\.setting.label) == ["Glow", "Seal", "Lock", "Gauge"])
+    #expect(settings.entries.map(\.text) == ["on", "on", "off", "off"])
+    #expect(settings.entries.map(\.setting.isWritable) == [true, false, true, false])
+    #expect(settings.entries.map(\.setting.control) == [.toggle, .toggle, .toggle, .toggle])
   }
 
   @Test func readingSendsNoWriteAndChangesNothingOnTheDevice() async throws {
@@ -126,8 +129,8 @@ struct DeviceSettingsServiceTests {
 
     let settings = try await service.deviceSettings(of: lamp)
 
-    #expect(settings.entries.map(\.setting.key) == ["glow", "seal", "lock"])
-    #expect(settings.entries.map(\.text) == [nil, nil, nil])
+    #expect(settings.entries.map(\.setting.key) == ["glow", "seal", "lock", "gauge"])
+    #expect(settings.entries.map(\.text) == [nil, nil, nil, nil])
   }
 
   @Test func readsTakeTheGateAndAreRefusedAsBusyWhileAnotherOperationHoldsIt() async throws {
@@ -257,6 +260,22 @@ struct DeviceSettingsServiceTests {
     #expect(await modem.linkingSteps.isEmpty)
     #expect(await setFlagMessages(modem).isEmpty)
     try await expectOnlyTheEventOfAConfirmedWrite(events, service: service)
+  }
+
+  @Test func refusesASettingTheListingMarksNotWritableAsNotWritableWhateverTheValueIs() async throws {
+    let modem = await modem()
+    let service = service(modem)
+    let listing = try await service.deviceSettings(of: lamp)
+    let unwritable = listing.entries.filter { !$0.setting.isWritable }.map(\.setting.key)
+    #expect(unwritable == ["seal", "gauge"])
+
+    for key in unwritable {
+      for value in ["on", "off", "sideways"] {
+        await #expect(throws: ServiceControlError.settingNotWritable) { try await service.writeDeviceSetting(request(key, value)) }
+      }
+    }
+
+    #expect(await setFlagMessages(modem).isEmpty)
   }
 
   @Test func refusesASettingTheCatalogGivesNoWayToWriteOrKeepsAsItIs() async throws {

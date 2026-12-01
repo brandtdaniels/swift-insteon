@@ -624,8 +624,14 @@ public actor InsteonService: InsteonServiceAPI {
     guard let registered = await network.registeredDevice(request.address) else { throw ServiceControlError.notIdentified }
     guard
       let catalog = await network.catalog(),
-      let key = catalog.commandSet(category: registered.identity.category, subcategory: registered.identity.subcategory, firmwareVersion: registered.identity.firmwareVersion)?.settingItems.first(where: { $0.name.rawValue == request.key })?.name.rawValue
+      let commands = catalog.commandSet(category: registered.identity.category, subcategory: registered.identity.subcategory, firmwareVersion: registered.identity.firmwareVersion),
+      let item = commands.settingItems.first(where: { $0.name.rawValue == request.key })
     else { throw ServiceControlError.unknownSetting }
+    let key = item.name.rawValue
+    // The listing's own word on whether the setting can be written, judged before the value, so the refusal matches what
+    // the listing says.
+    let listed = DeviceSettingsReading(productName: nil, commandSet: commands, items: [item], operatingFlags: [:], values: [:], buttons: [0x01])
+    guard listed.entries.first?.setting.isWritable == true else { throw ServiceControlError.settingNotWritable }
     let outcome: DeviceSettingReceipt.Outcome
     let before: String?
     let requested: String
