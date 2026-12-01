@@ -228,7 +228,7 @@ struct ClientRoutesTests {
 
   @Test func revokingAClientEndsItsOpenStreamsAndLeavesOthersOpen() async throws {
     let clock = ManualClock()
-    let policy = EventStreamPolicy(heartbeatInterval: .seconds(10), maximumLifetime: .seconds(600), maximumStreams: 8)
+    let policy = EventStreamPolicy(keepAliveInterval: .seconds(10), maximumLifetime: .seconds(600), maximumStreams: 8)
     let streams = EventStreamRegistry(limit: policy.maximumStreams)
     let api = DeviceAPI(service: FakeService(endlessEvents: true), policy: policy, clock: clock, registry: streams)
     let clients = ClientStore(persistence: InMemoryClientPersistence())

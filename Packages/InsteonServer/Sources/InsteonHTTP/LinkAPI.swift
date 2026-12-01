@@ -215,13 +215,7 @@ struct LinkPlanDTO: Encodable {
     init(_ device: LinkPlanDevice) {
       address = device.address.description
       product = device.product
-      engine = device.engine.map { (engine: InsteonEngine) -> String in
-        switch engine {
-        case .i1: "i1"
-        case .i2: "i2"
-        case .i2cs: "i2cs"
-        }
-      }
+      engine = device.engine.map(\.wireName)
       acceptsRemoteWrite = device.acceptsRemoteWrite
     }
 

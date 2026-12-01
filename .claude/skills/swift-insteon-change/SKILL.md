@@ -64,7 +64,9 @@ Read CLAUDE.md and CONVENTIONS.md first. CLAUDE.md has the layers, the flow rule
 - The behavior comes from a catalog field. If it can't, grow the catalog's schema in protocol
   terms; don't teach core a product.
 - Core, the command, the in-memory modem and their tests name no real product or operating
-  flag; the test builds a catalog with invented names. `repo-check device-neutral` checks it.
+  flag; the test builds a catalog with invented names. `repo-check device-neutral` checks it,
+  and `repo-check device-conditionals` rules out branching on a kind of device. CLAUDE.md and
+  CONVENTIONS.md say how each list of exceptions works.
 - Refresh the bundled catalog with `Scripts/update-device-catalog.sh`.
 - A value the catalog doesn't confirm is unverified, and a write that depends on it is refused
   or marked.

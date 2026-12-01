@@ -6,7 +6,7 @@
 
 - [ ] CI passes on the head commit: Terms, macOS, Linux and iOS
 - [ ] Tests describe behavior and use invented devices in the core and command tests
-- [ ] No allow-list entry added
+- [ ] No allow-list entry added, and no device named or branched on outside the catalog (`repo-check device-neutral`, `repo-check device-conditionals`)
 - [ ] No em dash or en dash in the code, docs, commits or this text
 
 ## Hardware test

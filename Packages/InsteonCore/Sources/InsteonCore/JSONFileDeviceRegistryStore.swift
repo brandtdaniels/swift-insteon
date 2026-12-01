@@ -719,11 +719,7 @@ private enum StoredEngine {
 
   static func name(of engine: InsteonEngine) -> String {
 
-    switch engine {
-    case .i1: "i1"
-    case .i2: "i2"
-    case .i2cs: "i2cs"
-    }
+    engine.wireName
 
   }
 

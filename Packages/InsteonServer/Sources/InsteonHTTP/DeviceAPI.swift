@@ -124,9 +124,9 @@ struct DeviceAPI<Service: InsteonServiceAPI>: Sendable {
             // The keepalive also ends the stream at its maximum lifetime, which releases the
             // connection of a client that vanished without closing it.
             group.addTask {
-              let beats = max(Int(policy.maximumLifetime / policy.heartbeatInterval), 1)
+              let beats = max(Int(policy.maximumLifetime / policy.keepAliveInterval), 1)
               for beat in 1...beats {
-                do { try await clock.sleep(for: policy.heartbeatInterval) } catch { return }
+                do { try await clock.sleep(for: policy.keepAliveInterval) } catch { return }
                 if beat == beats { continuation.finish(); return }
                 // A full buffer drops a keepalive, which the pending events already replace.
                 _ = continuation.yield(.keepalive)

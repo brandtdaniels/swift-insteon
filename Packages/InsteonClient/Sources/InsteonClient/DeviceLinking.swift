@@ -104,7 +104,7 @@ public struct ServiceLinks<Service: LinkManaging>: DeviceLinking {
           order: index + 1, kind: DeviceLinkPlan.StepKind(step.kind.rawValue), target: target(step.target), effect: step.isRemoval ? .delete : .write, record: record(step.record),
           risks: step.risks.map { DeviceLinkPlan.Risk($0.rawValue) })
       },
-      devices: plan.devices.map { DeviceLinkPlan.Device(address: $0.address, product: $0.product, engine: $0.engine.map(engineName), acceptsRemoteWrite: $0.acceptsRemoteWrite) },
+      devices: plan.devices.map { DeviceLinkPlan.Device(address: $0.address, product: $0.product, engine: $0.engine.map(\.wireName), acceptsRemoteWrite: $0.acceptsRemoteWrite) },
       linksInPlace: plan.linksInPlace.map(record), orphans: plan.orphans.map(record), warnings: plan.warnings.map(finding), refusals: plan.refusals.map(finding),
       consent: plan.requiredConsent.map { DeviceLinkConsent(writeLinkRecords: $0.writeLinkRecords, readFingerprint: $0.readFingerprint) })
   }
@@ -159,13 +159,5 @@ public struct ServiceLinks<Service: LinkManaging>: DeviceLinking {
 
   private static func finding(_ finding: LinkPlanFinding) -> DeviceLinkPlan.Finding {
     DeviceLinkPlan.Finding(code: DeviceLinkPlan.Finding.Code(finding.code.rawValue), device: finding.device, detail: finding.detail)
-  }
-
-  private static func engineName(_ engine: InsteonEngine) -> String {
-    switch engine {
-    case .i1: "i1"
-    case .i2: "i2"
-    case .i2cs: "i2cs"
-    }
   }
 }
