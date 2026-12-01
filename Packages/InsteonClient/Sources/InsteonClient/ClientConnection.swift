@@ -199,24 +199,32 @@ public actor ClientConnection: DeviceQuerying, DeviceCommanding {
   }
 
   /// Reads a device's settings: what the catalog says it has, with the value the device reports for each. A setting the
-  /// device did not report has no value. The service asks the device, so the call can take a while. It writes nothing,
-  /// so it is read like any read: a lost path is asked once more on the same path. It needs a credential with the
-  /// `control` scope, and one without it throws ``ConnectionError/forbidden(path:)``.
+  /// device did not report has no value. The service asks the device while it holds its one admission gate, so the call
+  /// can take a while, and a read that may have reached the service is never asked again on the same path: asking
+  /// again while the first still runs would be refused as busy. A read that loses its path throws
+  /// ``ConnectionError/interrupted(path:)`` and the next call opens a path afresh. It writes nothing. A read that
+  /// succeeds frees the key of any write to this device whose answer was lost, since the caller has seen what the
+  /// device holds and the same write asked next is a new attempt. It needs a credential with the `control` scope, and
+  /// one without it throws ``ConnectionError/forbidden(path:)``.
   ///
   /// - Parameter address: The device's address.
   public func deviceSettings(of address: InsteonAddress) async throws -> DeviceSettings {
-    try await perform(retryable: true) { try await $0.deviceSettings(of: address) }
+    let settings = try await perform(retryable: false) { try await $0.deviceSettings(of: address) }
+    await settingKeys.forget(attemptsStartingWith: SettingAttempt.prefix(address: address))
+    return settings
   }
 
   /// Changes one of a device's settings and says whether the device then reported the value asked for.
   ///
-  /// A write that may have reached the service is never asked again by the connection: it throws
-  /// ``ConnectionError/interrupted(path:)``, the path is dropped, and the next call opens one afresh. The call carries
-  /// an idempotency key. The connection makes one key for a device, setting, button and value and keeps it while the
-  /// answer is lost, whether the call was interrupted, canceled or answered with something that couldn't be read, so
-  /// asking again for the same write carries the same key and the service answers with the recorded answer and writes
-  /// nothing. A different device, setting, button or value never shares a key. A caller that keeps its own keys passes
-  /// one.
+  /// A write that may have reached the service is never asked again by the connection. A path that is lost before the
+  /// request is known to have been sent moves to the next path. Once it was sent, a lost answer from a service path
+  /// throws ``ConnectionError/outcomeUnknown(sent:)`` and keeps the path; a path that can't say whether it was sent
+  /// throws ``ConnectionError/interrupted(path:)``, and the path is dropped. The call carries an idempotency key. The
+  /// connection makes one key for a device, setting, button and value and keeps it while the answer is lost, whether the
+  /// call was interrupted, canceled or answered with something that couldn't be read, so asking again for the same write
+  /// carries the same key and the service answers with the recorded answer and writes nothing. A successful
+  /// ``deviceSettings(of:)`` of the device frees that key: the same write asked afterward is a new attempt. A different
+  /// device, setting, button or value never shares a key. A caller that keeps its own keys passes one.
   ///
   /// ``ConnectionError/interrupted(path:)``, ``ConnectionError/outcomeUnknown(sent:)`` and cancellation mean the write
   /// may have reached the device: read the settings. A successful answer that can't be read is

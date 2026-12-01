@@ -43,6 +43,12 @@ actor AttemptKeys {
     }
   }
 
+  /// Frees the keys kept for lost answers of the attempts that start with a prefix, once no caller holds them. A caller
+  /// that has read what the device holds has seen the truth, so the same write asked next is a new attempt.
+  func forget(attemptsStartingWith prefix: String) {
+    entries.removeAll { $0.holders == 0 && $0.isLost && $0.attempt.hasPrefix(prefix) }
+  }
+
   private func begin(_ attempt: String) -> String {
     if let index = entries.firstIndex(where: { $0.attempt == attempt }) {
       // An attempt kept for a lost answer starts a new round when it is asked again.

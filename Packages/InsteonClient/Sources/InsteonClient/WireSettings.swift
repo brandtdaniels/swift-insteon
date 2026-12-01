@@ -68,10 +68,11 @@ struct WireSettingWrite: Decodable {
   /// Whether the device reported another value afterward.
   var isNotChanged: Bool { outcome == "notChanged" }
 
-  /// Whether a body is a write's answer. It tells the 502 of a write the device answered with another value from the
-  /// 502 of an error.
+  /// Whether a body is a write's answer rather than another error's: only a write carries an `outcome`. It tells the 502
+  /// of a device that reported another value from the 502 of an error.
   static func isWrite(_ body: Data) -> Bool {
-    (try? JSONDecoder().decode(WireSettingWrite.self, from: body)).map { $0.version == 1 } ?? false
+    guard let object = (try? JSONSerialization.jsonObject(with: body)) as? [String: Any] else { return false }
+    return object["outcome"] is String
   }
 
   private func changes() -> [DeviceSettingOutcome.AlsoChanged] {

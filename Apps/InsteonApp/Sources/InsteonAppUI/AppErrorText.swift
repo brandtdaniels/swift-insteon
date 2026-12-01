@@ -8,6 +8,7 @@ enum AppErrorText {
   /// The words for an error that a network call can throw.
   static func message(for error: any Error) -> String {
     if let message = InsteonErrorDescription.message(for: error) { return message }
+    if let error = error as? ConnectionError, let message = writeMessage(for: error) { return message }
     if error is DeviceSettingNotChanged { return "The device was sent the change and holds another value. Read its settings." }
     switch error as? ServiceControlError {
     case .busy?: return "The service is busy with another request. Try again."
@@ -31,6 +32,19 @@ enum AppErrorText {
     case .settingNotWritable?: return "That setting can't be changed."
     case .settingValueRefused?: return "That setting doesn't take that value."
     case nil: return "The service couldn't be reached."
+    }
+  }
+
+  /// The words for a connection error that says what became of a write, so a lost write is never told the service couldn't
+  /// be reached.
+  private static func writeMessage(for error: ConnectionError) -> String? {
+    switch error {
+    case .outcomeUnknown(sent: true): "The change may have been made. Read the settings again to see."
+    case .outcomeUnknown(sent: false): "The service couldn't finish the change. Nothing was sent."
+    case .interrupted: "The connection was lost. The change may have been made. Read the settings again to see."
+    case .invalidSetting: "The service doesn't take that setting change."
+    case .idempotencyKeyReused: "The service already used that request's key for a different request."
+    default: nil
     }
   }
 }

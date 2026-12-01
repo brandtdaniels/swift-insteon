@@ -64,13 +64,17 @@ enum SettingAttempt {
     "\(address)\n\(key)\n\(button.map(String.init) ?? "-")\n\(value)"
   }
 
-  /// A key becomes part of a path, so it is a token that can never change it. The service's own rule is the one that
-  /// decides what a key is; this only keeps a key from leaving its place. A key that fails is
-  /// ``ConnectionError/invalidSetting``, before anything is sent.
+  /// The prefix every attempt for a device starts with.
+  static func prefix(address: InsteonAddress) -> String { "\(address)\n" }
+
+  /// A key becomes part of a path, so it is a token that can never change it: a letter, then letters, digits, `.`, `_` and
+  /// `-`, up to 64 characters, as the service's own rule says. A key that fails is ``ConnectionError/invalidSetting``,
+  /// before anything is sent.
   static func check(key: String) throws {
     let bytes = Array(key.utf8)
-    let isToken = bytes.allSatisfy { ($0 >= 0x30 && $0 <= 0x39) || ($0 >= 0x41 && $0 <= 0x5A) || ($0 >= 0x61 && $0 <= 0x7A) || $0 == 0x2E || $0 == 0x5F || $0 == 0x2D }
-    guard let first = bytes.first, isToken, first != 0x2E, first != 0x2D, bytes.count <= 64 else { throw ConnectionError.invalidSetting }
+    func isLetter(_ byte: UInt8) -> Bool { (byte >= 0x41 && byte <= 0x5A) || (byte >= 0x61 && byte <= 0x7A) }
+    let isToken = bytes.dropFirst().allSatisfy { isLetter($0) || ($0 >= 0x30 && $0 <= 0x39) || $0 == 0x2E || $0 == 0x5F || $0 == 0x2D }
+    guard let first = bytes.first, isLetter(first), isToken, bytes.count <= 64 else { throw ConnectionError.invalidSetting }
   }
 }
 
@@ -99,6 +103,8 @@ public struct ServiceSettings<Service: DeviceSettingsManaging>: DeviceSettingsEd
 
   public func deviceSettings(of address: InsteonAddress) async throws -> DeviceSettings {
     let listing = try await service.deviceSettings(of: address)
+    // The caller has seen what the device holds, so a write whose answer was lost is over.
+    await attempts.forget(attemptsStartingWith: SettingAttempt.prefix(address: address))
     return DeviceSettings(
       address: listing.address, productName: listing.productName,
       entries: listing.entries.map(Self.entry))
@@ -109,7 +115,8 @@ public struct ServiceSettings<Service: DeviceSettingsManaging>: DeviceSettingsEd
   /// - A repeat with the key of a write that was answered returns that answer, which may be ``DeviceSettingNotChanged``.
   /// - A call that arrives while another call with its key is running waits and shares its answer.
   /// - A write that failed after it may have been sent, or was canceled, is remembered as unknown: a repeat with its key
-  ///   is told ``ConnectionError/outcomeUnknown(sent:)`` and sends nothing.
+  ///   is told ``ConnectionError/outcomeUnknown(sent:)`` and sends nothing. A successful ``deviceSettings(of:)`` of the
+  ///   device ends that for the attempts that made no key of the caller's: the same write asked next is a new attempt.
   /// - A refusal that sent nothing is not recorded.
   ///
   /// - Throws: ``ConnectionError/invalidSetting`` for a key that is not a token a path can hold, and
@@ -133,14 +140,14 @@ public struct ServiceSettings<Service: DeviceSettingsManaging>: DeviceSettingsEd
 
   private static func written(_ receipt: DeviceSettingReceipt) -> Written {
     let changes = receipt.alsoChanged.map { DeviceSettingOutcome.AlsoChanged(key: $0.key, label: $0.label, button: $0.button, before: $0.before, after: $0.after) }
+    let result: DeviceSettingOutcome.Result
     switch receipt.outcome {
-    case .applied:
-      return .outcome(DeviceSettingOutcome(address: receipt.address, key: receipt.key, button: receipt.button, result: .applied, before: receipt.before, requested: receipt.requested, reported: receipt.reported, alsoChanged: changes, persistence: receipt.persistence))
-    case .appliedUnverified:
-      return .outcome(DeviceSettingOutcome(address: receipt.address, key: receipt.key, button: receipt.button, result: .appliedUnverified, before: receipt.before, requested: receipt.requested, reported: receipt.reported, alsoChanged: changes, persistence: receipt.persistence))
+    case .applied: result = .applied
+    case .appliedUnverified: result = .appliedUnverified
     case .notChanged:
       return .notChanged(DeviceSettingNotChanged(address: receipt.address, key: receipt.key, button: receipt.button, requested: receipt.requested, reported: receipt.reported, before: receipt.before, alsoChanged: changes, persistence: receipt.persistence))
     }
+    return .outcome(DeviceSettingOutcome(address: receipt.address, key: receipt.key, button: receipt.button, result: result, before: receipt.before, requested: receipt.requested, reported: receipt.reported, alsoChanged: changes, persistence: receipt.persistence))
   }
 
   private static func entry(_ entry: DeviceSettingsReading.Entry) -> DeviceSettings.Entry {
@@ -151,7 +158,7 @@ public struct ServiceSettings<Service: DeviceSettingsManaging>: DeviceSettingsEd
     var maximum: Double?
     var unit: String?
     switch setting.control {
-    case .toggle: kind = .toggle; choices = ["on", "off"]
+    case .toggle: kind = .toggle; choices = DeviceSettingsListing.toggleChoices
     case let .choice(names): kind = .choice; choices = names
     case .buttons: kind = .buttons
     case let .number(range, symbol): kind = .number; minimum = range?.lowerBound; maximum = range?.upperBound; unit = symbol

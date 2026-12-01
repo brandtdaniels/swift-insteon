@@ -8,14 +8,15 @@ private let other = InsteonAddress(0x4D, 0x5E, 0x6F)
 @Suite("ClientConnection gives reading settings the rules of a read", .timeLimit(.minutes(1)))
 struct ClientConnectionSettingsReadTests {
 
-  @Test func aReadThatLosesItsPathIsAskedOnceMoreOnTheSamePath() async throws {
+  // The service holds its one admission gate while it asks the device, so asking again while the first read runs would
+  // be refused as busy.
+  @Test func aReadThatLosesItsPathIsNotAskedAgainOnTheSamePath() async throws {
     let calls = ScriptedCalls(label: "local", script: [.interrupted])
     let connection = ClientConnection(paths: [ScriptedPath("local", calls: calls)])
 
-    let settings = try await connection.deviceSettings(of: lampAddress)
-
-    #expect(settings.address == lampAddress)
-    #expect(await calls.asked == ["deviceSettings", "deviceSettings"])
+    await #expect(throws: ConnectionError.interrupted(path: "local")) { try await connection.deviceSettings(of: lampAddress) }
+    #expect(await calls.asked == ["deviceSettings"])
+    #expect(await connection.currentPath == nil)
   }
 
   @Test func aReadThatWasNeverSentMovesToTheNextPath() async throws {
@@ -171,5 +172,66 @@ struct ClientConnectionSettingsWriteTests {
 
     #expect(outcome.button == nil)
     #expect(await calls.settingKeys.count == 1)
+  }
+
+  // MARK: A lost write's key
+
+  private func lose(_ connection: ClientConnection) async {
+    _ = try? await change(connection)
+  }
+
+  @Test func aSuccessfulReadOfTheDevicesSettingsFreesTheKeyOfALostWriteSoTheSameWriteIsNewAndSendsAgain() async throws {
+    let calls = ScriptedCalls(label: "local", script: [.interrupted])
+    let connection = ClientConnection(paths: [ScriptedPath("local", calls: calls)])
+    await lose(connection)
+
+    _ = try await connection.deviceSettings(of: lampAddress)
+    _ = try await change(connection)
+
+    let keys = await calls.settingKeys
+    #expect(keys.count == 2 && keys[0] != keys[1], "the caller has seen the truth, so the write is a new attempt")
+  }
+
+  @Test func aBlindRetryBeforeAnyReadStillCarriesTheSameKey() async throws {
+    let calls = ScriptedCalls(label: "local", script: [.interrupted])
+    let connection = ClientConnection(paths: [ScriptedPath("local", calls: calls)])
+    await lose(connection)
+
+    _ = try await change(connection)
+
+    let keys = await calls.settingKeys
+    #expect(keys.count == 2 && keys[0] == keys[1])
+  }
+
+  @Test func aReadThatFailedFreesNothing() async throws {
+    let calls = ScriptedCalls(label: "local", script: [.interrupted, .interrupted])
+    let connection = ClientConnection(paths: [ScriptedPath("local", calls: calls)])
+    await lose(connection)
+
+    _ = try? await connection.deviceSettings(of: lampAddress)
+    _ = try await change(connection)
+
+    let keys = await calls.settingKeys
+    #expect(keys.count == 2 && keys[0] == keys[1])
+  }
+
+  @Test func aReadOfAnotherDeviceFreesNothing() async throws {
+    let calls = ScriptedCalls(label: "local", script: [.interrupted])
+    let connection = ClientConnection(paths: [ScriptedPath("local", calls: calls)])
+    await lose(connection)
+
+    _ = try await connection.deviceSettings(of: other)
+    _ = try await change(connection)
+
+    let keys = await calls.settingKeys
+    #expect(keys.count == 2 && keys[0] == keys[1])
+  }
+
+  @Test func aKeyThatStartsWithADigitIsInvalidBecauseTheServiceRequiresALetterFirst() async throws {
+    let calls = ScriptedCalls(label: "local")
+    let connection = ClientConnection(paths: [ScriptedPath("local", calls: calls)])
+
+    await #expect(throws: ConnectionError.invalidSetting) { try await change(connection, key: "1glow") }
+    #expect(await calls.asked.isEmpty)
   }
 }

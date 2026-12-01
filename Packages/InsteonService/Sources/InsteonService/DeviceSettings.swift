@@ -15,6 +15,10 @@ public struct DeviceSettingsListing: Equatable, Sendable {
   /// entry for each button the device was asked about when it was asked about more than one.
   public let entries: [DeviceSettingsReading.Entry]
 
+  /// The values a toggle setting takes, as a listing shows them. The JSON API and an in-process client both list them
+  /// from here.
+  public static let toggleChoices = ["on", "off"]
+
   /// Creates a listing.
   public init(address: InsteonAddress, productName: String?, entries: [DeviceSettingsReading.Entry]) {
     self.address = address

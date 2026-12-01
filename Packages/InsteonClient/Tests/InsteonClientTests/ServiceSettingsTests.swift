@@ -52,6 +52,17 @@ private actor FakeSettingsService: DeviceSettingsManaging {
 private let lamp = InsteonAddress(0x1A, 0x2B, 0x3C)
 private struct Lost: Error {}
 
+/// Waits, without a clock, until the adapter holds `count` writes that wait for the one running. It gives up after a fixed
+/// number of turns and records an issue, so a write that never joins fails the test at once instead of waiting for its
+/// time limit.
+private func waitForWaiters(_ count: Int, on settings: ServiceSettings<FakeSettingsService>) async {
+  for _ in 0..<100_000 {
+    if await settings.waitingWrites >= count { return }
+    await Task.yield()
+  }
+  Issue.record("no write joined the write that was running")
+}
+
 @Suite("A service's settings give the client's shapes", .timeLimit(.minutes(1)))
 struct ServiceSettingsTests {
 
@@ -214,7 +225,7 @@ struct ServiceSettingsTests {
     async let first = change(settings, idempotencyKey: "w-1")
     await service.waitUntilHeld()
     async let second = change(settings, idempotencyKey: "w-1")
-    while await settings.waitingWrites < 1 { await Task.yield() }
+    await waitForWaiters(1, on: settings)
     await service.letGo()
 
     let (one, two) = try await (first, second)
@@ -230,7 +241,7 @@ struct ServiceSettingsTests {
     async let first = change(settings)
     await service.waitUntilHeld()
     async let second = change(settings)
-    while await settings.waitingWrites < 1 { await Task.yield() }
+    await waitForWaiters(1, on: settings)
     await service.letGo()
 
     let (one, two) = try await (first, second)
@@ -263,6 +274,36 @@ struct ServiceSettingsTests {
     #expect(await service.requests.count == 1, "the retry sent nothing")
   }
 
+  @Test func aSuccessfulReadOfTheDevicesSettingsFreesTheAttemptOfALostWriteSoTheSameWriteSendsAgain() async throws {
+    let service = FakeSettingsService()
+    await service.fail(with: Lost())
+    let settings = ServiceSettings(service)
+    await #expect(throws: Lost.self) { _ = try await change(settings) }
+
+    await service.fail(with: nil)
+    _ = try await settings.deviceSettings(of: lamp)
+    let outcome = try await change(settings)
+
+    #expect(outcome.result == .applied)
+    #expect(await service.requests.count == 2, "the caller has seen the truth, so the write is a new attempt")
+  }
+
+  @Test func aReadOfAnotherDeviceFreesNothing() async throws {
+    let service = FakeSettingsService()
+    await service.fail(with: Lost())
+    let settings = ServiceSettings(service)
+    await #expect(throws: Lost.self) { _ = try await change(settings) }
+
+    await service.fail(with: nil)
+    _ = try await settings.deviceSettings(of: InsteonAddress(0x4D, 0x5E, 0x6F))
+    await #expect(throws: ConnectionError.outcomeUnknown(sent: true)) { _ = try await change(settings) }
+    #expect(await service.requests.count == 1)
+  }
+
+  @Test func aKeyThatStartsWithADigitIsInvalid() async throws {
+    await #expect(throws: ConnectionError.invalidSetting) { _ = try await change(ServiceSettings(FakeSettingsService()), key: "1glow") }
+  }
+
   @Test func aCallersKeyThatFailedAfterItMayHaveBeenSentIsRememberedAsUnknownToo() async throws {
     let service = FakeSettingsService()
     await service.fail(with: Lost())
@@ -283,7 +324,7 @@ struct ServiceSettingsTests {
     let first = Task { try await change(settings, idempotencyKey: "w-1") }
     await service.waitUntilHeld()
     let second = Task { try await change(settings, idempotencyKey: "w-1") }
-    while await settings.waitingWrites < 1 { await Task.yield() }
+    await waitForWaiters(1, on: settings)
     await service.letGo()
 
     await #expect(throws: Lost.self) { _ = try await first.value }

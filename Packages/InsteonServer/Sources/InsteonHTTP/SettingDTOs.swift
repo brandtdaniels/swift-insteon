@@ -43,7 +43,7 @@ struct DeviceSettingsDTO: Encodable {
       defaultValue = entry.defaultText
       switch setting.control {
       case .toggle:
-        kind = SettingKindName.toggle.rawValue; choices = ["on", "off"]; minimum = nil; maximum = nil; unit = nil
+        kind = SettingKindName.toggle.rawValue; choices = DeviceSettingsListing.toggleChoices; minimum = nil; maximum = nil; unit = nil
       case let .choice(names):
         kind = SettingKindName.choice.rawValue; choices = names; minimum = nil; maximum = nil; unit = nil
       case .buttons:

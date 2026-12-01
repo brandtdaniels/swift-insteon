@@ -212,20 +212,25 @@ private struct ServiceCalls: ConnectionCalls {
   private func sendApply(_ route: String, writeLinkRecords: Bool, readFingerprint: String, idempotencyKey: String) async throws -> HTTPResponse {
     let object: [String: Any] = ["consent": ["writeLinkRecords": writeLinkRecords, "readFingerprint": readFingerprint] as [String: Any]]
     let body = try JSONSerialization.data(withJSONObject: object, options: [.sortedKeys])
-    var request = try path.request("POST", route, body: body)
+    return try await sendWrite("POST", route, body: body, idempotencyKey: idempotencyKey, isAnswer: WireApplication.isApplication)
+  }
+
+  /// Sends a request that may change something and answers the response that carries its answer: a 2xx, or a 502 whose
+  /// body `isAnswer` says is the write's own, such as a plan that stopped partway or a device that reported another value.
+  /// Once the request may have reached the service, a lost connection, or a server error that isn't the service's own
+  /// refusal, such as a gateway's page, says nothing about what was written, so it is an unknown outcome that was sent.
+  private func sendWrite(_ method: String, _ route: String, body: Data, idempotencyKey: String, isAnswer: (Data) -> Bool) async throws -> HTTPResponse {
+    var request = try path.request(method, route, body: body)
     request.setValue(idempotencyKey, forHTTPHeaderField: "Idempotency-Key")
-    // Once the request may have reached the service, a lost connection says nothing about what it wrote.
     let response: HTTPResponse
     do {
       response = try await path.send(request)
     } catch ConnectionPathError.interrupted {
       throw ConnectionError.outcomeUnknown(sent: true)
     }
-    // A plan that stopped partway answers 502 with its steps: it wrote, so it is an outcome, not a refusal.
-    if response.statusCode == 502, WireApplication.isApplication(response.body) { return response }
+    if response.statusCode == 502, isAnswer(response.body) { return response }
     guard (200..<300).contains(response.statusCode) else {
       let error = try failure(response)
-      // A server error that isn't the service's own refusal, such as a gateway's page, may follow a write.
       if let error = error as? ConnectionPathError, error == .interrupted { throw ConnectionError.outcomeUnknown(sent: true) }
       throw error
     }
@@ -262,23 +267,7 @@ private struct ServiceCalls: ConnectionCalls {
     var object: [String: Any] = ["value": value]
     if let button { object["button"] = button }
     let body = try JSONSerialization.data(withJSONObject: object, options: [.sortedKeys])
-    var request = try path.request("PUT", "/api/v1/devices/\(Self.dotted(address))/settings/\(key)", body: body)
-    request.setValue(idempotencyKey, forHTTPHeaderField: "Idempotency-Key")
-    // Once the request may have reached the service, a lost connection says nothing about what the device holds.
-    let response: HTTPResponse
-    do {
-      response = try await path.send(request)
-    } catch ConnectionPathError.interrupted {
-      throw ConnectionError.outcomeUnknown(sent: true)
-    }
-    // A device that reported another value answers 502 with the write's own body: the write was sent.
-    if response.statusCode == 502, WireSettingWrite.isWrite(response.body) { return try settingAnswer(response) }
-    guard (200..<300).contains(response.statusCode) else {
-      let error = try failure(response)
-      // A server error that isn't the service's own refusal, such as a gateway's page, may follow a write.
-      if let error = error as? ConnectionPathError, error == .interrupted { throw ConnectionError.outcomeUnknown(sent: true) }
-      throw error
-    }
+    let response = try await sendWrite("PUT", "/api/v1/devices/\(Self.dotted(address))/settings/\(key)", body: body, idempotencyKey: idempotencyKey, isAnswer: WireSettingWrite.isWrite)
     return try settingAnswer(response)
   }
 
