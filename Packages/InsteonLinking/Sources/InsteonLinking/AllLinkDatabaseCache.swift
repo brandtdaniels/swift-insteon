@@ -332,7 +332,7 @@ public struct AllLinkDatabaseCopy: Hashable, Sendable {
 
 }
 
-/// What ``AllLinkDatabaseCache/database(of:beforeReading:)`` found: a device's database, the status the
+/// What ``AllLinkDatabaseCache/database(of:engine:beforeReading:)`` found: a device's database, the status the
 /// device reported with its delta, and whether the database was read.
 public struct AllLinkDatabaseReading: Hashable, Sendable {
 
