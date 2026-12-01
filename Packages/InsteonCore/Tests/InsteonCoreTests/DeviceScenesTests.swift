@@ -18,20 +18,20 @@ struct DeviceScenesTests {
   @Test func listsEachSceneTheDeviceAnswersOrStartsInTheOrderOfTheirNumbers() {
     let listing = SceneListing(scenes: [scene(9, .device(lamp), [porch]), scene(5, .modem, [lamp, porch]), scene(7, .device(remote), [lamp])])
 
-    let found = listing.scenes(of: lamp, hubControlledGroups: [0])
+    let found = listing.scenes(of: lamp, hubControlledGroups: [0], modemRecords: [])
 
     #expect(found.scenes == [
       DeviceScene(number: 5, role: .member, controller: .modem),
       DeviceScene(number: 7, role: .member, controller: .device(remote)),
       DeviceScene(number: 9, role: .source, controller: .device(lamp))
     ])
-    #expect(found.gap == nil)
+    #expect(found.gaps.isEmpty)
   }
 
   @Test func keepsTwoDevicesScenesOfTheSameNumberApart() {
     let listing = SceneListing(scenes: [scene(3, .device(remote), [lamp]), scene(3, .device(other), [lamp]), scene(3, .modem, [lamp, porch])])
 
-    let found = listing.scenes(of: lamp, hubControlledGroups: [0])
+    let found = listing.scenes(of: lamp, hubControlledGroups: [0], modemRecords: [])
 
     #expect(found.scenes.count == 3)
     #expect(found.scenes.first?.controller == .modem)
@@ -41,23 +41,52 @@ struct DeviceScenesTests {
     let alone = SceneListing(scenes: [scene(0, .modem, [lamp]), scene(4, .modem, [lamp])])
     let shared = SceneListing(scenes: [scene(4, .modem, [lamp, porch])])
 
-    #expect(alone.scenes(of: lamp, hubControlledGroups: [0, 4]).scenes.isEmpty)
-    #expect(shared.scenes(of: lamp, hubControlledGroups: [0, 4]).scenes == [DeviceScene(number: 4, role: .member, controller: .modem)])
+    #expect(alone.scenes(of: lamp, hubControlledGroups: [0, 4], modemRecords: []).scenes.isEmpty)
+    #expect(shared.scenes(of: lamp, hubControlledGroups: [0, 4], modemRecords: []).scenes == [DeviceScene(number: 4, role: .member, controller: .modem)])
   }
 
   @Test func neverCountsGroupZeroOrGroup255OrAGroupTheDeviceStartsWithNoMemberAsAScene() {
     let listing = SceneListing(scenes: [scene(0, .modem, [lamp]), scene(255, .modem, [lamp]), scene(1, .device(lamp), [])])
 
-    #expect(listing.scenes(of: lamp, hubControlledGroups: [4]).scenes.isEmpty)
+    #expect(listing.scenes(of: lamp, hubControlledGroups: [4], modemRecords: []).scenes.isEmpty)
   }
 
-  @Test func saysTheLinksAreNotDescribedAndListsNothingWhenTheCatalogGivesNone() {
-    let listing = SceneListing(scenes: [scene(5, .modem, [lamp])])
+  @Test func listsEveryGroupTheModemControlsWhenTheCatalogGivesNoLinksAndSaysTheyMayBeItsOwn() {
+    let listing = SceneListing(scenes: [scene(0, .modem, [lamp]), scene(5, .modem, [lamp])])
 
-    let found = listing.scenes(of: lamp, hubControlledGroups: nil)
+    let found = listing.scenes(of: lamp, hubControlledGroups: nil, modemRecords: [])
 
-    #expect(found.scenes.isEmpty)
-    #expect(found.gap == .linksNotDescribed)
+    #expect(found.scenes == [DeviceScene(number: 5, role: .member, controller: .modem)])
+    #expect(found.gaps == [.linksNotDescribed])
+  }
+
+  private func modemRecord(_ group: UInt8, naming address: InsteonAddress) -> BackupRecord {
+    BackupRecord(state: .inUse, role: .controller, group: group, address: address, data: [0, 0, 0])
+  }
+
+  @Test func countsALinkGroupAsASceneWhenTheModemHoldsARecordOfAnotherDeviceInItEvenWithNoResponderHalf() {
+    // The porch's database was not read, so the listing's members hold only the lamp.
+    let listing = SceneListing(scenes: [scene(4, .modem, [lamp])], unreadable: [porch])
+
+    let found = listing.scenes(of: lamp, hubControlledGroups: [4], modemRecords: [modemRecord(4, naming: lamp), modemRecord(4, naming: porch)])
+
+    #expect(found.scenes == [DeviceScene(number: 4, role: .member, controller: .modem)])
+    #expect(found.gaps == [.listingIncomplete])
+  }
+
+  @Test func countsALinkGroupAsASceneWhenAnotherDevicesHalfLinkNamesIt() {
+    let half = AllLinkGroupReading.HalfLink(endpoint: .device(porch), record: AllLinkRecord(flags: .linked(isController: false), group: AllLinkGroupNumber(rawValue: 4), address: InsteonAddress(0x11, 0x22, 0x33), data1: 0, data2: 0, data3: 0))
+    let listing = SceneListing(scenes: [scene(4, .modem, [lamp])], looseHalfLinks: [half])
+
+    let found = listing.scenes(of: lamp, hubControlledGroups: [4], modemRecords: [modemRecord(4, naming: lamp)])
+
+    #expect(found.scenes == [DeviceScene(number: 4, role: .member, controller: .modem)])
+  }
+
+  @Test func leavesALinkGroupOutWhenNothingButTheDeviceIsInIt() {
+    let listing = SceneListing(scenes: [scene(4, .modem, [lamp])])
+
+    #expect(listing.scenes(of: lamp, hubControlledGroups: [4], modemRecords: [modemRecord(4, naming: lamp)]).scenes.isEmpty)
   }
 
   @Test(arguments: [0, 1, 2, 3])
@@ -71,9 +100,9 @@ struct DeviceScenesTests {
     default: listing = SceneListing(scenes: scenes, looseHalfLinks: [AllLinkGroupReading.HalfLink(endpoint: .device(lamp), record: AllLinkRecord(flags: .linked(isController: false), group: AllLinkGroupNumber(rawValue: 7), address: remote, data1: 0, data2: 0, data3: 0))])
     }
 
-    let found = listing.scenes(of: lamp, hubControlledGroups: [0])
+    let found = listing.scenes(of: lamp, hubControlledGroups: [0], modemRecords: [])
 
-    #expect(found.gap == .listingIncomplete)
+    #expect(found.gaps == [.listingIncomplete])
     #expect(found.scenes == [DeviceScene(number: 5, role: .member, controller: .modem)])
   }
 }

@@ -203,20 +203,47 @@ struct LinkRemovalScenesTests {
     #expect(plan.scenes == [LinkPlanScene(number: 4, role: .member, controlledBy: .modem, isRemoved: false)])
   }
 
-  @Test func plansADeviceTheCatalogDoesNotDescribeFromItsRecordsAndWarnsTheScenesAreUnknown() async throws {
+  @Test func refusesADeviceTheCatalogDoesNotDescribeForEveryGroupTheModemControlsAndSaysItMayBeItsOwnLink() async throws {
     let memory = await modem(scenes: [3])
     let service = try await read(memory)
     let backup = await service.networkBackup()
 
-    for cascade in [false, true] {
-      let plan = try LinkPlan.planned(remove(cascade: cascade), from: backup, registered: nil, modemLinkData: nil)
+    let plan = try LinkPlan.planned(remove(), from: backup, registered: nil, modemLinkData: nil)
 
-      #expect(plan.isApplicable, "cascade \(cascade)")
-      #expect(plan.refusals.isEmpty)
-      #expect(plan.scenes.isEmpty)
-      #expect(plan.warnings.map(\.code).contains(.scenesMayBeIncomplete))
-      #expect(!Self.hasAddress(plan.warnings.first { $0.code == .scenesMayBeIncomplete }?.detail ?? ""))
-    }
+    #expect(plan.refusals.map(\.code) == [.deviceInScenes])
+    #expect(plan.scenes == [LinkPlanScene(number: 3, role: .member, controlledBy: .modem, isRemoved: false)])
+    #expect(plan.warnings.map(\.code).contains(.scenesMayIncludeHubLink))
+    #expect(plan.steps.isEmpty)
+    #expect(!Self.hasAddress(plan.warnings.first { $0.code == .scenesMayIncludeHubLink }?.detail ?? ""))
+  }
+
+  @Test func cascadesADeviceTheCatalogDoesNotDescribeWithoutCheckingTheScenePlannerAndNeverRefusesTheSceneRemoval() async throws {
+    let memory = await modem(scenes: [3])
+    // The scene planner would refuse scene 3 here, since the modem also holds a responder record of the group for the lamp.
+    await memory.setModemRecords(await memory.modemRecords + [responder(3, naming: lamp)])
+    let service = try await read(memory)
+    let backup = await service.networkBackup()
+
+    let plan = try LinkPlan.planned(remove(cascade: true), from: backup, registered: nil, modemLinkData: nil)
+
+    #expect(plan.isApplicable)
+    #expect(plan.refusals.isEmpty)
+    #expect(plan.scenes == [LinkPlanScene(number: 3, role: .member, controlledBy: .modem, isRemoved: true)])
+    #expect(plan.warnings.map(\.code).contains(.scenesMayIncludeHubLink))
+    let removes = plan.warnings.first { $0.code == .removesFromScenes }
+    #expect(removes?.detail?.contains("could not be checked") == true)
+  }
+
+  @Test func countsALinkGroupAsASceneWhenAnotherDeviceIsInItWithNoResponderHalfForTheListingToSee() async throws {
+    let memory = await modem(linkGroup: 4)
+    // The modem holds a record of the porch in the group; the porch's database holds none and was not read.
+    await memory.setModemRecords(await memory.modemRecords + [controller(4, naming: porch)])
+    let service = try await read(memory, catalog: Self.catalog(controllerGroup: 4))
+
+    let plan = try await service.planLink(remove()).plan
+
+    #expect(plan.refusals.map(\.code) == [.deviceInScenes])
+    #expect(plan.scenes == [LinkPlanScene(number: 4, role: .member, controlledBy: .modem, isRemoved: false)])
   }
 
   @Test func guardsOnlyARemovalThatWouldWriteSomething() async throws {
@@ -393,7 +420,10 @@ struct LinkRemovalScenesTests {
     for cascade in [false, true] {
       let plan = try LinkPlan.planned(remove(cascade: cascade), from: backup, registered: registered, modemLinkData: nil)
       #expect(plan.warnings.map(\.code).contains(.scenesMayBeIncomplete), "cascade \(cascade)")
-      #expect(!Self.hasAddress(plan.warnings.first { $0.code == .scenesMayBeIncomplete }?.detail ?? ""))
+      let incomplete = plan.warnings.first { $0.code == .scenesMayBeIncomplete }
+      #expect(incomplete?.device == nil)
+      #expect(incomplete?.detail?.contains("scenes whose controllers could not be read") == true)
+      #expect(!Self.hasAddress(incomplete?.detail ?? ""))
     }
     // A removal that finds every device read whole says nothing of the kind.
     let whole = try await service.planLink(remove(cascade: true)).plan

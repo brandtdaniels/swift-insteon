@@ -40,14 +40,14 @@ public struct DeviceScene: Hashable, Sendable {
 
 }
 
-/// The scenes a device is in, and why that list may say less than the truth.
+/// The scenes a device is in, and why that list may say less or more than the truth.
 public struct DeviceScenes: Hashable, Sendable {
 
-  /// Why a list can't be trusted to be whole.
+  /// Why a list can't be trusted to be exact.
   public enum Gap: String, Hashable, Sendable, CaseIterable {
 
     /// The catalog gives no links between the device and a Hub, so the groups the modem controls for the device's own links
-    /// can't be told from scenes. The list is empty.
+    /// can't be told from scenes. Every group the modem controls that the device is in is listed, and may be its own link.
     case linksNotDescribed
 
     /// A database was not read whole, or a record has no other half, so the device may be in scenes the list doesn't show.
@@ -58,8 +58,21 @@ public struct DeviceScenes: Hashable, Sendable {
   /// The scenes, in the order of their numbers, the modem's first for a number.
   public var scenes: [DeviceScene]
 
-  /// Why the list may be incomplete, or `nil` when the reading was whole and the catalog describes the device's links.
-  public var gap: Gap?
+  /// Why the list may be inexact, in the order of the cases of ``Gap``, or empty when the reading was whole and the catalog describes
+  /// the device's links.
+  public var gaps: [Gap]
+
+  /// Creates a list.
+  ///
+  /// - Parameters:
+  ///   - scenes: The scenes.
+  ///   - gaps: Why the list may be inexact.
+  public init(scenes: [DeviceScene], gaps: [Gap]) {
+
+    self.scenes = scenes
+    self.gaps = gaps
+
+  }
 
 }
 
@@ -67,22 +80,20 @@ extension SceneListing {
 
   /// The scenes a device is in: each group from 1 through 254 that it answers, or that it starts and other devices answer.
   ///
-  /// A group the modem controls in the catalog's links between the device and a Hub is the device's link, not a scene, unless
-  /// another device is a member of it too. Group 0 and group 255 are never scenes.
+  /// A group the modem controls in the catalog's links between the device and a Hub is the device's link, not a scene, while
+  /// the device is alone in it: the modem's records of the group name only the device, and no record of another device
+  /// names the group, whether or not that device's database was read. Group 0 and group 255 are never scenes.
   ///
   /// - Parameters:
   ///   - device: The device.
-  ///   - hubControlledGroups: ``RegisteredDevice/hubControlledGroups``, or `nil` when the catalog doesn't give them. Then no
-  ///     list is made, because a link can't be told from a scene.
-  /// - Returns: The scenes and why they may not be all.
-  public func scenes(of device: InsteonAddress, hubControlledGroups: Set<UInt8>?) -> DeviceScenes {
+  ///   - hubControlledGroups: ``RegisteredDevice/hubControlledGroups``, or `nil` when the catalog doesn't give them. Then
+  ///     every group the modem controls that the device is in is listed, and may be its own link.
+  ///   - modemRecords: The records of the modem's database, from the cache.
+  /// - Returns: The scenes and why they may not be exact.
+  public func scenes(of device: InsteonAddress, hubControlledGroups: Set<UInt8>?, modemRecords: [BackupRecord]) -> DeviceScenes {
 
-    guard let linkGroups = hubControlledGroups else {
-
-      return DeviceScenes(scenes: [], gap: .linksNotDescribed)
-
-    }
-
+    let linkGroups: Set<UInt8> = hubControlledGroups ?? []
+    let halfLinks: [AllLinkGroupReading.HalfLink] = looseHalfLinks + scenes.flatMap(\.halfLinks)
     var found: [DeviceScene] = []
 
     for scene in scenes where (1...254).contains(scene.number) {
@@ -101,7 +112,7 @@ extension SceneListing {
 
       } else if scene.members.contains(where: { (member: Member) -> Bool in member.address == device }) {
 
-        if scene.controller == .modem, linkGroups.contains(scene.number), Set(scene.members.map(\.address)) == [device] {
+        if scene.controller == .modem, linkGroups.contains(scene.number), isAlone(device, in: scene.number, modemRecords: modemRecords, halfLinks: halfLinks), Set(scene.members.map(\.address)) == [device] {
 
           continue
 
@@ -144,7 +155,50 @@ extension SceneListing {
 
     }
 
-    return DeviceScenes(scenes: found, gap: isWhole ? nil : .listingIncomplete)
+    var gaps: [DeviceScenes.Gap] = []
+
+    if hubControlledGroups == nil {
+
+      gaps.append(.linksNotDescribed)
+
+    }
+
+    if !isWhole {
+
+      gaps.append(.listingIncomplete)
+
+    }
+
+    return DeviceScenes(scenes: found, gaps: gaps)
+
+  }
+
+  /// Whether nothing but the device is in a group of the modem's: the modem's records of the group name only the device, and
+  /// no half of a link in the group is held by or names another device.
+  private func isAlone(_ device: InsteonAddress, in group: UInt8, modemRecords: [BackupRecord], halfLinks: [AllLinkGroupReading.HalfLink]) -> Bool {
+
+    if modemRecords.contains(where: { (record: BackupRecord) -> Bool in record.isInUse && record.group == group && record.address != device }) {
+
+      return false
+
+    }
+
+    return !halfLinks.contains { (half: AllLinkGroupReading.HalfLink) -> Bool in
+
+      guard half.record.group.rawValue == group else {
+
+        return false
+
+      }
+
+      switch half.endpoint {
+      case .modem:
+        return half.record.address != device
+      case let .device(holder):
+        return holder != device
+      }
+
+    }
 
   }
 
