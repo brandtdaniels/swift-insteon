@@ -212,7 +212,8 @@ struct LinkPlanRoutesTests {
     #expect(steps.map { $0["target"] as? String } == ["modem", "modem", "1A.2B.3C", "1A.2B.3C"])
     #expect(steps.map { $0["effect"] as? String } == ["delete", "delete", "delete", "delete"])
     #expect(steps.map { $0["risks"] as? [String] } == [["removesLink"], ["removesLink"], ["removesLink"], ["removesLink", "rejectsModemOnceUnlinked"]])
-    #expect(warnings.map { $0["code"] as? String } == ["removesEveryLink"])
+    // The fixture holds a device whose database was never read.
+    #expect(warnings.map { $0["code"] as? String } == ["removesEveryLink", "scenesMayBeIncomplete"])
     #expect(body["isApplicable"] as? Bool == true)
   }
 
@@ -295,7 +296,7 @@ struct LinkPlanRoutesTests {
     let steps = try #require(body["steps"] as? [[String: Any]])
 
     #expect(scenes.map { $0["removed"] as? Bool } == [true])
-    #expect((body["warnings"] as? [[String: Any]])?.map { $0["code"] as? String } == ["removesEveryLink", "removesFromScenes"])
+    #expect((body["warnings"] as? [[String: Any]])?.map { $0["code"] as? String } == ["removesEveryLink", "scenesMayBeIncomplete", "removesFromScenes"])
     #expect(try #require(body["refusals"] as? [Any]).isEmpty)
     #expect(body["isApplicable"] as? Bool == true)
     #expect(body["planId"] as? String == receipt.plan.id)

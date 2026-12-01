@@ -349,6 +349,24 @@ struct LinkRemovalScenesTests {
     }
   }
 
+  @Test func warnsThatTheSceneListMayBeIncompleteWhenADeviceWasNotReadWhole() async throws {
+    let memory = await modem(scenes: [3])
+    let service = try await read(memory)
+    var backup = await service.networkBackup()
+    let silent = InsteonAddress(0x7A, 0x8B, 0x9C)
+    backup = NetworkBackup(createdAt: backup.createdAt, source: backup.source, modem: backup.modem, devices: backup.devices + [BackupDevice(address: silent, unreadable: BackupUnreadable(reason: .notCached))])
+    let registered = await DeviceRegistry(catalog: Self.catalog(), snapshot: DeviceRegistrySnapshot(identities: [lamp: identity])).device(lamp)
+
+    for cascade in [false, true] {
+      let plan = try LinkPlan.planned(remove(cascade: cascade), from: backup, registered: registered, modemLinkData: nil)
+      #expect(plan.warnings.map(\.code).contains(.scenesMayBeIncomplete), "cascade \(cascade)")
+      #expect(!Self.hasAddress(plan.warnings.first { $0.code == .scenesMayBeIncomplete }?.detail ?? ""))
+    }
+    // A removal that finds every device read whole says nothing of the kind.
+    let whole = try await service.planLink(remove(cascade: true)).plan
+    #expect(!whole.warnings.map(\.code).contains(.scenesMayBeIncomplete))
+  }
+
   @Test func asksForNothingMoreOfARemovalThatIsInNoSceneWhetherOrNotItCascades() async throws {
     let memory = await modem()
     let service = try await read(memory)
