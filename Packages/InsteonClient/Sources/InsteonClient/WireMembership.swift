@@ -213,7 +213,7 @@ struct WireApplication: Decodable {
       interruption: stopped, cacheReload: reload, expectedUnreadable: try (expectedUnreadable ?? []).map(WireSceneList.address), persistence: persistence.flatMap(PersistenceOutcome.init(wireName:)), message: message)
   }
 
-  private static func slot(_ text: String) throws -> Int {
+  static func slot(_ text: String) throws -> Int {
     guard text.hasPrefix("0x"), let value = Int(text.dropFirst(2), radix: 16) else { throw ConnectionPathError.badResponse }
     return value
   }

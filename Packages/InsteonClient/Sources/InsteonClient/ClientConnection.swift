@@ -1,4 +1,5 @@
 import Foundation
+import InsteonProtocol
 import InsteonService
 
 /// One connection to a service, over whichever of its paths answers first.
@@ -20,6 +21,7 @@ public actor ClientConnection: DeviceQuerying, DeviceCommanding {
   private let skipped: [PathFailure]
   private var open: (index: Int, generation: Int, calls: any ConnectionCalls)?
   private var generations = 0
+  private let linkKeys = AttemptKeys()
   nonisolated let retryDelays: [Duration]
   nonisolated let clock: any Clock<Duration>
 
@@ -153,6 +155,46 @@ public actor ClientConnection: DeviceQuerying, DeviceCommanding {
   public func applySceneMembership(scene: Int, planId: String, consent: SceneMembershipConsent, idempotencyKey: String? = nil) async throws -> SceneMembershipOutcome {
     let key = idempotencyKey ?? UUID().uuidString
     return try await perform(retryable: false) { try await $0.applySceneMembership(scene: scene, planId: planId, consent: consent, idempotencyKey: key) }
+  }
+
+  /// Asks what adding a device to the network or removing it would write. Nothing is written and nothing is
+  /// sent to hardware: the service plans from the ALL-Link databases it holds. It is read like any read, so a
+  /// lost path is asked once more on the same path. It needs a credential with the `admin` scope, and one without
+  /// it throws ``ConnectionError/forbidden(path:)``.
+  ///
+  /// - Parameters:
+  ///   - action: Whether to link the device or remove its links.
+  ///   - device: The device's address.
+  public func planLink(action: DeviceLinkAction, device: InsteonAddress) async throws -> DeviceLinkPlan {
+    try await perform(retryable: true) { try await $0.planLink(action: action, device: device) }
+  }
+
+  /// Writes a link plan's ALL-Link records, once consent names the plan.
+  ///
+  /// An apply that may have reached the service is never asked again by the connection: it throws
+  /// ``ConnectionError/interrupted(path:)``, the path is dropped, and the next call opens one afresh. The call
+  /// carries an idempotency key. The connection makes one key for an apply and keeps it while the answer is lost, so
+  /// asking again for the same plan and consent after ``ConnectionError/interrupted(path:)`` or
+  /// ``ConnectionError/outcomeUnknown(sent:)`` carries the same key and the service answers with the recorded
+  /// answer and writes nothing. A different plan, or different consent, never shares a key. A caller that keeps its
+  /// own keys passes one.
+  ///
+  /// A plan that stopped partway is not an error: it is a ``DeviceLinkOutcome`` whose result is
+  /// ``SceneMembershipOutcome/Result/incomplete``. Its ``DeviceLinkOutcome/steps`` say which records were written.
+  /// A successful answer that can't be read is ``ConnectionError/outcomeUnknown(sent:)`` with `sent` true, not a bad
+  /// response. It needs a credential with the `admin` scope, and one without it throws
+  /// ``ConnectionError/forbidden(path:)``.
+  ///
+  /// - Parameters:
+  ///   - planId: The plan's identifier, from ``DeviceLinkPlan/id``.
+  ///   - consent: What the person agreed to, from ``DeviceLinkPlan/consent``.
+  ///   - idempotencyKey: One token of 1 through 128 characters from A-Z, a-z, 0-9 and `.`, `_`, `~`,
+  ///     `:`, `-`, or `nil` to use the key of this apply.
+  public func applyLink(planId: String, consent: DeviceLinkConsent, idempotencyKey: String? = nil) async throws -> DeviceLinkOutcome {
+    let attempt = "\(planId)\n\(consent.writeLinkRecords)\n\(consent.readFingerprint)"
+    return try await linkKeys.run(attempt: attempt, idempotencyKey: idempotencyKey) { key in
+      try await self.perform(retryable: false) { try await $0.applyLink(planId: planId, consent: consent, idempotencyKey: key) }
+    }
   }
 
   /// Closes the calls of the open path. The next call opens a path afresh.

@@ -193,9 +193,26 @@ private struct ServiceCalls: ConnectionCalls {
   func applySceneMembership(scene: Int, planId: String, consent: SceneMembershipConsent, idempotencyKey: String) async throws -> SceneMembershipOutcome {
     try SceneMembershipRequest.check(scene: scene)
     try SceneMembershipRequest.check(planId: planId)
-    let object: [String: Any] = ["consent": ["writeLinkRecords": consent.writeLinkRecords, "readFingerprint": consent.readFingerprint] as [String: Any]]
+    let response = try await sendApply("/api/v1/scenes/\(scene)/plans/\(planId)/apply", writeLinkRecords: consent.writeLinkRecords, readFingerprint: consent.readFingerprint, idempotencyKey: idempotencyKey)
+    return try outcome(response)
+  }
+
+  func applyLink(planId: String, consent: DeviceLinkConsent, idempotencyKey: String) async throws -> DeviceLinkOutcome {
+    try SceneMembershipRequest.check(planId: planId)
+    let response = try await sendApply("/api/v1/links/plans/\(planId)/apply", writeLinkRecords: consent.writeLinkRecords, readFingerprint: consent.readFingerprint, idempotencyKey: idempotencyKey)
+    // An answer that can't be read may have written, so it is an unknown outcome, never a bad response.
+    do {
+      return try JSONDecoder().decode(WireLinkApplication.self, from: response.body).result()
+    } catch {
+      throw ConnectionError.outcomeUnknown(sent: true)
+    }
+  }
+
+  /// Posts an apply and answers the response that carries an outcome: a 2xx, or the 502 of a plan that stopped partway.
+  private func sendApply(_ route: String, writeLinkRecords: Bool, readFingerprint: String, idempotencyKey: String) async throws -> HTTPResponse {
+    let object: [String: Any] = ["consent": ["writeLinkRecords": writeLinkRecords, "readFingerprint": readFingerprint] as [String: Any]]
     let body = try JSONSerialization.data(withJSONObject: object, options: [.sortedKeys])
-    var request = try path.request("POST", "/api/v1/scenes/\(scene)/plans/\(planId)/apply", body: body)
+    var request = try path.request("POST", route, body: body)
     request.setValue(idempotencyKey, forHTTPHeaderField: "Idempotency-Key")
     // Once the request may have reached the service, a lost connection says nothing about what it wrote.
     let response: HTTPResponse
@@ -205,14 +222,28 @@ private struct ServiceCalls: ConnectionCalls {
       throw ConnectionError.outcomeUnknown(sent: true)
     }
     // A plan that stopped partway answers 502 with its steps: it wrote, so it is an outcome, not a refusal.
-    if response.statusCode == 502, WireApplication.isApplication(response.body) { return try outcome(response) }
+    if response.statusCode == 502, WireApplication.isApplication(response.body) { return response }
     guard (200..<300).contains(response.statusCode) else {
       let error = try failure(response)
       // A server error that isn't the service's own refusal, such as a gateway's page, may follow a write.
       if let error = error as? ConnectionPathError, error == .interrupted { throw ConnectionError.outcomeUnknown(sent: true) }
       throw error
     }
-    return try outcome(response)
+    return response
+  }
+
+  func planLink(action: DeviceLinkAction, device: InsteonAddress) async throws -> DeviceLinkPlan {
+    let name = action == .add ? "add" : "remove"
+    let object: [String: Any] = ["action": name, "device": Self.dotted(device), "method": "database"]
+    let body = try JSONSerialization.data(withJSONObject: object, options: [.sortedKeys])
+    let response = try await path.send(try path.request("POST", "/api/v1/links/plans", body: body))
+    guard (200..<300).contains(response.statusCode) else { throw try failure(response) }
+    do {
+      return try JSONDecoder().decode(WireLinkPlan.self, from: response.body).plan()
+    } catch {
+      // A plan writes nothing, so an answer that can't be read says nothing happened.
+      throw ConnectionPathError.badResponse
+    }
   }
 
   /// An apply's answer. One that can't be read may have written, so it is an unknown outcome, never a bad response.
@@ -308,6 +339,7 @@ private struct ServiceCalls: ConnectionCalls {
     case "consentMismatch": return ServiceControlError.consentMismatch
     case "deviceNotAnswering": return ServiceControlError.deviceNotAnswering
     case "invalidMembership": return ConnectionError.invalidMembership
+    case "invalidLinkRequest": return ConnectionError.invalidLinkRequest
     case "invalidBody": return ConnectionError.invalidBody
     case "invalidScene": return ConnectionError.invalidScene
     case "idempotencyKeyReused": return ConnectionError.idempotencyKeyReused

@@ -194,12 +194,26 @@ enum ServiceEventFrame {
         // same service learns of the change here.
         guard let scene, let number = UInt8(exactly: scene), source == "api", let stepsMade, let stepsNotMade, let fired = firedAt.flatMap(Self.date), let outcome = Self.membershipOutcome(outcome) else { return nil }
         return .sceneChanged(SceneChanged(number: number, source: .api, outcome: outcome, stepsMade: stepsMade, stepsNotMade: stepsNotMade, firedAt: fired))
+      case "linkChanged":
+        // Links were written, in whole or in part, so a client that shows a device's links reads them again. Another
+        // client of the same service learns of the change here.
+        guard source == "api", let stepsMade, let stepsNotMade, let fired = firedAt.flatMap(Self.date), let outcome = Self.linkOutcome(outcome), let device = try device() else { return nil }
+        return .linkChanged(LinkChanged(device: device, source: .api, outcome: outcome, stepsMade: stepsMade, stepsNotMade: stepsNotMade, firedAt: fired))
       // A `scene` event, a run, has no case here: it moves the cursor and is not delivered until the client's scene calls come with their events.
       default: return nil
       }
     }
 
     private static func membershipOutcome(_ name: String?) -> SceneMembershipApplication.Outcome? {
+      switch name {
+      case "applied": .applied
+      case "appliedUnverified": .appliedUnverified
+      case "incomplete": .incomplete
+      default: nil
+      }
+    }
+
+    private static func linkOutcome(_ name: String?) -> LinkApplication.Outcome? {
       switch name {
       case "applied": .applied
       case "appliedUnverified": .appliedUnverified
