@@ -681,6 +681,7 @@ init HubProNetwork(host:port:catalog:snapshot:)
 init HubProNetwork(transport:catalog:snapshot:pollInterval:clock:listRefreshPolls:now:onPollSucceeded:)
 init HubProNetwork(transport:catalog:snapshot:pollInterval:clock:onPollSucceeded:)
 init HubSearch(hubProPorts:hubProModels:)
+init InsteonEngine(_:)
 init InstructionStep(text:expectation:isOnOtherDevice:)
 init Instructions(steps:notes:)
 init JSONFileDeviceRegistryStore(fileURL:)
@@ -1282,6 +1283,7 @@ var HubLocation.insteonID
 var HubLocation.port
 var HubProNetwork.reportedTime
 var HubProNetwork.softwareVersions
+var InsteonEngine.wireName
 var InstructionStep.expectation
 var InstructionStep.isOnOtherDevice
 var InstructionStep.text

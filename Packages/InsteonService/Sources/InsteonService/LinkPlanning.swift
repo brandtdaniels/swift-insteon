@@ -230,13 +230,7 @@ public struct LinkPlan: Hashable, Sendable {
   /// - Throws: An error the core planner throws other than a `DatabaseLinkRefusal`, which the plan carries.
   public static func planned(_ change: LinkChange, from backup: NetworkBackup, registered: RegisteredDevice?, modemLinkData: ModemLinkData?) throws -> LinkPlan {
     let held = backup.devices.first { $0.address == change.device }
-    let engine: InsteonEngine? = (held?.engine).map { (engine: BackupEngine) -> InsteonEngine in
-      switch engine {
-      case .i1: .i1
-      case .i2: .i2
-      case .i2cs: .i2cs
-      }
-    } ?? registered?.info.engine
+    let engine: InsteonEngine? = (held?.engine).map(InsteonEngine.init) ?? registered?.info.engine
     var fact = LinkPlanDevice(address: change.device, product: registered?.info.displayName, engine: engine, acceptsRemoteWrite: false)
     let direction: DatabaseLinkDirection = change.action == .add ? .link : .unlink
 

@@ -232,6 +232,34 @@ public struct BackupDatabase: Codable, Hashable, Sendable {
 
 }
 
+extension InsteonEngine {
+
+  /// The engine as the catalog, the backup and the service's JSON spell it: `"i1"`, `"i2"` or
+  /// `"i2cs"`. ``InsteonEngine/name`` is the name Insteon's documents give, `"i2CS"`.
+  public var wireName: String {
+
+    BackupEngine(self).rawValue
+
+  }
+
+  /// The engine a backup names.
+  ///
+  /// - Parameter engine: The engine as a backup keeps it.
+  public init(_ engine: BackupEngine) {
+
+    switch engine {
+    case .i1:
+      self = .i1
+    case .i2:
+      self = .i2
+    case .i2cs:
+      self = .i2cs
+    }
+
+  }
+
+}
+
 /// The engine a device runs, as a backup keeps it.
 public enum BackupEngine: String, Codable, Hashable, Sendable {
   /// An i1 device.
