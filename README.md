@@ -177,7 +177,6 @@ CI also runs these checks, each a subcommand of `repo-check`, the Swift package 
 - `repo-check workflows`: the workflows pin each action to a commit and each image to a digest, and give each job a time limit.
 - `repo-check credentials`: no string in the sources interpolates a name or string literal whose words say it's a credential, such as `hub.password`, `bearerToken` or `"INSTEON_PASSWORD"`, and every interpolation closes on its line so the check can read it; `Scripts/check-credentials-allowlist.txt` lists the known ones, each with a reason, and only shrinks.
 - `repo-check terms`: names, spelling and the domain language of CONVENTIONS.md, in code, docs and comments.
-- `repo-check device-neutral`: InsteonCore, the command and their tests name no real product or operating flag.
 - `repo-check app-thin`: the app's sources import only the libraries and the frameworks that host an interface.
 - `repo-check public-api`: the names of InsteonCore's public declarations, with their argument labels, match `Scripts/insteoncore-public-api.txt`, so adding, removing or renaming part of the API front ends build on shows in review. It reads names, not whole signatures or conformances, so a change to a type or a conformance doesn't show. After a deliberate change, run `repo-check public-api --update` and commit the list with it.
 
