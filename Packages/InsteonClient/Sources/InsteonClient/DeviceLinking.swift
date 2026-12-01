@@ -16,7 +16,11 @@ public protocol DeviceLinking: Sendable {
   /// - Parameters:
   ///   - action: Whether to link the device or remove its links.
   ///   - device: The device's address.
-  func planLink(action: DeviceLinkAction, device: InsteonAddress) async throws -> DeviceLinkPlan
+  ///   - cascade: Whether a removal also takes the device out of the scenes the modem controls, in the same plan and under
+  ///     the same consent. Without it, a removal of a device that is in scenes is refused with
+  ///     ``DeviceLinkPlan/Finding/Code/deviceInScenes`` and the plan lists the scenes. It is `false` unless asked for, and
+  ///     a cascade for an addition is ``ConnectionError/invalidLinkRequest``.
+  func planLink(action: DeviceLinkAction, device: InsteonAddress, cascade: Bool) async throws -> DeviceLinkPlan
 
   /// Writes a plan's ALL-Link records, once consent names the plan. A plan that stopped partway is an outcome whose
   /// result is ``SceneMembershipOutcome/Result/incomplete``, not an error.
@@ -36,6 +40,12 @@ public protocol DeviceLinking: Sendable {
 }
 
 extension DeviceLinking {
+
+  /// Asks what adding a device to the network or removing it would write, without a cascade: a removal of a device that is in
+  /// scenes is refused and lists them.
+  public func planLink(action: DeviceLinkAction, device: InsteonAddress) async throws -> DeviceLinkPlan {
+    try await planLink(action: action, device: device, cascade: false)
+  }
 
   /// Writes a plan's ALL-Link records, with the key of this apply.
   public func applyLink(planId: String, consent: DeviceLinkConsent) async throws -> DeviceLinkOutcome {
@@ -63,8 +73,9 @@ public struct ServiceLinks<Service: LinkManaging>: DeviceLinking {
     self.service = service
   }
 
-  public func planLink(action: DeviceLinkAction, device: InsteonAddress) async throws -> DeviceLinkPlan {
-    let change = LinkChange(action: action == .add ? .add : .remove, device: device, method: .database)
+  public func planLink(action: DeviceLinkAction, device: InsteonAddress, cascade: Bool) async throws -> DeviceLinkPlan {
+    try action.checkCascade(cascade)
+    let change = LinkChange(action: action == .add ? .add : .remove, device: device, method: .database, cascade: cascade)
     return Self.plan(try await service.planLink(change))
   }
 
@@ -105,7 +116,7 @@ public struct ServiceLinks<Service: LinkManaging>: DeviceLinking {
           risks: step.risks.map { DeviceLinkPlan.Risk($0.rawValue) })
       },
       devices: plan.devices.map { DeviceLinkPlan.Device(address: $0.address, product: $0.product, engine: $0.engine.map(\.wireName), acceptsRemoteWrite: $0.acceptsRemoteWrite) },
-      linksInPlace: plan.linksInPlace.map(record), orphans: plan.orphans.map(record), warnings: plan.warnings.map(finding), refusals: plan.refusals.map(finding),
+      linksInPlace: plan.linksInPlace.map(record), orphans: plan.orphans.map(record), scenes: plan.scenes.map(scene), warnings: plan.warnings.map(finding), refusals: plan.refusals.map(finding),
       consent: plan.requiredConsent.map { DeviceLinkConsent(writeLinkRecords: $0.writeLinkRecords, readFingerprint: $0.readFingerprint) })
   }
 
@@ -155,6 +166,11 @@ public struct ServiceLinks<Service: LinkManaging>: DeviceLinking {
   private static func record(_ record: LinkRecord) -> DeviceLinkPlan.Record {
     DeviceLinkPlan.Record(
       role: record.isController ? .controller : .responder, group: Int(record.group.rawValue), address: record.address, data: record.data, memoryAddress: record.memoryAddress.map(Int.init))
+  }
+
+  private static func scene(_ scene: LinkPlanScene) -> DeviceLinkPlan.Scene {
+    DeviceLinkPlan.Scene(
+      number: Int(scene.number), role: DeviceLinkPlan.Scene.Role(scene.role.rawValue), controlledBy: DeviceLinkPlan.Scene.Controller(scene.controlledBy.rawValue), isRemoved: scene.isRemoved)
   }
 
   private static func finding(_ finding: LinkPlanFinding) -> DeviceLinkPlan.Finding {

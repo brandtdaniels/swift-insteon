@@ -166,8 +166,11 @@ public actor ClientConnection: DeviceQuerying, DeviceCommanding {
   /// - Parameters:
   ///   - action: Whether to link the device or remove its links.
   ///   - device: The device's address.
-  public func planLink(action: DeviceLinkAction, device: InsteonAddress) async throws -> DeviceLinkPlan {
-    try await perform(retryable: true) { try await $0.planLink(action: action, device: device) }
+  ///   - cascade: Whether a removal also takes the device out of the scenes the modem controls. A cascade for an addition
+  ///     throws ``ConnectionError/invalidLinkRequest`` before any path is asked.
+  public func planLink(action: DeviceLinkAction, device: InsteonAddress, cascade: Bool) async throws -> DeviceLinkPlan {
+    try action.checkCascade(cascade)
+    return try await perform(retryable: true) { try await $0.planLink(action: action, device: device, cascade: cascade) }
   }
 
   /// Writes a link plan's ALL-Link records, once consent names the plan.

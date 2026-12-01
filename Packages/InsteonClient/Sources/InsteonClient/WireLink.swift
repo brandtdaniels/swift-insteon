@@ -14,6 +14,8 @@ struct WireLinkPlan: Decodable {
   let devices: [WirePlan.Device]
   let linksInPlace: [WireRecord]
   let orphans: [WireRecord]
+  // Required: a missing list read as no scenes would hide what the removal's guard shows.
+  let scenes: [Scene]
   let warnings: [WirePlan.Finding]
   let refusals: [WirePlan.Finding]
   let consent: WirePlan.Consent?
@@ -25,6 +27,13 @@ struct WireLinkPlan: Decodable {
     let effect: String
     let record: WireRecord
     let risks: [String]
+  }
+
+  struct Scene: Decodable {
+    let number: Int
+    let role: String
+    let controlledBy: String
+    let removed: Bool
   }
 
   /// The plan, or a bad response for anything the service's contract doesn't allow. One entry that can't be read fails
@@ -40,6 +49,10 @@ struct WireLinkPlan: Decodable {
       },
       devices: try devices.map { DeviceLinkPlan.Device(address: try WireSceneList.address($0.address), product: $0.product, engine: $0.engine, acceptsRemoteWrite: $0.acceptsRemoteWrite) },
       linksInPlace: try linksInPlace.map { try $0.record() }, orphans: try orphans.map { try $0.record() },
+      scenes: try scenes.map {
+        guard (0...255).contains($0.number) else { throw ConnectionPathError.badResponse }
+        return DeviceLinkPlan.Scene(number: $0.number, role: DeviceLinkPlan.Scene.Role($0.role), controlledBy: DeviceLinkPlan.Scene.Controller($0.controlledBy), isRemoved: $0.removed)
+      },
       warnings: try warnings.map(finding), refusals: try refusals.map(finding),
       consent: consent.map { DeviceLinkConsent(writeLinkRecords: $0.writeLinkRecords, readFingerprint: $0.readFingerprint) })
   }

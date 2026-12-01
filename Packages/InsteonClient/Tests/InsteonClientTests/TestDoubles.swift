@@ -126,8 +126,12 @@ actor ScriptedCalls: ConnectionCalls {
       interruption: nil, cacheReload: .reloaded, expectedUnreadable: [], persistence: .notConfigured, message: nil)
   }
 
-  func planLink(action: DeviceLinkAction, device: InsteonAddress) async throws -> DeviceLinkPlan {
+  /// The `cascade` each link plan asked for, in order.
+  private(set) var cascades: [Bool] = []
+
+  func planLink(action: DeviceLinkAction, device: InsteonAddress, cascade: Bool) async throws -> DeviceLinkPlan {
     asked.append("planLink")
+    cascades.append(cascade)
     try failIfScripted()
     return DeviceLinkPlan(
       action: action == .add ? .add : .remove, device: device, id: label, expiresAt: Date(timeIntervalSince1970: 0), isApplicable: false, isEmpty: true, steps: [], devices: [],

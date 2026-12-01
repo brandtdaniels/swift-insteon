@@ -237,9 +237,12 @@ private struct ServiceCalls: ConnectionCalls {
     return response
   }
 
-  func planLink(action: DeviceLinkAction, device: InsteonAddress) async throws -> DeviceLinkPlan {
+  func planLink(action: DeviceLinkAction, device: InsteonAddress, cascade: Bool) async throws -> DeviceLinkPlan {
+    try action.checkCascade(cascade)
     let name = action == .add ? "add" : "remove"
-    let object: [String: Any] = ["action": name, "device": Self.dotted(device), "method": "database"]
+    var object: [String: Any] = ["action": name, "device": Self.dotted(device), "method": "database"]
+    // The service takes a missing cascade as false, so the body carries it only when it asks for one.
+    if cascade { object["cascade"] = true }
     let body = try JSONSerialization.data(withJSONObject: object, options: [.sortedKeys])
     let response = try await path.send(try path.request("POST", "/api/v1/links/plans", body: body))
     guard (200..<300).contains(response.statusCode) else { throw try failure(response) }
