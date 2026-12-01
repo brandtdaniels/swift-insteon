@@ -22,6 +22,7 @@ public actor ClientConnection: DeviceQuerying, DeviceCommanding {
   private var open: (index: Int, generation: Int, calls: any ConnectionCalls)?
   private var generations = 0
   private let linkKeys = AttemptKeys()
+  private let settingKeys = AttemptKeys()
   nonisolated let retryDelays: [Duration]
   nonisolated let clock: any Clock<Duration>
 
@@ -197,6 +198,58 @@ public actor ClientConnection: DeviceQuerying, DeviceCommanding {
     let attempt = "\(planId)\n\(consent.writeLinkRecords)\n\(consent.readFingerprint)"
     return try await linkKeys.run(attempt: attempt, idempotencyKey: idempotencyKey) { key in
       try await self.perform(retryable: false) { try await $0.applyLink(planId: planId, consent: consent, idempotencyKey: key) }
+    }
+  }
+
+  /// Reads a device's settings: what the catalog says it has, with the value the device reports for each. A setting the
+  /// device did not report has no value. The service asks the device while it holds its one admission gate, so the call
+  /// can take a while, and a read that may have reached the service is never asked again on the same path: asking
+  /// again while the first still runs would be refused as busy. A read that loses its path throws
+  /// ``ConnectionError/interrupted(path:)`` and the next call opens a path afresh. It writes nothing. A read that
+  /// succeeds frees the key of any write to this device whose answer was lost, since the caller has seen what the
+  /// device holds and the same write asked next is a new attempt. It needs a credential with the `control` scope, and
+  /// one without it throws ``ConnectionError/forbidden(path:)``.
+  ///
+  /// - Parameter address: The device's address.
+  public func deviceSettings(of address: InsteonAddress) async throws -> DeviceSettings {
+    // Only the answers lost before this read began are freed: one lost while it was in flight may have landed afterward.
+    let mark = await settingKeys.mark()
+    let settings = try await perform(retryable: false) { try await $0.deviceSettings(of: address) }
+    await settingKeys.forget(attemptsStartingWith: SettingAttempt.prefix(address: address), lostThrough: mark)
+    return settings
+  }
+
+  /// Changes one of a device's settings and says whether the device then reported the value asked for.
+  ///
+  /// A write that may have reached the service is never asked again by the connection. A path that is lost before the
+  /// request is known to have been sent moves to the next path. Once it was sent, a lost answer from a service path
+  /// throws ``ConnectionError/outcomeUnknown(sent:)`` and keeps the path; a path that can't say whether it was sent
+  /// throws ``ConnectionError/interrupted(path:)``, and the path is dropped. The call carries an idempotency key. The
+  /// connection makes one key for a device, setting, button and value and keeps it while the answer is lost, whether the
+  /// call was interrupted, canceled or answered with something that couldn't be read, so asking again for the same write
+  /// carries the same key and the service answers with the recorded answer and writes nothing. A successful
+  /// ``deviceSettings(of:)`` of the device frees that key: the same write asked afterward is a new attempt. A different
+  /// device, setting, button or value never shares a key. A caller that keeps its own keys passes one.
+  ///
+  /// ``ConnectionError/interrupted(path:)``, ``ConnectionError/outcomeUnknown(sent:)`` and cancellation mean the write
+  /// may have reached the device: read the settings. A successful answer that can't be read is
+  /// ``ConnectionError/outcomeUnknown(sent:)`` with `sent` true, not a bad response. A device that reported another
+  /// value afterward is the error ``DeviceSettingNotChanged``, which carries that value, and is never returned as a
+  /// result. It needs a credential with the `admin` scope, and one without it throws
+  /// ``ConnectionError/forbidden(path:)``.
+  ///
+  /// - Parameters:
+  ///   - address: The device's address.
+  ///   - key: The setting's key from ``DeviceSettings/Entry/key``.
+  ///   - value: The value as the listing shows it, such as `on` or `0.5 s`.
+  ///   - button: The button or group, for a setting that is per button, or `nil`.
+  ///   - idempotencyKey: One token of 1 through 128 characters from A-Z, a-z, 0-9 and `.`, `_`, `~`,
+  ///     `:`, `-`, or `nil` to use the key of this write.
+  public func setDeviceSetting(of address: InsteonAddress, key: String, value: String, button: Int? = nil, idempotencyKey: String? = nil) async throws -> DeviceSettingOutcome {
+    try SettingAttempt.check(key: key)
+    let attempt = SettingAttempt.name(address: address, key: key, value: value, button: button)
+    return try await settingKeys.run(attempt: attempt, idempotencyKey: idempotencyKey) { idempotencyKey in
+      try await self.perform(retryable: false) { try await $0.setDeviceSetting(of: address, key: key, value: value, button: button, idempotencyKey: idempotencyKey) }
     }
   }
 

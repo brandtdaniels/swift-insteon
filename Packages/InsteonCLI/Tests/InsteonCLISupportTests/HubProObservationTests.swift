@@ -33,7 +33,8 @@ struct HubProObservationTests {
 
     let network = HubProNetwork(transport: HubProTransport(host: HubProUnit.host, httpClient: http), catalog: nil)
 
-    return try await HubProObservationRun.observe(network, productName: { category, subcategory, _ in category == 1 ? "Example Dimmer 9101" : nil })
+    // device-neutral: identity-comparison: the stand-in for the catalog names the one invented category the Hub Pro reports
+    return try await HubProObservationRun.observe(network, productName: { category, _, _ in category == 1 ? "Example Dimmer 9101" : nil })
 
   }
 
@@ -46,6 +47,7 @@ struct HubProObservationTests {
     #expect(findings.deviceTypes == ["Example Bridge", "Example Dimmer", "Hub Pro"])
     #expect(findings.devices.count == 2)
 
+    // device-neutral: identity-comparison: the test picks the Hub Pro's device by the category it reported
     let dimmer = try #require(findings.devices.first { $0.category == "0x01" })
 
     #expect(dimmer.deviceType == "Example Dimmer")

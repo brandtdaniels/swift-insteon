@@ -1,0 +1,12 @@
+# Lines that `repo-check device-conditionals` knows branch on what kind of device they deal
+# with, waiting to read it from the catalog. Each entry is a path from the repository's root,
+# the rule, and the line's code without comments or strings, separated by tabs. Entries only
+# go: CI fails a pull request that adds one.
+Packages/InsteonCore/Sources/InsteonCore/DeviceControlModel.swift	device-kind	let isDimmer: Bool = kind == .dimmer
+Packages/InsteonCore/Sources/InsteonCore/DeviceLinkingCoordinator+Database.swift	device-kind	if relayState != nil, description.mainGroupType?.kind != .relay {
+Packages/InsteonCore/Sources/InsteonCore/DeviceLinkingCoordinator+Database.swift	device-kind	description?.groupType(forGroup: deviceGroup)?.kind == .relay
+Packages/InsteonCore/Sources/InsteonCore/DeviceLinkingCoordinator+RelayState.swift	device-kind	guard description.mainGroupType?.kind == .relay else {
+Packages/InsteonDemo/Sources/InsteonDemo/DemoCatalog.swift	identity-literal	static let dimmerIdentity = ReportedIdentity(category: 0x01, subcategory: 0x7C, firmwareVersion: 0x45)
+Packages/InsteonDemo/Sources/InsteonDemo/DemoCatalog.swift	identity-literal	static let relayIdentity = ReportedIdentity(category: 0x02, subcategory: 0x7D, firmwareVersion: 0x45)
+Packages/InsteonDemo/Sources/InsteonDemo/DemoModem.swift	identity-literal	ModemInfo(address: address, category: 0x03, subcategory: 0x15, firmwareVersion: 0x9E)
+Packages/InsteonModem/Sources/InsteonModem/ModemDiscovery.swift	identity-comparison	guard let info, info.category == .networkBridges else {

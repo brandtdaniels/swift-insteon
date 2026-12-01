@@ -149,7 +149,7 @@ public struct ServiceScenes<Service: SceneProviding>: SceneManaging {
           order: index + 1, kind: SceneMembershipPlan.StepKind(step.kind.rawValue), target: Self.target(step.endpoint), effect: step.isRemoval ? .delete : .write,
           record: Self.record(step.record), updatesInPlace: step.isUpdateInPlace, risks: step.risks.map { SceneMembershipPlan.Risk($0.rawValue) }, dataFields: fields[index] ?? [])
       },
-      devices: plan.devices.map { SceneMembershipPlan.Device(address: $0.address, product: $0.product, engine: $0.engine.map(Self.engineName), acceptsRemoteWrite: $0.acceptsRemoteWrite) },
+      devices: plan.devices.map { SceneMembershipPlan.Device(address: $0.address, product: $0.product, engine: $0.engine.map(\.wireName), acceptsRemoteWrite: $0.acceptsRemoteWrite) },
       warnings: plan.warnings.map(Self.finding), refusals: plan.refusals.map(Self.finding),
       consent: plan.requiredConsent.map { SceneMembershipConsent(writeLinkRecords: $0.writeLinkRecords, readFingerprint: $0.readFingerprint) })
   }
@@ -198,14 +198,6 @@ public struct ServiceScenes<Service: SceneProviding>: SceneManaging {
 
   private static func finding(_ finding: SceneMembershipFinding) -> SceneMembershipPlan.Finding {
     SceneMembershipPlan.Finding(code: SceneMembershipPlan.Finding.Code(finding.code.rawValue), device: finding.device, detail: finding.detail)
-  }
-
-  private static func engineName(_ engine: InsteonEngine) -> String {
-    switch engine {
-    case .i1: "i1"
-    case .i2: "i2"
-    case .i2cs: "i2cs"
-    }
   }
 
   private func list(of listing: SceneListing) async -> SceneList {

@@ -101,9 +101,19 @@ would date.
 
 ## Device knowledge
 
-InsteonCore, the `insteon` command, the in-memory modem and their tests know no device: what a
-device is and does comes from the Insteon device catalog. They don't name a real product or
-operating flag, and a test builds its own catalog with invented names. `repo-check device-neutral`
-checks it, with the words taken from the bundled catalog, and CI runs it. An exception is a line
-in `Scripts/check-device-neutral-allowlist.txt`: the path, the word and the reason, separated by
+InsteonCore, the service, server and client, the demo, the app, the `insteon` command, the
+in-memory modem, the tools and their tests know no device: what a device is and does comes from
+the Insteon device catalog. They don't name a real product or operating flag, and a test builds its
+own catalog with invented names. `repo-check device-neutral` checks it, with the words taken from
+the bundled catalog, and CI runs it. An exception is a line in
+`Scripts/check-device-neutral-allowlist.txt`: the path, the word and the reason, separated by
 tabs. The list only shrinks, so CI fails a pull request that adds one.
+
+They don't branch on a kind of device either. `repo-check device-conditionals` finds a comparison
+or `switch` on a category, subcategory, product key, model number or engine, such a value written
+as a literal, and an enumeration of device kinds, in every package but the catalog's reader and
+the protocol package, where those are protocol facts, and for engines also InsteonCore, InsteonLinking, InsteonModem, InsteonHubClient and InsteonHubPro, which speak the protocol. The finding says to read it from the
+catalog. A line that is itself a protocol fact or a sentinel is excused by `// device-neutral: RULE: REASON`, with
+the reason, and listed in `Scripts/check-device-conditionals-exemptions.txt`; any other exception is
+a line in `Scripts/check-device-conditionals-allowlist.txt`. Both lists only shrink, so an
+exemption can be removed but not added. Say an engine in the wire form with `InsteonEngine.wireName`.

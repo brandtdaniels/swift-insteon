@@ -199,6 +199,11 @@ enum ServiceEventFrame {
         // client of the same service learns of the change here.
         guard source == "api", let stepsMade, let stepsNotMade, let fired = firedAt.flatMap(Self.date), let outcome = Self.linkOutcome(outcome), let device = try device() else { return nil }
         return .linkChanged(LinkChanged(device: device, source: .api, outcome: outcome, stepsMade: stepsMade, stepsNotMade: stepsNotMade, firedAt: fired))
+      case "settingChanged":
+        // A device's setting was written, so a client that shows its settings reads them again. The event carries no value.
+        // An outcome this library has no case for is `unknown`: the setting may not hold the requested value.
+        guard source == "api", let key = name, let fired = firedAt.flatMap(Self.date), let device = try device() else { return nil }
+        return .settingChanged(SettingChanged(device: device, key: key, button: group, source: .api, outcome: Self.settingOutcome(outcome), firedAt: fired))
       // A `scene` event, a run, has no case here: it moves the cursor and is not delivered until the client's scene calls come with their events.
       default: return nil
       }
@@ -210,6 +215,15 @@ enum ServiceEventFrame {
       case "appliedUnverified": .appliedUnverified
       case "incomplete": .incomplete
       default: nil
+      }
+    }
+
+    private static func settingOutcome(_ name: String?) -> SettingChanged.Outcome {
+      switch name {
+      case "applied": .applied
+      case "appliedUnverified": .appliedUnverified
+      case "notChanged": .notChanged
+      default: .unknown
       }
     }
 

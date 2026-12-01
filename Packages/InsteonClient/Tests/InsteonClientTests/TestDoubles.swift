@@ -22,6 +22,8 @@ enum Script: Sendable {
   case badResponse
   case forbidden
   case canceled
+  /// A write the device answered with another value.
+  case notChanged
 }
 
 /// Calls that answer from a script and record what they were asked.
@@ -52,6 +54,7 @@ actor ScriptedCalls: ConnectionCalls {
     case .badResponse: throw ConnectionPathError.badResponse
     case .forbidden: throw ConnectionPathError.forbidden
     case .canceled: throw CancellationError()
+    case .notChanged: throw Unplugged()
     }
   }
 
@@ -65,6 +68,7 @@ actor ScriptedCalls: ConnectionCalls {
     case .badResponse: throw ConnectionPathError.badResponse
     case .forbidden: throw ConnectionPathError.forbidden
     case .canceled: throw CancellationError()
+    case .notChanged: throw Unplugged()
     }
   }
 
@@ -134,9 +138,27 @@ actor ScriptedCalls: ConnectionCalls {
       linksInPlace: [], orphans: [], warnings: [], refusals: [], consent: nil)
   }
 
+  /// The key each setting write carried, in order.
+  private(set) var settingKeys: [String] = []
+
+  func deviceSettings(of address: InsteonAddress) async throws -> DeviceSettings {
+    asked.append("deviceSettings")
+    try failIfScripted()
+    return DeviceSettings(address: address, productName: label, entries: [])
+  }
+
+  func setDeviceSetting(of address: InsteonAddress, key: String, value: String, button: Int?, idempotencyKey: String) async throws -> DeviceSettingOutcome {
+    asked.append("setDeviceSetting")
+    settingKeys.append(idempotencyKey)
+    try failIfScripted()
+    return DeviceSettingOutcome(address: address, key: key, button: button, result: .applied, before: nil, requested: value, reported: value, alsoChanged: [], persistence: .notConfigured)
+  }
+
   private func failIfScripted() throws {
     switch next() {
     case .answer: return
+    case .notChanged:
+      throw DeviceSettingNotChanged(address: lampAddress, key: "glow", button: nil, requested: "on", reported: "off", before: "off", alsoChanged: [], persistence: .saved)
     case .notReached: throw ConnectionPathError.notReached("scripted")
     case .interrupted: throw ConnectionPathError.interrupted
     case .unauthorized: throw ConnectionPathError.unauthorized

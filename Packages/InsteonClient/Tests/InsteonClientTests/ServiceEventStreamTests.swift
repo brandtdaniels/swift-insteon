@@ -157,6 +157,20 @@ struct ServiceEventStreamTests {
          event: .linkChanged(LinkChanged(device: lampAddress, source: .api, outcome: .appliedUnverified, stepsMade: 3, stepsNotMade: 0, firedAt: Date(timeIntervalSince1970: 1_795_600_800)))),
     Kind(name: "a link applied in part", json: #"{"version":1,"runId":"run1","sequence":1,"kind":"linkChanged","address":"1A.2B.3C","source":"api","outcome":"incomplete","stepsMade":1,"stepsNotMade":2,"firedAt":"2026-11-25T10:00:00Z"}"#,
          event: .linkChanged(LinkChanged(device: lampAddress, source: .api, outcome: .incomplete, stepsMade: 1, stepsNotMade: 2, firedAt: Date(timeIntervalSince1970: 1_795_600_800)))),
+    // The service's `settingChanged` frame: the device as `address`, the key as `name`, the button as `group`, and no value.
+    Kind(name: "a setting applied", json: #"{"version":1,"runId":"run1","sequence":1,"kind":"settingChanged","address":"1A.2B.3C","name":"glow","group":null,"source":"api","outcome":"applied","firedAt":"2026-11-25T10:00:00Z"}"#,
+         event: .settingChanged(SettingChanged(device: lampAddress, key: "glow", button: nil, source: .api, outcome: .applied, firedAt: Date(timeIntervalSince1970: 1_795_600_800)))),
+    Kind(name: "a setting applied for a button", json: #"{"version":1,"runId":"run1","sequence":1,"kind":"settingChanged","address":"1A.2B.3C","name":"onLevel","group":2,"source":"api","outcome":"applied","firedAt":"2026-11-25T10:00:00Z"}"#,
+         event: .settingChanged(SettingChanged(device: lampAddress, key: "onLevel", button: 2, source: .api, outcome: .applied, firedAt: Date(timeIntervalSince1970: 1_795_600_800)))),
+    Kind(name: "a setting applied without confirmation", json: #"{"version":1,"runId":"run1","sequence":1,"kind":"settingChanged","address":"1A.2B.3C","name":"glow","group":null,"source":"api","outcome":"appliedUnverified","firedAt":"2026-11-25T10:00:00Z"}"#,
+         event: .settingChanged(SettingChanged(device: lampAddress, key: "glow", button: nil, source: .api, outcome: .appliedUnverified, firedAt: Date(timeIntervalSince1970: 1_795_600_800)))),
+    Kind(name: "a setting the device reported another value for", json: #"{"version":1,"runId":"run1","sequence":1,"kind":"settingChanged","address":"1A.2B.3C","name":"glow","group":null,"source":"api","outcome":"notChanged","firedAt":"2026-11-25T10:00:00Z"}"#,
+         event: .settingChanged(SettingChanged(device: lampAddress, key: "glow", button: nil, source: .api, outcome: .notChanged, firedAt: Date(timeIntervalSince1970: 1_795_600_800)))),
+    Kind(name: "a setting written with an unknown outcome", json: #"{"version":1,"runId":"run1","sequence":1,"kind":"settingChanged","address":"1A.2B.3C","name":"glow","group":null,"source":"api","outcome":"unknown","firedAt":"2026-11-25T10:00:00Z"}"#,
+         event: .settingChanged(SettingChanged(device: lampAddress, key: "glow", button: nil, source: .api, outcome: .unknown, firedAt: Date(timeIntervalSince1970: 1_795_600_800)))),
+    // An outcome this library has no case for is `unknown`: the setting may not hold the value, so a client reads it again.
+    Kind(name: "a setting written with an outcome nobody knows", json: #"{"version":1,"runId":"run1","sequence":1,"kind":"settingChanged","address":"1A.2B.3C","name":"glow","group":null,"source":"api","outcome":"sortOf","firedAt":"2026-11-25T10:00:00.5Z"}"#,
+         event: .settingChanged(SettingChanged(device: lampAddress, key: "glow", button: nil, source: .api, outcome: .unknown, firedAt: Date(timeIntervalSince1970: 1_795_600_800.5)))),
     Kind(name: "a timer that was refused", json: #"{"version":1,"runId":"run1","sequence":1,"kind":"schedule","address":"1A.2B.3C","name":"Once","scheduleId":"timer-1","source":"timer","outcome":"refused","reason":"notLinked","firedAt":"2026-11-25T10:00:00Z","nextRun":null}"#,
          event: .schedule(ScheduleRun(source: .timer, id: "timer-1", name: "Once", device: lampAddress, outcome: .refused(.notLinked), firedAt: Date(timeIntervalSince1970: 1_795_600_800), nextRun: nil)))
   ]
@@ -282,6 +296,23 @@ struct ServiceEventStreamTests {
     #"{"version":1,"runId":"run1","sequence":4,"kind":"linkChanged","address":"1A.2B.3C","source":"api","outcome":"applied","stepsMade":1,"stepsNotMade":0,"firedAt":"yesterday"}"#
   ])
   func aLinkChangeThatCannotBeReadIsAPosition(json: String) async throws {
+    let feed = Feed()
+    let calls = try await path(StreamingHTTPClient(openings: [.stream(status: 200, feed.body)])).open()
+    let events = try await calls.sequencedEvents(after: nil)
+    feed.send("id: run1-4\ndata: \(json)\n\n")
+
+    #expect(try await read(1, from: events) == [.position(EventCursor(runID: "run1", sequence: 4))])
+  }
+
+  // A `settingChanged` frame the client can't read as a change is a position, never a crash and never a half-read event.
+  @Test(arguments: [
+    #"{"version":1,"runId":"run1","sequence":4,"kind":"settingChanged","address":"1A.2B.3C","name":"glow","group":null,"source":"elsewhere","outcome":"applied","firedAt":"2026-11-25T10:00:00Z"}"#,
+    #"{"version":1,"runId":"run1","sequence":4,"kind":"settingChanged","name":"glow","group":null,"source":"api","outcome":"applied","firedAt":"2026-11-25T10:00:00Z"}"#,
+    #"{"version":1,"runId":"run1","sequence":4,"kind":"settingChanged","address":"1A.2B.3C","group":null,"source":"api","outcome":"applied","firedAt":"2026-11-25T10:00:00Z"}"#,
+    #"{"version":1,"runId":"run1","sequence":4,"kind":"settingChanged","address":"1A.2B.3C","name":"glow","group":null,"source":"api","outcome":"applied","firedAt":"yesterday"}"#,
+    #"{"version":1,"runId":"run1","sequence":4,"kind":"settingChanged","address":"1A.2B.3C","name":"glow","group":null,"source":"api","outcome":"applied"}"#
+  ])
+  func aSettingChangeThatCannotBeReadIsAPosition(json: String) async throws {
     let feed = Feed()
     let calls = try await path(StreamingHTTPClient(openings: [.stream(status: 200, feed.body)])).open()
     let events = try await calls.sequencedEvents(after: nil)

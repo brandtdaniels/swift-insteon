@@ -45,6 +45,16 @@ public struct AllowListGrowthCheck: RepoCheck {
       path: "Scripts/check-device-neutral-allowlist.txt",
       kind: .entries(keyColumns: 2),
       advice: "Take the name from the catalog, or use an invented one, instead of allowing it."
+    ),
+    List(
+      path: "Scripts/check-device-conditionals-allowlist.txt",
+      kind: .entries(keyColumns: 3),
+      advice: "Read it from the catalog instead of allowing it."
+    ),
+    List(
+      path: "Scripts/check-device-conditionals-exemptions.txt",
+      kind: .entries(keyColumns: 3),
+      advice: "Write the code so it needs no exemption instead of adding one."
     )
   ]
 
