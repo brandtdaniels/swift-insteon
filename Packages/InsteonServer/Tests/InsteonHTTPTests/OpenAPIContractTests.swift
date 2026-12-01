@@ -545,7 +545,8 @@ struct OpenAPIContractTests {
       #"{"action":"add","device":"1A.2B.3C","method":"database"}"#,
       #"{"action":"remove","device":"1A.2B.3C","method":"database"}"#,
       #"{"action":"remove","device":"1A.2B.3C","method":"database","cascade":true}"#,
-      #"{"action":"remove","device":"1A.2B.3C","method":"database","cascade":false}"#
+      #"{"action":"remove","device":"1A.2B.3C","method":"database","cascade":false}"#,
+      #"{"action":"add","device":"1A.2B.3C","method":"database","cascade":false}"#
     ]
     for body in taken {
       let value = try JSONSerialization.jsonObject(with: Data(body.utf8))
@@ -554,8 +555,8 @@ struct OpenAPIContractTests {
     }
     let refused = [
       #"{"action":"add","device":"1A.2B.3C","method":"database","cascade":true}"#,
-      #"{"action":"add","device":"1A.2B.3C","method":"database","cascade":false}"#,
       #"{"action":"remove","device":"1A.2B.3C","method":"database","cascade":"true"}"#,
+      #"{"action":"add","device":"1A.2B.3C","method":"database","cascade":0}"#,
       #"{"action":"remove","device":"1A.2B.3C","method":"database","cascade":1}"#,
       #"{"action":"remove","device":"1A.2B.3C","method":"database","cascade":null}"#,
       #"{"action":"remove","device":"1A.2B.3C","method":"database","force":true}"#,

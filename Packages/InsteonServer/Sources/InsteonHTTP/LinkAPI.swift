@@ -122,26 +122,43 @@ struct LinkAPI<Service: LinkManaging>: Sendable {
 /// A link request that is not an action, a device and a method, with nothing else.
 enum LinkInputError: Error { case invalidLinkRequest }
 
-/// The body of a link plan request: `action` (`add` or `remove`), `device` and `method` (`database`), and for a removal
-/// an optional boolean `cascade`, and nothing else.
+/// The body of a link plan request: `action` (`add` or `remove`), `device` and `method` (`database`), an optional boolean
+/// `cascade` (only `false` on an addition), and nothing else.
 enum LinkPlanBody {
-  static func change(from data: Data) throws -> LinkChange {
-    guard
-      let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
-      Set(object.keys).isSuperset(of: ["action", "device", "method"]),
-      Set(object.keys).isSubset(of: ["action", "device", "method", "cascade"]),
-      let action = (object["action"] as? String).flatMap(LinkChange.Action.init(rawValue:)),
-      let method = (object["method"] as? String).flatMap(LinkChange.Method.init(rawValue:)),
-      let text = object["device"] as? String
-    else { throw LinkInputError.invalidLinkRequest }
-    var cascade = false
-    if let value = object["cascade"] {
-      // A boolean only: a number or a string is not agreement, and an addition removes nothing to cascade to.
-      guard action == .remove, let number = value as? NSNumber, String(cString: number.objCType) == "c" else { throw LinkInputError.invalidLinkRequest }
-      cascade = number.boolValue
+  /// The fields, decoded strictly: a type that does not match is an error on every platform, and `cascade: null` is not absent.
+  private struct Fields: Decodable {
+    let action: String
+    let device: String
+    let method: String
+    let cascade: Bool?
+
+    private struct Key: CodingKey {
+      let stringValue: String
+      let intValue: Int? = nil
+      init?(stringValue: String) { self.stringValue = stringValue }
+      init?(intValue: Int) { nil }
     }
-    guard let device = InsteonAddress(text) else { throw HTTPInputError.invalidAddress }
-    return LinkChange(action: action, device: device, method: method, cascade: cascade)
+
+    init(from decoder: any Decoder) throws {
+      let container = try decoder.container(keyedBy: Key.self)
+      let keys = Set(container.allKeys.map(\.stringValue))
+      guard keys.isSuperset(of: ["action", "device", "method"]), keys.isSubset(of: ["action", "device", "method", "cascade"]) else { throw LinkInputError.invalidLinkRequest }
+      action = try container.decode(String.self, forKey: Key(stringValue: "action")!)
+      device = try container.decode(String.self, forKey: Key(stringValue: "device")!)
+      method = try container.decode(String.self, forKey: Key(stringValue: "method")!)
+      // Present means a boolean: null, a number and a string do not decode.
+      cascade = keys.contains("cascade") ? try container.decode(Bool.self, forKey: Key(stringValue: "cascade")!) : nil
+    }
+  }
+
+  static func change(from data: Data) throws -> LinkChange {
+    let fields: Fields
+    do { fields = try JSONDecoder().decode(Fields.self, from: data) } catch { throw LinkInputError.invalidLinkRequest }
+    guard let action = LinkChange.Action(rawValue: fields.action), let method = LinkChange.Method(rawValue: fields.method) else { throw LinkInputError.invalidLinkRequest }
+    // An addition removes nothing to cascade to: false is a no-op and true is a mistake.
+    if action == .add, fields.cascade == true { throw LinkInputError.invalidLinkRequest }
+    guard let device = InsteonAddress(fields.device) else { throw HTTPInputError.invalidAddress }
+    return LinkChange(action: action, device: device, method: method, cascade: fields.cascade ?? false)
   }
 }
 

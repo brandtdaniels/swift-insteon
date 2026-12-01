@@ -323,12 +323,14 @@ struct LinkPlanRoutesTests {
 
   @Test(arguments: [
     #"{"action":"add","device":"1A.2B.3C","method":"database","cascade":true}"#,
-    #"{"action":"add","device":"1A.2B.3C","method":"database","cascade":false}"#,
     #"{"action":"remove","device":"1A.2B.3C","method":"database","cascade":"true"}"#,
     #"{"action":"remove","device":"1A.2B.3C","method":"database","cascade":1}"#,
     #"{"action":"remove","device":"1A.2B.3C","method":"database","cascade":0}"#,
     #"{"action":"remove","device":"1A.2B.3C","method":"database","cascade":null}"#,
-    #"{"action":"remove","device":"1A.2B.3C","method":"database","cascade":[true]}"#
+    #"{"action":"remove","device":"1A.2B.3C","method":"database","cascade":[true]}"#,
+    #"{"action":"add","device":"1A.2B.3C","method":"database","cascade":"false"}"#,
+    #"{"action":"add","device":"1A.2B.3C","method":"database","cascade":0}"#,
+    #"{"action":"add","device":"1A.2B.3C","method":"database","cascade":null}"#
   ])
   func refusesACascadeThatIsNotABooleanOnARemoval(_ body: String) async throws {
     let setup = try setup(await LinkPlanExample.receipt(LinkPlanExample.add()))
@@ -337,6 +339,14 @@ struct LinkPlanRoutesTests {
     #expect(response.status == .badRequest)
     #expect(try object(response)["code"] as? String == "invalidLinkRequest")
     #expect(await setup.service.linkRequests.isEmpty)
+  }
+
+  @Test func takesCascadeFalseOnAnAdditionAsNothingAndPassesNoCascade() async throws {
+    let setup = try setup(await LinkPlanExample.receipt(LinkPlanExample.add()))
+    let response = try await plan(setup, body: #"{"action":"add","device":"1A.2B.3C","method":"database","cascade":false}"#, authorization: basic)
+
+    #expect(response.status == .ok)
+    #expect(await setup.service.linkRequests == [LinkChange(action: .add, device: LinkPlanExample.lamp, method: .database)])
   }
 
   @Test func passesTheChangeToTheServiceAsAsked() async throws {

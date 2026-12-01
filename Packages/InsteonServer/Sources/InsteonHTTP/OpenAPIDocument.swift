@@ -182,12 +182,13 @@ enum OpenAPIDocument {
         "readFingerprint": Schema.string(pattern: "^sha256:[0-9a-f]{64}$", description: "Names the steps and the records they were made from.")
       ], required: ["writeLinkRecords", "readFingerprint"], description: "What applying the plan will need: the consent that applying a database link plan takes."),
       "LinkPlanRequest": [
-        "description": "`action`, `device` and `method` are needed. A `remove` may also carry `cascade`. Any other field, and `cascade` on an `add`, is refused as `invalidLinkRequest`.",
+        "description": "`action`, `device` and `method` are needed. A `remove` may also carry a boolean `cascade`, and an `add` may carry `cascade` only as false. Any other field, and `cascade` true on an `add`, is refused as `invalidLinkRequest`.",
         "oneOf": [
           Schema.object([
             "action": Schema.string(enum: [LinkChange.Action.add.rawValue], description: "`add` links the device to the modem."),
             "device": address,
-            "method": Schema.string(enum: LinkChange.Method.allCases.map(\.rawValue), description: "`database` writes the ALL-Link records of the device and the modem directly, for a device that answers the modem and whose database can be read and written remotely. The SET button and linking mode are not methods of this route.")
+            "method": Schema.string(enum: LinkChange.Method.allCases.map(\.rawValue), description: "`database` writes the ALL-Link records of the device and the modem directly, for a device that answers the modem and whose database can be read and written remotely. The SET button and linking mode are not methods of this route."),
+            "cascade": ["type": "boolean", "const": false, "description": "An addition removes nothing to cascade to, so only false is taken, and it changes nothing."]
           ], required: ["action", "device", "method"]),
           Schema.object([
             "action": Schema.string(enum: [LinkChange.Action.remove.rawValue], description: "`remove` removes every link between the device and the modem."),
