@@ -141,7 +141,7 @@ enum APIErrorCode: String, CaseIterable, Sendable {
     case .unknownDevice: "Unknown device."
     case .invalidScene: "A scene is a group number from 1 through 254."
     case .invalidMembership: "A membership change needs `add`, a list of devices with an optional `onLevel` and `rampRate` of 0 through 255, or `remove`, a list of device addresses or `{device, group}` objects, at most 32 of each, and no other field."
-    case .invalidLinkRequest: "A link plan needs `action` (`add` or `remove`), `device` (an Insteon address), `method` (`database`) and no other field."
+    case .invalidLinkRequest: "A link plan needs `action` (`add` or `remove`), `device` (an Insteon address), `method` (`database`), a boolean `cascade` only on a removal (`false` is also taken on an addition), and no other field."
     case .invalidBody: "A field of the body has the wrong type: `consent` is an object, `writeLinkRecords` is true or false, and `readFingerprint` is a string. Nothing was sent."
     case .invalidSetting: "A setting write needs a `value` of 1 through \(SettingInput.longestValue) characters without control characters or surrounding spaces, an optional `button` from 1 through 255, no other field, and a setting key of a letter followed by letters, digits, `.`, `_` and `-`."
     case .unknownSetting: "The Insteon device catalog lists no such setting for this device. Read its settings for the ones it lists. Nothing was sent."

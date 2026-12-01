@@ -75,7 +75,7 @@ enum LinkPlanExample {
   }
 
   static func add(_ device: InsteonAddress = lamp) -> LinkChange { LinkChange(action: .add, device: device, method: .database) }
-  static func remove(_ device: InsteonAddress = lamp) -> LinkChange { LinkChange(action: .remove, device: device, method: .database) }
+  static func remove(_ device: InsteonAddress = lamp, cascade: Bool = false) -> LinkChange { LinkChange(action: .remove, device: device, method: .database, cascade: cascade) }
 
   /// The lamp holds every record of its links with the modem.
   static let linkedLampRecords: [BackupRecord] = [
@@ -87,6 +87,15 @@ enum LinkPlanExample {
     record(.controller, group: 0, lamp),
     record(.responder, group: 1, lamp)
   ]
+
+  /// The lamp is also a member of scene 3, which the modem controls.
+  static let sceneLampRecords: [BackupRecord] = [
+    record(.controller, group: 1, modem, memory: 0x0FFF),
+    record(.responder, group: 0, modem, data: [255, 28, 1], memory: 0x0FF7),
+    record(.responder, group: 3, modem, data: [255, 31, 1], memory: 0x0FEF),
+    record(.responder, group: 0, InsteonAddress(0, 0, 0), memory: 0x0FE7, state: .end)
+  ]
+  static let sceneModemRecords: [BackupRecord] = linkedModemRecords + [record(.controller, group: 3, lamp)]
 }
 
 /// `POST /api/v1/links/plans`: what adding or removing a device would write, from the cache and the
@@ -203,7 +212,8 @@ struct LinkPlanRoutesTests {
     #expect(steps.map { $0["target"] as? String } == ["modem", "modem", "1A.2B.3C", "1A.2B.3C"])
     #expect(steps.map { $0["effect"] as? String } == ["delete", "delete", "delete", "delete"])
     #expect(steps.map { $0["risks"] as? [String] } == [["removesLink"], ["removesLink"], ["removesLink"], ["removesLink", "rejectsModemOnceUnlinked"]])
-    #expect(warnings.map { $0["code"] as? String } == ["removesEveryLink"])
+    // The fixture holds a device whose database was never read.
+    #expect(warnings.map { $0["code"] as? String } == ["removesEveryLink", "scenesMayBeIncomplete"])
     #expect(body["isApplicable"] as? Bool == true)
   }
 
@@ -255,6 +265,88 @@ struct LinkPlanRoutesTests {
 
     #expect(refusals.map { $0["code"] as? String } == ["notIdentified"])
     #expect(try #require(body["devices"] as? [[String: Any]]).first?["acceptsRemoteWrite"] as? Bool == false)
+  }
+
+  // MARK: A device that is in scenes
+
+  @Test func answersTheScenesADeviceIsInAndRefusesItsRemovalWithTheTypedRefusal() async throws {
+    let setup = try setup(await LinkPlanExample.receipt(LinkPlanExample.remove(), lampRecords: LinkPlanExample.sceneLampRecords, modemRecords: LinkPlanExample.sceneModemRecords))
+    let body = try object(try await plan(setup, body: #"{"action":"remove","device":"1A.2B.3C","method":"database"}"#, authorization: basic))
+    let refusals = try #require(body["refusals"] as? [[String: Any]])
+    let scenes = try #require(body["scenes"] as? [[String: Any]])
+
+    #expect(refusals.map { $0["code"] as? String } == ["deviceInScenes"])
+    #expect(scenes.count == 1)
+    #expect(scenes[0]["number"] as? Int == 3)
+    #expect(scenes[0]["role"] as? String == "member")
+    #expect(scenes[0]["controlledBy"] as? String == "modem")
+    #expect(scenes[0]["removed"] as? Bool == false)
+    #expect(Set(scenes[0].keys) == ["number", "role", "controlledBy", "removed"])
+    #expect(body["isApplicable"] as? Bool == false)
+    #expect(body["planId"] is NSNull)
+    #expect(body["consent"] is NSNull)
+    #expect((body["steps"] as? [Any])?.isEmpty == true)
+  }
+
+  @Test func answersTheCascadeAsOnePlanWithTheScenesMarkedRemovedAndOneConsent() async throws {
+    let receipt = try await LinkPlanExample.receipt(LinkPlanExample.remove(cascade: true), lampRecords: LinkPlanExample.sceneLampRecords, modemRecords: LinkPlanExample.sceneModemRecords)
+    let setup = try setup(receipt)
+    let body = try object(try await plan(setup, body: #"{"action":"remove","device":"1A.2B.3C","method":"database","cascade":true}"#, authorization: basic))
+    let scenes = try #require(body["scenes"] as? [[String: Any]])
+    let steps = try #require(body["steps"] as? [[String: Any]])
+
+    #expect(scenes.map { $0["removed"] as? Bool } == [true])
+    #expect((body["warnings"] as? [[String: Any]])?.map { $0["code"] as? String } == ["removesEveryLink", "scenesMayBeIncomplete", "removesFromScenes"])
+    #expect(try #require(body["refusals"] as? [Any]).isEmpty)
+    #expect(body["isApplicable"] as? Bool == true)
+    #expect(body["planId"] as? String == receipt.plan.id)
+    #expect((body["consent"] as? [String: Any])?["readFingerprint"] as? String == receipt.plan.id)
+    // Scene 3's two records are steps of the one plan.
+    #expect(steps.filter { ($0["record"] as? [String: Any])?["group"] as? Int == 3 }.count == 2)
+  }
+
+  @Test func answersNoScenesForADeviceInNone() async throws {
+    let setup = try setup(await LinkPlanExample.receipt(LinkPlanExample.add()))
+    let body = try object(try await plan(setup, authorization: basic))
+
+    #expect(try #require(body["scenes"] as? [Any]).isEmpty)
+  }
+
+  @Test func passesTheCascadeToTheServiceWhenAskedAndOnlyThen() async throws {
+    let setup = try setup(await LinkPlanExample.receipt(LinkPlanExample.add()))
+    _ = try await plan(setup, body: #"{"action":"remove","device":"1A.2B.3C","method":"database","cascade":true}"#, authorization: basic)
+    _ = try await plan(setup, body: #"{"action":"remove","device":"1A.2B.3C","method":"database","cascade":false}"#, authorization: basic)
+    _ = try await plan(setup, body: #"{"action":"remove","device":"1A.2B.3C","method":"database"}"#, authorization: basic)
+
+    #expect(await setup.service.linkRequests.map(\.cascade) == [true, false, false])
+  }
+
+  @Test(arguments: [
+    #"{"action":"add","device":"1A.2B.3C","method":"database","cascade":true}"#,
+    #"{"action":"remove","device":"1A.2B.3C","method":"database","cascade":"true"}"#,
+    #"{"action":"remove","device":"1A.2B.3C","method":"database","cascade":1}"#,
+    #"{"action":"remove","device":"1A.2B.3C","method":"database","cascade":0}"#,
+    #"{"action":"remove","device":"1A.2B.3C","method":"database","cascade":null}"#,
+    #"{"action":"remove","device":"1A.2B.3C","method":"database","cascade":[true]}"#,
+    #"{"action":"add","device":"1A.2B.3C","method":"database","cascade":"false"}"#,
+    #"{"action":"add","device":"1A.2B.3C","method":"database","cascade":0}"#,
+    #"{"action":"add","device":"1A.2B.3C","method":"database","cascade":null}"#
+  ])
+  func refusesACascadeThatIsNotABooleanOnARemoval(_ body: String) async throws {
+    let setup = try setup(await LinkPlanExample.receipt(LinkPlanExample.add()))
+    let response = try await plan(setup, body: body, authorization: basic)
+
+    #expect(response.status == .badRequest)
+    #expect(try object(response)["code"] as? String == "invalidLinkRequest")
+    #expect(await setup.service.linkRequests.isEmpty)
+  }
+
+  @Test func takesCascadeFalseOnAnAdditionAsNothingAndPassesNoCascade() async throws {
+    let setup = try setup(await LinkPlanExample.receipt(LinkPlanExample.add()))
+    let response = try await plan(setup, body: #"{"action":"add","device":"1A.2B.3C","method":"database","cascade":false}"#, authorization: basic)
+
+    #expect(response.status == .ok)
+    #expect(await setup.service.linkRequests == [LinkChange(action: .add, device: LinkPlanExample.lamp, method: .database)])
   }
 
   @Test func passesTheChangeToTheServiceAsAsked() async throws {
@@ -340,6 +432,16 @@ struct LinkPlanRoutesTests {
     #expect(try object(response)["code"] as? String == "invalidLinkRequest")
     #expect(try object(response)["sent"] as? Bool == false)
     #expect(await setup.service.linkRequests.isEmpty)
+  }
+
+  @Test func saysInTheMessageThatCascadeIsABooleanAndForARemoval() async throws {
+    let setup = try setup(await LinkPlanExample.receipt(LinkPlanExample.add()))
+    let response = try await plan(setup, body: #"{"action":"add","device":"1A.2B.3C","method":"database","cascade":true}"#, authorization: basic)
+    let message = try #require(try object(response)["message"] as? String)
+
+    #expect(message.contains("cascade"))
+    #expect(message.contains("boolean"))
+    #expect(message.contains("removal"))
   }
 
   @Test(arguments: ["not an address", "1A.2B", "1A.2B.3C.4D", "GG.HH.II", ""])

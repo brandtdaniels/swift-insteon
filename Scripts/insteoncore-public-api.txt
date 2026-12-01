@@ -112,6 +112,10 @@ case DeviceRegistryStoreError.malformedContents
 case DeviceRegistryStoreError.unreadableFile
 case DeviceRegistryStoreError.unsupportedVersion(_:)
 case DeviceRegistryStoreError.writeFailed(code:)
+case DeviceScene.Role.member
+case DeviceScene.Role.source
+case DeviceScenes.Gap.linksNotDescribed
+case DeviceScenes.Gap.listingIncomplete
 case DeviceSettingControl.buttons
 case DeviceSettingControl.byte(range:)
 case DeviceSettingControl.choice(_:)
@@ -432,6 +436,8 @@ enum DeviceKeptReason
 enum DeviceMonitorEvent
 enum DeviceOperation
 enum DeviceRegistryStoreError
+enum DeviceScene.Role
+enum DeviceScenes.Gap
 enum DeviceSettingControl
 enum DeviceSettingError
 enum DeviceSettingFieldProblem
@@ -608,6 +614,7 @@ func ProductCatalog.productName(category:subcategory:firmwareVersion:)
 func ProductCatalogStore.cachedJSON()
 func ProductCatalogStore.cachedVersion()
 func ProductCatalogStore.save(json:version:)
+func SceneListing.scenes(of:hubControlledGroups:modem:modemRecords:)
 func SceneListing.unreadableReason(of:)
 func SceneResult.hash(into:)
 func SelfTestReport.check(_:)
@@ -653,6 +660,8 @@ init DeviceProductData(category:subcategory:productKey:)
 init DeviceRegistry(catalog:snapshot:)
 init DeviceRegistrySnapshot(identities:)
 init DeviceRemovalResult(address:removed:remainingLinks:remoteUnlinkingFailure:deletedModemRecords:forgotten:keptBecause:leftoverRecords:factoryReset:)
+init DeviceScene(number:role:controller:)
+init DeviceScenes(scenes:gaps:)
 init DeviceSetButtonPress(_:productName:)
 init DeviceSetting(key:label:section:summary:isAdvanced:isWritable:isPerButton:control:)
 init DeviceSettingChange(setting:button:before:requested:after:otherSettings:)
@@ -898,6 +907,8 @@ struct DeviceOutput
 struct DeviceProductData
 struct DeviceRegistrySnapshot
 struct DeviceRemovalResult
+struct DeviceScene
+struct DeviceScenes
 struct DeviceSetButtonPress
 struct DeviceSetting
 struct DeviceSettingChange
@@ -1166,6 +1177,11 @@ var DeviceRemovalResult.leftoverRecords
 var DeviceRemovalResult.remainingLinks
 var DeviceRemovalResult.remoteUnlinkingFailure
 var DeviceRemovalResult.removed
+var DeviceScene.controller
+var DeviceScene.number
+var DeviceScene.role
+var DeviceScenes.gaps
+var DeviceScenes.scenes
 var DeviceSetButtonPress.command1
 var DeviceSetButtonPress.device
 var DeviceSetButtonPress.identity
@@ -1365,6 +1381,7 @@ var ProductCatalogStore.versionPath
 var ProductCatalogStoreError.description
 var ProtectedCommand.command2
 var RegisteredDevice.address
+var RegisteredDevice.hubControlledGroups
 var RegisteredDevice.identity
 var RegisteredDevice.info
 var RelayFlag.label

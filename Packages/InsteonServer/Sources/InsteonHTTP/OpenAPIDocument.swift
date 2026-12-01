@@ -181,11 +181,23 @@ enum OpenAPIDocument {
         "writeLinkRecords": ["type": "boolean", "const": true],
         "readFingerprint": Schema.string(pattern: "^sha256:[0-9a-f]{64}$", description: "Names the steps and the records they were made from.")
       ], required: ["writeLinkRecords", "readFingerprint"], description: "What applying the plan will need: the consent that applying a database link plan takes."),
-      "LinkPlanRequest": Schema.object([
-        "action": Schema.string(enum: LinkChange.Action.allCases.map(\.rawValue), description: "`add` links the device to the modem; `remove` removes every link between the device and the modem."),
-        "device": address,
-        "method": Schema.string(enum: LinkChange.Method.allCases.map(\.rawValue), description: "`database` writes the ALL-Link records of the device and the modem directly, for a device that answers the modem and whose database can be read and written remotely. The SET button and linking mode are not methods of this route.")
-      ], required: ["action", "device", "method"], description: "All three fields are needed, and any other field is refused as `invalidLinkRequest`."),
+      "LinkPlanRequest": [
+        "description": "`action`, `device` and `method` are needed. A `remove` may also carry a boolean `cascade`, and an `add` may carry `cascade` only as false. Any other field, and `cascade` true on an `add`, is refused as `invalidLinkRequest`.",
+        "oneOf": [
+          Schema.object([
+            "action": Schema.string(enum: [LinkChange.Action.add.rawValue], description: "`add` links the device to the modem."),
+            "device": address,
+            "method": Schema.string(enum: LinkChange.Method.allCases.map(\.rawValue), description: "`database` writes the ALL-Link records of the device and the modem directly, for a device that answers the modem and whose database can be read and written remotely. The SET button and linking mode are not methods of this route."),
+            "cascade": ["type": "boolean", "const": false, "description": "An addition removes nothing to cascade to, so only false is taken, and it changes nothing."]
+          ], required: ["action", "device", "method"]),
+          Schema.object([
+            "action": Schema.string(enum: [LinkChange.Action.remove.rawValue], description: "`remove` removes every link between the device and the modem."),
+            "device": address,
+            "method": Schema.string(enum: LinkChange.Method.allCases.map(\.rawValue), description: "`database` writes the ALL-Link records of the device and the modem directly."),
+            "cascade": ["type": "boolean", "description": "A removal of a device that is in scenes is refused as `deviceInScenes` unless `cascade` is true, and then the same plan takes the device out of the scenes the modem controls, with the records of its links and under the one consent. Scenes another device controls are left as they are and said so in a `scenesLeftInPlace` warning. A value that is not a boolean is refused as `invalidLinkRequest`."]
+          ], required: ["action", "device", "method"])
+        ]
+      ],
       "LinkPlan": Schema.object([
         "version": version,
         "action": Schema.string(enum: LinkChange.Action.allCases.map(\.rawValue)),
@@ -199,10 +211,11 @@ enum OpenAPIDocument {
         "devices": Schema.array(of: Schema.ref("LinkPlanDevice")),
         "linksInPlace": Schema.array(of: Schema.ref("SceneMembershipRecord")),
         "orphans": Schema.array(of: Schema.ref("SceneMembershipRecord")),
+        "scenes": Schema.array(of: Schema.ref("LinkPlanScene")),
         "warnings": Schema.array(of: Schema.ref("LinkPlanFinding")),
         "refusals": Schema.array(of: Schema.ref("LinkPlanFinding")),
         "consent": Schema.nullable(Schema.ref("SceneMembershipConsent"))
-      ], required: ["version", "action", "method", "device", "planId", "expiresAt", "isApplicable", "isEmpty", "steps", "devices", "linksInPlace", "orphans", "warnings", "refusals", "consent"], description: "What adding a device to the network or removing it would write, made from the cached databases and the catalog. Nothing was written or sent."),
+      ], required: ["version", "action", "method", "device", "planId", "expiresAt", "isApplicable", "isEmpty", "steps", "devices", "linksInPlace", "orphans", "scenes", "warnings", "refusals", "consent"], description: "What adding a device to the network or removing it would write, made from the cached databases and the catalog. Nothing was written or sent. `scenes` lists, for a removal that would write, the scenes the device is in by number: empty for an addition and for a device in no scene."),
       "LinkPlanStep": Schema.object([
         "order": Schema.integer(minimum: 1),
         "kind": Schema.string(enum: DatabaseLinkStep.Kind.allCases.map(\.rawValue), description: "What the step writes. The device's records go into a free slot, or into the end's with the end marked one slot below first; the modem's records are added or deleted; a removal clears the in-use bit of the device's record. A record in use is never written over."),
@@ -211,6 +224,12 @@ enum OpenAPIDocument {
         "record": Schema.ref("SceneMembershipRecord"),
         "risks": Schema.array(of: Schema.string(enum: LinkPlanStep.Risk.allCases.map(\.rawValue), description: "What can go wrong with the step beyond a write that does not read back. `removesLink` is every step of a removal. `rejectsModemOnceUnlinked` is the last step of a removal for an i2CS device, which rejects the modem once its last record of it is gone, so that write cannot be read back."))
       ], required: ["order", "kind", "target", "effect", "record", "risks"]),
+      "LinkPlanScene": Schema.object([
+        "number": Schema.integer(minimum: 1, maximum: 254),
+        "role": Schema.string(enum: LinkPlanScene.Role.allCases.map(\.rawValue), description: "`member` answers the scene, `source` starts it and other devices answer it."),
+        "controlledBy": Schema.string(enum: LinkPlanScene.Controller.allCases.map(\.rawValue), description: "`modem` for a scene the service can change, `device` for one another device controls, which it only reads."),
+        "removed": ["type": "boolean", "description": "Whether the plan takes the device out of the scene: a cascade does for a `member` of a scene the modem controls."]
+      ], required: ["number", "role", "controlledBy", "removed"], description: "A scene the device is in, with no address."),
       "LinkPlanDevice": Schema.object([
         "address": address,
         "product": Schema.nullable(Schema.string()),
@@ -221,7 +240,7 @@ enum OpenAPIDocument {
         "code": Schema.string(enum: LinkPlanFinding.Code.allCases.map(\.rawValue)),
         "device": Schema.nullable(address),
         "detail": Schema.nullable(Schema.string())
-      ], required: ["code", "device", "detail"], description: "A warning, or a reason the plan can't be applied. A null `device` is the modem."),
+      ], required: ["code", "device", "detail"], description: "A warning, or a reason the plan can't be applied. A null `device` is the modem, except for `scenesMayBeIncomplete`, where it means the listing as a whole."),
       "LinkApplyRequest": Schema.object([
         "consent": Schema.object([
           "writeLinkRecords": ["type": "boolean", "const": true, "description": "Agrees that ALL-Link records are written. A missing or false value is `consentRequired`."],
