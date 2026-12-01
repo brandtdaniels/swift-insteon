@@ -348,21 +348,29 @@ public struct LinkPlan: Hashable, Sendable {
     var scenes: [LinkPlanScene] = []
     // A removal that writes nothing has nothing to guard.
     if direction == .unlink, !steps.isEmpty {
-      let listing = SceneListing(backup)
-      scenes = Self.scenes(of: change.device, in: listing, linkGroups: Self.linkGroups(of: registered))
-      if !listing.unreadable.isEmpty || listing.isModemUnread {
-        warnings.append(LinkPlanFinding(code: .scenesMayBeIncomplete, device: nil, detail: "\(listing.unreadable.count) of the devices' databases were not read whole, so the device may be in scenes this plan doesn't list. Refresh the scenes first."))
+      let found = SceneListing(backup).scenes(of: change.device, hubControlledGroups: registered?.hubControlledGroups)
+      scenes = found.scenes.map { (scene: DeviceScene) -> LinkPlanScene in
+        LinkPlanScene(number: scene.number, role: scene.role == .member ? .member : .source, controlledBy: scene.controller == .modem ? .modem : .device, isRemoved: false)
+      }
+      switch found.gap {
+      case .linksNotDescribed?:
+        // The scenes are unknown, so the removal is planned from the records alone, as it is for a device the catalog doesn't describe.
+        warnings.append(LinkPlanFinding(code: .scenesMayBeIncomplete, device: change.device, detail: "The catalog gives no links between the device and a Hub, so the plan can't tell the device's links from scenes and lists none. The device may be in scenes."))
+      case .listingIncomplete?:
+        warnings.append(LinkPlanFinding(code: .scenesMayBeIncomplete, device: nil, detail: "A database was not read whole, so the device may be in scenes this plan doesn't list. Refresh the scenes first."))
+      case nil:
+        break
       }
       if !scenes.isEmpty {
         guard change.cascade else {
           let detail = "The device is in \(Self.describe(scenes.map(\.number))). Removing it from the network takes it out of the ones the modem controls and leaves the others. Ask again with cascade to remove it, or take it out of the scenes first."
-          return LinkPlan(change: change, id: nil, steps: [], devices: [fact], warnings: warnings.filter { $0.code == .scenesMayBeIncomplete }, refusals: [LinkPlanFinding(code: .deviceInScenes, device: change.device, detail: detail)], linksInPlace: [], orphans: [], scenes: scenes)
+          return LinkPlan(change: change, id: nil, steps: [], devices: [fact], warnings: warnings, refusals: [LinkPlanFinding(code: .deviceInScenes, device: change.device, detail: detail)], linksInPlace: [], orphans: [], scenes: scenes)
         }
         // The scene planner's removal of the device from each scene the modem controls, which the unlink's steps must contain.
         for index in scenes.indices where scenes[index].role == .member && scenes[index].controlledBy == .modem {
           if let reason = Self.sceneRemovalRefusal(scenes[index].number, of: change.device, in: steps, from: backup, registered: registered, modemLinkData: modemLinkData) {
             let detail = "Removing the device from scene \(scenes[index].number) is refused: \(reason)"
-            return LinkPlan(change: change, id: nil, steps: [], devices: [fact], warnings: warnings.filter { $0.code == .scenesMayBeIncomplete }, refusals: [LinkPlanFinding(code: .sceneRemovalRefused, device: change.device, detail: detail)], linksInPlace: [], orphans: [], scenes: scenes)
+            return LinkPlan(change: change, id: nil, steps: [], devices: [fact], warnings: warnings, refusals: [LinkPlanFinding(code: .sceneRemovalRefused, device: change.device, detail: detail)], linksInPlace: [], orphans: [], scenes: scenes)
           }
           scenes[index].isRemoved = true
         }
@@ -383,33 +391,6 @@ public struct LinkPlan: Hashable, Sendable {
   /// "1 scene: 3" or "2 scenes: 3, 5".
   private static func describe(_ numbers: [UInt8]) -> String {
     "\(numbers.count) \(numbers.count == 1 ? "scene" : "scenes"): \(numbers.map(String.init).joined(separator: ", "))"
-  }
-
-  /// The groups the modem controls for the catalog's links of the device to a Hub, which are the device's links and not scenes.
-  private static func linkGroups(of registered: RegisteredDevice?) -> Set<UInt8> {
-    registered?.hubControlledGroups ?? []
-  }
-
-  /// The scenes a device is in: each of 1 through 254 that it answers, or that it starts and other devices answer, other
-  /// than a group the catalog's links give it. The modem's scenes come first for a number.
-  static func scenes(of device: InsteonAddress, in listing: SceneListing, linkGroups: Set<UInt8>) -> [LinkPlanScene] {
-    var found: [LinkPlanScene] = []
-    for scene in listing.scenes where (1...254).contains(scene.number) {
-      let controller: LinkPlanScene.Controller = scene.controller == .modem ? .modem : .device
-      let role: LinkPlanScene.Role
-      if scene.controller == .device(device) {
-        guard !scene.members.isEmpty else { continue }
-        role = .source
-      } else if scene.members.contains(where: { $0.address == device }) {
-        if scene.controller == .modem, linkGroups.contains(scene.number) { continue }
-        role = .member
-      } else {
-        continue
-      }
-      let entry = LinkPlanScene(number: scene.number, role: role, controlledBy: controller, isRemoved: false)
-      if !found.contains(entry) { found.append(entry) }
-    }
-    return found.sorted { ($0.number, $0.controlledBy == .modem ? 0 : 1) < ($1.number, $1.controlledBy == .modem ? 0 : 1) }
   }
 
   /// Why the scene planner's removal of the device from a scene can't be one with the unlink's steps, or `nil` when it can:

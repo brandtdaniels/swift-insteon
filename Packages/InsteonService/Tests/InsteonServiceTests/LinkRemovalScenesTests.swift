@@ -63,7 +63,7 @@ struct LinkRemovalScenesTests {
     await modem.setEngine(.i2cs, of: lamp)
     await modem.setEngine(.i2cs, of: porch)
     // The modem knows the porch too, so the lamp's records of the porch are not orphans.
-    await modem.setModemRecords([controller(linkGroup, naming: lamp), responder(1, naming: lamp), controller(linkGroup, naming: porch)] + scenes.map { controller($0, naming: lamp) })
+    await modem.setModemRecords([controller(linkGroup, naming: lamp), responder(1, naming: lamp), controller(0, naming: porch)] + scenes.map { controller($0, naming: lamp) })
     var lampRecords: [UInt16: AllLinkRecord] = [0x0FFF: responder(linkGroup, naming: modemAddress), 0x0FF7: controller(1, naming: modemAddress)]
     var next: UInt16 = 0x0FEF
     for scene in scenes {
@@ -79,8 +79,9 @@ struct LinkRemovalScenesTests {
       next -= 8
     }
     await modem.setDatabase(lampRecords, of: lamp)
-    var porchRecords: [UInt16: AllLinkRecord] = [:]
-    var porchSlot: UInt16 = 0x0FFF
+    // The porch answers the modem's group 0, so the modem's record of it has its other half.
+    var porchRecords: [UInt16: AllLinkRecord] = [0x0FFF: responder(0, naming: modemAddress)]
+    var porchSlot: UInt16 = 0x0FF7
     for group in controlledBy {
       porchRecords[porchSlot] = controller(group, naming: lamp)
       porchSlot -= 8
@@ -124,6 +125,8 @@ struct LinkRemovalScenesTests {
     let plan = try await service.planLink(remove()).plan
 
     #expect(plan.refusals.map(\.code) == [.deviceInScenes])
+    // What the removal would do is said too, so a client can decide before it asks again with cascade.
+    #expect(plan.warnings.map(\.code) == [.removesEveryLink])
     #expect(plan.scenes == [
       LinkPlanScene(number: 3, role: .member, controlledBy: .modem, isRemoved: false),
       LinkPlanScene(number: 5, role: .member, controlledBy: .modem, isRemoved: false)
@@ -184,6 +187,36 @@ struct LinkRemovalScenesTests {
 
     #expect(plan.scenes.isEmpty)
     #expect(plan.isApplicable)
+  }
+
+  @Test func countsTheCatalogsLinkGroupAsASceneWhenAnotherDeviceJoinedIt() async throws {
+    let memory = await modem(linkGroup: 4)
+    await memory.setModemRecords(await memory.modemRecords + [controller(4, naming: porch)])
+    var porchRecords: [UInt16: AllLinkRecord] = [0x0FFF: responder(0, naming: modemAddress), 0x0FF7: responder(4, naming: modemAddress)]
+    porchRecords[0x0FF7] = responder(4, naming: modemAddress)
+    await memory.setDatabase(porchRecords, of: porch)
+    let service = try await read(memory, catalog: Self.catalog(controllerGroup: 4))
+
+    let plan = try await service.planLink(remove()).plan
+
+    #expect(plan.refusals.map(\.code) == [.deviceInScenes])
+    #expect(plan.scenes == [LinkPlanScene(number: 4, role: .member, controlledBy: .modem, isRemoved: false)])
+  }
+
+  @Test func plansADeviceTheCatalogDoesNotDescribeFromItsRecordsAndWarnsTheScenesAreUnknown() async throws {
+    let memory = await modem(scenes: [3])
+    let service = try await read(memory)
+    let backup = await service.networkBackup()
+
+    for cascade in [false, true] {
+      let plan = try LinkPlan.planned(remove(cascade: cascade), from: backup, registered: nil, modemLinkData: nil)
+
+      #expect(plan.isApplicable, "cascade \(cascade)")
+      #expect(plan.refusals.isEmpty)
+      #expect(plan.scenes.isEmpty)
+      #expect(plan.warnings.map(\.code).contains(.scenesMayBeIncomplete))
+      #expect(!Self.hasAddress(plan.warnings.first { $0.code == .scenesMayBeIncomplete }?.detail ?? ""))
+    }
   }
 
   @Test func guardsOnlyARemovalThatWouldWriteSomething() async throws {
@@ -309,8 +342,8 @@ struct LinkRemovalScenesTests {
     _ = try await service.applyLink(planId: plan.id ?? "", consent: consent(plan))
 
     // The porch's database and the lamp's records of the porch's scenes are as they were.
-    #expect(await memory.record(of: porch, at: 0x0FFF) == controller(7, naming: lamp))
-    #expect(await memory.record(of: porch, at: 0x0FF7) == responder(9, naming: lamp))
+    #expect(await memory.record(of: porch, at: 0x0FF7) == controller(7, naming: lamp))
+    #expect(await memory.record(of: porch, at: 0x0FEF) == responder(9, naming: lamp))
     #expect(Set(await memory.writes.map(\.device)) == [lamp])
   }
 

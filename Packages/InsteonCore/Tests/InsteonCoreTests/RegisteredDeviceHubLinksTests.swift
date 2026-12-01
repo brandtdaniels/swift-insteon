@@ -36,6 +36,6 @@ struct RegisteredDeviceHubLinksTests {
   @Test func isEmptyWhenTheCatalogGivesNoLinks() async throws {
     let device = await registered(legs: nil)
 
-    #expect(try #require(device).hubControlledGroups.isEmpty)
+    #expect(try #require(device).hubControlledGroups == nil)
   }
 }
