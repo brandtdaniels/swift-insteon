@@ -72,7 +72,7 @@ extension ClientConnection: SceneManaging {}
 public struct ServiceScenes<Service: SceneProviding>: SceneManaging {
 
   private let service: Service
-  private let applied = AppliedPlans()
+  private let applied = AppliedPlans<SceneMembershipOutcome>()
 
   /// Creates the adapter.
   ///
@@ -246,60 +246,5 @@ public struct ServiceScenes<Service: SceneProviding>: SceneManaging {
 
   private static func reason(_ reason: BackupUnreadableReason) -> SceneList.UnreadableReason {
     SceneList.UnreadableReason(reason.rawValue)
-  }
-}
-
-
-/// The applies a ``ServiceScenes`` made with a key, so a repeat of the same apply gets its answer and never writes again.
-///
-/// A key is reserved before its apply starts, so a second call with the key while the first is out waits for the first's
-/// answer. A refusal the service made before it wrote anything frees the key. Any other failure leaves the key's outcome
-/// unknown, and a repeat is told so instead of applying again. It keeps the most recent few keys, enough for one session.
-private actor AppliedPlans {
-  private enum State {
-    case running([CheckedContinuation<SceneMembershipOutcome, any Error>])
-    case done(SceneMembershipOutcome)
-    case unknown
-  }
-
-  private var entries: [(key: String, question: String, state: State)] = []
-
-  func perform(key: String, question: String, _ write: @Sendable () async throws -> SceneMembershipOutcome) async throws -> SceneMembershipOutcome {
-    if let index = entries.firstIndex(where: { $0.key == key }) {
-      guard entries[index].question == question else { throw ConnectionError.idempotencyKeyReused }
-      switch entries[index].state {
-      case let .done(outcome): return outcome
-      case .unknown: throw ConnectionError.outcomeUnknown(sent: true)
-      case .running:
-        return try await withCheckedThrowingContinuation { continuation in
-          if case var .running(waiting) = entries[index].state {
-            waiting.append(continuation)
-            entries[index].state = .running(waiting)
-          }
-        }
-      }
-    }
-    entries.append((key, question, .running([])))
-    if entries.count > 32, let oldest = entries.firstIndex(where: { if case .running = $0.state { false } else { true } }) { entries.remove(at: oldest) }
-    do {
-      let outcome = try await write()
-      finish(key, .done(outcome), result: .success(outcome))
-      return outcome
-    } catch let refusal as ServiceControlError {
-      // Refused before the first write: nothing happened, so the key is free again.
-      finish(key, nil, result: .failure(refusal))
-      throw refusal
-    } catch {
-      finish(key, .unknown, result: .failure(ConnectionError.outcomeUnknown(sent: true)))
-      throw error
-    }
-  }
-
-  private func finish(_ key: String, _ state: State?, result: Result<SceneMembershipOutcome, any Error>) {
-    guard let index = entries.firstIndex(where: { $0.key == key }) else { return }
-    if case let .running(waiting) = entries[index].state {
-      for continuation in waiting { continuation.resume(with: result) }
-    }
-    if let state { entries[index].state = state } else { entries.remove(at: index) }
   }
 }
