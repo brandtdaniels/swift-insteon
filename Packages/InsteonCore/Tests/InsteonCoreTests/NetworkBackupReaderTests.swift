@@ -33,7 +33,7 @@ struct NetworkBackupReaderTests {
   static let controller: AllLinkRecordFlags = [.inUse, .usedBefore, .controller]
 
   /// The old modem controls group 1 of each device, and each device responds to it.
-  static func fixture(devices: [InsteonAddress] = [lamp, plug]) async -> InMemoryModem {
+  static func fixture(devices: [InsteonAddress] = [lamp, plug], engine: InsteonEngine = .i2) async -> InMemoryModem {
 
     let modem = InMemoryModem()
     let modemAddress: InsteonAddress = BackupExample.oldModem
@@ -43,7 +43,7 @@ struct NetworkBackupReaderTests {
     for device in devices {
 
       await modem.setDatabase([0x0FFF: AllLinkRecord(flags: responder, group: 1, address: modemAddress, data1: 0xFF, data2: 0x1F, data3: 0x01)], of: device)
-      await modem.setEngine(.i2, of: device)
+      await modem.setEngine(engine, of: device)
 
     }
 
@@ -52,7 +52,7 @@ struct NetworkBackupReaderTests {
   }
 
   /// A network that already knows each device's identity, so reading sends no ID Request.
-  func network(_ modem: any LinkingModem, known: [InsteonAddress] = [lamp, plug]) -> DeviceNetwork {
+  func network(_ modem: any LinkingModem, known: [InsteonAddress] = [lamp, plug], engine: InsteonEngine? = .i2) -> DeviceNetwork {
 
     var identities: [InsteonAddress: ReportedIdentity] = [:]
     var states: [InsteonAddress: NetworkDeviceState] = [:]
@@ -60,7 +60,7 @@ struct NetworkBackupReaderTests {
     for device in known {
 
       identities[device] = ReportedIdentity(category: 0x01, subcategory: 0x02, firmwareVersion: 0x41)
-      states[device] = NetworkDeviceState(engine: .i2)
+      states[device] = NetworkDeviceState(engine: engine)
 
     }
 
@@ -173,13 +173,13 @@ struct NetworkBackupReaderTests {
 
   }
 
-  @Test func recordsADeviceWhoseRecordsStayDamagedAfterASecondReading() async throws {
+  @Test func recordsAnI2CSDeviceWhoseRecordsStayDamagedAfterASecondReading() async throws {
 
-    let modem = await Self.fixture()
+    let modem = await Self.fixture(engine: .i2cs)
 
     await modem.setDamaged(true, record: 0x0FFF, of: Self.plug)
 
-    let backup: NetworkBackup = try await NetworkBackupReader.read(network: network(modem), createdAt: BackupExample.createdAt)
+    let backup: NetworkBackup = try await NetworkBackupReader.read(network: network(modem, engine: .i2cs), createdAt: BackupExample.createdAt)
     let plug = try #require(backup.devices.first { $0.address == Self.plug })
 
     #expect(plug.unreadable?.reason == .damagedRecords)
@@ -188,9 +188,9 @@ struct NetworkBackupReaderTests {
 
   }
 
-  @Test func readsADeviceWhoseRecordWasDamagedOnlyOnce() async throws {
+  @Test func readsAnI2CSDeviceWhoseRecordWasDamagedOnlyOnce() async throws {
 
-    let modem = await Self.fixture()
+    let modem = await Self.fixture(engine: .i2cs)
 
     await modem.setDamaged(true, record: 0x0FFF, of: Self.plug)
     await modem.setBeforeOperation { (operation: InMemoryModem.Operation) async throws -> Void in
@@ -203,9 +203,25 @@ struct NetworkBackupReaderTests {
 
     }
 
-    let backup: NetworkBackup = try await NetworkBackupReader.read(network: network(modem), createdAt: BackupExample.createdAt)
+    let backup: NetworkBackup = try await NetworkBackupReader.read(network: network(modem, engine: .i2cs), createdAt: BackupExample.createdAt)
 
     #expect(backup.devices.first { $0.address == Self.plug }?.allLinkDatabase != nil)
+
+  }
+
+  /// A device older than i2CS puts no checksum in D14, so what its records carry there isn't a damaged record.
+  @Test func readsAnI2DeviceWhoseRecordsDoNotCarryAChecksum() async throws {
+
+    let modem = await Self.fixture(engine: .i2)
+
+    await modem.setDamaged(true, record: 0x0FFF, of: Self.plug)
+
+    let backup: NetworkBackup = try await NetworkBackupReader.read(network: network(modem, engine: .i2), createdAt: BackupExample.createdAt)
+    let plug = try #require(backup.devices.first { $0.address == Self.plug })
+
+    #expect(plug.unreadable == nil)
+    #expect(plug.allLinkDatabase?.records.isEmpty == false)
+    #expect(await modem.databaseReads[Self.plug] == 1)
 
   }
 

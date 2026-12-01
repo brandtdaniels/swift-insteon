@@ -5,6 +5,8 @@
 /// D2 `0x01`: D3 and D4 hold the record's address and D6 through D13 hold the record. An i2CS
 /// device puts a checksum in D14, which ``AllLinkRecordResponse/hasIntactChecksum`` checks;
 /// older devices may not, so a record from one of them can fail the check and still be whole.
+/// A bench i2 dimmer sends `00` in D14 of every record, so ``AllLinkRecordResponse/hasIntactChecksum``
+/// means something only for an i2CS device, as ``AllLinkDatabaseCache`` takes it.
 public struct AllLinkRecordResponse: Hashable, Sendable {
 
   /// The device whose database holds the record.

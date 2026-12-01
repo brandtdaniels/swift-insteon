@@ -56,7 +56,7 @@ struct SceneMembershipPlanServiceTests {
   }
 
   private func service(_ modem: InMemoryModem, clock: WallClock, catalog: DeviceCatalog? = Self.catalog) -> InsteonService {
-    let network = DeviceNetwork(modem: modem, catalog: catalog, snapshot: NetworkSnapshot(registry: DeviceRegistrySnapshot(identities: [lamp: identity, keypad: identity])), now: { clock.now })
+    let network = DeviceNetwork(modem: modem, catalog: catalog, snapshot: NetworkSnapshot(registry: DeviceRegistrySnapshot(identities: [lamp: identity, keypad: identity]), devices: [lamp: NetworkDeviceState(engine: .i2cs), keypad: NetworkDeviceState(engine: .i2cs)]), now: { clock.now })
     return InsteonService(network: network, now: { clock.now })
   }
 
