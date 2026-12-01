@@ -57,8 +57,10 @@ jobs:
         run: $REPO_CHECK concurrency
       - name: Check that no credential is written into a string
         run: $REPO_CHECK credentials
-      - name: Check that the core, the command and the in-memory modem name no real device
+      - name: Check that the code, its tests and the tools name no real device
         run: $REPO_CHECK device-neutral
+      - name: Check that no code branches on a kind of device, which the catalog describes
+        run: $REPO_CHECK device-conditionals
       - name: Check that InsteonCore's public API matches its list
         run: $REPO_CHECK public-api
       # Each allow-list only shrinks: a pull request may remove entries but not add them. An
