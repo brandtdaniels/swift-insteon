@@ -592,8 +592,10 @@ struct OpenAPIContractTests {
     // The key pattern in the description is the one the route enforces.
     let keyParameter = try #require((write.operation["parameters"] as? [[String: Any]] ?? []).first { $0["name"] as? String == "key" })
     let expression = try NSRegularExpression(pattern: try #require((keyParameter["schema"] as? [String: Any])?["pattern"] as? String))
-    for sample in ["glow", "a", "rampRate", "a.b_c-d", String(repeating: "k", count: 64), "", "1a", "-a", "a b", "a/b", String(repeating: "k", count: 65), "caf\u{E9}"] {
-      let matches = expression.firstMatch(in: sample, range: NSRange(sample.startIndex..., in: sample)) != nil
+    for sample in ["glow", "a", "rampRate", "a.b_c-d", String(repeating: "k", count: 64), "", "1a", "-a", "a b", "a/b", "glow\n", "glow\r", "glow\u{2028}", String(repeating: "k", count: 65), "caf\u{E9}"] {
+      // The whole text must match: ICU's `$` also matches before a final line break, which JSON Schema's does not.
+      let whole = NSRange(sample.startIndex..., in: sample)
+      let matches = expression.firstMatch(in: sample, range: whole)?.range == whole
       #expect(matches == SettingInput.isKey(sample), "\(sample)")
     }
   }

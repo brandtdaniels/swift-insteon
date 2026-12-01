@@ -284,11 +284,13 @@ struct DeviceSettingsServiceTests {
   @Test func refusesAValueTheSettingDoesNotTakeAndAButtonForASettingOfTheWholeDevice() async throws {
     let modem = await modem()
     let service = service(modem)
+    let events = await service.events()
 
     await #expect(throws: ServiceControlError.settingValueRefused) { try await service.writeDeviceSetting(request("glow", "sideways")) }
     await #expect(throws: ServiceControlError.settingValueRefused) { try await service.writeDeviceSetting(request("glow", "on", button: 2)) }
 
     #expect(await setFlagMessages(modem).isEmpty)
+    try await expectOnlyTheEventOfAConfirmedWrite(events, service: service)
   }
 
   @Test func refusesBeforeAnythingIsSentWhileTheModemIsAway() async throws {
