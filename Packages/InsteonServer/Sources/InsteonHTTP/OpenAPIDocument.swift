@@ -307,6 +307,56 @@ enum OpenAPIDocument {
         "expected": Schema.nullable(Schema.ref("SceneMembershipRecord")),
         "found": Schema.nullable(Schema.ref("SceneMembershipRecord"))
       ], required: ["target", "memoryAddress", "expected", "found"], description: "A record that reading the database again did not find as the steps made should have left it."),
+      "DeviceSettings": Schema.object([
+        "version": version,
+        "address": address,
+        "productName": Schema.nullable(Schema.string()),
+        "settings": Schema.array(of: Schema.ref("DeviceSettingEntry"))
+      ], required: ["version", "address", "productName", "settings"], description: "What the Insteon device catalog says the device has, with the value the device reported for each."),
+      "DeviceSettingEntry": Schema.object([
+        "key": Schema.string(pattern: SettingInput.keyPattern, description: "The setting's key in the catalog. A write names it in the path."),
+        "label": Schema.string(description: "What to call the setting."),
+        "section": Schema.nullable(Schema.string(description: "The group of settings a settings page puts it in.")),
+        "summary": Schema.string(description: "What the setting does."),
+        "button": Schema.nullable(Schema.integer(minimum: 1, maximum: 255, description: "The button or group, for a value that is per button and was read for more than one.")),
+        "kind": Schema.string(enum: SettingKindName.allCases.map(\.rawValue), description: "The control the setting takes. `toggle` is `on` or `off`; `choice` is one of `choices`; `buttons` is a list of buttons as `value` shows it; `number` is a number in `unit` between `minimum` and `maximum` when given; `byte` is a byte written as `0x1C`; `reading` is a value the device reports that nothing writes."),
+        "choices": Schema.nullable(Schema.array(of: Schema.string())),
+        "minimum": Schema.nullable(["type": "number"]),
+        "maximum": Schema.nullable(["type": "number"]),
+        "unit": Schema.nullable(Schema.string()),
+        "isWritable": ["type": "boolean", "description": "Whether the catalog gives a way to write the setting and does not keep it as it is. A write to another setting is `settingNotWritable`."],
+        "isAdvanced": ["type": "boolean", "description": "Whether the catalog keeps the setting out of sight on a settings page unless asked."],
+        "isPerButton": ["type": "boolean"],
+        "value": Schema.nullable(Schema.string(description: "The value as a settings page shows it, such as `on`, `0.5 s` or `50%`, or null when the device did not report it.")),
+        "raw": Schema.nullable(Schema.integer(minimum: 0, maximum: 255, description: "The byte the value was read from.")),
+        "defaultValue": Schema.nullable(Schema.string(description: "The value as the device leaves the factory, when the catalog gives it."))
+      ], required: ["key", "label", "section", "summary", "button", "kind", "choices", "minimum", "maximum", "unit", "isWritable", "isAdvanced", "isPerButton", "value", "raw", "defaultValue"]),
+      "DeviceSettingRequest": Schema.object([
+        "value": Schema.string(description: "The value as the listing shows it, such as `on`, `0.5 s`, `50%` or `0x1C`, of 1 through \(SettingInput.longestValue) characters without control characters or surrounding spaces."),
+        "button": Schema.integer(minimum: 1, maximum: 255, description: "The button or group, for a value that is per button. Without it the write is for button 1. A button for a setting of the whole device is `settingValueRefused`.")
+      ], required: ["value"], description: "The value to write. Any other field is refused."),
+      "DeviceSettingWrite": Schema.object([
+        "version": version,
+        "address": address,
+        "key": Schema.string(),
+        "button": Schema.nullable(Schema.integer(minimum: 1, maximum: 255)),
+        "outcome": Schema.string(enum: DeviceSettingOutcomeName.allCases.map(\.rawValue), description: "`applied` (200): the device reported the requested value when asked afterward. `appliedUnverified` (200): the device acknowledged the write but did not report the setting afterward, so the change is not confirmed. `notChanged` (502): the device reported another value."),
+        "before": Schema.nullable(Schema.string(description: "The value the device reported before the write, or null when it did not report one, and for `notChanged`.")),
+        "requested": Schema.string(description: "The value asked for, as the setting shows it."),
+        "reported": Schema.nullable(Schema.string(description: "The value the device reported afterward: `requested` for `applied`, the device's own for `notChanged`, null for `appliedUnverified`.")),
+        "alsoChanged": Schema.array(of: Schema.object([
+          "key": Schema.string(),
+          "label": Schema.string(),
+          "button": Schema.nullable(Schema.integer(minimum: 1, maximum: 255)),
+          "before": Schema.string(),
+          "after": Schema.string()
+        ], required: ["key", "label", "button", "before", "after"], description: "Another setting whose value differs after the write, as the device reported it before and after.")),
+        "persistence": Schema.ref("Persistence"),
+        "message": Schema.string(description: "Present when `appliedUnverified` or `notChanged`."),
+        "code": Schema.ref("ErrorCode"),
+        "sent": ["type": "boolean", "const": true, "description": "Present when `notChanged`: the write reached the device."],
+        "requestId": Schema.string(description: "Present when `notChanged`: the request_id of the log record for this request.")
+      ], required: ["version", "address", "key", "button", "outcome", "before", "requested", "reported", "alsoChanged", "persistence"], description: "What a write to a device's setting came to. A `notChanged` answer is also an error body (`code` `settingNotChanged`, `sent` true). The service never repeats a write."),
       "SceneReceipt": Schema.object([
         "version": version,
         "scene": Schema.integer(minimum: 1, maximum: 254),
@@ -380,8 +430,8 @@ enum OpenAPIDocument {
         "sequence": Schema.integer(minimum: 0, description: "The event's number in the run: 1, 2, 3. Shared by every client."),
         "kind": Schema.string(enum: EventKind.allCases.filter { $0 != .gap }.map(\.rawValue)),
         "address": Schema.nullable(address),
-        "group": Schema.nullable(Schema.integer()),
-        "name": Schema.nullable(Schema.string()),
+        "group": Schema.nullable(Schema.integer(description: "On `groupCommand` and `heartbeat`: the group. On `settingChanged`: the button, for a setting that is per button.")),
+        "name": Schema.nullable(Schema.string(description: "On `settingChanged`: the setting's key.")),
         "productName": Schema.nullable(Schema.string()),
         "completion": Schema.nullable(Schema.ref("CommandCompletion")),
         "cause": Schema.nullable(Schema.ref("ModemCause")),
@@ -390,8 +440,8 @@ enum OpenAPIDocument {
         "ruleName": Schema.string(description: "On `notification`: the rule's name."),
         "firedAt": ["type": "string", "format": "date-time", "description": "On `notification`: when the rule fired. On `schedule`: when the service handled the run."],
         "scheduleId": Schema.string(description: "On `schedule`: the schedule's or timer's identifier."),
-        "source": Schema.string(enum: ScheduleSourceName.allCases.map(\.rawValue) + SceneSourceName.allCases.map(\.rawValue), description: "On `schedule`: whether a schedule or a timer ran. On `scene`, `sceneMembership` and `linkChanged`: `api`, a client's request."),
-        "outcome": Schema.string(enum: ScheduleOutcomeName.allCases.map(\.rawValue) + ["applied", "appliedUnverified", "incomplete"], description: "On `sceneMembership` and `linkChanged`: `applied` when every step of the plan was made and both databases read back as planned, `appliedUnverified` when every step was made and the comparison did not finish, `incomplete` otherwise. On `schedule`: `acknowledged` when the device acknowledged the command; `missed` when the run time passed while the service wasn't running or the clock moved past it, so nothing was sent; `unavailable` when the Hub or modem was away, so nothing was sent (`cause` says why); `refused` when the service refused the command before sending it (`reason` is the error code); `unknown` when the command may have reached the device. A run is never retried."),
+        "source": Schema.string(enum: ScheduleSourceName.allCases.map(\.rawValue) + SceneSourceName.allCases.map(\.rawValue), description: "On `schedule`: whether a schedule or a timer ran. On `scene`, `sceneMembership`, `linkChanged` and `settingChanged`: `api`, a client's request."),
+        "outcome": Schema.string(enum: ScheduleOutcomeName.allCases.map(\.rawValue) + ["applied", "appliedUnverified", "incomplete", "notChanged"], description: "On `settingChanged`: `applied` when the device reported the requested value afterward, `appliedUnverified` when it did not report the setting afterward, `notChanged` when it reported another value. On `sceneMembership` and `linkChanged`: `applied` when every step of the plan was made and both databases read back as planned, `appliedUnverified` when every step was made and the comparison did not finish, `incomplete` otherwise. On `schedule`: `acknowledged` when the device acknowledged the command; `missed` when the run time passed while the service wasn't running or the clock moved past it, so nothing was sent; `unavailable` when the Hub or modem was away, so nothing was sent (`cause` says why); `refused` when the service refused the command before sending it (`reason` is the error code); `unknown` when the command may have reached the device. A run is never retried."),
         "reason": Schema.string(description: "On `schedule` with outcome `refused`: the error code the same command would answer with."),
         "scene": Schema.integer(minimum: 1, maximum: 254, description: "On `scene`: the scene's group number."),
         "action": Schema.string(enum: HTTPSceneAction.allCases.map(\.rawValue), description: "On `scene`: what the scene was told to do."),
@@ -401,7 +451,7 @@ enum OpenAPIDocument {
         "stepsMade": Schema.integer(minimum: 0, description: "On `sceneMembership` and `linkChanged`: how many steps of the applied plan were made."),
         "stepsNotMade": Schema.integer(minimum: 0, description: "On `sceneMembership` and `linkChanged`: how many steps were not made, because one failed or an earlier one did. Together with `outcome` this says whether the scene or the device may hold only some of the planned records, so a client reads the scenes or the device again."),
         "nextRun": Schema.nullable(["type": "string", "format": "date-time", "description": "On `schedule`: when the schedule runs next, in the service's time zone, or null for a timer or a schedule with no run to come."])
-      ], required: ["version", "runId", "sequence", "kind"], description: "The `data` of one frame. `commandCompleted` carries `completion`; `modemUnavailable` carries `cause` and `message`; `reconnected` says the modem is back and a client refreshes what it shows. `notification` carries `ruleId`, `ruleName`, the device as `address` and `firedAt`, and `name` only when the rule includes detail. `schedule` carries `scheduleId`, `name`, `source`, the device as `address`, `outcome`, `firedAt` and `nextRun`. `scene` carries `scene`, `name` (null when the scene has no name), `source` (`api`), `action`, `acknowledged`, `unacknowledged`, `isComplete` and `firedAt`. `sceneMembership` says a plan was applied and carries `scene`, `source` (`api`), `outcome` (`applied`, `appliedUnverified` or `incomplete`), `stepsMade`, `stepsNotMade` and `firedAt`, and no `action`. `linkChanged` says a link plan was applied and carries the device as `address`, `source` (`api`), `outcome` (`applied`, `appliedUnverified` or `incomplete`), `stepsMade`, `stepsNotMade` and `firedAt`, and no `scene` or `action`. A scene run by a member's button or the command line is not reported, because the modem does not report its own group sends."),
+      ], required: ["version", "runId", "sequence", "kind"], description: "The `data` of one frame. `commandCompleted` carries `completion`; `modemUnavailable` carries `cause` and `message`; `reconnected` says the modem is back and a client refreshes what it shows. `notification` carries `ruleId`, `ruleName`, the device as `address` and `firedAt`, and `name` only when the rule includes detail. `schedule` carries `scheduleId`, `name`, `source`, the device as `address`, `outcome`, `firedAt` and `nextRun`. `scene` carries `scene`, `name` (null when the scene has no name), `source` (`api`), `action`, `acknowledged`, `unacknowledged`, `isComplete` and `firedAt`. `sceneMembership` says a plan was applied and carries `scene`, `source` (`api`), `outcome` (`applied`, `appliedUnverified` or `incomplete`), `stepsMade`, `stepsNotMade` and `firedAt`, and no `action`. `linkChanged` says a link plan was applied and carries the device as `address`, `source` (`api`), `outcome` (`applied`, `appliedUnverified` or `incomplete`), `stepsMade`, `stepsNotMade` and `firedAt`, and no `scene` or `action`. `settingChanged` says a device's setting was written and carries the device as `address`, the setting's key as `name`, the button as `group` (null unless the setting is per button), `source` (`api`), `outcome` (`applied`, `appliedUnverified` or `notChanged`) and `firedAt`, and no value: a client reads the device's settings again. A scene run by a member's button or the command line is not reported, because the modem does not report its own group sends."),
       "Gap": Schema.object([
         "version": version,
         "kind": Schema.constant(EventKind.gap.rawValue),

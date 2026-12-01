@@ -443,7 +443,7 @@ struct HTTPTests {
     #expect(await service.reads == 1)
   }
 
-  @Test(arguments: [ServiceControlError.busy, .unknownDevice, .invalidLevel, .unsupportedControl, .notIdentified, .notLinked, .modemUnavailable(.hubUnreachable), .databasesUnavailable, .unknownScene, .sceneEmpty, .unknownPlan, .planExpired, .planAlreadyApplied, .planNotApplicable, .planStale, .consentRequired, .consentMismatch, .deviceNotAnswering])
+  @Test(arguments: [ServiceControlError.busy, .unknownDevice, .invalidLevel, .unsupportedControl, .notIdentified, .notLinked, .modemUnavailable(.hubUnreachable), .databasesUnavailable, .unknownScene, .sceneEmpty, .unknownPlan, .planExpired, .planAlreadyApplied, .planNotApplicable, .planStale, .consentRequired, .consentMismatch, .deviceNotAnswering, .settingsUnavailable, .unknownSetting, .settingNotWritable, .settingValueRefused])
   func serviceRefusalsHaveAnHTTPMapping(_ failure: ServiceControlError) async throws {
     let service = FakeService(refusal: failure)
     let app = Application(responder: makeInsteonRouter(service: service, authentication: try HTTPAuthentication(password: password)).buildResponder())
@@ -456,8 +456,8 @@ struct HTTPTests {
         case .unsupportedControl: #expect(response.status == .unprocessableContent)
         case .notIdentified, .notLinked: #expect(response.status == .conflict)
         case .modemUnavailable: #expect(response.status == .serviceUnavailable)
-        case .databasesUnavailable: #expect(response.status == .unprocessableContent)
-        case .unknownScene: #expect(response.status == .notFound)
+        case .databasesUnavailable, .settingsUnavailable, .settingNotWritable, .settingValueRefused: #expect(response.status == .unprocessableContent)
+        case .unknownScene, .unknownSetting: #expect(response.status == .notFound)
         case .sceneEmpty: #expect(response.status == .unprocessableContent)
         case .unknownPlan: #expect(response.status == .notFound)
         case .planExpired: #expect(response.status == .gone)
@@ -657,6 +657,32 @@ actor FakeService: InsteonServiceAPI {
     if let linkApplyFailure { throw linkApplyFailure }
     guard let linkApplyAnswer else { throw ServiceControlError.unknownPlan }
     return linkApplyAnswer
+  }
+  /// The devices whose settings the service was asked to read, what it answers and the error it answers with instead.
+  private(set) var settingsReads: [InsteonAddress] = []
+  private var settingsListing: DeviceSettingsListing?
+  private var settingsFailure: (any Error)?
+  func scriptSettings(listing: DeviceSettingsListing? = nil, failure: (any Error)? = nil) {
+    settingsListing = listing
+    settingsFailure = failure
+  }
+  func deviceSettings(of address: InsteonAddress) async throws -> DeviceSettingsListing {
+    settingsReads.append(address)
+    if let settingsFailure { throw settingsFailure }
+    return settingsListing ?? DeviceSettingsListing(address: address, productName: nil, entries: [])
+  }
+  /// The setting writes the service was asked to make, what it answers and the error it answers with instead.
+  private(set) var settingWrites: [DeviceSettingRequest] = []
+  private var settingReceipt: DeviceSettingReceipt?
+  private var settingWriteFailure: (any Error)?
+  func scriptSettingWrite(receipt: DeviceSettingReceipt? = nil, failure: (any Error)? = nil) {
+    settingReceipt = receipt
+    settingWriteFailure = failure
+  }
+  func writeDeviceSetting(_ request: DeviceSettingRequest) async throws -> DeviceSettingReceipt {
+    settingWrites.append(request)
+    if let settingWriteFailure { throw settingWriteFailure }
+    return settingReceipt ?? DeviceSettingReceipt(address: request.address, key: request.key, button: request.button, outcome: .applied, before: "off", requested: request.value, reported: request.value, persistence: persistence)
   }
   func meaning(ofMemberData data: [UInt8], of device: InsteonAddress, group: UInt8) async -> LinkDataMeaning? {
     askedMeanings.append(MeaningQuestion(device: device, data: data, group: group))

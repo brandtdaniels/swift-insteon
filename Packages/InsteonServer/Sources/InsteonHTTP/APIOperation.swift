@@ -4,7 +4,7 @@ import HTTPTypes
 /// registers its routes from it, and `/api/v1/openapi.json` is generated from it, so a route can't
 /// exist without being described or be described without existing.
 enum APIOperation: String, CaseIterable, Sendable {
-  case listDevices, health, executeCommand, streamEvents, openAPI
+  case listDevices, health, executeCommand, getDeviceSettings, putDeviceSetting, streamEvents, openAPI
   case listClients, createClient, revokeClient, createPairing
   case listNotificationRules, putNotificationRule, deleteNotificationRule
   case listRoutes, putRoute, deleteRoute
@@ -46,7 +46,7 @@ enum APIOperation: String, CaseIterable, Sendable {
   /// A browser route answers HTML and plain text for a person; the rest answer machines.
   var isAPI: Bool {
     switch self {
-    case .listDevices, .health, .executeCommand, .streamEvents, .openAPI, .listClients, .createClient, .revokeClient, .createPairing, .listNotificationRules, .putNotificationRule, .deleteNotificationRule, .listRoutes, .putRoute, .deleteRoute, .listSchedules, .putSchedule, .deleteSchedule, .listTimers, .putTimer, .deleteTimer, .getBackup, .listScenes, .refreshScenes, .runScene, .planSceneMembership, .applySceneMembership, .planLink, .applyLink: true
+    case .listDevices, .health, .executeCommand, .getDeviceSettings, .putDeviceSetting, .streamEvents, .openAPI, .listClients, .createClient, .revokeClient, .createPairing, .listNotificationRules, .putNotificationRule, .deleteNotificationRule, .listRoutes, .putRoute, .deleteRoute, .listSchedules, .putSchedule, .deleteSchedule, .listTimers, .putTimer, .deleteTimer, .getBackup, .listScenes, .refreshScenes, .runScene, .planSceneMembership, .applySceneMembership, .planLink, .applyLink: true
     case .browserIndex, .browserControls, .browserCard, .browserCommand: false
     }
   }
@@ -55,7 +55,7 @@ enum APIOperation: String, CaseIterable, Sendable {
     switch self {
     case .executeCommand, .browserCommand, .createClient, .createPairing, .refreshScenes, .runScene, .planSceneMembership, .applySceneMembership, .planLink, .applyLink: .post
     case .revokeClient, .deleteNotificationRule, .deleteRoute, .deleteSchedule, .deleteTimer: .delete
-    case .putNotificationRule, .putRoute, .putSchedule, .putTimer: .put
+    case .putNotificationRule, .putRoute, .putSchedule, .putTimer, .putDeviceSetting: .put
     default: .get
     }
   }
@@ -66,6 +66,8 @@ enum APIOperation: String, CaseIterable, Sendable {
     case .listDevices: "/api/v1/devices"
     case .health: "/api/v1/health"
     case .executeCommand: "/api/v1/devices/{address}/commands"
+    case .getDeviceSettings: "/api/v1/devices/{address}/settings"
+    case .putDeviceSetting: "/api/v1/devices/{address}/settings/{key}"
     case .streamEvents: "/api/v1/events"
     case .openAPI: "/api/v1/openapi.json"
     case .listClients, .createClient: "/api/v1/clients"
@@ -98,6 +100,8 @@ enum APIOperation: String, CaseIterable, Sendable {
     case .listDevices: "List the cached devices"
     case .health: "Read readiness and the age of the last hardware exchange"
     case .executeCommand: "Identify, read status, turn on or turn off a device's main group"
+    case .getDeviceSettings: "Read the settings the catalog lists for a device, with the values the device reports"
+    case .putDeviceSetting: "Change one of a device's settings and read it back"
     case .streamEvents: "Follow events as server-sent events, resuming from the last id"
     case .openAPI: "Describe this API"
     case .listClients: "List the clients"
@@ -138,6 +142,8 @@ enum APIOperation: String, CaseIterable, Sendable {
     case .executeCommand: "A command is sent at most once. With an `Idempotency-Key`, a repeat of the same command returns the recorded answer with `Idempotent-Replay: true` and sends nothing. `sent` in an error says whether a command that changes a device may have reached it."
     case .streamEvents: "Each frame has an SSE `id` of `<runId>-<sequence>` and a JSON `data` line. A client resumes with `Last-Event-ID` (or `lastEventId`) and receives what it missed, or a `gap` frame telling it to refresh everything."
     case .openAPI: "This document. It is generated from the server's route table."
+    case .getDeviceSettings: "Lists what the Insteon device catalog says the device has, in the order a settings page shows them, and asks the device for each value. An entry has the setting's `key`, `label`, `section`, `summary`, its `kind` (`toggle` with the `choices` `on` and `off`, `choice` with its `choices`, `buttons`, `number` with `minimum`, `maximum` and `unit` when the catalog gives them, `byte` with its range, or `reading`, which the device reports and nothing writes), whether it `isWritable` (the catalog gives a way to write it and does not keep it as it is) and `isAdvanced`, and the `value` as a settings page shows it, such as `on`, `0.5 s` or `50%`, with the `raw` byte and the factory `defaultValue` when the catalog gives it. A setting the device did not report has a null `value`: the device did not answer, which is an answer, not a failure of the request. A value that is per button has one entry for each button the device was asked about, with its `button`. A product the catalog describes no settings for lists none. It reads only: nothing is written, and it takes the service's one admission gate while the device is asked, so another operation is refused as `busy` and nothing is queued. A device that has not reported what it is, or does not answer, is `notIdentified` or `deviceNotAnswering`; a Hub Pro gives out no settings (`settingsUnavailable`). Needs the `control` scope."
+    case .putDeviceSetting: "Changes one setting the catalog lists for the device, through the same path as `insteon device ADDRESS set`. `{key}` is a `key` from `GET /api/v1/devices/{address}/settings`, and the body is `{\"value\": \"on\"}` with an optional `\"button\"` for a value that is per button, and nothing else; `value` is written as the listing shows it, such as `on`, `0.5 s`, `50%` or `0x1C`. The service reads the setting from the device before it writes and again after, and the answer says what it saw: `applied` (200) when the device reported the requested value; `appliedUnverified` (200) when the device acknowledged the write but did not report the setting afterward, so the change is not confirmed and a client reads the settings; `notChanged` (502 `settingNotChanged`, `sent` true, the same body) when the device reported another value, which `reported` holds. Success is never claimed that the service did not read back. `alsoChanged` lists each other setting whose value the write changed as a side effect. A setting the catalog does not list for the device is `unknownSetting`; one it gives no way to write, or keeps as it is because a wrong value can cut the device off from the modem, is `settingNotWritable`; a value or a button the setting does not take, or turning on a setting that is only ever turned off so a device is never left locked, is `settingValueRefused`; each is refused before anything is sent, and so is a Hub Pro, which gives out no settings (`settingsUnavailable`). The write is sent at most once and never repeated by the service. With an `Idempotency-Key`, a repeat of the same write returns the recorded answer with `Idempotent-Replay: true` and sends nothing; a refusal that sent nothing is not recorded. `sent` in an error says whether the write may have reached the device. The service takes its one admission gate (`busy`). A write records the device's answer in the cache, saves a checkpoint and publishes a `settingChanged` event with the device as `address`, the setting's key as `name`, the button as `group`, `source`, `outcome` and `firedAt`, and no value. Needs the `admin` scope: a setting changes what the device does."
     case .listClients: "The clients without their tokens. Needs the `admin` scope."
     case .createClient: "Creates a client with a name and a scope, and returns the `PairingDocument` that carries its token. The token is shown only here: the service keeps a salted hash. Needs the `admin` scope."
     case .revokeClient: "Removes the client. Its token stops working at once and its open event streams end. Needs the `admin` scope."
@@ -183,6 +189,14 @@ enum APIOperation: String, CaseIterable, Sendable {
         Self.addressParameter,
         Parameter(name: "X-Insteon-Request", location: "header", required: true, schema: Schema.constant("1"), description: "Marks an explicit API request, so a browser page can't send a command by accident."),
         Parameter(name: "Idempotency-Key", location: "header", required: false, schema: Schema.string(pattern: IdempotencyKey.pattern), description: "A token the client picks, 1 through 128 characters. A repeat with the same key and command returns the recorded answer.")
+      ]
+    case .getDeviceSettings: [Self.addressParameter]
+    case .putDeviceSetting:
+      [
+        Self.addressParameter,
+        Parameter(name: "key", location: "path", required: true, schema: Schema.string(pattern: SettingInput.keyPattern, description: "A setting's key."), description: "The setting's `key` from the device's settings listing."),
+        Self.markerParameter,
+        Parameter(name: "Idempotency-Key", location: "header", required: false, schema: Schema.string(pattern: IdempotencyKey.pattern), description: "A token the client picks, 1 through 128 characters. A repeat with the same key and write returns the recorded answer and sends nothing.")
       ]
     case .streamEvents:
       [
@@ -230,6 +244,7 @@ enum APIOperation: String, CaseIterable, Sendable {
     case .putNotificationRule: Body(contentType: "application/json", schema: Schema.ref("NotificationRuleRequest"), description: "The rule without its identifier, which the path gives. Unknown fields are refused. The body is at most 8 KiB.")
     case .putSchedule: Body(contentType: "application/json", schema: Schema.ref("ScheduleRequest"), description: "The schedule without its identifier, which the path gives. Unknown fields are refused. The body is at most 8 KiB.")
     case .putTimer: Body(contentType: "application/json", schema: Schema.ref("TimerRequest"), description: "The timer without its identifier, which the path gives. Unknown fields are refused. The body is at most 8 KiB.")
+    case .putDeviceSetting: Body(contentType: "application/json", schema: Schema.ref("DeviceSettingRequest"), description: "The value, and the button for a value that is per button. Unknown fields are refused. The body is at most 8 KiB.")
     case .planSceneMembership: Body(contentType: "application/json", schema: Schema.ref("SceneMembershipRequest"), description: "The devices to add and to remove. Unknown fields are refused, and so is an empty change. A device named twice for the same group, or in both lists, is refused in the plan. The body is at most 8 KiB.")
     case .planLink: Body(contentType: "application/json", schema: Schema.ref("LinkPlanRequest"), description: "The action, the device and the method. All three are needed, and unknown fields are refused. The body is at most 8 KiB.")
     case .applyLink: Body(contentType: "application/json", schema: Schema.ref("LinkApplyRequest"), description: "The consent. Unknown fields, including `force`, are refused. The body is at most 8 KiB.")
@@ -246,8 +261,8 @@ enum APIOperation: String, CaseIterable, Sendable {
   var requiredScope: ClientScope {
     switch self {
     case .listDevices, .health, .streamEvents, .openAPI, .listNotificationRules, .listRoutes, .listSchedules, .listTimers, .listScenes: .read
-    case .executeCommand, .refreshScenes, .runScene: .control
-    case .listClients, .createClient, .revokeClient, .createPairing, .putNotificationRule, .deleteNotificationRule, .putRoute, .deleteRoute, .putSchedule, .deleteSchedule, .putTimer, .deleteTimer, .getBackup, .planSceneMembership, .applySceneMembership, .planLink, .applyLink: .admin
+    case .executeCommand, .getDeviceSettings, .refreshScenes, .runScene: .control
+    case .listClients, .createClient, .revokeClient, .createPairing, .putNotificationRule, .deleteNotificationRule, .putRoute, .deleteRoute, .putSchedule, .deleteSchedule, .putTimer, .deleteTimer, .getBackup, .planSceneMembership, .applySceneMembership, .planLink, .applyLink, .putDeviceSetting: .admin
     case .browserIndex, .browserControls, .browserCard, .browserCommand: .admin
     }
   }
@@ -262,6 +277,8 @@ enum APIOperation: String, CaseIterable, Sendable {
     switch self {
     case .executeCommand:
       codes += [.invalidAddress, .invalidCommand, .invalidLevel, .invalidIdempotencyKey, .apiMarkerMissing, .unsupportedMediaType, .bodyTooLarge, .requestRejected, .unknownDevice, .idempotencyKeyReused, .busy, .notIdentified, .notLinked, .unsupportedControl, .deviceRejected, .modemRejected, .modemUnavailable, .canceled, .deviceNotAnswering, .outcomeUnknown]
+    case .getDeviceSettings: codes += [.invalidAddress, .unknownDevice, .busy, .notIdentified, .notLinked, .settingsUnavailable, .modemRejected, .modemUnavailable, .canceled, .deviceNotAnswering]
+    case .putDeviceSetting: codes += [.invalidAddress, .invalidSetting, .invalidIdempotencyKey, .apiMarkerMissing, .unsupportedMediaType, .bodyTooLarge, .unknownDevice, .unknownSetting, .settingNotWritable, .settingValueRefused, .settingsUnavailable, .idempotencyKeyReused, .busy, .notIdentified, .notLinked, .deviceRejected, .modemRejected, .modemUnavailable, .canceled, .outcomeUnknown, .settingNotChanged]
     case .listClients: codes += [.clientsNotSaved]
     case .createClient: codes += [.invalidClient, .clientLimitReached, .clientsNotSaved, .apiMarkerMissing, .unsupportedMediaType, .bodyTooLarge, .requestRejected]
     case .revokeClient, .createPairing: codes += [.unknownClient, .clientsNotSaved, .apiMarkerMissing]
@@ -298,6 +315,8 @@ enum APIOperation: String, CaseIterable, Sendable {
     case .listDevices: [Reply(status: 200, description: "The cached devices.", contentType: "application/json", schema: Schema.ref("DeviceList"), headers: [:])]
     case .health: [Reply(status: 200, description: "The service's readiness.", contentType: "application/json", schema: Schema.ref("Health"), headers: [:])]
     case .executeCommand: [Reply(status: 200, description: "The command's receipt.", contentType: "application/json", schema: Schema.ref("Receipt"), headers: ["Idempotent-Replay": ["$ref": "#/components/headers/IdempotentReplay"]])]
+    case .getDeviceSettings: [Reply(status: 200, description: "The settings the catalog lists, with the values the device reported.", contentType: "application/json", schema: Schema.ref("DeviceSettings"), headers: [:])]
+    case .putDeviceSetting: [Reply(status: 200, description: "The device reported the requested value afterward (`applied`), or did not report the setting (`appliedUnverified`).", contentType: "application/json", schema: Schema.ref("DeviceSettingWrite"), headers: ["Idempotent-Replay": ["$ref": "#/components/headers/IdempotentReplay"]])]
     case .streamEvents: [Reply(status: 200, description: "A stream of frames. It ends cleanly after 10 minutes, and the client reconnects with its last id.", contentType: "text/event-stream", schema: Schema.ref("StreamFrame"), headers: [:])]
     case .openAPI: [Reply(status: 200, description: "The OpenAPI 3.1 description.", contentType: "application/json", schema: Schema.ref("OpenAPIDocument"), headers: [:])]
     case .listClients: [Reply(status: 200, description: "The clients.", contentType: "application/json", schema: Schema.ref("ClientList"), headers: [:])]
@@ -343,8 +362,13 @@ enum APIOperation: String, CaseIterable, Sendable {
       let codes = byStatus[status] ?? []
       var headers: [String: JSONValue] = [:]
       if status == 401 { headers["WWW-Authenticate"] = ["description": "The Basic challenge.", "schema": ["type": "string"]] }
-      if self == .executeCommand || self == .runScene || self == .applySceneMembership || self == .applyLink { headers["Idempotent-Replay"] = ["$ref": "#/components/headers/IdempotentReplay"] }
+      if self == .executeCommand || self == .runScene || self == .applySceneMembership || self == .applyLink || self == .putDeviceSetting { headers["Idempotent-Replay"] = ["$ref": "#/components/headers/IdempotentReplay"] }
       // A plan applied in part answers 502 with the steps, so a client sees what was and was not written.
+      // A write the device answered with another value carries the write's body; any other 502 carries the error's.
+      if status == 502 && self == .putDeviceSetting {
+        replies.append(Reply(status: status, description: "Failure: " + codes.map(\.rawValue).joined(separator: ", ") + ".", contentType: "application/json", schema: ["oneOf": [Schema.ref("Error"), Schema.ref("DeviceSettingWrite")]], headers: headers))
+        continue
+      }
       let schema: JSONValue? = isAPI ? Schema.ref(status == 502 && self == .applySceneMembership ? "SceneMembershipApplication" : (status == 502 && self == .applyLink ? "LinkApplication" : "Error")) : nil
       replies.append(Reply(
         status: status,

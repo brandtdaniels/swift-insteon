@@ -38,6 +38,7 @@ func makeRegisteredRouter<Service: InsteonServiceAPI>(service: Service, authenti
   let scheduleAPI = ScheduleAPI(service: service)
   let linkAPI = LinkAPI(service: service, logger: logger, idempotency: idempotency, now: now)
   let sceneAPI = SceneAPI(service: service, logger: logger, idempotency: idempotency, now: now)
+  let settingsAPI = SettingsAPI(service: service, logger: logger, idempotency: idempotency, now: now)
   let website = DeviceWebsite(service: service)
 
   // The one place a route is registered. The switch is exhaustive, so an operation without a handler doesn't compile.
@@ -46,6 +47,8 @@ func makeRegisteredRouter<Service: InsteonServiceAPI>(service: Service, authenti
     case .listDevices: { _, _ in try await api.devices() }
     case .health: { _, _ in try await api.health() }
     case .executeCommand: { request, context in try await api.command(request, address: context.parameters.get("address")) }
+    case .getDeviceSettings: { _, context in try await settingsAPI.list(address: context.parameters.get("address")) }
+    case .putDeviceSetting: { request, context in try await settingsAPI.write(request, address: context.parameters.get("address"), key: context.parameters.get("key"), requestID: "\(context.id)") }
     case .streamEvents: { request, _ in await api.events(resumingAfter: EventCursor(request)) }
     case .openAPI: { _, _ in Response(status: .ok, headers: [.contentType: "application/json"], body: .init(byteBuffer: ByteBuffer(bytes: OpenAPIDocument.bytes))) }
     case .listClients: { _, _ in try await clientAPI.list() }
