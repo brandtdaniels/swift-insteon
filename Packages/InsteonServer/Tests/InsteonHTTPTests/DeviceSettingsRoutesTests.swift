@@ -372,6 +372,18 @@ struct DeviceSettingsRoutesTests {
     #expect(await setup.service.settingWrites.count == 1)
   }
 
+  @Test func anOmittedButtonAndButtonOneAreTheSameWriteForTheKey() async throws {
+    let setup = try await setup()
+    let first = try await write(setup, key: "shine", body: #"{"value":"0x40"}"#, authorization: basic, idempotencyKey: "k-5")
+    let second = try await write(setup, key: "shine", body: #"{"value":"0x40","button":1}"#, authorization: basic, idempotencyKey: "k-5")
+    let other = try await write(setup, key: "shine", body: #"{"value":"0x40","button":2}"#, authorization: basic, idempotencyKey: "k-5")
+
+    #expect(first.status == .ok && second.status == .ok)
+    #expect(second.headers[.idempotentReplay] == "true")
+    #expect(other.status == .unprocessableContent)
+    #expect(await setup.service.settingWrites.count == 1)
+  }
+
   @Test func theSameKeyForAnotherValueOrSettingOrButtonIsRefusedAsReusedAndSendsNothing() async throws {
     let setup = try await setup()
     _ = try await write(setup, authorization: basic, idempotencyKey: "k-1")
@@ -431,6 +443,13 @@ struct DeviceSettingsRoutesTests {
   }
 
   // MARK: Events
+
+  @Test func anEventForAWriteOfUnknownOutcomeSaysSo() throws {
+    let frame = EventDTO(.settingChanged(SettingChanged(device: DeviceSettingExample.lamp, key: "glow", button: nil, source: .api, outcome: .unknown, firedAt: Date(timeIntervalSince1970: 1_800_000_000))), at: EventCursor(runID: "run1", sequence: 8))
+    let body = try #require(try JSONSerialization.jsonObject(with: JSONEncoder().encode(frame)) as? [String: Any])
+
+    #expect(body["outcome"] as? String == "unknown")
+  }
 
   @Test func theSettingChangedEventNamesTheDeviceTheKeyTheButtonAndTheOutcomeAndNoValue() throws {
     let at = Date(timeIntervalSince1970: 1_800_000_000)

@@ -277,8 +277,8 @@ enum APIOperation: String, CaseIterable, Sendable {
     switch self {
     case .executeCommand:
       codes += [.invalidAddress, .invalidCommand, .invalidLevel, .invalidIdempotencyKey, .apiMarkerMissing, .unsupportedMediaType, .bodyTooLarge, .requestRejected, .unknownDevice, .idempotencyKeyReused, .busy, .notIdentified, .notLinked, .unsupportedControl, .deviceRejected, .modemRejected, .modemUnavailable, .canceled, .deviceNotAnswering, .outcomeUnknown]
-    case .getDeviceSettings: codes += [.invalidAddress, .unknownDevice, .busy, .notIdentified, .notLinked, .settingsUnavailable, .modemRejected, .modemUnavailable, .canceled, .deviceNotAnswering]
-    case .putDeviceSetting: codes += [.invalidAddress, .invalidSetting, .invalidIdempotencyKey, .apiMarkerMissing, .unsupportedMediaType, .bodyTooLarge, .unknownDevice, .unknownSetting, .settingNotWritable, .settingValueRefused, .settingsUnavailable, .idempotencyKeyReused, .busy, .notIdentified, .notLinked, .deviceRejected, .modemRejected, .modemUnavailable, .canceled, .outcomeUnknown, .settingNotChanged]
+    case .getDeviceSettings: codes += [.invalidAddress, .unknownDevice, .busy, .notIdentified, .notLinked, .unsupportedControl, .settingsUnavailable, .modemRejected, .modemUnavailable, .canceled, .deviceNotAnswering]
+    case .putDeviceSetting: codes += [.invalidAddress, .invalidSetting, .invalidIdempotencyKey, .apiMarkerMissing, .unsupportedMediaType, .bodyTooLarge, .requestRejected, .unknownDevice, .unknownSetting, .settingNotWritable, .settingValueRefused, .settingsUnavailable, .idempotencyKeyReused, .busy, .notIdentified, .notLinked, .unsupportedControl, .deviceRejected, .modemRejected, .modemUnavailable, .canceled, .outcomeUnknown, .settingNotChanged]
     case .listClients: codes += [.clientsNotSaved]
     case .createClient: codes += [.invalidClient, .clientLimitReached, .clientsNotSaved, .apiMarkerMissing, .unsupportedMediaType, .bodyTooLarge, .requestRejected]
     case .revokeClient, .createPairing: codes += [.unknownClient, .clientsNotSaved, .apiMarkerMissing]

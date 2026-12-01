@@ -82,7 +82,7 @@ struct SettingsAPI<Service: DeviceSettingsManaging>: Sendable {
 
   /// Names a write by the device, the setting, the value and the button, not by how the request spelled it.
   private static func fingerprint(_ change: DeviceSettingRequest) -> String {
-    SecureDigest.of("PUT\n/api/v1/devices/\(change.address)/settings/\(change.key)\n\(change.button.map(String.init) ?? "")\n\(change.value)").map { String(format: "%02x", $0) }.joined()
+    SecureDigest.of("PUT\n/api/v1/devices/\(change.address)/settings/\(change.key)\n\(change.button ?? SettingInput.firstButton)\n\(change.value)").map { String(format: "%02x", $0) }.joined()
   }
 
   private static func response(_ outcome: IdempotentOutcome, replayed: Bool = false) throws -> Response {
@@ -100,16 +100,21 @@ enum SettingInput {
   /// The longest value a request carries, in characters.
   static let longestValue = 64
 
-  /// A setting's key as the catalog writes it: a letter, then letters, digits, `.`, `_` and `-`, at most 64 characters.
-  static let keyPattern = "^[A-Za-z][A-Za-z0-9._-]{0,63}$"
+  /// The longest setting key, in characters.
+  static let longestKey = 64
+
+  /// The button a write is for when the request names none, as InsteonCore takes it.
+  static let firstButton = 1
+
+  /// A setting's key as the catalog writes it: a letter, then letters, digits, `.`, `_` and `-`. The route and the
+  /// description both use this pattern.
+  static let keyPattern = "^[A-Za-z][A-Za-z0-9._-]{0,\(longestKey - 1)}$"
 
   static func isKey(_ text: String) -> Bool {
-    let bytes = Array(text.utf8)
-    guard (1...64).contains(bytes.count), let first = bytes.first, isLetter(first) else { return false }
-    return bytes.allSatisfy { isLetter($0) || (0x30...0x39).contains($0) || $0 == 0x2E || $0 == 0x5F || $0 == 0x2D }
+    // The pattern's `$` also matches before a final line break, so a control character is refused first.
+    guard !text.utf8.contains(where: { $0 < 0x20 }) else { return false }
+    return text.range(of: keyPattern, options: .regularExpression) != nil
   }
-
-  private static func isLetter(_ byte: UInt8) -> Bool { (0x41...0x5A).contains(byte) || (0x61...0x7A).contains(byte) }
 }
 
 /// The body of a setting write: a `value` and, for a setting that is per button, a `button`, and nothing else.

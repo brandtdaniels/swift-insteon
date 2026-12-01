@@ -390,6 +390,7 @@ struct OpenAPIContractTests {
       .settingChanged(SettingChanged(device: address, key: "glow", button: nil, source: .api, outcome: .applied, firedAt: Date(timeIntervalSince1970: 1_800_000_000))),
       .settingChanged(SettingChanged(device: address, key: "shine", button: 2, source: .api, outcome: .appliedUnverified, firedAt: Date(timeIntervalSince1970: 1_800_000_000))),
       .settingChanged(SettingChanged(device: address, key: "glow", button: nil, source: .api, outcome: .notChanged, firedAt: Date(timeIntervalSince1970: 1_800_000_000))),
+      .settingChanged(SettingChanged(device: address, key: "glow", button: nil, source: .api, outcome: .unknown, firedAt: Date(timeIntervalSince1970: 1_800_000_000))),
       .scene(SceneRun(number: 4, name: "Evening", source: .api, action: .off, receipt: SceneReceipt(scene: 4, action: .off, acknowledged: [], unacknowledged: [address], isComplete: false, responderCount: 1), firedAt: Date(timeIntervalSince1970: 1_800_000_000)))
     ] + [
       ScheduleRun.Outcome.acknowledged, .missed, .unavailable(.hubUnreachable), .refused(.notLinked), .unknown
@@ -631,6 +632,7 @@ struct OpenAPIContractTests {
       read(failure: ServiceControlError.notLinked), read(failure: ServiceControlError.settingsUnavailable),
       read(failure: ServiceControlError.modemUnavailable(.hubUnreachable)), read(failure: ModemError.rejected(.getModemInfo)),
       read(failure: CancellationError()), read(failure: ModemError.deviceTimedOut(address)),
+      read(failure: DeviceControlError.noSuchGroup(9, product: "Example")),
       write(body: #"{"value":"on"}"#, [.authorization: control, .contentType: json, marker: "1"]),
       write("/api/v1/devices/1A.2B.3C/settings/glow", [:]),
       write("/api/v1/devices/1A.2B.3C/settings/glow", body: #"{"value":"on"}"#, [.authorization: "Basic wrong", .contentType: json, marker: "1"]),
@@ -645,7 +647,10 @@ struct OpenAPIContractTests {
       write(failure: ServiceControlError.settingValueRefused), write(failure: ServiceControlError.settingsUnavailable), write(failure: ServiceControlError.busy),
       write(failure: ServiceControlError.notIdentified), write(failure: ServiceControlError.notLinked), write(failure: ServiceControlError.modemUnavailable(.hubUnreachable)),
       write(failure: ModemError.deviceRejected(address, NAKReason(rawValue: 0xFD))), write(failure: ModemError.rejected(.getModemInfo)), write(failure: CancellationError()),
-      write(failure: ModemError.deviceTimedOut(address))
+      write(failure: ModemError.deviceTimedOut(address)),
+      write(failure: DeviceControlError.noSuchGroup(9, product: "Example")),
+      // Any other failure the transport itself reports while the request is handled is a rejected request.
+      write(failure: HTTPError(.badRequest))
     ]
     var emitted: [APIOperation: Set<String>] = [:]
     for scenario in cases {

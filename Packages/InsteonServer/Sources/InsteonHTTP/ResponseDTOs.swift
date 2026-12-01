@@ -303,7 +303,12 @@ struct EventDTO: Encodable {
       }
     } else if case let .settingChanged(changed) = event {
       scheduleId = nil; source = SceneSourceName.api.rawValue; reason = nil; nextRun = nil
-      outcome = DeviceSettingOutcomeName(changed.outcome).rawValue
+      switch changed.outcome {
+      case .applied: outcome = DeviceSettingOutcomeName.applied.rawValue
+      case .appliedUnverified: outcome = DeviceSettingOutcomeName.appliedUnverified.rawValue
+      case .notChanged: outcome = DeviceSettingOutcomeName.notChanged.rawValue
+      case .unknown: outcome = ScheduleOutcomeName.unknown.rawValue
+      }
     } else {
       scheduleId = nil; source = nil; outcome = nil; reason = nil; nextRun = nil
     }

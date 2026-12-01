@@ -601,8 +601,11 @@ public actor InsteonService: InsteonServiceAPI {
     } catch {
       throw Self.refusal(of: error)
     }
-    lastExchange = now()
-    _ = await persist()
+    // A device that answered nothing says nothing about the link, so it is neither marked nor saved.
+    if listing.entries.contains(where: { $0.text != nil }) {
+      lastExchange = now()
+      _ = await persist()
+    }
     return listing
   }
 
@@ -614,22 +617,49 @@ public actor InsteonService: InsteonServiceAPI {
     guard Self.addresses(in: await network.snapshot()).contains(request.address) else { throw ServiceControlError.unknownDevice }
     guard network.servesSettings else { throw ServiceControlError.settingsUnavailable }
     if case let .unavailable(cause) = connection { throw ServiceControlError.modemUnavailable(cause) }
-    var receipt: DeviceSettingReceipt
+    // The catalog's own key, so what is sent, answered, remembered and published never carries the caller's spelling.
+    guard let registered = await network.registeredDevice(request.address) else { throw ServiceControlError.notIdentified }
+    guard
+      let catalog = await network.catalog(),
+      let key = catalog.commandSet(category: registered.identity.category, subcategory: registered.identity.subcategory, firmwareVersion: registered.identity.firmwareVersion)?.settingItems.first(where: { $0.name.rawValue == request.key })?.name.rawValue
+    else { throw ServiceControlError.unknownSetting }
+    let outcome: DeviceSettingReceipt.Outcome
+    let before: String?
+    let requested: String
+    let reported: String?
+    var others: [DeviceSettingReceipt.AlsoChanged] = []
     do {
-      let change = try await network.writeSetting(of: request.address, key: request.key, to: request.value, button: request.button)
-      let others = change.changedSettings.map { DeviceSettingReceipt.AlsoChanged(key: $0.setting.key, label: $0.setting.label, button: $0.button, before: $0.before, after: $0.after) }
-      receipt = DeviceSettingReceipt(address: request.address, key: request.key, button: request.button, outcome: change.isConfirmed ? .applied : .appliedUnverified, before: change.before, requested: change.requested, reported: change.after, alsoChanged: others)
-    } catch let DeviceSettingError.notChanged(_, requested, reported) {
+      let change = try await network.writeSetting(of: request.address, key: key, to: request.value, button: request.button)
+      outcome = change.isConfirmed ? .applied : .appliedUnverified
+      before = change.before; requested = change.requested; reported = change.after
+      others = change.changedSettings.map { DeviceSettingReceipt.AlsoChanged(key: $0.setting.key, label: $0.setting.label, button: $0.button, before: $0.before, after: $0.after) }
+    } catch let DeviceSettingError.notChanged(_, asked, found) {
       // The device answered, with another value: that is the result, not a failure to report.
-      receipt = DeviceSettingReceipt(address: request.address, key: request.key, button: request.button, outcome: .notChanged, before: nil, requested: requested, reported: reported)
+      outcome = .notChanged; before = nil; requested = asked; reported = found
     } catch {
+      if Self.mayHaveReachedTheDevice(error) {
+        // The write may have gone out and nothing says what came of it: say so, so a client reads the setting again.
+        lastExchange = now()
+        _ = await persist()
+        publish(.settingChanged(SettingChanged(device: request.address, key: key, button: request.button, source: .api, outcome: .unknown, firedAt: now())))
+      }
       throw Self.refusal(of: error)
     }
     lastExchange = now()
-    receipt = DeviceSettingReceipt(address: receipt.address, key: receipt.key, button: receipt.button, outcome: receipt.outcome, before: receipt.before, requested: receipt.requested, reported: receipt.reported, alsoChanged: receipt.alsoChanged, persistence: await persist())
+    let saved = await persist()
+    let receipt = DeviceSettingReceipt(address: request.address, key: key, button: request.button, outcome: outcome, before: before, requested: requested, reported: reported, alsoChanged: others, persistence: saved)
     // No suspension between publishing and releasing admission in defer, as for a device command.
-    publish(.settingChanged(SettingChanged(device: request.address, key: request.key, button: request.button, source: .api, outcome: receipt.outcome, firedAt: now())))
+    publish(.settingChanged(SettingChanged(device: request.address, key: key, button: request.button, source: .api, outcome: SettingChanged.Outcome(outcome), firedAt: now())))
     return receipt
+  }
+
+  /// Whether a failure leaves it unknown that the write went out: not a refusal the catalog or the value caused, and not
+  /// the modem's or the device's own refusal, which changed nothing.
+  private static func mayHaveReachedTheDevice(_ error: any Error) -> Bool {
+    if error is ServiceControlError || error is DeviceControlError || error is DeviceSettingError { return false }
+    if case ModemError.rejected = error { return false }
+    if case ModemError.deviceRejected = error { return false }
+    return true
   }
 
   /// What the service throws for an error the settings code threw: a refusal the catalog or the value caused becomes the

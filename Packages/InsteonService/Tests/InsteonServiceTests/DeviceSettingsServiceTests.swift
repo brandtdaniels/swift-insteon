@@ -316,9 +316,10 @@ struct DeviceSettingsServiceTests {
     #expect(try await service.writeDeviceSetting(request("glow", "on")).outcome == .applied)
   }
 
-  @Test func publishesNoEventForAFailedWrite() async throws {
+  @Test func aWriteThatFailsAfterItWasSentPublishesAnUnknownOutcomeMarksTheExchangeAndSavesACheckpoint() async throws {
     let modem = await modem(flags: 0x08)
-    let service = service(modem)
+    let store = RecordingStore()
+    let service = service(modem, persistence: NetworkSnapshotPersistence(store: store))
     let events = await service.events()
     await modem.setBeforeOperation { operation in
       if case let .standardRequest(message) = operation, message.command.command1 == 0x20 { throw ModemError.connectionClosed }
@@ -326,8 +327,66 @@ struct DeviceSettingsServiceTests {
 
     await #expect(throws: ModemError.connectionClosed) { try await service.writeDeviceSetting(request("glow", "on")) }
 
+    var reader = events.makeAsyncIterator()
+    #expect(try await reader.next() == .settingChanged(SettingChanged(device: lamp, key: "glow", button: nil, source: .api, outcome: .unknown, firedAt: firedAt)))
+    #expect(await service.health().lastHardwareExchange == firedAt)
+    #expect(await store.saved != nil)
+  }
+
+  @Test func aCanceledWriteIsAlsoOfUnknownOutcome() async throws {
+    let modem = await modem(flags: 0x08)
+    let service = service(modem)
+    let events = await service.events()
+    await modem.setBeforeOperation { operation in
+      if case let .standardRequest(message) = operation, message.command.command1 == 0x20 { throw CancellationError() }
+    }
+
+    await #expect(throws: CancellationError.self) { try await service.writeDeviceSetting(request("glow", "on")) }
+
+    var reader = events.makeAsyncIterator()
+    guard case let .settingChanged(changed)? = try await reader.next() else { Issue.record("expected a settingChanged event"); return }
+    #expect(changed.outcome == .unknown)
+  }
+
+  @Test func aWriteTheModemOrDeviceRefusedPublishesNothingAndMarksNoExchange() async throws {
+    let modem = await modem(flags: 0x08)
+    let service = service(modem)
+    let events = await service.events()
+    await modem.setBeforeOperation { operation in
+      if case let .standardRequest(message) = operation, message.command.command1 == 0x20 { throw ModemError.deviceRejected(message.destination, NAKReason(rawValue: 0xFD)) }
+    }
+
+    await #expect(throws: ModemError.self) { try await service.writeDeviceSetting(request("glow", "on")) }
+
     await modem.setBeforeOperation(nil)
+    #expect(await service.health().lastHardwareExchange == nil)
     try await expectOnlyTheEventOfAConfirmedWrite(events, service: service)
+  }
+
+  @Test(arguments: ["Glow", "GLOW", "glow ", " glow", "Seal "])
+  func refusesAKeyThatIsNotTheCatalogsSpellingEvenWhenItNamesALabelOrAnotherCase(_ key: String) async throws {
+    let modem = await modem()
+    let service = service(modem)
+
+    await #expect(throws: ServiceControlError.unknownSetting) { try await service.writeDeviceSetting(request(key, "on")) }
+
+    #expect(await modem.linkingSteps.isEmpty)
+  }
+
+  @Test func readingStampsTheExchangeAndSavesACheckpointOnlyWhenTheDeviceReportedSomething() async throws {
+    let silent = await modem()
+    await silent.setUnanswering(lamp)
+    let silentStore = RecordingStore()
+    let silentService = service(silent, persistence: NetworkSnapshotPersistence(store: silentStore))
+    _ = try await silentService.deviceSettings(of: lamp)
+    #expect(await silentService.health().lastHardwareExchange == nil)
+    #expect(await silentStore.saved == nil)
+
+    let store = RecordingStore()
+    let answering = service(await modem(), persistence: NetworkSnapshotPersistence(store: store))
+    _ = try await answering.deviceSettings(of: lamp)
+    #expect(await answering.health().lastHardwareExchange == firedAt)
+    #expect(await store.saved != nil)
   }
 
   /// The first event of the subscription is the one of a confirmed write that follows, so no refused or failed write published one before it.

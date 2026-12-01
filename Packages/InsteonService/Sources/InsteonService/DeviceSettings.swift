@@ -81,7 +81,7 @@ public struct DeviceSettingReceipt: Equatable, Sendable {
 
   /// The device.
   public let address: InsteonAddress
-  /// The setting's key, as the request gave it.
+  /// The setting's key in the catalog.
   public let key: String
   /// The button or group, for a setting that is per button.
   public let button: Int?
@@ -123,22 +123,42 @@ public struct SettingChanged: Equatable, Sendable {
     case api
   }
 
+  /// What a write came to.
+  public enum Outcome: Equatable, Sendable {
+    /// The device reported the requested value afterward.
+    case applied
+    /// The device acknowledged the write but did not report the setting afterward.
+    case appliedUnverified
+    /// The device reported another value afterward.
+    case notChanged
+    /// The write may have reached the device and failed or was canceled before the outcome was seen.
+    case unknown
+
+    init(_ outcome: DeviceSettingReceipt.Outcome) {
+      switch outcome {
+      case .applied: self = .applied
+      case .appliedUnverified: self = .appliedUnverified
+      case .notChanged: self = .notChanged
+      }
+    }
+  }
+
   /// The device.
   public let device: InsteonAddress
-  /// The setting's key, as the request gave it.
+  /// The setting's key in the catalog.
   public let key: String
   /// The button or group, for a setting that is per button.
   public let button: Int?
   /// What started the change.
   public let source: Source
-  /// What the write came to. Anything but ``DeviceSettingReceipt/Outcome/applied`` says the setting may not hold the
-  /// requested value, so a client reads the settings again.
-  public let outcome: DeviceSettingReceipt.Outcome
+  /// What the write came to. Anything but ``Outcome/applied`` says the setting may not hold the requested value, so a
+  /// client reads the settings again.
+  public let outcome: Outcome
   /// When the service handled the change.
   public let firedAt: Date
 
   /// Creates a change.
-  public init(device: InsteonAddress, key: String, button: Int?, source: Source, outcome: DeviceSettingReceipt.Outcome, firedAt: Date) {
+  public init(device: InsteonAddress, key: String, button: Int?, source: Source, outcome: Outcome, firedAt: Date) {
     self.device = device
     self.key = key
     self.button = button
@@ -171,7 +191,12 @@ public protocol DeviceSettingsManaging: Sendable {
   /// (``DeviceSettingReceipt/Outcome/applied``), did not report the setting
   /// (``DeviceSettingReceipt/Outcome/appliedUnverified``) or reported another value
   /// (``DeviceSettingReceipt/Outcome/notChanged``). Each of the three publishes a
-  /// ``ServiceEvent/settingChanged(_:)`` event, records the device's answer and saves a checkpoint.
+  /// ``ServiceEvent/settingChanged(_:)`` event, records the device's answer and saves a checkpoint. A write that fails or
+  /// is canceled after it may have reached the device does the same with the outcome ``SettingChanged/Outcome/unknown``
+  /// and then throws.
+  ///
+  /// The key is the catalog's key for the device as the listing gives it, exactly: a label or another case is
+  /// ``ServiceControlError/unknownSetting``.
   ///
   /// - Throws: ``ServiceControlError/busy``, ``ServiceControlError/unknownDevice``,
   ///   ``ServiceControlError/settingsUnavailable``, ``ServiceControlError/modemUnavailable(_:)``,
