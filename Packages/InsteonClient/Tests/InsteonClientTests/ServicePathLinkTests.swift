@@ -231,6 +231,289 @@ struct ServicePathLinkPlanTests {
   }
 }
 
+private let consent = DeviceLinkConsent(writeLinkRecords: true, readFingerprint: planId)
+
+private func applied(outcome: String, isComplete: Bool, message: String? = nil, checks: String = #"[{"check":"checked","device":"1A.2B.3C"}]"#) -> String {
+  let message = message.map { #","message":"\#($0)""# } ?? ""
+  return #"""
+    {"action":"add","cacheReload":"reloaded","device":"1A.2B.3C","deviceChecks":\#(checks),"expectedUnreadable":[],"interruption":null,"interruptionDetail":null,\#
+    "isComplete":\#(isComplete),"mismatches":[],"modemChecked":true\#(message),"notWritten":0,"outcome":"\#(outcome)","persistence":"saved","planId":"\#(planId)",\#
+    "steps":[{"effect":"write","kind":"addDeviceRecord","order":1,"outcome":"written","record":{"address":"11.22.33","data":[255,31,1],"group":1,"memoryAddress":"0x0FEF","role":"responder"},"target":"1A.2B.3C"},\#
+    {"effect":"write","kind":"addModemRecord","order":2,"outcome":"writtenOnRetry","record":{"address":"1A.2B.3C","data":[0,0,0],"group":1,"memoryAddress":null,"role":"controller"},"target":"modem"}],\#
+    "version":1,"written":2}
+    """#
+}
+
+/// What the apply answers when step 2 was not written and the databases read back differently: the 502 body carries
+/// the error's fields as well.
+private let incompleteBody = #"""
+  {"action":"remove","cacheReload":"failed","code":"outcomeUnknown","device":"1A.2B.3C","deviceChecks":[{"check":"notRead","device":"1A.2B.3C"}],\#
+  "expectedUnreadable":["1A.2B.3C"],"interruption":"failed","interruptionDetail":"The modem stopped answering after step 1.","isComplete":false,\#
+  "mismatches":[{"expected":{"address":"11.22.33","data":[255,31,1],"group":1,"memoryAddress":"0x0FEF","role":"responder"},"found":null,"memoryAddress":"0x0FEF","target":"1A.2B.3C"},\#
+  {"expected":null,"found":{"address":"1A.2B.3C","data":[0,0,0],"group":1,"memoryAddress":null,"role":"controller"},"memoryAddress":null,"target":"modem"}],\#
+  "message":"1 of 2 steps were made.","modemChecked":false,"notWritten":1,"outcome":"incomplete","persistence":"notConfigured","planId":"\#(planId)","requestId":"r-1","sent":true,\#
+  "steps":[{"effect":"delete","kind":"removeModemRecord","order":1,"outcome":"written","record":{"address":"1A.2B.3C","data":[0,0,0],"group":1,"memoryAddress":null,"role":"controller"},"target":"modem"},\#
+  {"effect":"delete","kind":"removeDeviceRecord","order":2,"outcome":"unanswered","record":{"address":"11.22.33","data":[255,31,1],"group":1,"memoryAddress":"0x0FEF","role":"responder"},"target":"1A.2B.3C"}],\#
+  "version":1,"written":1}
+  """#
+
+private func lost() async throws -> any ConnectionCalls {
+  let http = FakeHTTPClient { request in
+    if request.url?.path == "/api/v1/health" { return healthy }
+    throw Unplugged()
+  }
+  return try await ServicePath(name: "lan", baseURL: URL(string: "http://192.0.2.20:8080")!, token: token, http: http).open()
+}
+
+private func apply(_ c: any ConnectionCalls, key: String = "apply-1") async throws -> DeviceLinkOutcome {
+  try await c.applyLink(planId: planId, consent: consent, idempotencyKey: key)
+}
+
+@Suite("ServicePath applies a link plan", .timeLimit(.minutes(1)))
+struct ServicePathLinkApplyTests {
+
+  // MARK: The request
+
+  @Test func anApplyIsPostedToThePlansPathWithTheMarkerTheKeyAndTheConsentAndNothingElse() async throws {
+    let (c, http) = try await calls(json(applied(outcome: "applied", isComplete: true)))
+
+    _ = try await apply(c)
+
+    let request = try #require(await http.requests.last)
+    #expect(request.httpMethod == "POST")
+    #expect(request.url?.path == "/api/v1/links/plans/\(planId)/apply")
+    #expect(request.value(forHTTPHeaderField: "Authorization") == "Bearer " + token)
+    #expect(request.value(forHTTPHeaderField: "X-Insteon-Request") == "1")
+    #expect(request.value(forHTTPHeaderField: "Content-Type") == "application/json")
+    #expect(request.value(forHTTPHeaderField: "Idempotency-Key") == "apply-1")
+    #expect(body(request) == #"{"consent":{"readFingerprint":"\#(planId)","writeLinkRecords":true}}"#)
+  }
+
+  @Test func consentThatDoesNotAgreeIsSentAsItIsSoTheServiceRefusesItNotTheClient() async throws {
+    let (c, http) = try await calls(refusal("consentRequired", sent: false, status: 422))
+
+    await #expect(throws: ServiceControlError.consentRequired) {
+      _ = try await c.applyLink(planId: planId, consent: DeviceLinkConsent(writeLinkRecords: false, readFingerprint: planId), idempotencyKey: "apply-1")
+    }
+    #expect(body(await http.requests.last) == #"{"consent":{"readFingerprint":"\#(planId)","writeLinkRecords":false}}"#)
+  }
+
+  // MARK: The three outcomes
+
+  @Test func aCompleteApplyIsAppliedWithEachStepsOutcomeAndTheCacheReloaded() async throws {
+    let (c, _) = try await calls(json(applied(outcome: "applied", isComplete: true)))
+
+    let outcome = try await apply(c)
+
+    #expect(outcome.result == .applied)
+    #expect(outcome.isComplete)
+    #expect(outcome.action == .add && outcome.device == lamp && outcome.planId == planId)
+    #expect(outcome.written == 2 && outcome.notWritten == 0)
+    #expect(outcome.steps.map(\.order) == [1, 2])
+    #expect(outcome.steps.map(\.kind) == [.addDeviceRecord, .addModemRecord])
+    #expect(outcome.steps.map(\.target) == [.device(lamp), .modem])
+    #expect(outcome.steps.map(\.outcome) == [.written, .writtenOnRetry])
+    #expect(outcome.mismatches.isEmpty && outcome.isModemChecked)
+    #expect(outcome.deviceChecks == [SceneMembershipOutcome.DeviceCheck(device: lamp, check: .checked)])
+    #expect(outcome.cacheReload == .reloaded)
+    #expect(outcome.interruption == nil && outcome.message == nil)
+    #expect(outcome.persistence == .saved)
+  }
+
+  @Test func anApplyWhoseReadBackDidNotFinishIsAppliedUnverifiedWithItsMessage() async throws {
+    let checks = #"[{"check":"unanswered","device":"1A.2B.3C"}]"#
+    let (c, _) = try await calls(json(applied(outcome: "appliedUnverified", isComplete: false, message: "Refresh the databases and check them.", checks: checks)))
+
+    let outcome = try await apply(c)
+
+    #expect(outcome.result == .appliedUnverified)
+    #expect(!outcome.isComplete)
+    #expect(outcome.deviceChecks.map(\.check) == [.unanswered])
+    #expect(outcome.message == "Refresh the databases and check them.")
+  }
+
+  @Test func aDeviceThatWasNotReadAgainIsANamedCheckAndNotAnUnknownOne() async throws {
+    let (c, _) = try await calls(json(applied(outcome: "appliedUnverified", isComplete: false, checks: #"[{"check":"notRead","device":"1A.2B.3C"}]"#)))
+
+    #expect(try await apply(c).deviceChecks.map(\.check) == [.notRead])
+  }
+
+  @Test func anApplyThatStoppedPartwayAnswers502YetIsAnIncompleteOutcomeNotAnErrorAndSaysWhatIsKnown() async throws {
+    let (c, _) = try await calls(json(incompleteBody, status: 502))
+
+    let outcome = try await apply(c)
+
+    #expect(outcome.result == .incomplete)
+    #expect(outcome.action == .remove)
+    #expect(!outcome.isComplete)
+    #expect(outcome.written == 1 && outcome.notWritten == 1)
+    #expect(outcome.steps.map(\.outcome) == [.written, .unanswered])
+    #expect(outcome.steps.map(\.kind) == [.removeModemRecord, .removeDeviceRecord])
+    #expect(outcome.steps.map(\.effect) == [.delete, .delete])
+    #expect(outcome.mismatches == [
+      SceneMembershipOutcome.Mismatch(
+        target: .device(lamp), memoryAddress: 0x0FEF,
+        expected: SceneMembershipPlan.Record(role: .responder, group: 1, address: modem, data: [255, 31, 1], memoryAddress: 0x0FEF), found: nil),
+      SceneMembershipOutcome.Mismatch(
+        target: .modem, memoryAddress: nil, expected: nil,
+        found: SceneMembershipPlan.Record(role: .controller, group: 1, address: lamp, data: [0, 0, 0], memoryAddress: nil))
+    ])
+    #expect(!outcome.isModemChecked)
+    #expect(outcome.deviceChecks == [SceneMembershipOutcome.DeviceCheck(device: lamp, check: .notRead)])
+    #expect(outcome.cacheReload == .failed)
+    #expect(outcome.expectedUnreadable == [lamp])
+    #expect(outcome.interruption == .failed("The modem stopped answering after step 1."))
+    #expect(outcome.persistence == .notConfigured)
+    #expect(outcome.message == "1 of 2 steps were made.")
+  }
+
+  @Test func aCanceledApplyIsAnInterruptionWithNoDetail() async throws {
+    let text = incompleteBody.replacingOccurrences(of: #""interruption":"failed""#, with: #""interruption":"canceled""#)
+    let (c, _) = try await calls(json(text, status: 502))
+
+    #expect(try await apply(c).interruption == .canceled)
+  }
+
+  @Test func everyNameTheClientDoesNotKnowIsKeptByNameAndTheRealOutcomeIsKept() async throws {
+    var text = applied(outcome: "applied", isComplete: true)
+    text = text.replacingOccurrences(of: #""cacheReload":"reloaded""#, with: #""cacheReload":"warming""#)
+    text = text.replacingOccurrences(of: #""outcome":"written""#, with: #""outcome":"smudged""#)
+    text = text.replacingOccurrences(of: #""check":"checked""#, with: #""check":"sulking""#)
+    text = text.replacingOccurrences(of: #""kind":"addDeviceRecord""#, with: #""kind":"rewriteRecord""#)
+    let (c, _) = try await calls(json(text))
+
+    let outcome = try await apply(c)
+
+    #expect(outcome.cacheReload == .other("warming"))
+    #expect(outcome.steps.map(\.outcome) == [.other("smudged"), .writtenOnRetry])
+    #expect(outcome.deviceChecks.map(\.check) == [.other("sulking")])
+    #expect(outcome.steps.map(\.kind) == [.other("rewriteRecord"), .addModemRecord])
+    #expect(outcome.result == .applied)
+  }
+
+  @Test func anOutcomeNameTheClientDoesNotKnowIsKeptByNameWithTheRestOfTheAnswer() async throws {
+    let (c, _) = try await calls(json(applied(outcome: "halfDone", isComplete: false)))
+
+    let outcome = try await apply(c)
+
+    #expect(outcome.result == .other("halfDone"))
+    #expect(outcome.written == 2)
+  }
+
+  @Test func aMissingOptionalKeyNeverTurnsAWrittenOutcomeIntoAnUnknownOne() async throws {
+    var text = applied(outcome: "applied", isComplete: true)
+    text = text.replacingOccurrences(of: #""deviceChecks":[{"check":"checked","device":"1A.2B.3C"}],"#, with: "")
+    text = text.replacingOccurrences(of: #""mismatches":[],"#, with: "")
+    let (c, _) = try await calls(json(text))
+
+    let outcome = try await apply(c)
+
+    #expect(outcome.result == .applied)
+    #expect(outcome.deviceChecks.isEmpty && outcome.mismatches.isEmpty)
+  }
+
+  // MARK: What may have written
+
+  @Test func anApplyAnswerThatCannotBeReadMayHaveWrittenSoItIsAnUnknownOutcomeNeverABadResponse() async throws {
+    let broken = [
+      "{}", "not json",
+      applied(outcome: "applied", isComplete: true).replacingOccurrences(of: #""device":"1A.2B.3C","deviceChecks""#, with: #""device":"nowhere","deviceChecks""#),
+      applied(outcome: "applied", isComplete: true).replacingOccurrences(of: #""target":"modem""#, with: #""target":"nowhere""#)
+    ]
+    for text in broken {
+      let (c, _) = try await calls(json(text))
+
+      await #expect(throws: ConnectionError.outcomeUnknown(sent: true)) { _ = try await apply(c) }
+    }
+  }
+
+  @Test func aFailureAnswerThatCarriesNoStepsIsTheUnknownOutcomeTheServiceNamed() async throws {
+    let (c, _) = try await calls(refusal("outcomeUnknown", sent: true, status: 502))
+    await #expect(throws: ConnectionError.outcomeUnknown(sent: true)) { _ = try await apply(c) }
+
+    let (unsent, _) = try await calls(refusal("outcomeUnknown", sent: false, status: 502))
+    await #expect(throws: ConnectionError.outcomeUnknown(sent: false)) { _ = try await apply(unsent) }
+  }
+
+  @Test func anApplyLostAfterItWasSentIsAnUnknownOutcomeThatSaysItWasSent() async throws {
+    await #expect(throws: ConnectionError.outcomeUnknown(sent: true)) { _ = try await apply(lost()) }
+  }
+
+  @Test func aGatewayAnswerThatIsNotTheServicesAfterTheRequestWasSentIsAnUnknownOutcomeNotARefusal() async throws {
+    let answers = [
+      HTTPResponse(statusCode: 502, body: Data("<html>Bad Gateway</html>".utf8)), HTTPResponse(statusCode: 504, body: Data("<html>Gateway Timeout</html>".utf8)),
+      HTTPResponse(statusCode: 503, body: Data()), json(#"{"error":"bad gateway"}"#, status: 502)
+    ]
+    for answer in answers {
+      let (c, _) = try await calls(answer)
+
+      await #expect(throws: ConnectionError.outcomeUnknown(sent: true), "\(answer.statusCode)") { _ = try await apply(c) }
+    }
+  }
+
+  // MARK: Refusals
+
+  @Test func theServicesApplyRefusalsBecomeTheServiceControlErrorsTheyAre() async throws {
+    let table: [(String, Int, ServiceControlError)] = [
+      ("unknownPlan", 404, .unknownPlan), ("planExpired", 410, .planExpired), ("planAlreadyApplied", 409, .planAlreadyApplied),
+      ("planNotApplicable", 422, .planNotApplicable), ("planStale", 409, .planStale), ("consentRequired", 422, .consentRequired),
+      ("consentMismatch", 422, .consentMismatch), ("deviceNotAnswering", 504, .deviceNotAnswering), ("busy", 409, .busy),
+      ("databasesUnavailable", 422, .databasesUnavailable), ("notLinked", 422, .notLinked)
+    ]
+    for (code, status, expected) in table {
+      let (c, _) = try await calls(refusal(code, sent: false, status: status))
+
+      await #expect(throws: expected, "\(code)") { _ = try await apply(c) }
+    }
+  }
+
+  @Test func aRefusalTheClientHasNoTypedCaseForIsKeptByCodeWithWhetherItWasSent() async throws {
+    let table: [(String, Int, Bool)] = [
+      ("invalidCommand", 400, false), ("invalidIdempotencyKey", 400, false), ("apiMarkerMissing", 400, false), ("unsupportedMediaType", 415, false),
+      ("bodyTooLarge", 413, false), ("modemRejected", 502, false), ("deviceRejected", 502, false), ("canceled", 499, false)
+    ]
+    for (code, status, sent) in table {
+      let (c, _) = try await calls(refusal(code, sent: sent, status: status))
+
+      await #expect(throws: ConnectionError.rejected(code: code, sent: sent), "\(code)") { _ = try await apply(c) }
+    }
+  }
+
+  @Test func anInvalidBodyAndAReusedKeyAreConnectionErrors() async throws {
+    let table: [(String, Int, ConnectionError)] = [("invalidBody", 400, .invalidBody), ("idempotencyKeyReused", 422, .idempotencyKeyReused)]
+    for (code, status, expected) in table {
+      let (c, _) = try await calls(refusal(code, sent: false, status: status))
+
+      await #expect(throws: expected, "\(code)") { _ = try await apply(c) }
+    }
+  }
+
+  @Test func aModemThatIsAwayKeepsItsCauseAndOneWithACauseNobodyKnowsIsKeptByName() async throws {
+    let (c, _) = try await calls(json(#"{"version":1,"code":"modemUnavailable","message":"Away.","sent":false,"requestId":"r-1","cause":"connecting"}"#, status: 503))
+    await #expect(throws: ServiceControlError.modemUnavailable(.connecting)) { _ = try await apply(c) }
+
+    let (odd, _) = try await calls(json(#"{"version":1,"code":"modemUnavailable","message":"Away.","sent":false,"requestId":"r-1","cause":"onVacation"}"#, status: 503))
+    await #expect(throws: ConnectionError.modemUnavailable(cause: "onVacation")) { _ = try await apply(odd) }
+  }
+
+  @Test func aCredentialWithoutTheAdminScopeIsForbiddenAndOneRefusedIsUnauthorized() async throws {
+    for (status, expected) in [(401, ConnectionPathError.unauthorized), (403, ConnectionPathError.forbidden)] {
+      let (c, _) = try await calls(refusal("forbidden", sent: false, status: status))
+
+      await #expect(throws: expected) { _ = try await apply(c) }
+    }
+  }
+
+  @Test func aPlanIdThatIsNotAPlainTokenIsAnUnknownPlanAndNothingIsSent() async throws {
+    let (c, http) = try await calls(json(applied(outcome: "applied", isComplete: true)))
+
+    for bad in ["", "../x", "a/b", "a b", String(repeating: "a", count: 129)] {
+      await #expect(throws: ServiceControlError.unknownPlan, "\(bad)") { _ = try await c.applyLink(planId: bad, consent: consent, idempotencyKey: "k") }
+    }
+    #expect(await http.requests.count == 1, "only the health check that opened the path")
+  }
+}
+
 extension HTTPResponse {
   fileprivate var bodyText: String { String(decoding: body, as: UTF8.self) }
 }

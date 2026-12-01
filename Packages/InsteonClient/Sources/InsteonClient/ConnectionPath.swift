@@ -49,6 +49,11 @@ public protocol ConnectionCalls: DeviceQuerying, DeviceCommanding {
   /// nothing to hardware. It needs the `admin` scope. The default throws ``ConnectionPathError/unsupported``.
   func planLink(action: DeviceLinkAction, device: InsteonAddress) async throws -> DeviceLinkPlan
 
+  /// Writes a link plan's ALL-Link records, with consent that names the plan. The key makes a repeat of the same
+  /// apply return the answer recorded for it and write nothing. It needs the `admin` scope. The default throws
+  /// ``ConnectionPathError/unsupported``.
+  func applyLink(planId: String, consent: DeviceLinkConsent, idempotencyKey: String) async throws -> DeviceLinkOutcome
+
 }
 
 extension ConnectionCalls {
@@ -76,6 +81,10 @@ extension ConnectionCalls {
   }
 
   public func planLink(action: DeviceLinkAction, device: InsteonAddress) async throws -> DeviceLinkPlan {
+    throw ConnectionPathError.unsupported
+  }
+
+  public func applyLink(planId: String, consent: DeviceLinkConsent, idempotencyKey: String) async throws -> DeviceLinkOutcome {
     throw ConnectionPathError.unsupported
   }
 

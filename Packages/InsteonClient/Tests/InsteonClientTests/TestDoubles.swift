@@ -107,6 +107,18 @@ actor ScriptedCalls: ConnectionCalls {
       interruption: nil, cacheReload: .reloaded, expectedUnreadable: [], persistence: .notConfigured, message: nil)
   }
 
+  /// The key each link apply carried, in order.
+  private(set) var linkKeys: [String] = []
+
+  func applyLink(planId: String, consent: DeviceLinkConsent, idempotencyKey: String) async throws -> DeviceLinkOutcome {
+    asked.append("applyLink")
+    linkKeys.append(idempotencyKey)
+    try failIfScripted()
+    return DeviceLinkOutcome(
+      action: .add, device: lampAddress, planId: planId, result: .applied, isComplete: true, written: 0, notWritten: 0, steps: [], mismatches: [], isModemChecked: true, deviceChecks: [],
+      interruption: nil, cacheReload: .reloaded, expectedUnreadable: [], persistence: .notConfigured, message: nil)
+  }
+
   func planLink(action: DeviceLinkAction, device: InsteonAddress) async throws -> DeviceLinkPlan {
     asked.append("planLink")
     try failIfScripted()
