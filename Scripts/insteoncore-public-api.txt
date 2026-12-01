@@ -516,7 +516,7 @@ func Device.turnOffFast()
 func Device.turnOn(level:group:)
 func Device.turnOn(outputs:group:)
 func Device.turnOnFast(level:)
-func Device.writeSetting(_:to:button:)
+func Device.writeSetting(_:to:button:beforeSending:)
 func DeviceInfo.meaning(of:)
 func DeviceInfo.meaning(ofResponderData:group:)
 func DeviceLinkingCoordinator.apply(_:)
@@ -1229,6 +1229,7 @@ var DeviceSettingsReading.Entry.text
 var DeviceSettingsReading.advancedSettingsLeftOut
 var DeviceSettingsReading.buttons
 var DeviceSettingsReading.commandSet
+var DeviceSettingsReading.deviceAnswered
 var DeviceSettingsReading.entries
 var DeviceSettingsReading.items
 var DeviceSettingsReading.operatingFlags

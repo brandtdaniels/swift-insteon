@@ -144,6 +144,8 @@ scope, command all devices known by this service. Per-device permissions aren't 
 | GET | `/api/v1/devices` | `{ "version": 1, "devices": [...], "stale": false, "cause": null }`; doesn't poll hardware. `stale` is `true`, with the `cause`, while the Hub or modem is away |
 | GET | `/api/v1/health` | Readiness, modem state, ages; sends nothing to hardware (see Staying up) |
 | POST | `/api/v1/devices/1A.2B.3C/commands` | Identify, read status, On or Off for a known device's main group |
+| GET | `/api/v1/devices/1A.2B.3C/settings` | The settings the catalog lists for a device, with the values the device reports (`control`; see Device settings) |
+| PUT | `/api/v1/devices/1A.2B.3C/settings/{key}` | Change one setting and read it back (`admin`; see Device settings) |
 | GET | `/api/v1/events` | Server-sent JSON events, numbered; resumes from `Last-Event-ID` (see Event ids and resuming) |
 | GET | `/api/v1/openapi.json` | The OpenAPI 3.1 description of every route below, generated from the server's route table |
 | GET, POST | `/api/v1/clients` | List the clients, or create one and its pairing document (`admin`) |
@@ -876,6 +878,37 @@ Either answer publishes a numbered `linkChanged` event on `/api/v1/events`, a ki
 curl -s -X POST -H "Authorization: Bearer $(cat admin.token)" -H "X-Insteon-Request: 1" -H "Content-Type: application/json" -H "Idempotency-Key: link-1" -d '{"consent":{"writeLinkRecords":true,"readFingerprint":"sha256:..."}}' $BASE/api/v1/links/plans/sha256:.../apply
 ```
 
+## Device settings
+
+What a device lets a person set (a ramp rate, an on-level, a light's brightness) comes from the Insteon device catalog, never from the service: the same description `insteon device ADDRESS settings` and `insteon device ADDRESS set` read. A client lists the settings, shows each as the catalog says, and writes one at a time.
+
+### Reading a device's settings
+
+`GET /api/v1/devices/{address}/settings` (`control`) asks the device and answers `{"version": 1, "address": "1A.2B.3C", "productName": "...", "settings": [...]}`. It needs `control`, not `read`, because it sends requests to the device, and it takes the service's one admission gate while it does (`busy`, with nothing queued). Each entry has the setting's `key` and `label`, its `section` and `summary`, and what it takes: `kind` is `toggle` (choices `on` and `off`), `choice` (one of `choices`), `buttons`, `number` (a number in `unit`, between `minimum` and `maximum` when the catalog gives them), `byte` (written as `0x1C`) or `reading` (a value the device reports and nothing writes). `isWritable` says the catalog gives a way to write it and does not keep it as it is; `isAdvanced` says a settings page keeps it out of sight unless asked. `value` is the value as the page shows it, such as `on`, `0.5 s` or `50%`, with the `raw` byte and the factory `defaultValue` when the catalog has one. A value the device did not report is `null`: a device that does not answer a request is an answer, not a failure of the listing. A read in which the device answered at all marks the exchange and saves a checkpoint; one it answered nothing does neither. A value that is per button has an entry for each button the device was asked about, with its `button`. A product the catalog describes no settings for lists none. It writes nothing to the device.
+
+### Changing a setting
+
+`PUT /api/v1/devices/{address}/settings/{key}` (`admin`, with `X-Insteon-Request: 1`, `Content-Type: application/json` and an optional `Idempotency-Key`) takes `{"value": "on"}`, with `"button": 2` for a value that is per button, and nothing else. `{key}` is a `key` from the listing. The shape of the path comes first: a key that is not a letter followed by letters, digits, `.`, `_` and `-` (a label with a space, even percent-encoded) is `invalidSetting` (400). A well-formed key that is not the catalog's exact key for the device (another case, or a label with no space) is `unknownSetting` (404). A setting the listing marks `isWritable` false is `settingNotWritable` whatever the value is; a value is judged only for a setting that can be written. It needs `admin`, not `control`, because a setting changes what the device does, and a plan is not needed: one value of one device is written, never a record of a database.
+
+The service reads the setting from the device before it writes, writes once, and reads it again, and the answer says only what it read:
+
+- `applied` (200): the device reported the requested value afterward.
+- `appliedUnverified` (200): the device acknowledged the write but did not report the setting afterward, so the change is not confirmed. `reported` is `null` and a `message` says to read the settings.
+- `notChanged` (502 `settingNotChanged`, `sent` true): the device reported another value, which `reported` holds. The body is the write's answer plus `code`, `sent` and `requestId`, so a client reads one shape.
+
+`before` is the value the device reported before the write, and `alsoChanged` lists each other setting whose value the write changed as a side effect (some devices turn a flag on when a value that is not zero is written). A write the service refuses before anything is sent: a setting the catalog does not list (`unknownSetting`), one it gives no way to write or keeps as it is because a wrong value can cut the device off from the modem (`settingNotWritable`), a value or a button the setting does not take, or turning on a setting that is only ever turned off so a device is never left locked (`settingValueRefused`), a Hub Pro (`settingsUnavailable`), the modem away (`modemUnavailable`), or another operation running (`busy`). A request that fails after it was sent, or is canceled, is `outcomeUnknown` or `canceled` with `sent` true, and a client reads the settings before it writes again. The service never repeats a write.
+
+With an `Idempotency-Key`, a repeat of the same write (device, key, value and button) returns the recorded answer with `Idempotent-Replay: true` and sends nothing; the same key for another write is `idempotencyKeyReused`. A refusal that sent nothing is not recorded. Every setting is guarded by the catalog's own rules, the ones `insteon device ADDRESS set` applies: a flag that could cut a device off from the modem is never written (`settingNotWritable`), and one that locks linking is only ever turned off (turning it on is `settingValueRefused`).
+
+A write records the device's answer in the service's cache (`lastAnsweredAt` in `GET /api/v1/devices`), saves a checkpoint (`persistence` in the answer) and publishes a numbered `settingChanged` event on `/api/v1/events`: the device as `address`, the setting's key as `name`, the button as `group` (null unless the setting is per button), `source` (`api`), `outcome` (`applied`, `appliedUnverified` or `notChanged`) and `firedAt`, and no value. A write that fails or is canceled after it may have been sent (`outcomeUnknown` or `canceled`, `sent` true) publishes the same event with `outcome` `unknown`; the device answered nothing, so that failure marks no exchange and saves no checkpoint. A failure before the write was sent publishes none. A client that follows the event reads the settings again.
+
+The log carries no address: `device settings read` and `device setting written` at debug and info, `device setting written without confirmation` and `device setting not changed` at warning, and `device setting refused` at debug with the error's `code`.
+
+```sh
+curl -s -H "Authorization: Bearer $(cat control.token)" $BASE/api/v1/devices/1A.2B.3C/settings
+curl -s -X PUT -H "Authorization: Bearer $(cat admin.token)" -H "X-Insteon-Request: 1" -H "Content-Type: application/json" -H "Idempotency-Key: set-1" -d '{"value":"on"}' $BASE/api/v1/devices/1A.2B.3C/settings/glow
+```
+
 ## Persistence and lifecycle
 
 The service writes its own network snapshot at
@@ -1017,6 +1050,12 @@ same status for the same failure.
 | `databasesUnavailable` | 422 | false | The network doesn't give out its ALL-Link databases, as a Hub Pro doesn't, so a scenes refresh and a scene membership plan have nothing to read. |
 | `deviceNotAnswering` | 504 | false | A read got no answer, or failed in the modem. |
 | `outcomeUnknown` | 502 | true | A control may have reached the device and no answer proves what happened. Read status before repeating it. |
+| `invalidSetting` | 400 | false | A setting write needs a `value` of 1 through 64 characters without control characters or surrounding spaces, an optional `button` from 1 through 255, no other field, and a key in the path of a letter followed by letters, digits, `.`, `_` and `-`. |
+| `unknownSetting` | 404 | false | The catalog lists no such setting for the device. |
+| `settingNotWritable` | 422 | false | The catalog gives no way to write the setting, or keeps it as it is because a wrong value can cut the device off from the modem. |
+| `settingValueRefused` | 422 | false | The setting doesn't take that value, or that button, or it is only ever turned off. |
+| `settingsUnavailable` | 422 | false | A Hub Pro gives out no device settings, so a read or a write of them is refused. |
+| `settingNotChanged` | 502 | true | The device was sent the write and reported another value afterward. The body is the write's answer, with `reported`. |
 
 A client retries on its own judgment: `sent: false` is safe to repeat once the cause is gone;
 `sent: true` is not, until status has been read. The server never repeats a command itself.

@@ -150,6 +150,13 @@ struct ServiceEventStreamTests {
          event: .sceneChanged(SceneChanged(number: 4, source: .api, outcome: .appliedUnverified, stepsMade: 3, stepsNotMade: 0, firedAt: Date(timeIntervalSince1970: 1_795_600_800)))),
     Kind(name: "a plan applied in part", json: #"{"version":1,"runId":"run1","sequence":1,"kind":"sceneMembership","scene":9,"source":"api","outcome":"incomplete","stepsMade":1,"stepsNotMade":2,"firedAt":"2026-11-25T10:00:00Z"}"#,
          event: .sceneChanged(SceneChanged(number: 9, source: .api, outcome: .incomplete, stepsMade: 1, stepsNotMade: 2, firedAt: Date(timeIntervalSince1970: 1_795_600_800)))),
+    // The service's `linkChanged` frame: a kind of its own, with the device as `address` and no scene.
+    Kind(name: "a link applied", json: #"{"version":1,"runId":"run1","sequence":1,"kind":"linkChanged","address":"1A.2B.3C","source":"api","outcome":"applied","stepsMade":3,"stepsNotMade":0,"firedAt":"2026-11-25T10:00:00Z"}"#,
+         event: .linkChanged(LinkChanged(device: lampAddress, source: .api, outcome: .applied, stepsMade: 3, stepsNotMade: 0, firedAt: Date(timeIntervalSince1970: 1_795_600_800)))),
+    Kind(name: "a link applied without confirmation", json: #"{"version":1,"runId":"run1","sequence":1,"kind":"linkChanged","address":"1A.2B.3C","source":"api","outcome":"appliedUnverified","stepsMade":3,"stepsNotMade":0,"firedAt":"2026-11-25T10:00:00Z"}"#,
+         event: .linkChanged(LinkChanged(device: lampAddress, source: .api, outcome: .appliedUnverified, stepsMade: 3, stepsNotMade: 0, firedAt: Date(timeIntervalSince1970: 1_795_600_800)))),
+    Kind(name: "a link applied in part", json: #"{"version":1,"runId":"run1","sequence":1,"kind":"linkChanged","address":"1A.2B.3C","source":"api","outcome":"incomplete","stepsMade":1,"stepsNotMade":2,"firedAt":"2026-11-25T10:00:00Z"}"#,
+         event: .linkChanged(LinkChanged(device: lampAddress, source: .api, outcome: .incomplete, stepsMade: 1, stepsNotMade: 2, firedAt: Date(timeIntervalSince1970: 1_795_600_800)))),
     Kind(name: "a timer that was refused", json: #"{"version":1,"runId":"run1","sequence":1,"kind":"schedule","address":"1A.2B.3C","name":"Once","scheduleId":"timer-1","source":"timer","outcome":"refused","reason":"notLinked","firedAt":"2026-11-25T10:00:00Z","nextRun":null}"#,
          event: .schedule(ScheduleRun(source: .timer, id: "timer-1", name: "Once", device: lampAddress, outcome: .refused(.notLinked), firedAt: Date(timeIntervalSince1970: 1_795_600_800), nextRun: nil)))
   ]
@@ -258,6 +265,23 @@ struct ServiceEventStreamTests {
     #"{"version":1,"runId":"run1","sequence":4,"kind":"statusChanged","address":"not an address"}"#
   ])
   func aFrameThatIsNotVersionOneOrLacksAKindIsAPosition(json: String) async throws {
+    let feed = Feed()
+    let calls = try await path(StreamingHTTPClient(openings: [.stream(status: 200, feed.body)])).open()
+    let events = try await calls.sequencedEvents(after: nil)
+    feed.send("id: run1-4\ndata: \(json)\n\n")
+
+    #expect(try await read(1, from: events) == [.position(EventCursor(runID: "run1", sequence: 4))])
+  }
+
+  // A `linkChanged` frame the client can't read as a change is a position, never a crash and never a half-read event.
+  @Test(arguments: [
+    #"{"version":1,"runId":"run1","sequence":4,"kind":"linkChanged","address":"1A.2B.3C","source":"api","outcome":"halfDone","stepsMade":1,"stepsNotMade":2,"firedAt":"2026-11-25T10:00:00Z"}"#,
+    #"{"version":1,"runId":"run1","sequence":4,"kind":"linkChanged","address":"1A.2B.3C","source":"elsewhere","outcome":"applied","stepsMade":1,"stepsNotMade":0,"firedAt":"2026-11-25T10:00:00Z"}"#,
+    #"{"version":1,"runId":"run1","sequence":4,"kind":"linkChanged","source":"api","outcome":"applied","stepsMade":1,"stepsNotMade":0,"firedAt":"2026-11-25T10:00:00Z"}"#,
+    #"{"version":1,"runId":"run1","sequence":4,"kind":"linkChanged","address":"1A.2B.3C","source":"api","outcome":"applied","stepsNotMade":0,"firedAt":"2026-11-25T10:00:00Z"}"#,
+    #"{"version":1,"runId":"run1","sequence":4,"kind":"linkChanged","address":"1A.2B.3C","source":"api","outcome":"applied","stepsMade":1,"stepsNotMade":0,"firedAt":"yesterday"}"#
+  ])
+  func aLinkChangeThatCannotBeReadIsAPosition(json: String) async throws {
     let feed = Feed()
     let calls = try await path(StreamingHTTPClient(openings: [.stream(status: 200, feed.body)])).open()
     let events = try await calls.sequencedEvents(after: nil)

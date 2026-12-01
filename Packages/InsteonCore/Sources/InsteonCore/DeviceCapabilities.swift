@@ -298,7 +298,7 @@ public struct DeviceGroupKind: RawRepresentable, Hashable, Sendable, CustomStrin
 public struct DeviceSetting: Hashable, Sendable {
 
   /// The setting's key in the catalog, such as `"rampRate"`, which
-  /// ``Device/writeSetting(_:to:button:)`` takes.
+  /// ``Device/writeSetting(_:to:button:beforeSending:)`` takes.
   public var key: String
 
   /// What a settings page calls the setting, such as `"Ramp rate"`.

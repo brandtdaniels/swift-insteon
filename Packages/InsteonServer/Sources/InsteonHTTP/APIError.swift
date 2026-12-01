@@ -41,6 +41,11 @@ enum APIErrorCode: String, CaseIterable, Sendable {
   case invalidMembership
   case invalidLinkRequest
   case invalidBody
+  case invalidSetting
+  case unknownSetting
+  case settingNotWritable
+  case settingValueRefused
+  case settingsUnavailable
   case unknownScene
   case sceneEmpty
   case unknownPlan
@@ -67,14 +72,15 @@ enum APIErrorCode: String, CaseIterable, Sendable {
   case databasesUnavailable
   case deviceNotAnswering
   case outcomeUnknown
+  case settingNotChanged
   case canceled
 
   /// The status the code answers with.
   var status: HTTPResponse.Status {
     switch self {
     case .authenticationRequired, .authenticationFailed: .unauthorized
-    case .invalidAddress, .invalidCommand, .invalidIdempotencyKey, .invalidLevel, .invalidClient, .invalidNotificationRule, .invalidRouteRegistration, .invalidSchedule, .invalidTimer, .invalidScene, .invalidMembership, .invalidLinkRequest, .invalidBody: .badRequest
-    case .unknownPlan: .notFound
+    case .invalidAddress, .invalidCommand, .invalidIdempotencyKey, .invalidLevel, .invalidClient, .invalidNotificationRule, .invalidRouteRegistration, .invalidSchedule, .invalidTimer, .invalidScene, .invalidMembership, .invalidLinkRequest, .invalidBody, .invalidSetting: .badRequest
+    case .unknownPlan, .unknownSetting: .notFound
     case .planExpired: .gone
     case .unknownDevice, .routeNotFound, .unknownClient, .unknownNotificationRule, .unknownRouteRegistration, .unknownSchedule, .unknownTimer, .unknownScene: .notFound
     case .forbidden, .apiMarkerMissing, .formKeyInvalid: .forbidden
@@ -83,10 +89,10 @@ enum APIErrorCode: String, CaseIterable, Sendable {
     case .requestRejected: .badRequest
     case .busy, .planAlreadyApplied, .planStale, .notIdentified, .notLinked, .clientLimitReached, .notificationRuleLimitReached, .routeRegistrationLimitReached, .scheduleLimitReached, .timerLimitReached, .locationNotConfigured, .timeZoneUnavailable: .conflict
     case .clientsNotSaved, .notificationRulesNotSaved, .routeRegistrationsNotSaved, .schedulesNotSaved: .internalServerError
-    case .unsupportedControl, .deviceRejected, .idempotencyKeyReused, .databasesUnavailable, .sceneEmpty, .planNotApplicable, .consentRequired, .consentMismatch: .unprocessableContent
+    case .unsupportedControl, .deviceRejected, .idempotencyKeyReused, .databasesUnavailable, .sceneEmpty, .planNotApplicable, .consentRequired, .consentMismatch, .settingNotWritable, .settingValueRefused, .settingsUnavailable: .unprocessableContent
     case .modemRejected, .modemUnavailable, .canceled: .serviceUnavailable
     case .deviceNotAnswering: .gatewayTimeout
-    case .outcomeUnknown: .badGateway
+    case .outcomeUnknown, .settingNotChanged: .badGateway
     }
   }
 
@@ -95,7 +101,7 @@ enum APIErrorCode: String, CaseIterable, Sendable {
   /// without a definite answer, or one canceled in flight, reports `true`.
   var sent: Bool {
     switch self {
-    case .outcomeUnknown, .canceled: true
+    case .outcomeUnknown, .settingNotChanged, .canceled: true
     default: false
     }
   }
@@ -137,6 +143,11 @@ enum APIErrorCode: String, CaseIterable, Sendable {
     case .invalidMembership: "A membership change needs `add`, a list of devices with an optional `onLevel` and `rampRate` of 0 through 255, or `remove`, a list of device addresses or `{device, group}` objects, at most 32 of each, and no other field."
     case .invalidLinkRequest: "A link plan needs `action` (`add` or `remove`), `device` (an Insteon address), `method` (`database`), a boolean `cascade` only on a removal (`false` is also taken on an addition), and no other field."
     case .invalidBody: "A field of the body has the wrong type: `consent` is an object, `writeLinkRecords` is true or false, and `readFingerprint` is a string. Nothing was sent."
+    case .invalidSetting: "A setting write needs a `value` of 1 through \(SettingInput.longestValue) characters without control characters or surrounding spaces, an optional `button` from 1 through 255, no other field, and a setting key of a letter followed by letters, digits, `.`, `_` and `-`."
+    case .unknownSetting: "The Insteon device catalog lists no such setting for this device. Read its settings for the ones it lists. Nothing was sent."
+    case .settingNotWritable: "The catalog gives no way to write that setting, or keeps it as it is because a wrong value can cut the device off from the modem. Nothing was sent."
+    case .settingValueRefused: "The setting does not take that value or that button, or it is only ever turned off. Read the settings for what it takes. Nothing was sent."
+    case .settingsUnavailable: "A Hub Pro gives out no device settings, so there is nothing to read or write. Nothing was sent."
     case .unknownScene: "The service holds no scene of that number that the modem controls. Refresh the scenes, or use a scene `GET /api/v1/scenes` lists as writable. Nothing was sent."
     case .sceneEmpty: "The scene has no members, so nothing was sent."
     case .unknownPlan: "The service holds no plan with that identifier: it never made one, or it restarted since. Plan again. Nothing was written."
@@ -162,6 +173,7 @@ enum APIErrorCode: String, CaseIterable, Sendable {
     case .modemUnavailable: "The modem is not connected. Nothing was sent."
     case .deviceNotAnswering: "The device did not answer. A read changes nothing, so it is safe to try again."
     case .outcomeUnknown: "The control may have reached the device, and its outcome is unknown. Read status before repeating it."
+    case .settingNotChanged: "The device was sent the write and reported another value afterward. The body says which. Read the settings before repeating it."
     case .canceled: "Request canceled. Its hardware outcome may be unknown; read status before retrying."
     }
   }

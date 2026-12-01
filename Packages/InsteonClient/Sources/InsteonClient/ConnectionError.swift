@@ -54,6 +54,10 @@ public enum ConnectionError: Error, Equatable, Sendable {
   /// read. Nothing was sent.
   case invalidMembership
 
+  /// The service refused a request to plan adding or removing a device: its action, device or method wasn't one it
+  /// takes. Nothing was sent.
+  case invalidLinkRequest
+
   /// The service refused a request body: a field is of the wrong type. Nothing was sent.
   case invalidBody
 

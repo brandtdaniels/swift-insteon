@@ -56,6 +56,14 @@ if let scene = list.scenes.first(where: \.isWritable) {
 A screen takes ``SceneManaging``, which a ``ClientConnection`` adopts and which ``ServiceScenes``
 adopts for a service in the same process, so the same screen runs on a paired service and on a demo network.
 
+A screen that adds a device to the network or removes it takes ``DeviceLinking``, which a ``ClientConnection``
+and ``ServiceLinks`` adopt the same way. ``DeviceLinking/planLink(action:device:)`` answers a ``DeviceLinkPlan``
+and writes nothing. ``DeviceLinking/applyLink(planId:consent:idempotencyKey:)`` writes it once a person has
+confirmed what the steps write, and answers a ``DeviceLinkOutcome``: applied, applied but unverified, or
+incomplete, with each step, the records found other than expected and what reading the databases afterward found.
+A plan that stopped partway is an outcome, not an error. The connection makes one idempotency key for an apply and
+keeps it while the answer is lost, so asking again for the same plan never writes twice.
+
 The connection holds no user interface and no device knowledge. Each interface parses input, calls it
 and presents the answer.
 
@@ -84,6 +92,15 @@ and presents the answer.
 - ``SceneRunReceipt``
 - ``SceneManaging``
 - ``ServiceScenes``
+
+### Linking
+
+- ``DeviceLinking``
+- ``ServiceLinks``
+- ``DeviceLinkAction``
+- ``DeviceLinkPlan``
+- ``DeviceLinkConsent``
+- ``DeviceLinkOutcome``
 
 ### Events
 

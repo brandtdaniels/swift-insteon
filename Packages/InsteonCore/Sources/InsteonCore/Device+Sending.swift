@@ -106,7 +106,7 @@ extension Device {
     case let .extended(extended, declared):
       _ = try await request(extended, timeout: Modem.defaultExtendedRequestTimeout, declaring: declared, for: purpose)
     case let .setOperatingFlags(command2, extendedWhen, description, commands):
-      try await sendSetOperatingFlags(command2, extendedWhen: extendedWhen, description: description, commands: commands, purpose: purpose)
+      try await sendSetOperatingFlags(command2, extendedWhen: extendedWhen, description: description, commands: commands, purpose: purpose, beforeSending: {})
     }
 
     await network.recordAnswer(of: address, level: nil)

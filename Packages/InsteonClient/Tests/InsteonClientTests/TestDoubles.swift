@@ -21,6 +21,7 @@ enum Script: Sendable {
   case unauthorized
   case badResponse
   case forbidden
+  case canceled
 }
 
 /// Calls that answer from a script and record what they were asked.
@@ -50,6 +51,7 @@ actor ScriptedCalls: ConnectionCalls {
     case .unauthorized: throw ConnectionPathError.unauthorized
     case .badResponse: throw ConnectionPathError.badResponse
     case .forbidden: throw ConnectionPathError.forbidden
+    case .canceled: throw CancellationError()
     }
   }
 
@@ -62,6 +64,7 @@ actor ScriptedCalls: ConnectionCalls {
     case .unauthorized: throw ConnectionPathError.unauthorized
     case .badResponse: throw ConnectionPathError.badResponse
     case .forbidden: throw ConnectionPathError.forbidden
+    case .canceled: throw CancellationError()
     }
   }
 
@@ -107,6 +110,26 @@ actor ScriptedCalls: ConnectionCalls {
       interruption: nil, cacheReload: .reloaded, expectedUnreadable: [], persistence: .notConfigured, message: nil)
   }
 
+  /// The key each link apply carried, in order.
+  private(set) var linkKeys: [String] = []
+
+  func applyLink(planId: String, consent: DeviceLinkConsent, idempotencyKey: String) async throws -> DeviceLinkOutcome {
+    asked.append("applyLink")
+    linkKeys.append(idempotencyKey)
+    try failIfScripted()
+    return DeviceLinkOutcome(
+      action: .add, device: lampAddress, planId: planId, result: .applied, isComplete: true, written: 0, notWritten: 0, steps: [], mismatches: [], isModemChecked: true, deviceChecks: [],
+      interruption: nil, cacheReload: .reloaded, expectedUnreadable: [], persistence: .notConfigured, message: nil)
+  }
+
+  func planLink(action: DeviceLinkAction, device: InsteonAddress) async throws -> DeviceLinkPlan {
+    asked.append("planLink")
+    try failIfScripted()
+    return DeviceLinkPlan(
+      action: action == .add ? .add : .remove, device: device, id: label, expiresAt: Date(timeIntervalSince1970: 0), isApplicable: false, isEmpty: true, steps: [], devices: [],
+      linksInPlace: [], orphans: [], warnings: [], refusals: [], consent: nil)
+  }
+
   private func failIfScripted() throws {
     switch next() {
     case .answer: return
@@ -115,6 +138,7 @@ actor ScriptedCalls: ConnectionCalls {
     case .unauthorized: throw ConnectionPathError.unauthorized
     case .badResponse: throw ConnectionPathError.badResponse
     case .forbidden: throw ConnectionPathError.forbidden
+    case .canceled: throw CancellationError()
     }
   }
 }
