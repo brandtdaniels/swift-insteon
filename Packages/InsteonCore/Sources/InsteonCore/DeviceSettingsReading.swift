@@ -170,7 +170,7 @@ public struct DeviceSettingsReading: Hashable, Sendable {
 
 }
 
-/// What ``Device/writeSetting(_:to:button:)`` changed, as the device reported it before and
+/// What ``Device/writeSetting(_:to:button:beforeSending:)`` changed, as the device reported it before and
 /// after: the setting written, and any other setting whose value the write changed as well.
 ///
 /// ```swift

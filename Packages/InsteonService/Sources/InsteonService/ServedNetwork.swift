@@ -77,14 +77,14 @@ public protocol ServedNetwork: Sendable {
 
   /// Reads a device's settings the catalog describes from the device.
   ///
-  /// - Throws: ``ServiceControlError/settingsUnavailable`` for a network that gives out none, ``DeviceSettingError``
+  /// - Throws: ``ServiceControlError/settingsUnavailable`` for a network that gives out none, `DeviceSettingError`
   ///   when the settings aren't known, and the modem's error.
   func readSettings(of address: InsteonAddress) async throws -> DeviceSettingsReading
 
   /// Writes one of a device's settings and reads it back. See `Device.writeSetting(_:to:button:beforeSending:)`, whose
   /// `beforeSending` is called just before the write is sent.
   ///
-  /// - Throws: ``ServiceControlError/settingsUnavailable`` for a network that gives out none, ``DeviceSettingError``
+  /// - Throws: ``ServiceControlError/settingsUnavailable`` for a network that gives out none, `DeviceSettingError`
   ///   for a setting or value the device doesn't take, and the modem's error.
   func writeSetting(of address: InsteonAddress, key: String, to text: String, button: Int?, beforeSending: @Sendable () async -> Void) async throws -> DeviceSettingChange
 
