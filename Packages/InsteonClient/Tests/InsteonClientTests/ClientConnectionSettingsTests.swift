@@ -234,4 +234,79 @@ struct ClientConnectionSettingsWriteTests {
     await #expect(throws: ConnectionError.invalidSetting) { try await change(connection, key: "1glow") }
     #expect(await calls.asked.isEmpty)
   }
+
+  // MARK: A read that overlaps a lost write
+
+  @Test func aWriteLostWhileAReadWasInFlightKeepsItsKeyBecauseTheReadSnapshotPredatesIt() async throws {
+    let calls = OverlappingCalls()
+    let connection = ClientConnection(paths: [ServedPath("local", calls)])
+
+    let read = Task { try await connection.deviceSettings(of: lampAddress) }
+    await calls.waitUntilReadHeld()
+    await #expect(throws: ConnectionError.interrupted(path: "local")) { try await change(connection) }
+    await calls.releaseRead()
+    _ = try await read.value
+    _ = try await change(connection)
+
+    let keys = await calls.writeKeys
+    #expect(keys.count == 2 && keys[0] == keys[1], "the write may have landed after the read looked, so a retry replays")
+  }
+
+  @Test func aWriteLostBeforeAReadStartedIsFreedEvenWhenAnotherWriteIsLostDuringIt() async throws {
+    let calls = OverlappingCalls(lostWrites: 2)
+    let connection = ClientConnection(paths: [ServedPath("local", calls)])
+    await #expect(throws: ConnectionError.interrupted(path: "local")) { try await change(connection) }
+
+    let read = Task { try await connection.deviceSettings(of: lampAddress) }
+    await calls.waitUntilReadHeld()
+    await #expect(throws: ConnectionError.interrupted(path: "local")) { try await change(connection, key: "rampRate") }
+    await calls.releaseRead()
+    _ = try await read.value
+    _ = try await change(connection)
+    _ = try await change(connection, key: "rampRate")
+
+    let keys = await calls.writeKeys
+    #expect(keys.count == 4)
+    #expect(keys[2] != keys[0], "the write lost before the read began is freed")
+    #expect(keys[3] == keys[1], "the write lost during the read is kept")
+  }
+}
+
+/// Calls whose settings read waits until the test lets it go, and whose first writes are lost.
+actor OverlappingCalls: ConnectionCalls {
+  private var lostWrites: Int
+  private(set) var writeKeys: [String] = []
+  private var heldRead: CheckedContinuation<Void, Never>?
+  private var heldWatcher: CheckedContinuation<Void, Never>?
+  private var isHeld = false
+
+  init(lostWrites: Int = 1) { self.lostWrites = lostWrites }
+
+  func devices() async throws -> [ServiceDevice] { [] }
+  func execute(_ command: ServiceCommand) async throws -> CommandReceipt { CommandReceipt(address: command.address, outcome: .acknowledged, status: nil) }
+
+  func deviceSettings(of address: InsteonAddress) async throws -> DeviceSettings {
+    isHeld = true
+    heldWatcher?.resume()
+    heldWatcher = nil
+    await withCheckedContinuation { heldRead = $0 }
+    return DeviceSettings(address: address, productName: nil, entries: [])
+  }
+
+  func setDeviceSetting(of address: InsteonAddress, key: String, value: String, button: Int?, idempotencyKey: String) async throws -> DeviceSettingOutcome {
+    writeKeys.append(idempotencyKey)
+    if lostWrites > 0 { lostWrites -= 1; throw ConnectionPathError.interrupted }
+    return DeviceSettingOutcome(address: address, key: key, button: button, result: .applied, before: nil, requested: value, reported: value, alsoChanged: [], persistence: .notConfigured)
+  }
+
+  func waitUntilReadHeld() async { if !isHeld { await withCheckedContinuation { heldWatcher = $0 } } }
+  func releaseRead() { heldRead?.resume(); heldRead = nil }
+}
+
+/// A path that always serves the same calls.
+struct ServedPath: ConnectionPath {
+  let name: String
+  let calls: any ConnectionCalls
+  init(_ name: String, _ calls: any ConnectionCalls) { self.name = name; self.calls = calls }
+  func open() async throws -> any ConnectionCalls { calls }
 }

@@ -59,13 +59,14 @@ extension ClientConnection: DeviceSettingsEditing {}
 /// What makes one attempt to change a setting, so a key made for one write is never used for another.
 enum SettingAttempt {
 
+  /// The prefix every attempt for a device starts with. ``name(address:key:value:button:)`` is made from it, so the two
+  /// can never disagree.
+  static func prefix(address: InsteonAddress) -> String { "\(address)\n" }
+
   /// The device, key, button and value, which a service names a write by.
   static func name(address: InsteonAddress, key: String, value: String, button: Int?) -> String {
-    "\(address)\n\(key)\n\(button.map(String.init) ?? "-")\n\(value)"
+    prefix(address: address) + "\(key)\n\(button.map(String.init) ?? "-")\n\(value)"
   }
-
-  /// The prefix every attempt for a device starts with.
-  static func prefix(address: InsteonAddress) -> String { "\(address)\n" }
 
   /// A key becomes part of a path, so it is a token that can never change it: a letter, then letters, digits, `.`, `_` and
   /// `-`, up to 64 characters, as the service's own rule says. A key that fails is ``ConnectionError/invalidSetting``,
@@ -102,9 +103,10 @@ public struct ServiceSettings<Service: DeviceSettingsManaging>: DeviceSettingsEd
   }
 
   public func deviceSettings(of address: InsteonAddress) async throws -> DeviceSettings {
+    // Only the answers lost before this read began are freed: one lost while it was in flight may have landed afterward.
+    let mark = await attempts.mark()
     let listing = try await service.deviceSettings(of: address)
-    // The caller has seen what the device holds, so a write whose answer was lost is over.
-    await attempts.forget(attemptsStartingWith: SettingAttempt.prefix(address: address))
+    await attempts.forget(attemptsStartingWith: SettingAttempt.prefix(address: address), lostThrough: mark)
     return DeviceSettings(
       address: listing.address, productName: listing.productName,
       entries: listing.entries.map(Self.entry))

@@ -19,7 +19,11 @@ actor AttemptKeys {
     var holders: Int
     var isLost: Bool
     var isSettled: Bool
+    /// The tick at which the answer was last lost.
+    var lostAt = 0
   }
+
+  private var tick = 0
 
   private var entries: [Entry] = []
   private static let capacity = 1024
@@ -43,10 +47,16 @@ actor AttemptKeys {
     }
   }
 
-  /// Frees the keys kept for lost answers of the attempts that start with a prefix, once no caller holds them. A caller
-  /// that has read what the device holds has seen the truth, so the same write asked next is a new attempt.
-  func forget(attemptsStartingWith prefix: String) {
-    entries.removeAll { $0.holders == 0 && $0.isLost && $0.attempt.hasPrefix(prefix) }
+  /// The point in the order of lost answers a read starts at. A read that began at a mark has seen only what was lost
+  /// before it.
+  func mark() -> Int { tick }
+
+  /// Frees the keys kept for lost answers of the attempts that start with a prefix, once no caller holds them, and only
+  /// those lost at or before `mark`. A caller that read what the device holds has seen the truth as of its read, so the
+  /// same write asked next is a new attempt; an answer lost while the read was in flight may have landed after the device
+  /// was asked, so its key is kept.
+  func forget(attemptsStartingWith prefix: String, lostThrough mark: Int) {
+    entries.removeAll { $0.holders == 0 && $0.isLost && $0.lostAt <= mark && $0.attempt.hasPrefix(prefix) }
   }
 
   private func begin(_ attempt: String) -> String {
@@ -72,6 +82,8 @@ actor AttemptKeys {
       entries[index].isLost = false
     } else if !entries[index].isSettled {
       entries[index].isLost = true
+      tick += 1
+      entries[index].lostAt = tick
     }
     if entries[index].holders == 0, !entries[index].isLost { entries.remove(at: index) }
   }

@@ -209,8 +209,10 @@ public actor ClientConnection: DeviceQuerying, DeviceCommanding {
   ///
   /// - Parameter address: The device's address.
   public func deviceSettings(of address: InsteonAddress) async throws -> DeviceSettings {
+    // Only the answers lost before this read began are freed: one lost while it was in flight may have landed afterward.
+    let mark = await settingKeys.mark()
     let settings = try await perform(retryable: false) { try await $0.deviceSettings(of: address) }
-    await settingKeys.forget(attemptsStartingWith: SettingAttempt.prefix(address: address))
+    await settingKeys.forget(attemptsStartingWith: SettingAttempt.prefix(address: address), lostThrough: mark)
     return settings
   }
 

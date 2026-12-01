@@ -372,6 +372,27 @@ struct ServicePathSettingsWriteTests {
     await #expect(throws: ConnectionError.outcomeUnknown(sent: false)) { _ = try await set(unsent) }
   }
 
+  // Another 502 that happens to carry an `outcome`, such as an apply's, is the error it says it is, not a write's answer.
+  @Test func anApplyShapedBadGatewayIsNotAWriteAnswerAndKeepsWhatItSaidAboutBeingSent() async throws {
+    let apply = json(#"{"version":1,"code":"outcomeUnknown","message":"Stopped.","sent":false,"requestId":"r-1","outcome":"incomplete","planId":"p","written":1,"notWritten":2}"#, status: 502)
+    let (c, _) = try await calls(apply)
+
+    await #expect(throws: ConnectionError.outcomeUnknown(sent: false)) { _ = try await set(c) }
+  }
+
+  @Test func aBadGatewayThatIsVersionTwoIsNotAWriteAnswer() async throws {
+    let futuristic = json(written(outcome: "notChanged", reported: "off", extra: notChangedExtra).replacingOccurrences(of: #""version":1"#, with: #""version":2"#), status: 502)
+    let (c, _) = try await calls(futuristic)
+
+    await #expect(throws: ConnectionError.outcomeUnknown(sent: true)) { _ = try await set(c) }
+  }
+
+  @Test func aBadGatewayWithAnOutcomeButNoSettingFieldsIsNotAWriteAnswer() async throws {
+    let (c, _) = try await calls(json(#"{"version":1,"code":"modemRejected","message":"No.","sent":false,"requestId":"r-1","outcome":"applied"}"#, status: 502))
+
+    await #expect(throws: ConnectionError.rejected(code: "modemRejected", sent: false)) { _ = try await set(c) }
+  }
+
   @Test func aNotChangedErrorBodyThatCannotBeReadAsAWriteIsKeptByCodeAndSent() async throws {
     let (c, _) = try await calls(refusal("settingNotChanged", sent: true, status: 502))
 

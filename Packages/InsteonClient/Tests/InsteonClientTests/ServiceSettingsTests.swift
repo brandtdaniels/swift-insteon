@@ -11,6 +11,11 @@ private actor FakeSettingsService: DeviceSettingsManaging {
   var receipt = FakeSettingsService.receipt(.applied)
   var failure: (any Error)?
   var holdsWrite = false
+  var holdsRead = false
+  var writeFailure: (any Error)?
+  private var heldRead: CheckedContinuation<Void, Never>?
+  private var heldReadWatcher: CheckedContinuation<Void, Never>?
+  private var isReadHeld = false
   private var heldWrite: CheckedContinuation<Void, Never>?
   private var heldWatcher: CheckedContinuation<Void, Never>?
   private var isHeld = false
@@ -25,6 +30,12 @@ private actor FakeSettingsService: DeviceSettingsManaging {
 
   func deviceSettings(of address: InsteonAddress) async throws -> DeviceSettingsListing {
     reads.append(address)
+    if holdsRead {
+      isReadHeld = true
+      heldReadWatcher?.resume()
+      heldReadWatcher = nil
+      await withCheckedContinuation { heldRead = $0 }
+    }
     if let failure { throw failure }
     return listing
   }
@@ -37,13 +48,17 @@ private actor FakeSettingsService: DeviceSettingsManaging {
       heldWatcher = nil
       await withCheckedContinuation { heldWrite = $0 }
     }
-    if let failure { throw failure }
+    if let failure = writeFailure ?? failure { throw failure }
     return receipt
   }
 
   func answer(with receipt: DeviceSettingReceipt) { self.receipt = receipt }
   func answer(with listing: DeviceSettingsListing) { self.listing = listing }
   func fail(with error: (any Error)?) { failure = error }
+  func failWrites(with error: (any Error)?) { writeFailure = error }
+  func holdRead() { holdsRead = true }
+  func waitUntilReadHeld() async { if !isReadHeld { await withCheckedContinuation { heldReadWatcher = $0 } } }
+  func releaseRead() { holdsRead = false; heldRead?.resume(); heldRead = nil }
   func holdWrite() { holdsWrite = true }
   func waitUntilHeld() async { if !isHeld { await withCheckedContinuation { heldWatcher = $0 } } }
   func letGo() { holdsWrite = false; heldWrite?.resume(); heldWrite = nil }
@@ -286,6 +301,23 @@ struct ServiceSettingsTests {
 
     #expect(outcome.result == .applied)
     #expect(await service.requests.count == 2, "the caller has seen the truth, so the write is a new attempt")
+  }
+
+  @Test func aWriteLostWhileAReadWasInFlightKeepsItsAttemptBecauseTheReadSnapshotPredatesIt() async throws {
+    let service = FakeSettingsService()
+    await service.holdRead()
+    let settings = ServiceSettings(service)
+
+    let read = Task { try await settings.deviceSettings(of: lamp) }
+    await service.waitUntilReadHeld()
+    await service.failWrites(with: Lost())
+    await #expect(throws: Lost.self) { _ = try await change(settings) }
+    await service.releaseRead()
+    _ = try await read.value
+    await service.failWrites(with: nil)
+    await #expect(throws: ConnectionError.outcomeUnknown(sent: true)) { _ = try await change(settings) }
+
+    #expect(await service.requests.count == 1, "the write may have landed after the read looked, so the retry sent nothing")
   }
 
   @Test func aReadOfAnotherDeviceFreesNothing() async throws {

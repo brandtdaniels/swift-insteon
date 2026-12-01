@@ -5,10 +5,21 @@ import InsteonService
 /// What a screen says about an error from the network, in words for a person.
 enum AppErrorText {
 
+  /// What a screen was doing when the call failed. The words for a lost connection depend on it: a read that was lost
+  /// changed nothing, and only the screen that edits settings can say to read the settings.
+  enum Context {
+    /// A call no screen has words for in particular.
+    case general
+    /// Reading a device's settings.
+    case settingsRead
+    /// Changing one of a device's settings.
+    case settingsWrite
+  }
+
   /// The words for an error that a network call can throw.
-  static func message(for error: any Error) -> String {
+  static func message(for error: any Error, during context: Context = .general) -> String {
     if let message = InsteonErrorDescription.message(for: error) { return message }
-    if let error = error as? ConnectionError, let message = writeMessage(for: error) { return message }
+    if let error = error as? ConnectionError, let message = connectionMessage(for: error, during: context) { return message }
     if error is DeviceSettingNotChanged { return "The device was sent the change and holds another value. Read its settings." }
     switch error as? ServiceControlError {
     case .busy?: return "The service is busy with another request. Try again."
@@ -35,15 +46,18 @@ enum AppErrorText {
     }
   }
 
-  /// The words for a connection error that says what became of a write, so a lost write is never told the service couldn't
-  /// be reached.
-  private static func writeMessage(for error: ConnectionError) -> String? {
-    switch error {
-    case .outcomeUnknown(sent: true): "The change may have been made. Read the settings again to see."
-    case .outcomeUnknown(sent: false): "The service couldn't finish the change. Nothing was sent."
-    case .interrupted: "The connection was lost. The change may have been made. Read the settings again to see."
-    case .invalidSetting: "The service doesn't take that setting change."
-    case .idempotencyKeyReused: "The service already used that request's key for a different request."
+  /// The words for a connection error that says what became of a call, so a lost call is never told the service couldn't
+  /// be reached, and one that may have changed something is never told nothing happened. Only a settings write says to
+  /// read the settings.
+  private static func connectionMessage(for error: ConnectionError, during context: Context) -> String? {
+    switch (error, context) {
+    case (.outcomeUnknown(sent: true), .settingsWrite), (.interrupted, .settingsWrite): "The change may have been made. Read the settings again to see."
+    case (.outcomeUnknown(sent: true), _): "The change may have been made. Check its current state before trying again."
+    case (.outcomeUnknown(sent: false), _): "The service couldn't finish the request. Nothing was sent."
+    case (.interrupted, _): "The connection was lost. Try again."
+    case (.invalidSetting, _): "The service doesn't take that setting change."
+    case (.idempotencyKeyReused, .settingsWrite): "Read the settings and try again."
+    case (.idempotencyKeyReused, _): "The service refused that request. Try again."
     default: nil
     }
   }

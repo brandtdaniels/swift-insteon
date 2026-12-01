@@ -14,9 +14,41 @@ struct AppErrorTextTests {
     #expect(!text.contains("reached"))
   }
 
-  @Test func aLostWriteIsNeverToldTheServiceCouldNotBeReached() {
-    #expect(AppErrorText.message(for: ConnectionError.outcomeUnknown(sent: true)) == "The change may have been made. Read the settings again to see.")
-    #expect(AppErrorText.message(for: ConnectionError.interrupted(path: "lan")) == "The connection was lost. The change may have been made. Read the settings again to see.")
+  // The shared mapping knows nothing of settings, so a link apply or a scene run is never told about settings.
+  @Test func theSharedMappingIsNeutralAboutAWriteThatMayHaveBeenMade() {
+    let text = AppErrorText.message(for: ConnectionError.outcomeUnknown(sent: true))
+
+    #expect(text == "The change may have been made. Check its current state before trying again.")
+    #expect(!text.lowercased().contains("setting"))
+    #expect(text != "The service couldn't be reached.")
+  }
+
+  @Test func aLostConnectionInTheSharedMappingIsAskedAgainNotSaidToHaveChangedAnything() {
+    let text = AppErrorText.message(for: ConnectionError.interrupted(path: "lan"))
+
+    #expect(text == "The connection was lost. Try again.")
+  }
+
+  @Test func aSettingsReadThatLostItsConnectionIsNeverToldAChangeWasMade() {
+    let text = AppErrorText.message(for: ConnectionError.interrupted(path: "lan"), during: .settingsRead)
+
+    #expect(text == "The connection was lost. Try again.")
+    #expect(!text.contains("change"))
+  }
+
+  @Test func aSettingsWriteThatMayHaveBeenMadeSaysToReadTheSettings() {
+    for error in [ConnectionError.outcomeUnknown(sent: true), .interrupted(path: "lan")] {
+      let text = AppErrorText.message(for: error, during: .settingsWrite)
+
+      #expect(text.contains("The change may have been made. Read the settings again to see."), "\(error)")
+    }
+  }
+
+  @Test func aReusedKeyOnAWriteSaysToReadTheSettingsAndTryAgainWithoutNamingTheKey() {
+    let text = AppErrorText.message(for: ConnectionError.idempotencyKeyReused, during: .settingsWrite)
+
+    #expect(text == "Read the settings and try again.")
+    #expect(!text.lowercased().contains("key"))
   }
 
   @Test func theOtherConnectionErrorsOfAWriteHaveWordsOfTheirOwn() {
