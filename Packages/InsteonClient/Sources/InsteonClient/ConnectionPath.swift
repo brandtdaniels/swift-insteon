@@ -1,3 +1,4 @@
+import InsteonProtocol
 import InsteonService
 
 /// The calls a service offers, the same on every path that reaches it.
@@ -44,6 +45,10 @@ public protocol ConnectionCalls: DeviceQuerying, DeviceCommanding {
   /// default throws ``ConnectionPathError/unsupported``.
   func applySceneMembership(scene: Int, planId: String, consent: SceneMembershipConsent, idempotencyKey: String) async throws -> SceneMembershipOutcome
 
+  /// Asks what adding a device to the network or removing it would write. The call writes nothing and sends
+  /// nothing to hardware. It needs the `admin` scope. The default throws ``ConnectionPathError/unsupported``.
+  func planLink(action: DeviceLinkAction, device: InsteonAddress) async throws -> DeviceLinkPlan
+
 }
 
 extension ConnectionCalls {
@@ -67,6 +72,10 @@ extension ConnectionCalls {
   }
 
   public func applySceneMembership(scene: Int, planId: String, consent: SceneMembershipConsent, idempotencyKey: String) async throws -> SceneMembershipOutcome {
+    throw ConnectionPathError.unsupported
+  }
+
+  public func planLink(action: DeviceLinkAction, device: InsteonAddress) async throws -> DeviceLinkPlan {
     throw ConnectionPathError.unsupported
   }
 

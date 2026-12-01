@@ -107,6 +107,14 @@ actor ScriptedCalls: ConnectionCalls {
       interruption: nil, cacheReload: .reloaded, expectedUnreadable: [], persistence: .notConfigured, message: nil)
   }
 
+  func planLink(action: DeviceLinkAction, device: InsteonAddress) async throws -> DeviceLinkPlan {
+    asked.append("planLink")
+    try failIfScripted()
+    return DeviceLinkPlan(
+      action: action == .add ? .add : .remove, device: device, id: label, expiresAt: Date(timeIntervalSince1970: 0), isApplicable: false, isEmpty: true, steps: [], devices: [],
+      linksInPlace: [], orphans: [], warnings: [], refusals: [], consent: nil)
+  }
+
   private func failIfScripted() throws {
     switch next() {
     case .answer: return

@@ -1,4 +1,5 @@
 import Foundation
+import InsteonProtocol
 import InsteonService
 
 /// One connection to a service, over whichever of its paths answers first.
@@ -153,6 +154,18 @@ public actor ClientConnection: DeviceQuerying, DeviceCommanding {
   public func applySceneMembership(scene: Int, planId: String, consent: SceneMembershipConsent, idempotencyKey: String? = nil) async throws -> SceneMembershipOutcome {
     let key = idempotencyKey ?? UUID().uuidString
     return try await perform(retryable: false) { try await $0.applySceneMembership(scene: scene, planId: planId, consent: consent, idempotencyKey: key) }
+  }
+
+  /// Asks what adding a device to the network or removing it would write. Nothing is written and nothing is
+  /// sent to hardware: the service plans from the ALL-Link databases it holds. It is read like any read, so a
+  /// lost path is asked once more on the same path. It needs a credential with the `admin` scope, and one without
+  /// it throws ``ConnectionError/forbidden(path:)``.
+  ///
+  /// - Parameters:
+  ///   - action: Whether to link the device or remove its links.
+  ///   - device: The device's address.
+  public func planLink(action: DeviceLinkAction, device: InsteonAddress) async throws -> DeviceLinkPlan {
+    try await perform(retryable: true) { try await $0.planLink(action: action, device: device) }
   }
 
   /// Closes the calls of the open path. The next call opens a path afresh.

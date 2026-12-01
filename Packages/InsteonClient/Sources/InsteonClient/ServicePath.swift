@@ -215,6 +215,20 @@ private struct ServiceCalls: ConnectionCalls {
     return try outcome(response)
   }
 
+  func planLink(action: DeviceLinkAction, device: InsteonAddress) async throws -> DeviceLinkPlan {
+    let name = action == .add ? "add" : "remove"
+    let object: [String: Any] = ["action": name, "device": Self.dotted(device), "method": "database"]
+    let body = try JSONSerialization.data(withJSONObject: object, options: [.sortedKeys])
+    let response = try await path.send(try path.request("POST", "/api/v1/links/plans", body: body))
+    guard (200..<300).contains(response.statusCode) else { throw try failure(response) }
+    do {
+      return try JSONDecoder().decode(WireLinkPlan.self, from: response.body).plan()
+    } catch {
+      // A plan writes nothing, so an answer that can't be read says nothing happened.
+      throw ConnectionPathError.badResponse
+    }
+  }
+
   /// An apply's answer. One that can't be read may have written, so it is an unknown outcome, never a bad response.
   private func outcome(_ response: HTTPResponse) throws -> SceneMembershipOutcome {
     do {
