@@ -234,6 +234,47 @@ struct DeviceNeutralCheckTests {
       ))
   }
 
+  // test_reads_the_service_server_client_demo_app_and_tools
+  @Test("reads the service, server, client, demo, app and tools", arguments: [
+    "Packages/InsteonService/Sources/InsteonService/Relay.swift",
+    "Packages/InsteonServer/Tests/InsteonHTTPTests/RelayTests.swift",
+    "Packages/InsteonClient/Sources/InsteonClient/Relay.swift",
+    "Packages/InsteonDemo/Sources/InsteonDemo/Relay.swift",
+    "Apps/InsteonApp/Sources/InsteonAppUI/Relay.swift",
+    "Apps/InsteonApp/Tests/InsteonAppTests/RelayTests.swift",
+    "Tools/RepoChecks/Sources/RepoChecks/Relay.swift",
+  ])
+  func readsEveryNeutralPackage(path: String) throws {
+    let fixture = Fixture()
+    try fixture.write(path, naming)
+
+    let (status, output) = try fixture.run()
+
+    #expect(status == .failed)
+    #expect(output.contains("\(path):1: names 9801"))
+  }
+
+  // test_leaves_build_products_alone
+  @Test("leaves build products alone")
+  func leavesBuildProducts() throws {
+    let fixture = Fixture()
+    try fixture.write("Apps/InsteonApp/.build/checkouts/Relay.swift", naming)
+
+    let (status, output) = try fixture.run()
+    #expect(status == .passed, "\(output)")
+  }
+
+  // test_leaves_the_check_and_its_tests_alone_since_they_hold_the_explicit_products
+  @Test("leaves the check and its tests alone, since they hold the explicit products")
+  func leavesTheCheckItself() throws {
+    let fixture = Fixture()
+    try fixture.write("Tools/RepoChecks/Sources/RepoChecks/DeviceNeutralCheck.swift", naming)
+    try fixture.write("Tools/RepoChecks/Tests/RepoCheckTests/DeviceNeutralCheckTests.swift", naming)
+
+    let (status, output) = try fixture.run()
+    #expect(status == .passed, "\(output)")
+  }
+
   // test_leaves_other_packages_alone
   @Test("leaves other packages alone")
   func leavesOtherPackages() throws {
