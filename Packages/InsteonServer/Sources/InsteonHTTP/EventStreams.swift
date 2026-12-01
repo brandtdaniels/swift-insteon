@@ -3,7 +3,7 @@
 public struct EventStreamPolicy: Sendable, Equatable {
   /// Time between keepalive comments on an idle stream. Browsers and proxies see traffic, and a
   /// dead connection fails a write instead of staying quiet.
-  public var heartbeatInterval: Duration
+  public var keepAliveInterval: Duration
   /// Age at which the server ends a stream cleanly. A browser reconnects and refreshes its
   /// cards, and a stream whose client vanished without closing releases its connection.
   public var maximumLifetime: Duration
@@ -12,15 +12,15 @@ public struct EventStreamPolicy: Sendable, Equatable {
   public var maximumStreams: Int
 
   /// Creates a policy.
-  public init(heartbeatInterval: Duration, maximumLifetime: Duration, maximumStreams: Int) {
-    self.heartbeatInterval = heartbeatInterval
+  public init(keepAliveInterval: Duration, maximumLifetime: Duration, maximumStreams: Int) {
+    self.keepAliveInterval = keepAliveInterval
     self.maximumLifetime = maximumLifetime
     self.maximumStreams = maximumStreams
   }
 
   /// A keepalive every 15 seconds, a lifetime of 10 minutes and 16 streams, half of the
   /// connections ``ConnectionLimits/maximumConnections`` accepts.
-  public static let standard = EventStreamPolicy(heartbeatInterval: .seconds(15), maximumLifetime: .seconds(600), maximumStreams: 16)
+  public static let standard = EventStreamPolicy(keepAliveInterval: .seconds(15), maximumLifetime: .seconds(600), maximumStreams: 16)
 }
 
 /// Counts open event streams and ends the oldest when a stream opens past the limit.
