@@ -68,7 +68,7 @@ struct LinkPlanServiceTests {
   }
 
   private func service(_ modem: InMemoryModem, clock: WallClock) -> InsteonService {
-    let network = DeviceNetwork(modem: modem, catalog: Self.catalog, snapshot: NetworkSnapshot(registry: DeviceRegistrySnapshot(identities: [lamp: identity])), now: { clock.now })
+    let network = DeviceNetwork(modem: modem, catalog: Self.catalog, snapshot: NetworkSnapshot(registry: DeviceRegistrySnapshot(identities: [lamp: identity]), devices: [lamp: NetworkDeviceState(engine: .i2cs)]), now: { clock.now })
     return InsteonService(network: network, now: { clock.now })
   }
 

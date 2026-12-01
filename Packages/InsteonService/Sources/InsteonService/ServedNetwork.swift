@@ -159,7 +159,8 @@ struct ModemServedNetwork: ServedNetwork {
     return unread
   }
 
-  /// Reads one device's database, again once if it arrives damaged. A device that doesn't answer,
+  /// Reads one device's database, again once if it arrives damaged. A device whose engine isn't known is asked for it
+  /// first, since only an i2CS device sends checksums. A device that doesn't answer,
   /// turns the modem away, whose request the modem refuses or doesn't echo, or whose database
   /// arrives damaged twice (the cache keeps no damaged copy) is left unread. Only cancellation
   /// and a lost connection end the refresh. Each device is asked once, so a device that doesn't
@@ -168,6 +169,11 @@ struct ModemServedNetwork: ServedNetwork {
   /// - Returns: Why the device was left unread, or `nil` when it was read.
   private func readDatabase(of address: InsteonAddress) async throws -> BackupUnreadableReason? {
     do {
+      // Only an i2CS device sends checksums to check, so a device whose engine isn't known is asked first.
+      // A device that doesn't answer the engine request is read as it was before, checking every record.
+      if await network.state(of: address)?.engine == nil {
+        do { _ = try await network.identify(address) } catch is CancellationError { throw CancellationError() } catch ModemError.connectionClosed { throw ModemError.connectionClosed } catch {}
+      }
       var database = try await network.allLinkDatabase(of: address)
       if !database.hasIntactChecksums {
         // A damaged reading isn't kept, so asking again reads the device again.
