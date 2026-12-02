@@ -183,7 +183,7 @@ public actor InsteonService: InsteonServiceAPI {
     for address in Self.addresses(in: snapshot) {
       let known = await network.registeredDevice(address)
       let capabilities = known == nil ? nil : try await network.operations(of: address).capabilities()
-      result.append(ServiceDevice(address: address, productName: capabilities?.productName, canTurnOnAndOff: capabilities?.canTurnOnAndOff ?? false, canDim: capabilities?.canDim ?? false, value: snapshot.devices[address]?.level, lastAnsweredAt: snapshot.devices[address]?.lastSeen))
+      result.append(ServiceDevice(address: address, productName: capabilities?.productName, canTurnOnAndOff: capabilities?.canTurnOnAndOff ?? false, canDim: capabilities?.canDim ?? false, value: snapshot.devices[address]?.level, lastAnsweredAt: snapshot.devices[address]?.lastSeen, isIdentified: known != nil))
     }
     return result
   }

@@ -211,8 +211,8 @@ struct OpenAPIContractTests {
 
   @Test func theResponseTypesSatisfyTheirSchemas() async throws {
     let (_, document) = try await fetch()
-    let device = ServiceDevice(address: address, productName: "Example", canTurnOnAndOff: true, canDim: true, value: 128, lastAnsweredAt: Date(timeIntervalSince1970: 1_800_000_000))
-    let bare = ServiceDevice(address: address, productName: nil, canTurnOnAndOff: false, canDim: false, value: nil, lastAnsweredAt: nil)
+    let device = ServiceDevice(address: address, productName: "Example", canTurnOnAndOff: true, canDim: true, value: 128, lastAnsweredAt: Date(timeIntervalSince1970: 1_800_000_000), isIdentified: true)
+    let bare = ServiceDevice(address: address, productName: nil, canTurnOnAndOff: false, canDim: false, value: nil, lastAnsweredAt: nil, isIdentified: false)
     validate(try json(DeviceListDTO([device, bare], modem: .connected)), as: "DeviceList", in: document)
     validate(try json(DeviceListDTO([], modem: .unavailable(.hubErrorStatus(503)))), as: "DeviceList", in: document)
 

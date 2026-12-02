@@ -580,7 +580,7 @@ actor FakeService: InsteonServiceAPI {
   func devices() async throws -> [ServiceDevice] {
     reads += 1
     if queriesBusy { throw ServiceControlError.busy }
-    return [ServiceDevice(address: address, productName: "<script>Example</script>", canTurnOnAndOff: true, canDim: true, value: 128, lastAnsweredAt: nil)]
+    return [ServiceDevice(address: address, productName: "<script>Example</script>", canTurnOnAndOff: true, canDim: true, value: 128, lastAnsweredAt: nil, isIdentified: true)]
   }
   func notificationRules() async throws -> [ServiceNotificationRule] {
     if let ruleFailure { throw ruleFailure }

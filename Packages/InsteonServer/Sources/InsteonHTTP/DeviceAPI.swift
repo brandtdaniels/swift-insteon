@@ -23,9 +23,12 @@ struct DeviceAPI<Service: InsteonServiceAPI>: Sendable {
     self.registry = registry ?? EventStreamRegistry(limit: policy.maximumStreams)
   }
 
-  func devices() async throws -> Response {
+  /// Lists the cached devices. `answered=true` keeps the ones the service has identified or had an
+  /// answer from; `answered=false`, or no parameter, lists every address the service knows.
+  func devices(_ request: Request) async throws -> Response {
+    let answeredOnly = try QueryFlag.value(of: "answered", in: request)
     // Read the list before the state: a modem that goes away in between marks it stale.
-    let devices = try await service.devices()
+    let devices = try await service.devices().filter { !answeredOnly || $0.hasAnswered }
     return try json(DeviceListDTO(devices, modem: await service.health().modem))
   }
 

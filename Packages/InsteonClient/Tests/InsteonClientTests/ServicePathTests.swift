@@ -13,7 +13,7 @@ private let token = "tok-3f9a0c-invented"
 private let base = URL(string: "http://192.0.2.20:8080")!
 
 private let healthy = json(#"{"version":1,"status":"ready","modem":{"connected":true,"cause":null}}"#)
-private let deviceList = json(#"{"version":1,"devices":[{"address":"1A.2B.3C","productName":"Example Dimmer","canTurnOnAndOff":true,"canDim":true,"value":128,"lastAnsweredAt":"2026-11-25T10:00:00Z"},{"address":"4D.5E.6F","productName":null,"canTurnOnAndOff":false,"canDim":false,"value":null,"lastAnsweredAt":null}],"stale":false,"cause":null}"#)
+private let deviceList = json(#"{"version":1,"devices":[{"address":"1A.2B.3C","productName":"Example Dimmer","canTurnOnAndOff":true,"canDim":true,"value":128,"lastAnsweredAt":"2026-11-25T10:00:00Z","isIdentified":true},{"address":"4D.5E.6F","productName":null,"canTurnOnAndOff":false,"canDim":false,"value":null,"lastAnsweredAt":null,"isIdentified":false}],"stale":false,"cause":null}"#)
 
 /// What the service answers a refused request with: its full error shape.
 private func refusal(_ code: String, sent: Bool, cause: String? = nil, status: Int) -> HTTPResponse {
@@ -70,9 +70,27 @@ struct ServicePathTests {
     #expect(devices[1].productName == nil && devices[1].value == nil && devices[1].lastAnsweredAt == nil)
   }
 
+  @Test func aDeviceTheServiceHasIdentifiedHasAnsweredEvenWithNoProductAndNoAnswerYet() async throws {
+    let body = #"{"version":1,"devices":[{"address":"1A.2B.3C","productName":null,"canTurnOnAndOff":false,"canDim":false,"value":null,"lastAnsweredAt":null,"isIdentified":true},{"address":"4D.5E.6F","productName":"Example Dimmer","canTurnOnAndOff":true,"canDim":true,"value":null,"lastAnsweredAt":null,"isIdentified":false}],"stale":false,"cause":null}"#
+    let c = try await calls(FakeHTTPClient { request in request.url?.path == "/api/v1/health" ? healthy : json(body) })
+
+    let devices = try await c.devices()
+
+    // The service's word is what counts, not whether a product name came with it.
+    #expect(devices[0].isIdentified && devices[0].hasAnswered)
+    #expect(!devices[1].isIdentified && !devices[1].hasAnswered)
+  }
+
+  @Test func aListingWithoutTheIdentifiedFlagIsABadResponse() async throws {
+    let body = #"{"version":1,"devices":[{"address":"1A.2B.3C","productName":null,"canTurnOnAndOff":true,"canDim":true,"value":1,"lastAnsweredAt":null}],"stale":false,"cause":null}"#
+    let c = try await calls(FakeHTTPClient { request in request.url?.path == "/api/v1/health" ? healthy : json(body) })
+
+    await #expect(throws: ConnectionPathError.badResponse) { _ = try await c.devices() }
+  }
+
   @Test func datesAreReadWithAndWithoutFractionalSeconds() async throws {
     for stamp in ["2026-11-25T10:00:00Z", "2026-11-25T10:00:00.250Z", "2026-11-25T10:00:00+00:00"] {
-      let body = #"{"version":1,"devices":[{"address":"1A.2B.3C","productName":null,"canTurnOnAndOff":true,"canDim":true,"value":1,"lastAnsweredAt":"\#(stamp)"}],"stale":false,"cause":null}"#
+      let body = #"{"version":1,"devices":[{"address":"1A.2B.3C","productName":null,"canTurnOnAndOff":true,"canDim":true,"value":1,"lastAnsweredAt":"\#(stamp)","isIdentified":false}],"stale":false,"cause":null}"#
       let c = try await calls(FakeHTTPClient { request in request.url?.path == "/api/v1/health" ? healthy : json(body) })
 
       let devices = try await c.devices()
@@ -274,7 +292,7 @@ struct ServicePathTests {
   }
 
   @Test func aListingThatCannotBeReadIsABadResponseAndOneBadEntryFailsTheWholeList() async throws {
-    let bodies = ["not json", #"{"version":1,"devices":[{"address":"1A.2B.3C","productName":null,"canTurnOnAndOff":true,"canDim":true,"value":1,"lastAnsweredAt":null},{"address":"nonsense","productName":null,"canTurnOnAndOff":true,"canDim":true,"value":1,"lastAnsweredAt":null}]}"#]
+    let bodies = ["not json", #"{"version":1,"devices":[{"address":"1A.2B.3C","productName":null,"canTurnOnAndOff":true,"canDim":true,"value":1,"lastAnsweredAt":null,"isIdentified":false},{"address":"nonsense","productName":null,"canTurnOnAndOff":true,"canDim":true,"value":1,"lastAnsweredAt":null,"isIdentified":false}]}"#]
     for body in bodies {
       let c = try await calls(FakeHTTPClient { request in request.url?.path == "/api/v1/health" ? healthy : json(body) })
 

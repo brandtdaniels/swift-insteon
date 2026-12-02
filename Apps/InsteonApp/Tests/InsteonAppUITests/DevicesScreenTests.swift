@@ -11,9 +11,9 @@ import Testing
 struct DevicesScreenTests {
 
   private let lamp = ServiceDevice(
-    address: InsteonAddress("1A.2B.3C")!, productName: "Lamp Module", canTurnOnAndOff: true, canDim: true, value: 0, lastAnsweredAt: nil)
+    address: InsteonAddress("1A.2B.3C")!, productName: "Lamp Module", canTurnOnAndOff: true, canDim: true, value: 0, lastAnsweredAt: nil, isIdentified: true)
   private let sensor = ServiceDevice(
-    address: InsteonAddress("4D.5E.6F")!, productName: nil, canTurnOnAndOff: false, canDim: false, value: nil, lastAnsweredAt: nil)
+    address: InsteonAddress("4D.5E.6F")!, productName: nil, canTurnOnAndOff: false, canDim: false, value: nil, lastAnsweredAt: nil, isIdentified: false)
 
   @Test func loadingListsTheDevicesTheNetworkKnows() async {
     let network = ScriptedNetwork(devices: [lamp, sensor])
@@ -28,7 +28,7 @@ struct DevicesScreenTests {
   }
 
   @Test func aLoadDuringACommandDoesNotMoveTheCommandsResultToAnotherDevice() async {
-    let other = ServiceDevice(address: InsteonAddress("7A.8B.9C")!, productName: "Other", canTurnOnAndOff: true, canDim: false, value: 0, lastAnsweredAt: nil)
+    let other = ServiceDevice(address: InsteonAddress("7A.8B.9C")!, productName: "Other", canTurnOnAndOff: true, canDim: false, value: 0, lastAnsweredAt: nil, isIdentified: true)
     let network = ScriptedNetwork(devices: [lamp, other])
     let screen = DevicesScreen(network: network)
     await screen.load()
@@ -136,7 +136,7 @@ struct DevicesScreenTests {
     (127, .percent(50)), (128, .percent(50)), (254, .percent(100)), (255, .percent(100))
   ])
   func aRawLevelShowsAsOffOnlyWhenItIsZeroAndAtLeastOnePercentOtherwise(raw: UInt8, shown: DeviceRow.Level) async {
-    let device = ServiceDevice(address: lamp.address, productName: nil, canTurnOnAndOff: true, canDim: true, value: raw, lastAnsweredAt: nil)
+    let device = ServiceDevice(address: lamp.address, productName: nil, canTurnOnAndOff: true, canDim: true, value: raw, lastAnsweredAt: nil, isIdentified: false)
     let screen = DevicesScreen(network: ScriptedNetwork(devices: [device]))
 
     await screen.load()
@@ -186,7 +186,7 @@ struct DevicesScreenTests {
   }
 
   @Test func aCommandForOneDeviceDoesNotBlockAnother() async {
-    let other = ServiceDevice(address: InsteonAddress("7A.8B.9C")!, productName: "Other", canTurnOnAndOff: true, canDim: false, value: 0, lastAnsweredAt: nil)
+    let other = ServiceDevice(address: InsteonAddress("7A.8B.9C")!, productName: "Other", canTurnOnAndOff: true, canDim: false, value: 0, lastAnsweredAt: nil, isIdentified: true)
     let network = ScriptedNetwork(devices: [lamp, other])
     let screen = DevicesScreen(network: network)
     await screen.load()
@@ -203,7 +203,7 @@ struct DevicesScreenTests {
   // MARK: Loads that overlap, fail or are cancelled
 
   @Test func anOlderSlowLoadDoesNotOverwriteANewerOne() async {
-    let other = ServiceDevice(address: InsteonAddress("7A.8B.9C")!, productName: "Other", canTurnOnAndOff: true, canDim: false, value: 0, lastAnsweredAt: nil)
+    let other = ServiceDevice(address: InsteonAddress("7A.8B.9C")!, productName: "Other", canTurnOnAndOff: true, canDim: false, value: 0, lastAnsweredAt: nil, isIdentified: true)
     let network = ScriptedNetwork(devices: [lamp])
     let screen = DevicesScreen(network: network)
     await network.holdNextList()
@@ -350,7 +350,7 @@ struct DevicesScreenTests {
     await screen.turn(stale, on: true)
     #expect(await network.commands.count == 1)
 
-    let nonSwitching = ServiceDevice(address: lamp.address, productName: nil, canTurnOnAndOff: false, canDim: false, value: nil, lastAnsweredAt: nil)
+    let nonSwitching = ServiceDevice(address: lamp.address, productName: nil, canTurnOnAndOff: false, canDim: false, value: nil, lastAnsweredAt: nil, isIdentified: false)
     await network.setDevices([nonSwitching])
     let copy = screen.rows[0]
     await screen.load()
@@ -360,7 +360,7 @@ struct DevicesScreenTests {
   }
 
   @Test func aDeviceThatReportedALevelShowsItOnOrOff() async {
-    let on = ServiceDevice(address: lamp.address, productName: lamp.productName, canTurnOnAndOff: true, canDim: true, value: 128, lastAnsweredAt: nil)
+    let on = ServiceDevice(address: lamp.address, productName: lamp.productName, canTurnOnAndOff: true, canDim: true, value: 128, lastAnsweredAt: nil, isIdentified: lamp.isIdentified)
     let screen = DevicesScreen(network: ScriptedNetwork(devices: [on, lamp]))
 
     await screen.load()
@@ -370,7 +370,7 @@ struct DevicesScreenTests {
   }
 
   @Test func aDeviceThatNeverReportedALevelShowsNone() async {
-    let never = ServiceDevice(address: lamp.address, productName: nil, canTurnOnAndOff: true, canDim: false, value: nil, lastAnsweredAt: nil)
+    let never = ServiceDevice(address: lamp.address, productName: nil, canTurnOnAndOff: true, canDim: false, value: nil, lastAnsweredAt: nil, isIdentified: false)
     let screen = DevicesScreen(network: ScriptedNetwork(devices: [never]))
 
     await screen.load()

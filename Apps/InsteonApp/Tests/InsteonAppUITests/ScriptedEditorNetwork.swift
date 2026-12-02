@@ -93,7 +93,7 @@ enum EditorFixtures {
   static let modem = InsteonAddress("11.22.33")!
 
   static func device(_ address: InsteonAddress, _ name: String?) -> ServiceDevice {
-    ServiceDevice(address: address, productName: name, canTurnOnAndOff: true, canDim: true, value: nil, lastAnsweredAt: nil)
+    ServiceDevice(address: address, productName: name, canTurnOnAndOff: true, canDim: true, value: nil, lastAnsweredAt: nil, isIdentified: name != nil)
   }
 
   static let devices = [device(lamp, "Example Dimmer"), device(ceiling, "Example Dimmer"), device(keypad, nil), device(outlet, "Example Relay")]

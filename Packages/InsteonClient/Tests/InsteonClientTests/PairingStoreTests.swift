@@ -20,7 +20,7 @@ private func scratchDirectory() throws -> URL {
 }
 
 private let healthy = json(#"{"version":1,"status":"ready","modem":{"connected":true,"cause":null}}"#)
-private let oneDevice = json(#"{"version":1,"devices":[{"address":"1A.2B.3C","productName":"Example Dimmer","canTurnOnAndOff":true,"canDim":true,"value":1,"lastAnsweredAt":null}],"stale":false,"cause":null}"#)
+private let oneDevice = json(#"{"version":1,"devices":[{"address":"1A.2B.3C","productName":"Example Dimmer","canTurnOnAndOff":true,"canDim":true,"value":1,"lastAnsweredAt":null,"isIdentified":true}],"stale":false,"cause":null}"#)
 
 /// A secret store whose saves wait until the test releases them, so an interleaving is exact.
 private actor HeldSecretStore: SecretStore {
