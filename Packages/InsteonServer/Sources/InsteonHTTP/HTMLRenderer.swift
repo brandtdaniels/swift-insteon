@@ -15,7 +15,7 @@ enum HTMLRenderer {
     <!doctype html>
     <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
     <script src="/controls.js" defer></script>
-    <title>Insteon home</title><style>
+    <title>Insteon network</title><style>
     :root{color-scheme:light dark;font-family:system-ui,sans-serif}body{max-width:58rem;margin:auto;padding:1.5rem;background:Canvas;color:CanvasText}
     h1{margin-bottom:.4rem}header{margin-bottom:2rem}.devices{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,22rem),1fr));gap:1rem}
     article{border:1px solid GrayText;border-radius:.8rem;padding:1.2rem}h2{margin-top:0;font-size:1.15rem}small{display:block;margin:.6rem 0;color:GrayText}
@@ -24,7 +24,7 @@ enum HTMLRenderer {
     #live-updates{min-height:2.5em}
     form{display:inline-flex;align-items:center;gap:.5rem;flex-wrap:wrap;margin:.3rem .3rem .3rem 0}button,input{font:inherit;min-height:2.8rem;border-radius:.4rem}
     button{padding:.4rem 1rem;cursor:pointer}input[type=number]{width:5rem;padding:0 .5rem}a{color:LinkText}footer{margin-top:2rem}
-    </style></head><body><header><h1>Insteon home</h1><p>Your home Insteon service</p>
+    </style></head><body><header><h1>Insteon network</h1><p>Your Insteon service</p>
     <p>Cached values can be stale. Use Read status to ask a device. An acknowledged control is not a verified status reading.</p><a href="/">Refresh page</a><p id="live-updates" role="status"></p><p id="hub-status" role="status">\(hubNotice.map(escape) ?? "")</p></header>
     \(banner)\(alert)\(empty)<main class="devices">\(cards)</main><footer><small>Local or encrypted private access. This service does not use the Hub's cloud connection.</small></footer></body></html>
     """
@@ -51,9 +51,14 @@ enum HTMLRenderer {
     let alert = error.map { "<p role=\"alert\" class=\"error\">" + escape($0) + "</p>" } ?? ""
     let status = notice.map { "<p role=\"status\">" + escape($0) + "</p>" } ?? ""
     return """
-    <article id="device-\(escape(device.address.description))" data-device-card><h2>\(escape(device.productName ?? "Unidentified device"))</h2><code>\(escape(device.address.description))</code>
+    <article id="device-\(escape(device.address.description))" data-device-card><h2>\(escape(title(of: device)))</h2><code>\(escape(device.address.description))</code>
     <p>Cached: \(escape(value))</p><small>Last answered: \(escape(answered))</small>\(controls)<div data-feedback>\(alert)\(status)</div></article>
     """
+  }
+
+  /// The product's name; for a device the catalog has no product for, whether the service has identified it.
+  private static func title(of device: ServiceDevice) -> String {
+    device.productName ?? (device.isIdentified ? "Unknown product" : "Unidentified device")
   }
 
   private static func escape(_ value: String) -> String {
