@@ -44,13 +44,10 @@ struct ServerShutdownTests: ServingTests {
     let server = try await start(try scratch(), shutdown: trigger, openModem: opener(ScriptedHubOpener([.fail(HubStoppedAnswering(underlyingError: URLError(.timedOut)))])))
     _ = await server.code("hub_unreachable")
     // An event stream stays open until its client leaves, so the listener alone would never finish stopping.
-    var request = URLRequest(url: URL(string: "http://127.0.0.1:\(server.port)/api/v1/events")!)
-    request.setValue("Basic " + Data(("insteon:" + gatewayPassword).utf8).base64EncodedString(), forHTTPHeaderField: "Authorization")
-    let session = URLSession(configuration: .ephemeral)
-    defer { session.invalidateAndCancel() }
-    let (bytes, response) = try await session.bytes(for: request)
-    #expect((response as? HTTPURLResponse)?.statusCode == 200)
-    _ = bytes
+    let stream = EventStreamReader(port: server.port, password: gatewayPassword)
+    defer { stream.close() }
+    var greeting = stream.ready.makeAsyncIterator()
+    await greeting.next()
 
     trigger.request()
     _ = await server.record { $0.message.hasPrefix("Stopping") }
