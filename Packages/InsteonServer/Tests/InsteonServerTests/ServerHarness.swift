@@ -99,7 +99,7 @@ extension ServingTests {
   }
 
   /// Starts the server, waits until its listener is up, and returns it.
-  func start(_ directory: URL, extra: [String] = ["--hub", "192.168.1.20"], environment extraEnvironment: [String: String]? = nil, hubPro: ServerRunner.HubProAccess = .live, now: @escaping @Sendable () -> Date = { Date() }, openModem makeOpener: @autoclosure @escaping () -> ServerRunner.ModemOpener) async throws -> RunningServer {
+  func start(_ directory: URL, extra: [String] = ["--hub", "192.168.1.20"], environment extraEnvironment: [String: String]? = nil, hubPro: ServerRunner.HubProAccess = .live, shutdown: ShutdownTrigger? = nil, now: @escaping @Sendable () -> Date = { Date() }, openModem makeOpener: @autoclosure @escaping () -> ServerRunner.ModemOpener) async throws -> RunningServer {
     // Another suite can take the port between choosing it and binding it: the run ends before it
     // listens, and a different port is chosen.
     for _ in 0..<5 {
@@ -111,7 +111,9 @@ extension ServingTests {
       let retries = ReleasableClock()
       let reminders = ReleasableClock()
       let (listening, opened) = AsyncStream<Int>.makeStream()
-      let timing = ServerRunner.Timing(clock: retries, jitter: { 0 }, reminderClock: reminders, now: now, onListening: { opened.yield($0) })
+      let shutdownRequested: @Sendable () async -> Void = shutdown.map { trigger in { @Sendable in await trigger.requested() } } ?? ServerRunner.Timing.processSignals
+      let shutdownClock: any Clock<Duration> = shutdown?.clock ?? ContinuousClock()
+      let timing = ServerRunner.Timing(clock: retries, jitter: { 0 }, reminderClock: reminders, now: now, onListening: { opened.yield($0) }, shutdownRequested: shutdownRequested, shutdownClock: shutdownClock)
       let arguments = ["--state", directory.appendingPathComponent("state.json").path, "--port", String(port)] + extra
       let environment = extraEnvironment ?? ["HOME": directory.path, "INSTEON_GATEWAY_PASSWORD": gatewayPassword, "INSTEON_HUB_USERNAME": "hub-user", "INSTEON_HUB_PASSWORD": "hub-secret-pass"]
       let logger = capture.logger
@@ -134,6 +136,24 @@ extension ServingTests {
   func opener(_ scripted: ScriptedHubOpener) -> ServerRunner.ModemOpener {
     { _, _, snapshot, onPollSucceeded, body in try await scripted.withNetwork(snapshot: snapshot, onPollSucceeded: onPollSucceeded, body) }
   }
+}
+
+/// What a test uses to ask a running server to stop, as a signal does, and to end the wait for its connections.
+struct ShutdownTrigger: Sendable {
+  let clock = ReleasableClock()
+  private let signals: AsyncStream<Void>
+  private let continuation: AsyncStream<Void>.Continuation
+
+  init() { (signals, continuation) = AsyncStream.makeStream() }
+
+  /// Asks the server to stop.
+  func request() { continuation.yield() }
+
+  /// Ends the server's wait for open connections, as the time allowed for them running out does.
+  func letGraceRunOut() { clock.release() }
+
+  /// Returns when ``request()`` is called.
+  @Sendable func requested() async { for await _ in signals { return } }
 }
 
 /// A request a test sent that did not complete, with what it was.

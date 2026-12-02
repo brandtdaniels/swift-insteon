@@ -47,6 +47,10 @@ public actor InsteonService: InsteonServiceAPI {
   private let tuningSources: [String: TuningSource]
   private var scheduler: Scheduler?
   private var hubClock: (reported: String, readAt: Date)?
+  /// Whether ``beginShutdown()`` has been called.
+  private var shuttingDown = false
+  /// How to cancel each read of the hardware in flight, by an identifier for the read.
+  private var readsInFlight: [UUID: @Sendable () -> Void] = [:]
   /// Why the last refresh left each device unread. It lives in memory: the saved snapshot keeps
   /// no reason, so a restart reports ``BackupUnreadableReason/notCached`` until the next refresh.
   private var unreadReasons: [InsteonAddress: BackupUnreadableReason] = [:]
@@ -222,7 +226,9 @@ public actor InsteonService: InsteonServiceAPI {
     defer { busy = false }
     if case let .unavailable(cause) = connection { throw ServiceControlError.modemUnavailable(cause) }
     do {
-      unreadReasons = try await network.refreshDatabases()
+      let network = network
+      let reasons = try await cancelableRead { try await network.refreshDatabases() }
+      unreadReasons = reasons
     } catch {
       // What was read before the failure is already in the cache, so it is saved too.
       lastExchange = now()
@@ -232,6 +238,45 @@ public actor InsteonService: InsteonServiceAPI {
     lastExchange = now()
     _ = await persist()
     return await listing()
+  }
+
+  /// Runs one read of the hardware so ``beginShutdown()`` can cancel it, so a read that waits on
+  /// the modem for a device that doesn't answer ends when the service is asked to stop.
+  ///
+  /// - Throws: `CancellationError` when the service is shutting down, when the caller is canceled, or
+  ///   when ``beginShutdown()`` cancels the read; otherwise what `read` throws.
+  private func cancelableRead<Value: Sendable>(_ read: @escaping @Sendable () async throws -> Value) async throws -> Value {
+    if shuttingDown { throw CancellationError() }
+    let (stop, requestStop) = AsyncStream<Void>.makeStream()
+    let id = UUID()
+    readsInFlight[id] = { requestStop.yield() }
+    defer { readsInFlight[id] = nil }
+    // The read and a watcher for the stop run side by side. The stop cancels the read, which then ends
+    // with `CancellationError` at the next wait on the modem or a device.
+    return try await withThrowingTaskGroup(of: Value?.self) { group in
+      group.addTask { try await read() }
+      group.addTask {
+        for await _ in stop { return nil }
+        return nil
+      }
+      defer { group.cancelAll() }
+      while let result = try await group.next() {
+        if let value = result { return value }
+        // The stop came first: cancel the read, and wait for it to end.
+        group.cancelAll()
+      }
+      throw CancellationError()
+    }
+  }
+
+  /// Stops the service taking on work and cancels each read of the hardware in flight, a refresh of
+  /// the scenes or a read of a device's settings, so the server can stop within a bounded time. A
+  /// read that was canceled keeps what it had read before it stopped, saves nothing else and
+  /// publishes no event, and every later read throws `CancellationError`. An operation that writes
+  /// finishes on its own: cutting one short could leave a device's database half written.
+  public func beginShutdown() {
+    shuttingDown = true
+    for cancel in readsInFlight.values { cancel() }
   }
 
   /// Runs a scene the modem controls. It takes the admission gate the way ``execute(_:)`` does, checks the
@@ -594,7 +639,7 @@ public actor InsteonService: InsteonServiceAPI {
     let listing: DeviceSettingsListing
     var answered = false
     do {
-      let reading = try await network.readSettings(of: address)
+      let reading = try await cancelableRead { try await network.readSettings(of: address) }
       answered = reading.deviceAnswered
       listing = DeviceSettingsListing(address: address, productName: reading.productName, entries: reading.entries)
     } catch let DeviceSettingError.settingsAbsent(product) {
