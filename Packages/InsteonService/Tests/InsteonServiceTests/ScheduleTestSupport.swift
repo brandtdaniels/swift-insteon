@@ -49,9 +49,9 @@ final class FakeScheduleHost: @unchecked Sendable {
     ScheduleHost(
       devices: {
         [
-          ServiceDevice(address: Self.lamp, productName: "Lamp", canTurnOnAndOff: true, canDim: true, value: nil, lastAnsweredAt: nil),
-          ServiceDevice(address: Self.relay, productName: "Relay", canTurnOnAndOff: true, canDim: false, value: nil, lastAnsweredAt: nil),
-          ServiceDevice(address: Self.sensor, productName: "Sensor", canTurnOnAndOff: false, canDim: false, value: nil, lastAnsweredAt: nil)
+          ServiceDevice(address: Self.lamp, productName: "Lamp", canTurnOnAndOff: true, canDim: true, value: nil, lastAnsweredAt: nil, isIdentified: true),
+          ServiceDevice(address: Self.relay, productName: "Relay", canTurnOnAndOff: true, canDim: false, value: nil, lastAnsweredAt: nil, isIdentified: true),
+          ServiceDevice(address: Self.sensor, productName: "Sensor", canTurnOnAndOff: false, canDim: false, value: nil, lastAnsweredAt: nil, isIdentified: true)
         ]
       },
       execute: { [self] command in

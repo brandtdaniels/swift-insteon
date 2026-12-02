@@ -136,10 +136,12 @@ struct DeviceDTO: Encodable {
   let canDim: Bool
   let value: UInt8?
   let lastAnsweredAt: Date?
+  let isIdentified: Bool
   init(_ device: ServiceDevice) {
     address = device.address.description; productName = device.productName
     canTurnOnAndOff = device.canTurnOnAndOff; canDim = device.canDim
     value = device.value; lastAnsweredAt = device.lastAnsweredAt
+    isIdentified = device.isIdentified
   }
 }
 

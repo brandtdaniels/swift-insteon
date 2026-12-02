@@ -10,7 +10,7 @@ import InsteonService
 let lampAddress = InsteonAddress(0x1A, 0x2B, 0x3C)
 
 func device(_ address: InsteonAddress = lampAddress, value: UInt8? = 0x80) -> ServiceDevice {
-  ServiceDevice(address: address, productName: "Example Dimmer", canTurnOnAndOff: true, canDim: true, value: value, lastAnsweredAt: nil)
+  ServiceDevice(address: address, productName: "Example Dimmer", canTurnOnAndOff: true, canDim: true, value: value, lastAnsweredAt: nil, isIdentified: true)
 }
 
 /// What a scripted path's calls do next.

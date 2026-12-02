@@ -42,6 +42,11 @@ struct DeviceListFilterServeTests: ServingTests {
     let all = try await server.request("/api/v1/devices", password: gatewayPassword)
     #expect(all.status == 200)
     #expect(addresses(all.json) == [device.description, identifiedOnly.description, leftover.description])
+    // Each entry says whether the service holds the identity the device reported, so a client reads the same answer.
+    let flags = Dictionary(uniqueKeysWithValues: (all.json["devices"] as? [[String: Any]] ?? []).compactMap { entry in
+      (entry["address"] as? String).flatMap { address in (entry["isIdentified"] as? Bool).map { (address, $0) } }
+    })
+    #expect(flags == [device.description: true, identifiedOnly.description: true, leftover.description: false])
     let explicit = try await server.request("/api/v1/devices?answered=false", password: gatewayPassword)
     #expect(addresses(explicit.json) == addresses(all.json))
     await server.stop()

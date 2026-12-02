@@ -110,7 +110,7 @@ actor ScriptedNetwork: DeviceQuerying, DeviceCommanding {
       let level: UInt8 = levelAfterCommand ?? (command.action == .on ? 0xFF : 0x00)
       listed[index] = ServiceDevice(
         address: device.address, productName: device.productName, canTurnOnAndOff: device.canTurnOnAndOff, canDim: device.canDim,
-        value: level, lastAnsweredAt: nil)
+        value: level, lastAnsweredAt: nil, isIdentified: device.isIdentified)
     }
     switch reply {
     case .acknowledged: return CommandReceipt(address: command.address, outcome: .acknowledged, status: nil)

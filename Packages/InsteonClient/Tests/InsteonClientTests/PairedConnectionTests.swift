@@ -14,7 +14,7 @@ private func document(routes: String) -> Data {
 }
 
 private let healthy = json(#"{"version":1,"status":"ready","modem":{"connected":true,"cause":null}}"#)
-private let oneDevice = json(#"{"version":1,"devices":[{"address":"1A.2B.3C","productName":"Example Dimmer","canTurnOnAndOff":true,"canDim":true,"value":1,"lastAnsweredAt":null}],"stale":false,"cause":null}"#)
+private let oneDevice = json(#"{"version":1,"devices":[{"address":"1A.2B.3C","productName":"Example Dimmer","canTurnOnAndOff":true,"canDim":true,"value":1,"lastAnsweredAt":null,"isIdentified":true}],"stale":false,"cause":null}"#)
 
 /// Opens a route to a local forwarding address, as a transport plugin does.
 struct ForwardingOpener: RouteOpening {

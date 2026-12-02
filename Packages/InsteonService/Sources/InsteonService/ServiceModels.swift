@@ -18,7 +18,7 @@ public struct ServiceDevice: Equatable, Sendable {
   /// When the device last answered a command, not when it was passively heard.
   public let lastAnsweredAt: Date?
   /// Whether the service holds the identity the device reported, even when the catalog has no
-  /// product for it.
+  /// product for it. The service's list carries it, so a client reads the same answer.
   public let isIdentified: Bool
 
   /// Whether the service has identified the device or has had an answer from it. A device the
@@ -35,9 +35,9 @@ public struct ServiceDevice: Equatable, Sendable {
   ///   - canDim: Whether the main group accepts a percentage.
   ///   - value: The last cached byte.
   ///   - lastAnsweredAt: When the device last answered a command.
-  ///   - isIdentified: Whether the identity is held. Defaults to whether a product name is known.
-  public init(address: InsteonAddress, productName: String?, canTurnOnAndOff: Bool, canDim: Bool, value: UInt8?, lastAnsweredAt: Date?, isIdentified: Bool? = nil) {
-    self.isIdentified = isIdentified ?? (productName != nil)
+  ///   - isIdentified: Whether the service holds the identity the device reported.
+  public init(address: InsteonAddress, productName: String?, canTurnOnAndOff: Bool, canDim: Bool, value: UInt8?, lastAnsweredAt: Date?, isIdentified: Bool) {
+    self.isIdentified = isIdentified
     self.address = address
     self.productName = productName
     self.canTurnOnAndOff = canTurnOnAndOff

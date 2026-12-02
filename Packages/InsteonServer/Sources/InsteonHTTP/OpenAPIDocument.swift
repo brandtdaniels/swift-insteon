@@ -409,8 +409,9 @@ enum OpenAPIDocument {
         "canTurnOnAndOff": Schema.boolean,
         "canDim": Schema.boolean,
         "value": Schema.nullable(Schema.integer(minimum: 0, maximum: 255)),
-        "lastAnsweredAt": Schema.nullable(["type": "string", "format": "date-time"])
-      ], required: ["address", "canTurnOnAndOff", "canDim"]),
+        "lastAnsweredAt": Schema.nullable(["type": "string", "format": "date-time"]),
+        "isIdentified": Schema.boolean
+      ], required: ["address", "canTurnOnAndOff", "canDim", "isIdentified"]),
       "DeviceList": Schema.object([
         "version": version,
         "devices": Schema.array(of: Schema.ref("Device")),
