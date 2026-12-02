@@ -43,8 +43,41 @@ public actor InsteonService: InsteonServiceAPI {
   private var rulesAreBeingEdited = false
   private var waitingToEditRules: [CheckedContinuation<Void, Never>] = []
   private let scheduling: ScheduleConfiguration
+  private let tuning: ServiceTuning
+  private let tuningSources: [String: TuningSource]
   private var scheduler: Scheduler?
   private var hubClock: (reported: String, readAt: Date)?
+  /// Why the last refresh left each device unread. It lives in memory: the saved snapshot keeps
+  /// no reason, so a restart reports ``BackupUnreadableReason/notCached`` until the next refresh.
+  private var unreadReasons: [InsteonAddress: BackupUnreadableReason] = [:]
+  /// The membership plans a client could apply, newest last, each with when it expires. They live in
+  /// memory: a restart forgets them.
+  private var openPlans: [(plan: SceneMembershipPlan, expiresAt: Date)] = []
+  /// Why a plan the service made is closed, so a client that comes back to it is told which. Newest last, and
+  /// bounded: a plan older than the list is unknown.
+  private var closedPlans: [(id: String, scene: UInt8, reason: PlanClosure)] = []
+
+  /// Why a plan is closed.
+  private enum PlanClosure {
+    /// Five minutes passed, or newer plans pushed it out.
+    case expired
+    /// It was applied, so it is used.
+    case spent
+    /// A database differs from what it was made from, so it can't be applied. Nothing was written.
+    case stale
+    /// It has a refusal or no steps, so it never could be applied.
+    case notApplicable
+  }
+
+  /// The plans for adding and removing devices a client could apply. They live in memory: a restart forgets them.
+  private var linkPlans = LinkPlanStore()
+
+  /// How long the service keeps a membership plan.
+  static let planLifetime: TimeInterval = 300
+  /// How many membership plans the service keeps at once. The oldest goes first.
+  static let maximumOpenPlans = 8
+  /// How many closed plans the service remembers, so it can say why a plan is closed.
+  static let maximumClosedPlans = 64
 
   /// How many of the newest events the service keeps for a client to resume from. Memory is
   /// bounded by this count; nothing is kept on disk, and a restart forgets every event.
@@ -54,9 +87,10 @@ public actor InsteonService: InsteonServiceAPI {
   public private(set) var persistenceOutcome: PersistenceOutcome
 
   /// Creates a service for a network whose connection the host keeps open, and an optional
-  /// persistence policy. The run ends if that connection does.
-  public init(network: DeviceNetwork, persistence: (any SnapshotPersisting)? = nil, clock: any Clock<Duration> = ContinuousClock(), runID: String? = nil, scheduling: ScheduleConfiguration = ScheduleConfiguration()) {
-    self.init(network: network, opener: FixedNetworkOpener(network: network), persistence: persistence, snapshotSavedAt: nil, reconnect: .never, clock: clock, now: { Date() }, jitter: { 0 }, isConnected: true, runID: runID, scheduling: scheduling)
+  /// persistence policy. The run ends if that connection does. `tuning` and `tuningSources` are as for
+  /// ``init(network:opener:persistence:snapshotSavedAt:reconnect:clock:now:jitter:throughHub:runID:notificationRules:scheduling:tuning:tuningSources:)``.
+  public init(network: DeviceNetwork, persistence: (any SnapshotPersisting)? = nil, clock: any Clock<Duration> = ContinuousClock(), now: @escaping @Sendable () -> Date = { Date() }, runID: String? = nil, scheduling: ScheduleConfiguration = ScheduleConfiguration(), tuning: ServiceTuning = .standard, tuningSources: [String: TuningSource] = [:]) {
+    self.init(network: network, opener: FixedNetworkOpener(network: network), persistence: persistence, snapshotSavedAt: nil, reconnect: .never, clock: clock, now: now, jitter: { 0 }, isConnected: true, runID: runID, scheduling: scheduling, tuning: tuning, tuningSources: tuningSources)
   }
 
   /// Creates a service that opens and reopens its own modem connection.
@@ -75,7 +109,9 @@ public actor InsteonService: InsteonServiceAPI {
   ///   - throughHub: Whether the modem is reached through a Hub. A modem that doesn't answer is then
   ///     reported as ``ModemUnavailability/hubUnreachable``, because the Hub is what to check.
   ///   - notificationRules: Where the notification rules are kept, if anywhere. Without it they last as long as the service.
-  ///   - scheduling: The home's time zone and location and where schedules and timers are kept. Schedules and timers run on `clock` and `now`.
+  ///   - scheduling: The network's time zone and location and where schedules and timers are kept. Schedules and timers run on `clock` and `now`.
+  ///   - tuning: How long scene runs wait. Check it with ``ServiceTuning/validated()`` first; the service uses it as given.
+  ///   - tuningSources: Where each tuning value came from, by name such as `scenes.echoWaitMs`, for health. A value with no entry is a default.
   public init(
     network: DeviceNetwork,
     opener: any ServedNetworkOpening,
@@ -88,9 +124,11 @@ public actor InsteonService: InsteonServiceAPI {
     throughHub: Bool = false,
     runID: String? = nil,
     notificationRules: (any NotificationRulePersisting)? = nil,
-    scheduling: ScheduleConfiguration = ScheduleConfiguration()
+    scheduling: ScheduleConfiguration = ScheduleConfiguration(),
+    tuning: ServiceTuning = .standard,
+    tuningSources: [String: TuningSource] = [:]
   ) {
-    self.init(network: network, opener: opener, persistence: persistence, snapshotSavedAt: snapshotSavedAt, reconnect: reconnect, clock: clock, now: now, jitter: jitter, isConnected: false, throughHub: throughHub, runID: runID, notificationRules: notificationRules, scheduling: scheduling)
+    self.init(network: network, opener: opener, persistence: persistence, snapshotSavedAt: snapshotSavedAt, reconnect: reconnect, clock: clock, now: now, jitter: jitter, isConnected: false, throughHub: throughHub, runID: runID, notificationRules: notificationRules, scheduling: scheduling, tuning: tuning, tuningSources: tuningSources)
   }
 
   private init(
@@ -106,8 +144,12 @@ public actor InsteonService: InsteonServiceAPI {
     throughHub: Bool = false,
     runID: String? = nil,
     notificationRules: (any NotificationRulePersisting)? = nil,
-    scheduling: ScheduleConfiguration = ScheduleConfiguration()
+    scheduling: ScheduleConfiguration = ScheduleConfiguration(),
+    tuning: ServiceTuning = .standard,
+    tuningSources: [String: TuningSource] = [:]
   ) {
+    self.tuning = tuning
+    self.tuningSources = tuningSources
     self.scheduling = scheduling
     self.notificationPersistence = notificationRules
     self.network = ModemServedNetwork(network: network)
@@ -144,9 +186,344 @@ public actor InsteonService: InsteonServiceAPI {
 
   /// A backup of what the service has cached, without asking hardware and without taking the
   /// admission gate, whether or not the modem is connected.
-  public func homeBackup() async -> HomeBackup {
+  public func networkBackup() async -> NetworkBackup {
     let network = network
-    return await HomeBackupReader.backup(from: await network.snapshot(), modem: await network.modemIdentity(), catalog: await network.catalog(), createdAt: now())
+    return await NetworkBackupReader.backup(from: await network.snapshot(), modem: await network.modemIdentity(), catalog: await network.catalog(), createdAt: now())
+  }
+
+  /// The scenes of the network, from the ALL-Link databases the service has cached, without asking
+  /// hardware and without taking the admission gate, whether or not the modem is connected.
+  public func scenes() async -> SceneListing {
+    await listing()
+  }
+
+  /// The listing of the cached databases, with the reason the last refresh left each unreadable
+  /// device unread in place of "not cached".
+  private func listing() async -> SceneListing {
+    var listing = SceneListing(await networkBackup())
+    for address in listing.unreadable where listing.unreadableReasons[address] == .notCached {
+      if let reason = unreadReasons[address] { listing.unreadableReasons[address] = reason }
+    }
+    return listing
+  }
+
+  /// Reads the ALL-Link databases of the modem and of each device from the hardware, saves a
+  /// checkpoint, and lists the scenes from what was read. Nothing is written to the modem or to a
+  /// device.
+  ///
+  /// It takes the admission gate the way ``execute(_:)`` does and holds it for the whole read, so
+  /// another operation is refused as ``ServiceControlError/busy`` and nothing is queued. While
+  /// the modem isn't connected it throws ``ServiceControlError/modemUnavailable(_:)`` before
+  /// sending anything. A device that doesn't answer is listed as unreadable. A refresh that fails
+  /// partway saves a checkpoint of what it read, then throws the original error.
+  public func refreshScenes() async throws -> SceneListing {
+    guard !busy else { throw ServiceControlError.busy }
+    busy = true
+    defer { busy = false }
+    if case let .unavailable(cause) = connection { throw ServiceControlError.modemUnavailable(cause) }
+    do {
+      unreadReasons = try await network.refreshDatabases()
+    } catch {
+      // What was read before the failure is already in the cache, so it is saved too.
+      lastExchange = now()
+      _ = await persist()
+      throw error
+    }
+    lastExchange = now()
+    _ = await persist()
+    return await listing()
+  }
+
+  /// Runs a scene the modem controls. It takes the admission gate the way ``execute(_:)`` does, checks the
+  /// scene against the listing the service holds, and sends the group once. A run that fails is never
+  /// repeated, and publishes no event.
+  public func runScene(_ command: SceneCommand) async throws -> SceneReceipt {
+    guard !busy else { throw ServiceControlError.busy }
+    busy = true
+    defer { busy = false }
+    if case let .unavailable(cause) = connection { throw ServiceControlError.modemUnavailable(cause) }
+    guard let scene = await listing().scenes.first(where: { $0.number == command.number && $0.isWritable }) else { throw ServiceControlError.unknownScene }
+    guard !scene.members.isEmpty else { throw ServiceControlError.sceneEmpty }
+    // A run that went out has the count of the modem's controller records in its result. A failure has no
+    // result, so the listing's members stand in, each device once. A responder the listing could not read is
+    // not in it, so the two counts can differ.
+    let listedMembers = Set(scene.members.map(\.address)).count
+    let result: SceneResult
+    do {
+      let wait = AllLinkCleanupWait(echo: tuning.scenes.echoWait, quietPeriod: tuning.scenes.cleanupQuietPeriod, cap: tuning.scenes.cleanupCap)
+      result = try await network.runScene(group: AllLinkGroupNumber(rawValue: command.number), turningOn: command.action == .on, wait: wait)
+    } catch let ModemError.rejected(refused) {
+      // The modem refused the command, so nothing went out.
+      throw ModemError.rejected(refused)
+    } catch is CancellationError {
+      throw CancellationError()
+    } catch {
+      // The command may have gone out and the modem stopped answering, so the members may have changed.
+      // Say so, so a client reads them again, and save what the service knows. The failure is still the answer.
+      lastExchange = now()
+      let saved = await persist()
+      let unknown = SceneReceipt(scene: command.number, action: command.action, acknowledged: [], unacknowledged: [], isComplete: false, responderCount: listedMembers, persistence: saved)
+      publish(.scene(SceneRun(number: command.number, name: nil, source: .api, action: command.action, receipt: unknown, firedAt: now())))
+      throw error
+    }
+    lastExchange = now()
+    let saved = await persist()
+    let receipt = SceneReceipt(scene: command.number, action: command.action, acknowledged: result.acknowledged, unacknowledged: result.unacknowledged, isComplete: result.isComplete, responderCount: result.responderCount, persistence: saved, statusReportAfter: result.statusReportAfter, failureReportedAfter: result.failureReportedAfter)
+    // No suspension between publishing and releasing admission in defer, as for a device command.
+    publish(.scene(SceneRun(number: command.number, name: nil, source: .api, action: command.action, receipt: receipt, firedAt: now())))
+    return receipt
+  }
+
+  public func planSceneMembership(_ change: SceneMembershipChange) async throws -> SceneMembershipPlanReceipt {
+    let network = network
+    guard network.servesDatabases else { throw ServiceControlError.databasesUnavailable }
+    let backup = await networkBackup()
+    // A group a device controls is read only. A number nothing controls is a scene to create.
+    let scenes = SceneListing(backup).scenes.filter { $0.number == change.scene }
+    if !scenes.isEmpty, !scenes.contains(where: \.isWritable) { throw ServiceControlError.unknownScene }
+    var registered: [InsteonAddress: RegisteredDevice] = [:]
+    for address in change.additions.map(\.device) + change.removals.map(\.device) {
+      if let device = await network.registeredDevice(address) { registered[address] = device }
+    }
+    var modemLinkData: ModemLinkData?
+    if let modem = await network.modemIdentity(), let identity = modem.identity {
+      modemLinkData = await network.catalog()?.profile(category: identity.category, subcategory: identity.subcategory, firmwareVersion: identity.firmwareVersion)?.modemLinkData
+    }
+    let plan = SceneMembershipPlanner.plan(change, from: backup, devices: registered, modemLinkData: modemLinkData)
+    let expiresAt = now().addingTimeInterval(Self.planLifetime)
+    keepOpenPlans(adding: plan.isApplicable ? (plan, expiresAt) : nil)
+    if !plan.isApplicable { close(plan, as: .notApplicable) }
+    return SceneMembershipPlanReceipt(plan: plan, expiresAt: expiresAt)
+  }
+
+  public func planLink(_ change: LinkChange) async throws -> LinkPlanReceipt {
+    let network = network
+    guard network.servesDatabases else { throw ServiceControlError.databasesUnavailable }
+    var backup = await networkBackup()
+    // A device the last refresh could not read says why, in place of "not cached".
+    if let held = backup.devices.first(where: { $0.address == change.device }), held.unreadable?.reason == .notCached, let reason = unreadReasons[change.device] {
+      var devices = backup.devices.filter { $0.address != change.device }
+      var replaced = held
+      replaced.unreadable = BackupUnreadable(reason: reason, detail: held.unreadable?.detail)
+      devices.append(replaced)
+      backup = NetworkBackup(createdAt: backup.createdAt, source: backup.source, modem: backup.modem, devices: devices)
+    }
+    let registered = await network.registeredDevice(change.device)
+    var modemLinkData: ModemLinkData?
+    if let modem = await network.modemIdentity(), let identity = modem.identity {
+      modemLinkData = await network.catalog()?.profile(category: identity.category, subcategory: identity.subcategory, firmwareVersion: identity.firmwareVersion)?.modemLinkData
+    }
+    let plan = try LinkPlan.planned(change, from: backup, registered: registered, modemLinkData: modemLinkData)
+    let moment = now()
+    let expiresAt = moment.addingTimeInterval(Self.planLifetime)
+    // A plan with a refusal or no steps has no identifier and is not kept: there is nothing to apply.
+    if plan.isApplicable { keepLinkPlan(plan, expiresAt: expiresAt) }
+    return LinkPlanReceipt(plan: plan, expiresAt: expiresAt)
+  }
+
+  /// Keeps a link plan a client could apply until it expires.
+  func keepLinkPlan(_ plan: LinkPlan, expiresAt: Date) {
+    linkPlans.keep(plan, expiresAt: expiresAt, now: now())
+  }
+
+  public func applyLink(planId: String, consent: DatabaseLinkConsent) async throws -> LinkApplication {
+    let network = network
+    // Consent is judged first, so a request that never agreed to the writes learns nothing about the plans the service
+    // holds (not that one expired, was used or was never made) or about the modem. It is never implied by who asks. A
+    // plan's identifier is its fingerprint, so whether the consent names it needs no plan.
+    guard consent.writeLinkRecords, !consent.readFingerprint.isEmpty else { throw ServiceControlError.consentRequired }
+    guard consent.readFingerprint == planId else { throw ServiceControlError.consentMismatch }
+    guard network.servesDatabases else { throw ServiceControlError.databasesUnavailable }
+    if case let .unavailable(cause) = connection { throw ServiceControlError.modemUnavailable(cause) }
+    guard let plan = linkPlans.open(planId, now: now()) else {
+      switch linkPlans.closure(of: planId) {
+      case .expired?: throw ServiceControlError.planExpired
+      case .spent?: throw ServiceControlError.planAlreadyApplied
+      case .stale?: throw ServiceControlError.planStale
+      case .notApplicable?: throw ServiceControlError.planNotApplicable
+      case nil: throw ServiceControlError.unknownPlan
+      }
+    }
+    guard let core = plan.databasePlan else { throw ServiceControlError.planNotApplicable }
+    guard !busy else { throw ServiceControlError.busy }
+    busy = true
+    defer { busy = false }
+    let result: DatabaseLinkResult
+    var interruption: LinkApplication.Interruption?
+    do {
+      result = try await network.applyLink(core, consent: consent)
+    } catch let interrupted as DatabaseLinkInterrupted {
+      result = interrupted.result
+      // A step that was only read leaves the databases as they were; the plan is as usable as before the request.
+      guard result.steps.contains(where: { $0.outcome != .notReached }) else { throw interrupted.cause }
+      interruption = interrupted.cause is CancellationError ? .canceled : .failed(Self.detail(of: interrupted.cause, result: result))
+    } catch DatabaseLinkRefusal.changedSincePlanned, DatabaseLinkRefusal.damagedRecords, DatabaseLinkRefusal.noEndOfDatabase {
+      // Nothing was written, and the databases are not as the plan read them, so the plan can't be applied. Asking
+      // again says so again, not that the plan was applied.
+      linkPlans.close(planId, as: .stale)
+      throw ServiceControlError.planStale
+    } catch DatabaseLinkRefusal.unexpectedDatabaseLayout {
+      // Nothing was sent. The plan stays open: the refusal says only that this copy of it doesn't fit.
+      throw ServiceControlError.planNotApplicable
+    } catch DatabaseLinkConsentRefusal.consentRequired {
+      throw ServiceControlError.consentRequired
+    }
+    // A step was tried, so the plan is used and its steps are never repeated by the service.
+    linkPlans.close(planId, as: .spent)
+    lastExchange = now()
+    // The coordinator forgot the network's copies of the databases the steps changed and read them again, and says
+    // whether it could. A device that rejects the modem once its last record is gone is expected not to be read.
+    let reload = result.cacheReload
+    let saved = await persist()
+    let application = LinkApplication(change: plan.change, planId: planId, result: result, interruption: interruption, persistence: saved, isCacheReloaded: reload?.isReloaded ?? true, expectedUnreadable: reload?.expectedUnreadable ?? [])
+    // No suspension between publishing and releasing admission in defer, as for a device command.
+    publish(.linkChanged(LinkChanged(device: plan.change.device, source: .api, outcome: application.outcome, stepsMade: result.madeSteps.count, stepsNotMade: result.unmadeSteps.count, firedAt: now())))
+    return application
+  }
+
+  /// Why the steps stopped, from the typed cause, naming the step by its number and no device, address or credential.
+  private static func detail(of cause: any Error, result: DatabaseLinkResult) -> String {
+    let total = result.steps.count
+    let made = result.madeSteps.count
+    // The step that stopped is the first one not made.
+    let number = (result.steps.firstIndex { !$0.outcome.isDone } ?? max(total - 1, 0)) + 1
+    let counts = "\(made) of \(total) steps were made"
+    switch cause {
+    case is DatabaseLinkSlotChanged:
+      return "A slot that step \(number) writes changed after \(counts). Step \(number) and the steps after it were not made, and nothing was undone."
+    default:
+      return "Step \(number) stopped after \(counts) because \(InsteonErrorDescription.scrubbedReason(for: cause)). Nothing was undone."
+    }
+  }
+
+  /// The link plan with this identifier, if the service still keeps it: one it made less than five
+  /// minutes ago that could be applied.
+  func openLinkPlan(_ id: String) -> LinkPlan? {
+    linkPlans.open(id, now: now())
+  }
+
+  /// The plan with this identifier, if the service still keeps it: one it made less than five minutes
+  /// ago that could be applied.
+  func openSceneMembershipPlan(_ id: String) -> SceneMembershipPlan? {
+    keepOpenPlans(adding: nil)
+    return openPlans.first { $0.plan.id == id }?.plan
+  }
+
+  /// Drops the plans that expired and the oldest beyond the limit, then keeps `added`. A plan made
+  /// again takes its place as the newest, with its new expiry.
+  private func keepOpenPlans(adding added: (SceneMembershipPlan, Date)?) {
+    let moment = now()
+    for plan in openPlans where plan.expiresAt <= moment { close(plan.plan, as: .expired) }
+    openPlans.removeAll { $0.expiresAt <= moment }
+    if let added {
+      openPlans.removeAll { $0.plan.id == added.0.id }
+      closedPlans.removeAll { $0.id == added.0.id }
+      openPlans.append((added.0, added.1))
+      if openPlans.count > Self.maximumOpenPlans {
+        // Closing a plan drops it from the open plans, so the oldest beyond the limit are closed and no more.
+        for dropped in openPlans.prefix(openPlans.count - Self.maximumOpenPlans) { close(dropped.plan, as: .expired) }
+      }
+    }
+  }
+
+  /// Remembers why a plan is closed, and drops it from the open plans.
+  private func close(_ plan: SceneMembershipPlan, as reason: PlanClosure) {
+    openPlans.removeAll { $0.plan.id == plan.id }
+    closedPlans.removeAll { $0.id == plan.id }
+    closedPlans.append((plan.id, plan.scene, reason))
+    if closedPlans.count > Self.maximumClosedPlans { closedPlans.removeFirst(closedPlans.count - Self.maximumClosedPlans) }
+  }
+
+  public func applySceneMembership(scene: UInt8, planId: String, consent: DatabaseLinkConsent) async throws -> SceneMembershipApplication {
+    let network = network
+    // Consent is judged first, so a request that never agreed to the writes learns nothing about the plans the service
+    // holds or about the modem. It is never implied by who asks. A plan's identifier is its fingerprint.
+    guard consent.writeLinkRecords, !consent.readFingerprint.isEmpty else { throw ServiceControlError.consentRequired }
+    guard consent.readFingerprint == planId else { throw ServiceControlError.consentMismatch }
+    guard network.servesDatabases else { throw ServiceControlError.databasesUnavailable }
+    if case let .unavailable(cause) = connection { throw ServiceControlError.modemUnavailable(cause) }
+    keepOpenPlans(adding: nil)
+    guard let plan = openPlans.first(where: { $0.plan.id == planId && $0.plan.scene == scene })?.plan else {
+      switch closedPlans.first(where: { $0.id == planId && $0.scene == scene })?.reason {
+      case .expired?: throw ServiceControlError.planExpired
+      case .spent?: throw ServiceControlError.planAlreadyApplied
+      case .stale?: throw ServiceControlError.planStale
+      case .notApplicable?: throw ServiceControlError.planNotApplicable
+      case nil: throw ServiceControlError.unknownPlan
+      }
+    }
+    // The coordinator judges the consent again, so no front end can skip it.
+    guard !busy else { throw ServiceControlError.busy }
+    busy = true
+    defer { busy = false }
+    let result: SceneMembershipResult
+    var interruption: SceneMembershipApplication.Interruption?
+    do {
+      result = try await network.applySceneMembership(plan, consent: consent)
+    } catch let interrupted as SceneMembershipInterrupted {
+      result = interrupted.result
+      // Steps that only read leave the databases as they were, and the service refuses as it would before the gate.
+      guard result.steps.contains(where: { $0.outcome != .notReached }) else {
+        if case SceneMembershipRefusal.planStale = interrupted.cause {
+          close(plan, as: .stale)
+          throw ServiceControlError.planStale
+        }
+        // The plan is still open: nothing was written, so the same consent applies it again.
+        throw interrupted.cause
+      }
+      interruption = interrupted.cause is CancellationError ? .canceled : .failed(Self.detail(of: interrupted.cause, result: result))
+    } catch SceneMembershipRefusal.planStale {
+      // Nothing was written, and the databases are not as the plan read them, so the plan can't be applied. Asking
+      // again says so again, not that the plan was applied.
+      close(plan, as: .stale)
+      throw ServiceControlError.planStale
+    } catch SceneMembershipRefusal.unexpectedDatabaseLayout {
+      // Nothing was sent. The plan stays open: the refusal says only that this copy of it doesn't fit.
+      throw ServiceControlError.planNotApplicable
+    } catch SceneMembershipRefusal.notApplicable, SceneMembershipRefusal.wouldOverwriteRecord {
+      close(plan, as: .notApplicable)
+      throw ServiceControlError.planNotApplicable
+    } catch SceneMembershipRefusal.deviceNotAnswering {
+      // Nothing was written, so the plan stays open and the same consent applies it again.
+      throw ServiceControlError.deviceNotAnswering
+    } catch SceneMembershipRefusal.consentRequired {
+      throw ServiceControlError.consentRequired
+    } catch SceneMembershipRefusal.consentMismatch {
+      throw ServiceControlError.consentMismatch
+    }
+    // A step was tried, so the plan is used and its steps are never repeated by the service.
+    close(plan, as: .spent)
+    lastExchange = now()
+    // The coordinator forgot the network's copies of the databases the steps changed and read them again, and says
+    // whether it could. A device that rejects the modem once its last record is gone is expected not to be read.
+    let reload = result.cacheReload
+    let isReloaded = reload?.isReloaded ?? true
+    let saved = await persist()
+    let application = SceneMembershipApplication(scene: plan.scene, planId: plan.id, result: result, interruption: interruption, persistence: saved, isCacheReloaded: isReloaded, expectedUnreadable: reload?.expectedUnreadable ?? [])
+    // No suspension between publishing and releasing admission in defer, as for a device command.
+    publish(.sceneChanged(SceneChanged(number: plan.scene, source: .api, outcome: application.outcome, stepsMade: result.madeSteps.count, stepsNotMade: result.unmadeSteps.count, firedAt: now())))
+    return application
+  }
+
+  /// Why the steps stopped, from the typed cause, naming the step by its number and no device, address or credential.
+  private static func detail(of cause: any Error, result: SceneMembershipResult) -> String {
+    let total = result.steps.count
+    let made = result.madeSteps.count
+    // The step that stopped is the first one not made.
+    let number = (result.steps.firstIndex { !$0.outcome.isDone } ?? max(total - 1, 0)) + 1
+    let counts = "\(made) of \(total) steps were made"
+    switch cause {
+    case is SceneMembershipSlotChanged:
+      return "A slot that step \(number) writes changed after \(counts). Step \(number) and the steps after it were not made, and nothing was undone."
+    default:
+      return "Step \(number) stopped after \(counts) because \(InsteonErrorDescription.scrubbedReason(for: cause)). Nothing was undone."
+    }
+  }
+
+  /// What a scene member's link data bytes mean, from the catalog and the identity the service
+  /// has recorded for the device, without asking hardware.
+  public func meaning(ofMemberData data: [UInt8], of device: InsteonAddress, group: UInt8) async -> LinkDataMeaning? {
+    await network.registeredDevice(device)?.info.meaning(ofResponderData: data, group: group)
   }
 
   /// Executes an operation through InsteonCore and preserves its result if persistence fails.
@@ -202,6 +579,105 @@ public actor InsteonService: InsteonServiceAPI {
     // can query the updated cache as soon as its actor call is served.
     publish(.commandCompleted(command, receipt))
     return receipt
+  }
+
+  // MARK: Device settings
+
+  public func deviceSettings(of address: InsteonAddress) async throws -> DeviceSettingsListing {
+    guard !busy else { throw ServiceControlError.busy }
+    busy = true
+    defer { busy = false }
+    let network = network
+    guard Self.addresses(in: await network.snapshot()).contains(address) else { throw ServiceControlError.unknownDevice }
+    guard network.servesSettings else { throw ServiceControlError.settingsUnavailable }
+    if case let .unavailable(cause) = connection { throw ServiceControlError.modemUnavailable(cause) }
+    let listing: DeviceSettingsListing
+    var answered = false
+    do {
+      let reading = try await network.readSettings(of: address)
+      answered = reading.deviceAnswered
+      listing = DeviceSettingsListing(address: address, productName: reading.productName, entries: reading.entries)
+    } catch let DeviceSettingError.settingsAbsent(product) {
+      // The catalog knows the product and describes no setting for it, which is an answer.
+      listing = DeviceSettingsListing(address: address, productName: product, entries: [])
+    } catch {
+      throw Self.refusal(of: error)
+    }
+    // A device that answered nothing says nothing about the link, so it is neither marked nor saved. Any reply proves
+    // it, even one the catalog gives no text for.
+    if answered {
+      lastExchange = now()
+      _ = await persist()
+    }
+    return listing
+  }
+
+  public func writeDeviceSetting(_ request: DeviceSettingRequest) async throws -> DeviceSettingReceipt {
+    guard !busy else { throw ServiceControlError.busy }
+    busy = true
+    defer { busy = false }
+    let network = network
+    guard Self.addresses(in: await network.snapshot()).contains(request.address) else { throw ServiceControlError.unknownDevice }
+    guard network.servesSettings else { throw ServiceControlError.settingsUnavailable }
+    if case let .unavailable(cause) = connection { throw ServiceControlError.modemUnavailable(cause) }
+    // The catalog's own key, so what is sent, answered, remembered and published never carries the caller's spelling.
+    guard let registered = await network.registeredDevice(request.address) else { throw ServiceControlError.notIdentified }
+    guard
+      let catalog = await network.catalog(),
+      let commands = catalog.commandSet(category: registered.identity.category, subcategory: registered.identity.subcategory, firmwareVersion: registered.identity.firmwareVersion),
+      let item = commands.settingItems.first(where: { $0.name.rawValue == request.key })
+    else { throw ServiceControlError.unknownSetting }
+    let key = item.name.rawValue
+    // The listing's own word on whether the setting can be written, judged before the value, so the refusal matches what
+    // the listing says.
+    let listed = DeviceSettingsReading(productName: nil, commandSet: commands, items: [item], operatingFlags: [:], values: [:], buttons: [0x01])
+    guard listed.entries.first?.setting.isWritable == true else { throw ServiceControlError.settingNotWritable }
+    let outcome: DeviceSettingReceipt.Outcome
+    let before: String?
+    let requested: String
+    let reported: String?
+    var others: [DeviceSettingReceipt.AlsoChanged] = []
+    let sending = SendMark()
+    do {
+      let change = try await network.writeSetting(of: request.address, key: key, to: request.value, button: request.button, beforeSending: { await sending.mark() })
+      outcome = change.isConfirmed ? .applied : .appliedUnverified
+      before = change.before; requested = change.requested; reported = change.after
+      others = change.changedSettings.map { DeviceSettingReceipt.AlsoChanged(key: $0.setting.key, label: $0.setting.label, button: $0.button, before: $0.before, after: $0.after) }
+    } catch let DeviceSettingError.notChanged(_, asked, found) {
+      // The device answered, with another value: that is the result, not a failure to report.
+      outcome = .notChanged; before = nil; requested = asked; reported = found
+    } catch {
+      if await sending.isMarked, Self.mayHaveReachedTheDevice(error) {
+        // The write may have gone out and nothing says what came of it: say so, so a client reads the setting again.
+        // The device answered nothing, so the exchange is not marked and nothing is saved.
+        publish(.settingChanged(SettingChanged(device: request.address, key: key, button: request.button, source: .api, outcome: .unknown, firedAt: now())))
+      }
+      throw Self.refusal(of: error)
+    }
+    lastExchange = now()
+    let saved = await persist()
+    let receipt = DeviceSettingReceipt(address: request.address, key: key, button: request.button, outcome: outcome, before: before, requested: requested, reported: reported, alsoChanged: others, persistence: saved)
+    // No suspension between publishing and releasing admission in defer, as for a device command.
+    publish(.settingChanged(SettingChanged(device: request.address, key: key, button: request.button, source: .api, outcome: SettingChanged.Outcome(outcome), firedAt: now())))
+    return receipt
+  }
+
+  /// Whether a failure after the write was attempted leaves it unknown that it went out: not the modem's or the device's
+  /// own refusal, which changed nothing. A failure before the write was attempted is never asked.
+  private static func mayHaveReachedTheDevice(_ error: any Error) -> Bool {
+    // A refusal of the send path is local: nothing left.
+    if error is ServiceControlError || error is DeviceControlError || error is DeviceSettingError || error is SendRefusal { return false }
+    if case ModemError.rejected = error { return false }
+    if case ModemError.deviceRejected = error { return false }
+    return true
+  }
+
+  /// What the service throws for an error the settings code threw: a refusal the catalog or the value caused becomes the
+  /// service's own, and anything else, such as the modem's error, passes through.
+  private static func refusal(of error: any Error) -> any Error {
+    if let error = error as? DeviceSettingError, let refusal = error.serviceError { return refusal }
+    if case DeviceControlError.noSuchGroup = error { return ServiceControlError.settingValueRefused }
+    return error
   }
 
   /// Saves a snapshot through the same admission gate as operations. Storage failure is data.
@@ -335,7 +811,7 @@ public actor InsteonService: InsteonServiceAPI {
     try await schedulerInstance().schedules()
   }
 
-  /// Validates a schedule against the cached devices and the home's place, stores it, and works out its next
+  /// Validates a schedule against the cached devices and the network's place, stores it, and works out its next
   /// run, so it takes effect without a restart. A schedule with the identifier of an existing one replaces it
   /// and keeps nothing of its last run.
   ///
@@ -392,7 +868,7 @@ public actor InsteonService: InsteonServiceAPI {
     case .connected: readiness = .ready
     case .unavailable: readiness = hasConnected ? .degraded : .starting
     }
-    return ServiceHealth(readiness: readiness, modem: connection, lastHardwareExchange: lastExchange, lastPoll: lastPoll, deviceInformationUpdated: informationUpdated, persistence: persistenceOutcome, checkedAt: now(), notes: await healthNotes())
+    return ServiceHealth(readiness: readiness, modem: connection, lastHardwareExchange: lastExchange, lastPoll: lastPoll, deviceInformationUpdated: informationUpdated, persistence: persistenceOutcome, checkedAt: now(), notes: await healthNotes(), tuning: tuning.entries(sources: tuningSources))
   }
 
   /// Subscribes to typed events. Each subscription is iterated by one caller task. A subscriber
@@ -589,4 +1065,10 @@ public actor InsteonService: InsteonServiceAPI {
     let linked = snapshot.modemDatabase?.filter { $0.flags.contains(.inUse) }.map { $0.address } ?? []
     return Set(snapshot.registry.identities.keys).union(snapshot.devices.keys).union(linked).sorted { $0.description < $1.description }
   }
+}
+
+/// Whether the message that writes a setting was about to be sent, so a failure before it is a plain failure.
+private actor SendMark {
+  private(set) var isMarked = false
+  func mark() { isMarked = true }
 }

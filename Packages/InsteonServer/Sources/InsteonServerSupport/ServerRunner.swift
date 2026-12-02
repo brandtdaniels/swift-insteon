@@ -28,13 +28,38 @@ public enum ServerRunner {
                    made at a device is seen at the next poll.
   --advertise-url URL  Where clients reach this server, such as http://insteon.local:8080,
                    for the pairing document (default: http://LISTEN:PORT).
-  --home-name NAME  The home's name in a pairing document (default: Home).
+  --network-name NAME  The network's name in a pairing document (default: Network).
   --latitude DEGREES, --longitude DEGREES  The home's place, given together, for schedules at
                    sunrise or sunset. The server remembers it with its schedules.
   --time-zone NAME  The home's IANA time zone, such as America/Los_Angeles, which a clock time
                    in a schedule follows through daylight saving changes (default: the one
                    the server remembers, else this computer's).
+  --log-level LEVEL  How much the server logs, one of
+                   trace, debug, info, notice, warning, error, critical (default: info).
+                   Without the option, INSTEON_LOG_LEVEL in the process's environment is
+                   used; the option wins. The environment file does not set it. A bad
+                   value of either is refused. Debug lines carry no device addresses.
+  --trace-addresses  At --log-level trace, show Insteon addresses in the wire trace as they
+                   are instead of as short tags such as @A1. Or set INSTEON_TRACE_ADDRESSES=1;
+                   the option wins. An address is sensitive: don't paste an unmasked trace.
+                   The trace never holds the Hub's user name or password.
   --help           Show this help without connecting.
+
+  Advanced settings. Each has an environment variable, read from
+  the environment file or the process's environment (the process's wins); the flag wins over both.
+  --scene-echo-wait-ms MS  How long a scene run waits for the modem to accept the group
+                   command (default: 5000; 1 through 60000). INSTEON_SCENE_ECHO_WAIT_MS.
+  --scene-cleanup-quiet-ms MS  How long a scene run waits for more cleanup traffic before it
+                   gives up on the modem's report (default: 15000; from 2150, the first
+                   cleanup's time in the Insteon Developer's Guide, up to the cap).
+                   INSTEON_SCENE_CLEANUP_QUIET_MS. Without it, a shorter cap shortens it to the cap.
+  --scene-cleanup-cap-ms MS  The longest a scene run waits for the report however much
+                   traffic comes (default: 60000; from 2150 up to 300000). INSTEON_SCENE_CLEANUP_CAP_MS.
+  --hub-poll-interval-ms MS  How often a Hub's buffer is read while the service waits for a
+                   reply (default: 500; 50 through 5000). INSTEON_HUB_POLL_INTERVAL_MS. A
+                   shorter interval sees a reply sooner and sends more requests to the Hub.
+  The defaults for these are unverified. GET /api/v1/health lists every value in use and
+  whether it is the default, a flag or an environment variable.
 
   Settings are read from the same protected per-user environment file as insteon.
   A Hub uses INSTEON_HUB_HOST, INSTEON_HUB_PORT, INSTEON_HUB_USERNAME and
@@ -70,20 +95,25 @@ public enum ServerRunner {
   ) async throws -> Void
 
   /// Opens the Hub or serial port the endpoint names.
-  public static let openModem: ModemOpener = { endpoint, catalog, snapshot, onPollSucceeded, body in
+  public static let openModem: ModemOpener = opener(tracer: nil, hubPollInterval: HubConnection.defaultPollInterval)
+
+  /// An opener of the Hub or serial port the endpoint names, which traces its wire traffic to `tracer`.
+  static func opener(tracer: (any WireTrace)?, hubPollInterval: Duration) -> ModemOpener {
+    { endpoint, catalog, snapshot, onPollSucceeded, body in
     switch endpoint {
     case let .hub(location, credentials):
-      try await ModemSession.withHub(host: location.host, port: location.port, user: credentials.user, password: credentials.password, catalog: catalog, onPollSucceeded: onPollSucceeded) { session in
+      try await ModemSession.withHub(host: location.host, port: location.port, user: credentials.user, password: credentials.password, catalog: catalog, onPollSucceeded: onPollSucceeded, tracer: tracer, pollInterval: hubPollInterval) { session in
         try await body(session.network(catalog: catalog, snapshot: snapshot, hub: session.hub))
       }
     case let .serial(path):
       #if os(macOS) || os(Linux)
-      try await ModemSession.withSerialPort(path: path, catalog: catalog) { session in
+      try await ModemSession.withSerialPort(path: path, catalog: catalog, tracer: tracer) { session in
         try await body(session.network(catalog: catalog, snapshot: snapshot, hub: session.hub))
       }
       #else
       throw ConfigurationError.serialUnavailable
       #endif
+    }
     }
   }
 
@@ -101,7 +131,7 @@ public enum ServerRunner {
   ///   - logger: Receives progress notes, warnings and one record per HTTP request.
   ///   - openModem: Opens the modem. Defaults to ``openModem``.
   /// - Throws: A ``ServerFailure`` source error: describe it with ``ServerFailure/init(_:)``.
-  public static func run(arguments: [String], environment: [String: String], logger: Logger = Logger(label: "insteon-server"), openModem: @escaping ModemOpener = ServerRunner.openModem) async throws {
+  public static func run(arguments: [String], environment: [String: String], logger: Logger = Logger(label: "insteon-server"), openModem: ModemOpener? = nil) async throws {
     try await run(arguments: arguments, environment: environment, logger: logger, openModem: openModem, timing: Timing(), hubPro: .live)
   }
 
@@ -157,9 +187,22 @@ public enum ServerRunner {
     }
   }
 
-  static func run(arguments: [String], environment: [String: String], logger: Logger, openModem: @escaping ModemOpener, timing: Timing, hubPro: HubProAccess) async throws {
-    let options = try ServerOptions(arguments: arguments, environment: environment)
-    let environment = try EnvironmentFile.load(explicitPath: options.envFilePath, environment: environment, warn: { logger.warning("\($0)") })
+  /// The options, read twice: once from the process's environment to find `--env-file`, then
+  /// again from the process's environment with the file's variables added, so a setting such as
+  /// the scene waits can come from the file too. The log level is the exception: logging starts
+  /// before the file is read, so it comes from the process's environment alone.
+  ///
+  /// - Returns: The options, and the environment with the file's variables added.
+  static func resolvedOptions(arguments: [String], environment: [String: String], warn: (String) -> Void) throws -> (options: ServerOptions, environment: [String: String]) {
+    let first = try ServerOptions(arguments: arguments, environment: environment)
+    let merged = try EnvironmentFile.load(explicitPath: first.envFilePath, environment: environment, warn: warn)
+    return (try ServerOptions(arguments: arguments, environment: merged), merged)
+  }
+
+  static func run(arguments: [String], environment: [String: String], logger: Logger, openModem: ModemOpener?, timing: Timing, hubPro: HubProAccess) async throws {
+    let (options, environment) = try resolvedOptions(arguments: arguments, environment: environment, warn: { logger.warning("\($0)") })
+    // Only a run at the trace level traces, so every other run does no work for it.
+    let openModem = openModem ?? opener(tracer: ServerLogging.wireTrace(level: options.logLevel, logger: logger, maskAddresses: !options.traceAddresses), hubPollInterval: options.tuning.hub.pollInterval)
     let target = try ModemTarget.resolve(hub: options.hub, serialPath: options.serialPath, environment: environment)
     guard let password = environment["INSTEON_GATEWAY_PASSWORD"] else { throw ServerRunError.missingPassword }
     // Validate server authentication before opening any hardware connection.
@@ -228,9 +271,9 @@ public enum ServerRunner {
     )
   }
 
-  /// The pairing document's home name and its local network route: the advertised address, or the one the server listens on.
+  /// The pairing document's network name and its local network route: the advertised address, or the one the server listens on.
   static func pairingConfiguration(for options: ServerOptions) -> PairingConfiguration {
-    PairingConfiguration(homeName: options.homeName, routes: [PairingRoute(kind: "lan", url: options.advertiseURL ?? "http://" + options.listen + ":" + String(options.port))])
+    PairingConfiguration(networkName: options.networkName, routes: [PairingRoute(kind: "lan", url: options.advertiseURL ?? "http://" + options.listen + ":" + String(options.port))])
   }
 
   /// Serves HTTP while the service keeps its modem connected. The listener opens first and serves
@@ -251,7 +294,7 @@ public enum ServerRunner {
     logger: Logger,
     timing: Timing
   ) async throws {
-    let service = InsteonService(network: network, opener: opener, persistence: persistence, snapshotSavedAt: snapshotSavedAt, reconnect: timing.reconnect, clock: timing.clock, now: timing.now, jitter: timing.jitter, throughHub: hub != nil, notificationRules: notificationRules, scheduling: scheduling)
+    let service = InsteonService(network: network, opener: opener, persistence: persistence, snapshotSavedAt: snapshotSavedAt, reconnect: timing.reconnect, clock: timing.clock, now: timing.now, jitter: timing.jitter, throughHub: hub != nil, notificationRules: notificationRules, scheduling: scheduling, tuning: options.tuning, tuningSources: options.tuningSources)
     let router = makeInsteonRouter(service: service, authentication: authentication, clients: clients, pairing: pairing, routes: routes, logger: logger, now: timing.now)
     let app = Application(
       responder: router.buildResponder(),

@@ -28,6 +28,28 @@ import InsteonProtocol
 /// ```
 public enum InsteonErrorDescription {
 
+  /// Why an operation stopped or a read failed, in one fixed phrase for each kind of error and never the error's own text,
+  /// which can carry a device's address or a Hub's host. It is safe to hand to a client of a service.
+  ///
+  /// - Parameter error: The error.
+  /// - Returns: The phrase, such as `the connection to the modem closed`.
+  public static func scrubbedReason(for error: any Error) -> String {
+
+    switch error as? ModemError {
+    case .deviceTimedOut?, .timedOut?:
+      "a device or the modem did not answer"
+    case .connectionClosed?:
+      "the connection to the modem closed"
+    case .deviceRejected?:
+      "a device rejected a request"
+    case .rejected?:
+      "the modem refused a request"
+    case nil:
+      error is CancellationError ? "the request was canceled" : "an error that has no description here"
+    }
+
+  }
+
   /// A one-line description of an error from the libraries, or `nil` for any other error,
   /// such as `CancellationError` or a front end's own.
   ///
@@ -61,6 +83,12 @@ public enum InsteonErrorDescription {
     case let error as DatabaseLinkRefusal:
       return error.description
     case let error as RelayStateLinkingError:
+      return error.description
+    case let error as SceneMembershipRefusal:
+      return error.description
+    case let error as SceneMembershipSlotChanged:
+      return error.description
+    case let error as SceneMembershipInterrupted:
       return error.description
     case let error as DatabaseLinkInterrupted:
       let cause: String = error.cause is CancellationError ? "it was canceled." : (message(for: error.cause) ?? error.cause.localizedDescription)

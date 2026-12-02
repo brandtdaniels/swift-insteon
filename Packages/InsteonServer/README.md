@@ -5,12 +5,12 @@ The service, HTML pages and request handling are implemented in Swift. A small, 
 browser helper submits controls in the background and replaces the affected device card.
 There are no required Insteon subscriptions or public cloud relays.
 
-A remote client connects through a user-supplied VPN to the home computer running the service.
+A remote client connects through a user-supplied VPN to the computer on your network that runs the service.
 Only the service connects to the Hub or serial modem. The Hub doesn't need to be routed to
 remote clients. The server's dependencies are declared in this directory's `Package.swift`,
 outside the root libraries' and existing CLI's dependency graph.
 
-## Run on a home computer
+## Run on a computer on your network
 
 Swift 6.3 or later is required. From the repository root:
 
@@ -68,7 +68,7 @@ swift run --package-path Packages/InsteonServer insteon-server --listen 100.100.
 
 Connect the client to the same private VPN, then open `http://100.100.20.30:8080/`. The server
 port is independent of the Hub's port. Do not advertise a route to the Hub, forward either
-port through the router, or publish a public tunnel. Keep the home computer awake and the
+port through the router, or publish a public tunnel. Keep that computer awake and the
 service running. A private listener doesn't itself encrypt HTTP: use the encrypted VPN
 path. Wildcard addresses, host names and public listener addresses are refused.
 
@@ -124,7 +124,7 @@ sudo tailscale serve --bg http://127.0.0.1:8080
 Follow the HTTPS setup prompt if needed. Use the printed `https://…ts.net` address in the
 browser and as the website in your password manager. Authenticate with the same service user
 and password. The HTTPS address is restricted to the private VPN; the Swift service and Hub
-are contacted locally. Keep the home computer awake and the service running. See the
+are contacted locally. Keep that computer awake and the service running. See the
 [HTTPS proxy reference](https://tailscale.com/kb/1312/serve) for installation-specific details.
 
 A direct HTTP connection over the encrypted VPN protects traffic on that VPN path. HTTPS
@@ -144,6 +144,8 @@ scope, command all devices known by this service. Per-device permissions aren't 
 | GET | `/api/v1/devices` | `{ "version": 1, "devices": [...], "stale": false, "cause": null }`; doesn't poll hardware. `stale` is `true`, with the `cause`, while the Hub or modem is away |
 | GET | `/api/v1/health` | Readiness, modem state, ages; sends nothing to hardware (see Staying up) |
 | POST | `/api/v1/devices/1A.2B.3C/commands` | Identify, read status, On or Off for a known device's main group |
+| GET | `/api/v1/devices/1A.2B.3C/settings` | The settings the catalog lists for a device, with the values the device reports (`control`; see Device settings) |
+| PUT | `/api/v1/devices/1A.2B.3C/settings/{key}` | Change one setting and read it back (`admin`; see Device settings) |
 | GET | `/api/v1/events` | Server-sent JSON events, numbered; resumes from `Last-Event-ID` (see Event ids and resuming) |
 | GET | `/api/v1/openapi.json` | The OpenAPI 3.1 description of every route below, generated from the server's route table |
 | GET, POST | `/api/v1/clients` | List the clients, or create one and its pairing document (`admin`) |
@@ -158,6 +160,13 @@ scope, command all devices known by this service. Per-device permissions aren't 
 | GET | `/api/v1/routes` | List the routes transport plugins registered (`read`; see Writing a plugin) |
 | PUT, DELETE | `/api/v1/routes/{kind}` | Register or remove a transport's route (`admin`) |
 | GET | `/api/v1/backup` | A backup of the cached network, the format `insteon backup` writes (`admin`; see Backups) |
+| GET | `/api/v1/scenes` | The scenes of the network from the cached ALL-Link databases (`read`; see Scenes) |
+| POST | `/api/v1/scenes/{number}/commands` | Turn a scene the modem controls on or off (`control`; see Scenes) |
+| POST | `/api/v1/scenes/{number}/plans` | Plan adding and removing a scene's members from the cache; writes and sends nothing (`admin`; see Scenes) |
+| POST | `/api/v1/scenes/{number}/plans/{id}/apply` | Write a plan's ALL-Link records, with consent that names the plan (`admin`; see Scenes) |
+| POST | `/api/v1/links/plans` | Plan adding a device to the network or removing it from the cache; writes and sends nothing (`admin`; see Linking) |
+| POST | `/api/v1/links/plans/{id}/apply` | Write a link plan's ALL-Link records, with consent that names the plan (`admin`; see Linking) |
+| POST | `/api/v1/scenes/refresh` | Read the ALL-Link databases from the hardware, then list the scenes (`control`; see Scenes) |
 | GET | `/devices/1A.2B.3C` | Authenticated card fragment from cached state; no hardware polling |
 
 JSON commands need `Content-Type: application/json` and `X-Insteon-Request: 1`. Example body:
@@ -248,7 +257,7 @@ service. A QR code, a link or a file can carry it, and a client reads it the sam
 {
   "version": 1,
   "serviceId": "3f2a0c5d9e8b4a71b6d0c2e4f8a91357",
-  "name": "Home",
+  "name": "Network",
   "credential": "<the client's token, shown once>",
   "scope": "control",
   "api": "/api/v1",
@@ -261,7 +270,7 @@ service. A QR code, a link or a file can carry it, and a client reads it the sam
 A client tries `routes` in order and uses the first that answers `GET /api/v1/health` with the
 credential. It skips a route `kind` it doesn't know and ignores fields it doesn't know, so a
 transport or a field can be added inside version 1. `serviceId` is chosen once and stays with the
-service, so a client can tell two homes apart. The `lan` route is `http://LISTEN:PORT` from
+service, so a client can tell two networks apart. The `lan` route is `http://LISTEN:PORT` from
 `--listen` and `--port`, or `--advertise-url` when the address a client uses differs, such as a
 name the router resolves. The service never binds a public address, so a route that crosses the
 internet is a `kind` that a separate transport process supplies: it registers the route with the
@@ -454,7 +463,7 @@ page does. Changing a field's meaning, the content-free default or the event id 
 
 ## Schedules and timers
 
-The service runs schedules and timers itself, with no cloud, so a home keeps its routines when the internet is
+The service runs schedules and timers itself, with no cloud, so a network keeps its routines when the internet is
 down and after a Hub is replaced. A schedule sends a device command at a time on chosen days; a timer sends one
 after a delay. An action is one of the service's own commands, turn a device's main group on (at a percentage for
 a device that dims) or off, sent the way a client's command is. Reading needs the `read` scope and changing needs `admin`.
@@ -481,7 +490,7 @@ a location, and a clock time needs a time zone the host has. The service keeps a
 
 ### Time zone and location
 
-`--time-zone NAME` (an IANA name such as `America/Los_Angeles`) and `--latitude` and `--longitude` say where the home is.
+`--time-zone NAME` (an IANA name such as `America/Los_Angeles`) and `--latitude` and `--longitude` say where the network's devices are.
 The server remembers what it was started with in the schedules file, so a later start without them keeps them, and a
 start with a new time zone recomputes every schedule from its wall-clock time. Without a time zone the computer's is used.
 Without a location, sunrise and sunset schedules are refused with `locationNotConfigured`. A time zone the host's
@@ -490,7 +499,7 @@ time zone database doesn't have is not guessed at: clock times are refused with 
 
 ### Daylight saving time
 
-A clock time is wall-clock time in the home's time zone, converted each day with the host's time zone database, so a
+A clock time is wall-clock time in the network's time zone, converted each day with the host's time zone database, so a
 schedule follows daylight saving changes with no edit:
 
 - A time that doesn't exist on the night the clocks spring forward (02:30 when 02:00 becomes 03:00) runs once, when the
@@ -696,8 +705,208 @@ existing response. A client or plugin written against an earlier `/api/v1` keeps
 `GET /api/v1/backup` (`admin`) answers with the same document format `insteon backup` writes, as JSON with a `checksum`: the modem's address and ALL-Link database, each device's ALL-Link database, name and identity, the notification rules, the routes and the schedules (each without the time it runs next). Timers are left out, because a timer is a countdown and not configuration. It answers from the cache and sends nothing to the Hub or modem, so a device the service holds no ALL-Link database copy for is listed with the reason `notCached`; run `insteon backup` for a backup that reads each device. The document holds no gateway password, client token or Hub address. A rules, routes or schedules file that can't be read fails the request with `notificationRulesNotSaved`, `routeRegistrationsNotSaved` or `schedulesNotSaved`, rather than leaving it out.
 
 ```sh
-curl -s -H "Authorization: Bearer $(cat admin.token)" $BASE/api/v1/backup > home.json
-insteon backup --check home.json
+curl -s -H "Authorization: Bearer $(cat admin.token)" $BASE/api/v1/backup > network.json
+insteon backup --check network.json
+```
+
+## Scenes
+
+`GET /api/v1/scenes` (`read`) lists the scenes of the network: each group the modem controls (`writable`) and each group a device controls (read only, because the modem can't run or change it), with the devices that respond to it and the three link data bytes each holds. It answers from the ALL-Link databases the service has cached and sends nothing to the Hub or modem. `whole` is false, and the reason is listed, while a device's database is not held (`unreadable`, each entry an `address` and the `reason` it is not held), a record names a device with no database (`unlisted`), the modem's database is not held (`modemUnread`) or a record has no other half (`halfLinks` of a scene, `looseHalfLinks`). A listing that is not whole is never shown as complete.
+
+Each member also carries what its three data bytes mean, as the Insteon device catalog gives them for the identity the service has recorded for that device: `bytes` lists each byte's `name`, `label`, `value`, the `valueName` where the catalog names the value, and `verification`, how sure the catalog is (`observed`, `documented`, `inferred` or `conflicting`). A member the catalog doesn't describe has `described: false` and no `bytes`; its raw `data` is always there. `undescribedMembers` lists the devices with at least one such member. `described: false` also holds while a device's identity has not been read yet or no catalog is loaded, so it can change once the service identifies the device.
+
+```sh
+curl -s -H "Authorization: Bearer $(cat read.token)" $BASE/api/v1/scenes
+```
+
+`POST /api/v1/scenes/refresh` (`control`, with `X-Insteon-Request: 1` and no body) reads the ALL-Link database of the modem and of each device from the hardware, one request at a time, and answers with the same JSON as `GET /api/v1/scenes` lists after the read. It only reads: nothing is written to the modem or to a device. A device that does not answer is listed under `unreadable`, and the refresh still succeeds with `whole: false`. The `reason` is `noAnswer` (it timed out), `modemStoppedEchoing` or `hubStoppedAnswering` (the modem did not confirm sending the request, or the Hub stopped answering), `rejectedModem` (the device turned the modem away, as an i2CS device does until it is linked to it), `damagedRecords` (the checksums failed on both reads), `failed` (another error), or `notCached` (no refresh has tried it since the service started). The reasons are kept in memory until the next refresh and are not saved, so a restart reports `notCached` until a refresh runs. The service logs one warning for each device a refresh left unread, with its address and reason. A device is asked once, and one that does not answer costs the modem's own time out (about 25 seconds on a Hub 2), so a refresh with several silent devices takes that long for each; cancel the request to stop it between devices. A device whose copy still matches the delta it reports is not read again. The read holds the service's one admission gate for as long as it lasts, so another operation, or a second refresh, is refused as `busy` and nothing is queued. While the modem is not connected it answers `modemUnavailable` before sending anything. A Hub Pro does not give out its ALL-Link databases, so it answers `databasesUnavailable` (422). A refresh that fails midway is safe to repeat (`sent: false`).
+
+```sh
+curl -s -X POST -H "Authorization: Bearer $(cat control.token)" -H "X-Insteon-Request: 1" $BASE/api/v1/scenes/refresh
+```
+
+`POST /api/v1/scenes/{number}/commands` (`control`, with `X-Insteon-Request: 1` and `Content-Type: application/json`) runs a scene the modem controls. The body is `{"action": "on"}` or `{"action": "off"}` and nothing else: a level is refused as `invalidCommand`, because each member recalls the on-level its own link data holds. The service sends the scene's ALL-Link group one Light On at full level or one Light Off through the modem and waits for the modem's ALL-Link cleanups. It sends nothing to a device and does not read the members afterward, so `GET /api/v1/devices` keeps the levels it held until a device is read or reports.
+
+The answer is a receipt: `scene`, `action`, `outcome` (`acknowledged`, meaning the modem acknowledged sending the group command), `acknowledged` and `unacknowledged` (the members that did and did not acknowledge their cleanup; one that did not may still have acted), `isComplete` (the modem's report that it reached every member), `responderCount` and `persistence`. A modem that passes no per-member acknowledgment up, as a Hub 2 does not, leaves `acknowledged` empty and carries its report in `isComplete`. An empty `acknowledged` never means that no member acted. The command counts as sent once the modem echoes it (the echo wait, 5 seconds). After that the service waits for the modem's cleanup report while cleanup traffic keeps arriving (a member's acknowledgment or NAK, or a failure report), gives up after a quiet period of 15 seconds with none, and never waits longer than 60 seconds in all (unverified, from bench runs on a Hub 2; see Advanced settings). A member that does not answer makes the modem retry its cleanup before it reports, so the wait is not sized from the member count. If the report does not come, the answer is still 200 with `outcome` `acknowledged` and `isComplete` false: the cleanups' end is unknown, and the members may have acted. `responderCount` is how many controller records the modem holds for the group, a member that can't be read or doesn't answer included, so it says how many were expected. When the run ends in `outcomeUnknown`, the `scene` event's receipt has no result to count the modem's records from, so its `responderCount` falls back to the members in the listing, each device once, which leaves out a member that could not be read. Only a command the modem never echoed is `outcomeUnknown`. Each run logs at debug level how long it took and, when the modem reported them, how long after it accepted the command the cleanup status report and the first cleanup failure report came (`statusReportSeconds`, `failureReportSeconds`, `none` when absent).
+
+A number that is not a group from 1 through 254 is `invalidScene` (400). A number the service has not read, or a group a device controls, is `unknownScene` (404); a scene with no members is `sceneEmpty` (422). Nothing is sent for either. While the modem is not connected it answers `modemUnavailable` before sending anything, and while another operation holds the service's gate it answers `busy`. If the modem refuses the command it answers `modemRejected` (`sent: false`); if the modem never echoes the command, it answers `outcomeUnknown` with `sent: true`. The service never sends a scene command twice by itself. With an `Idempotency-Key` header a repeat of the same run returns the recorded answer with `Idempotent-Replay: true` and sends nothing; a refusal that sent nothing is not recorded. A scene number is a canonical decimal, such as `3`: `005` and `+5` are `invalidScene`. Each run that completes publishes a numbered `scene` event on `/api/v1/events` with `scene`, `name` (null while a scene has no name), `source` (`api`), `action`, `acknowledged`, `unacknowledged`, `isComplete` and `firedAt`. A run that ends in `outcomeUnknown` also publishes a `scene` event, with `isComplete` false and empty `acknowledged` and `unacknowledged`, so a client reads the members again. A run refused before anything is sent publishes nothing. A scene run by a member's button or by the command line is not reported, because the modem does not report its own group sends.
+
+```sh
+curl -s -X POST -H "Authorization: Bearer $(cat control.token)" -H "X-Insteon-Request: 1" -H "Content-Type: application/json" -d '{"action":"off"}' $BASE/api/v1/scenes/3/commands
+```
+
+### Planning a scene's members
+
+`POST /api/v1/scenes/{number}/plans` (`admin`, with `X-Insteon-Request: 1` and `Content-Type: application/json`) answers what adding and removing members of a scene would write. It writes nothing and sends nothing: the service plans from the ALL-Link databases it has cached and the Insteon device catalog, so it never takes the admission gate and works while the modem is away. Applying a plan is the next route, and it needs consent that names the plan: the `admin` scope never stands for it.
+
+The body is `{"add": [{"device": "1A.2B.3C", "onLevel": 255, "rampRate": 31}], "remove": ["4D.5E.6F"]}`. A removal is an address, for all of the device's records of the scene, or `{"device": "4D.5E.6F", "group": 2}` for one group of it, such as one button of a keypad; the modem's record of the device goes when no group of it stays in the scene. Either list can be left out, at least one device is needed, and each list takes at most 32. A device named twice for the same group, or in both lists, is refused in the plan as `duplicateEntry` or `addedAndRemoved`, and a keypad's groups can each be named once. `onLevel` and `rampRate` are bytes from 0 through 255 and can be left out: the record then holds full on (255) and 0.5 s (28). `group` (1 through 255) is the device's own group that answers the scene, such as one button of a keypad; left out, it is the device's main group, and a group the catalog doesn't give the device is refused as `unknownGroup`. Unknown fields are refused as `invalidMembership` (400), and an address that is not an Insteon address is `invalidAddress`. The scene is a group from 1 through 254 (`invalidScene`, 400, for any other number). A Hub Pro gives out no ALL-Link databases, so a plan on one is `databasesUnavailable` (422). A number no controller uses is a scene to create, so its first member can be planned; a group a device controls is `unknownScene` (404).
+
+The answer is a plan:
+
+- `planId` is a SHA-256 over the scene, the steps and the records they were made from, the same as the consent's `readFingerprint`, so plans made from different cached databases never share an id. `expiresAt` is five minutes after the plan was made, on the service's clock. The service keeps a plan that can be applied in memory by its `planId` until then, and a restart forgets it.
+- `steps` lists each write in the order it would be made: `order`, `kind`, `target` (`modem` or the device's address), `effect` (`write` or `delete`), and the `record` with its `role`, `group`, `address`, the three `data` bytes and the `memoryAddress` in a device's database (null for the modem's). For a member's responder record, `data` is the on-level, the ramp rate and the member's own group, as the catalog gives them for the device's group. An addition is the member's record, then the modem's, and a removal is the modem's record, then the member's, so an i2CS device keeps its record of the modem until its last write. A device's responder record also carries `dataFields`: what the catalog says each data byte is (`position`, `name`, `label`, `value`, `valueName`, `perGroup`), so a client names what it writes without knowing the record's layout. It is empty when the catalog doesn't describe the bytes, and for the modem's records. A device with no free slot gets `markEndOfDatabase` first, which moves the end of its database down one slot.
+- `devices` says for each device named whether it takes a remote write (`acceptsRemoteWrite`), with its `engine` and `product`. An i1 device doesn't, an i2 device does only when the catalog confirms it runs i2, and an i2CS device rejects a modem it isn't linked to, which the plan reads from its cached database holding no record of the modem. A step's `risks` name what else can go wrong: `movesEndOfDatabase`, and `rejectsModemOnceUnlinked` for the write that removes an i2CS device's last record of the modem, which can't be read back.
+- `warnings` and `refusals` are lists of `{code, device, detail}`. A device that is a member with the same record gets no step and the warning `alreadyMember`; one that isn't a member of a scene it is removed from gets `notAMember`; one with only half of its link in place gets the missing half and `halfLinkCompleted`. A device whose catalog entry says nothing about one of the three data bytes of its responder record gets 0x00 for it and the warning `unverifiedLinkData`, naming the byte: what the device keeps there is unverified. A refusal means the plan can't be applied as it is: `databaseNotCached` (the service holds no copy, so refresh the scenes; a null `device` is the modem's), `unknownGroup`, `duplicateEntry`, `addedAndRemoved`, `notIdentified`, `notInCatalog`, `unsupportedEngine`, `rejectsModem`, `damagedRecords`, `noEndOfDatabase`, `databaseFull`, `unexpectedDatabaseLayout` (the cached records are not in descending order with the end last, so nothing is written over them), `groupCannotRespond`, `undescribedLinkData`, `unknownLinkDataByte`, `valueNotTaken`, `valueOutOfRange`, and `notYetSupported`. A member whose record would change in place (another on-level or ramp rate) is listed as an `updateDeviceRecord` step with `updateInPlace: true` and refused as `notYetSupported`, because writing over a record in use has not been tried on hardware; until it is, configuring a member is a removal and an addition.
+- `isApplicable` is true when the plan has steps and no refusal, and `consent` is then `{"writeLinkRecords": true, "readFingerprint": "sha256:..."}`, the consent that applying a database link plan takes. The fingerprint names the steps and the records they were made from. A plan that can't be applied has a null `consent`.
+
+```sh
+curl -s -X POST -H "Authorization: Bearer $(cat control.token)" -H "X-Insteon-Request: 1" -H "Content-Type: application/json" -d '{"add":[{"device":"1A.2B.3C","onLevel":255,"rampRate":31}],"remove":["4D.5E.6F"]}' $BASE/api/v1/scenes/4/plans
+```
+
+### Applying a plan
+
+`POST /api/v1/scenes/{number}/plans/{id}/apply` (`admin`, with `X-Insteon-Request: 1`, `Content-Type: application/json` and an optional `Idempotency-Key`) writes the ALL-Link records of a plan, where `{id}` is the plan's `planId`. The body is the consent the plan answered with and nothing else:
+
+```json
+{"consent": {"writeLinkRecords": true, "readFingerprint": "sha256:..."}}
+```
+
+There is no `force` field, any other field is `invalidCommand`, and a field of the wrong type (`consent` that isn't an object, `writeLinkRecords` that isn't true or false, `readFingerprint` that isn't a string) is `invalidBody` (400): a plan only adds records to a free slot or the end of a database, or clears the records of a link between a member and the modem, so it never overwrites a record in use. Consent is never implied by the `admin` scope. A body with no consent, a false or missing `writeLinkRecords`, or no fingerprint is `consentRequired` (422), and a fingerprint of another plan is `consentMismatch` (422). Neither sends anything, and neither uses up the plan.
+
+The service answers `unknownPlan` (404) for a plan it never made for that scene or has forgotten in a restart, `planExpired` (410) for one older than five minutes by its clock, and `planNotApplicable` (422) for one with a refusal or no steps, which can never be applied. A plan is used once: after any step was tried, the same plan again is `planAlreadyApplied` (409). A plan refused as stale wrote nothing and can never be applied: asking again is `planStale` again. A repeat with the same `Idempotency-Key` and consent returns the recorded answer with `Idempotent-Replay: true` and writes nothing; a refusal that wrote nothing is not recorded. A Hub Pro takes no database write: `databasesUnavailable`. While the modem is not connected it answers `modemUnavailable` before anything is sent.
+
+The service then takes its one admission gate (`busy` while another operation holds it, and nothing is queued) and reads the modem's database and the database of each device a step writes to from the hardware, never from its cache. If any differs from what the plan was made from, it writes nothing and answers `planStale` (409): refresh the scenes and plan again. Otherwise it makes each step in the plan's order through the same writes as the command line's database writer. A record in use is never overwritten. A device's record goes into a free slot or into the end's, with the end marked one slot below first, so the database always has an end. Each device write is read back from its slot, and a record that reads back differently is written once more and never a third time. The modem's records are added or deleted with Manage ALL-Link Record and read back from the modem. The steps stop after the first that fails. A request canceled before the first step writes, or a device that does not answer the read of its slot before anything was written, answers `canceled` or `deviceNotAnswering` with `sent` false and leaves the plan usable A step whose slot read fails is `notReached`, never `unanswered`, because nothing was written for it. Last, the modem's database and each device's are read again and compared with what the steps that were made should have left, and the databases it changed are read into the service's cache, so `GET /api/v1/scenes` shows the change without a refresh.
+
+The answer lists every step with its `outcome`:
+
+| Outcome | Meaning |
+| --- | --- |
+| `written` | The record read back as written. |
+| `writtenOnRetry` | It read back differently once, was written again, and then read back as written. |
+| `unverifiable` | The step removed an i2CS device's last record of the modem. The device rejects the modem from then on, so the record can't be read back. |
+| `notWritten` | It read back differently after two writes. The steps after it were not made. |
+| `rejected` | The device or the modem rejected the write each time. |
+| `unanswered` | The device or the modem did not answer, so whether it took is not known. |
+| `notReached` | An earlier step failed, so it was not made. |
+
+When every step was made and both databases read back as planned, the answer is 200 with `outcome` `applied` and `isComplete` true. When every step was made and no record differs but reading the databases again did not finish (a device did not answer the read, or the modem failed it), the answer is 200 with `outcome` `appliedUnverified`, `isComplete` false and a `message` that says to refresh the scenes and check; nothing says a record is wrong, and the answer is recorded for an `Idempotency-Key` like any apply. Otherwise, when a step failed or was not reached or a record read back differently, it is 502 with the code `outcomeUnknown` and `sent` true, and the same body: `outcome` `incomplete`, `written` and `notWritten` counts, every step's outcome, `mismatches` (each record the final read found other than expected, `target` `modem` or a device's address, with `expected` and `found`), `cacheReload` (`reloaded`, or `failed` when the service could not read the modem's database and the databases of the devices the steps touched into its cache, so the listing holds the old records until the scenes are refreshed; a device that rejects the modem once its last record of it is removed is expected to be unreadable, so it is listed in `expectedUnreadable` and does not make this `failed`), `modemChecked`, `deviceChecks` (`checked`, `rejectsModemAfterUnlinking`, `unanswered` or `notRead` for each device the plan writes; `notRead` says a read failed for a reason that is not the device's, such as the connection closing), and `interruption` (`canceled` when the request was canceled between steps, or `failed` with a description when the modem or the connection failed). The steps before the first failure stay written, and nothing is rolled back or repeated beyond the one retry, so a client plans again from a fresh read.
+
+Either answer publishes a numbered `sceneMembership` event on `/api/v1/events`, a kind of its own: a `scene` event is a run and has an `action`, and this has none. It carries `scene`, `source` (`api`), `outcome` (`applied`, `appliedUnverified` or `incomplete`, as in the answer), `stepsMade`, `stepsNotMade` and `firedAt`, so a client that sees an outcome other than `applied` reads the scenes again. A request refused before the first step publishes nothing.
+
+```sh
+curl -s -X POST -H "Authorization: Bearer $(cat admin.token)" -H "X-Insteon-Request: 1" -H "Content-Type: application/json" -H "Idempotency-Key: apply-4-1" -d '{"consent":{"writeLinkRecords":true,"readFingerprint":"sha256:..."}}' $BASE/api/v1/scenes/4/plans/sha256:.../apply
+```
+
+### Advanced settings
+
+These tune how long a scene run waits and how often a Hub is polled. The standard values are unverified, so a bench run on a Hub 2 can show whether they fit; each setting is a flag, with an environment variable of the same name in capitals with the `INSTEON_` prefix, and the flag wins over the variable, which wins over the standard value. The variable can be in the process's environment or in the environment file (the process's winning), like the Hub's settings; the log level's variable is the exception, since logging starts before the file is read. A value out of range stops the server at start with its own code and exit status 78 (`scene_echo_wait_invalid`, `scene_cleanup_quiet_invalid`, `scene_cleanup_cap_invalid`); the message names the flag and the variable, never the value.
+
+| Flag | Variable | Standard | Range | What it is |
+| --- | --- | --- | --- | --- |
+| `--scene-echo-wait-ms` | `INSTEON_SCENE_ECHO_WAIT_MS` | 5000 | 1 through 60000 | How long a run waits for the modem to accept the group command. No echo is `outcomeUnknown`. |
+| `--scene-cleanup-quiet-ms` | `INSTEON_SCENE_CLEANUP_QUIET_MS` | 15000 | 2150 up to the cap | How long a run waits for more cleanup traffic before it gives up on the report. It can't be shorter than 2150, the Insteon Developer's Guide's time for the first cleanup. When you set only a shorter cap, it is the cap, so setting just the cap works; a quiet period you set that passes the cap is refused as the quiet period. |
+| `--scene-cleanup-cap-ms` | `INSTEON_SCENE_CLEANUP_CAP_MS` | 60000 | 2150 through 300000 | The longest a run waits for the report however much traffic comes, so a run holds the admission gate for a bounded time. |
+| `--hub-poll-interval-ms` | `INSTEON_HUB_POLL_INTERVAL_MS` | 500 | 50 through 5000 | How often a Hub's buffer is read while the service waits for a reply. A shorter interval sees a reply sooner and sends more requests to the Hub. Unverified. Health lists it as `hub.pollIntervalMs`. |
+
+`GET /api/v1/health` lists every value in use as `tuning`: an array of `{name, value, unit, source}` with the unit `ms` and a source of `default`, `flag` or `environment`, for example `scenes.echoWaitMs`. A client ignores a name it doesn't know. The settings are grouped by who uses them, so other groups of settings can be added in the same way.
+
+## Linking
+
+A client with the `admin` scope can ask what adding a device to the network or removing it would write, before anything is written, and then apply the plan. Planning reads the cache and the catalog and writes and sends nothing, so it never takes the admission gate and works while the modem is away. Applying a plan writes, and needs consent that names the plan.
+
+### Planning a device's addition or removal
+
+`POST /api/v1/links/plans` (`admin`, with `X-Insteon-Request: 1` and `Content-Type: application/json`) takes `{"action": "add", "device": "1A.2B.3C", "method": "database"}` and, for a removal, an optional boolean `cascade` (below), and nothing else, at most 8 KiB. `action` is `add` or `remove`, and `device` is the device's address. `method` says how the links are made: `database` writes the ALL-Link records of the device and the modem directly, for a device that answers the modem and whose database can be read and written remotely, as `insteon link ADDRESS --database --dry-run` plans them. The SET button and linking mode are not methods of this route. Any other body is `invalidLinkRequest` (400), and an address that is not an Insteon address is `invalidAddress`. A Hub Pro gives out no ALL-Link databases, so a plan on one is `databasesUnavailable` (422).
+
+The service plans from the ALL-Link databases it has cached, which `POST /api/v1/scenes/refresh` reads, so a device that was never read is a refusal in the plan (`databaseNotCached`), not an error. The planner is the one the command line uses on databases it reads from the devices, so the steps, the records in place and the fingerprint are the ones a plan read from the devices would hold if the cache were current. Applying a plan reads both databases again and writes nothing if either changed.
+
+The answer is a plan, in the shape of a scene's:
+
+- `planId` is the plan's SHA-256 fingerprint, over the device, the modem, the direction, the steps and the records they were made from, the same as the consent's `readFingerprint`. `expiresAt` is five minutes after the plan was made, on the service's clock. The service keeps a plan that can be applied in memory by its `planId` until then, and a restart forgets it. A plan with no steps, or with a refusal, has a null `planId` and is not kept: nothing can be applied.
+- `steps` lists each write in the order it would be made: `order`, `kind`, `target` (`modem` or the device's address), `effect` (`write` or `delete`), the `record` with its `role`, `group`, `address`, the three `data` bytes and the `memoryAddress` in the device's database (null for the modem's), and `risks`. An `add` writes the records the catalog gives the device's links to a Hub that are missing and leaves the others as they are: a record in use is never written over, a device with no free slot gets `markEndOfDatabase` first (risk `movesEndOfDatabase`), and the records the catalog's links need that are already in place are listed in `linksInPlace`. A `remove` deletes every record of a link between the device and the modem, the modem's first and the device's last, so an i2CS device keeps its record of the modem until its last write. Every one of those steps carries the risk `removesLink`, and the last device step of an i2CS device also carries `rejectsModemOnceUnlinked`: the device rejects the modem from then on, so that write can't be read back. The device's records that name a device the modem does not know are listed as `orphans` and left in place.
+- `devices` says whether the device takes a remote write (`acceptsRemoteWrite`), with its `engine` and `product`. An i1 device doesn't, an i2 device does only when the catalog confirms it runs i2, and an i2CS device rejects a modem it isn't linked to, which the plan reads from its cached database holding no record of the modem.
+- `warnings` and `refusals` are lists of `{code, device, detail}`. Warnings: `alreadyLinked` and `notLinked` (no steps), `partlyLinked`, `removesEveryLink` (how many records go), `orphansLeftInPlace`, `scenesMayBeIncomplete`, `scenesMayIncludeHubLink`, and for a cascade `removesFromScenes` and `scenesLeftInPlace`. A refusal means the plan can't be applied as it is: `notIdentified` (the service holds no identity for the address), `notInCatalog`, `noCatalogLinks`, `undescribedLinkData`, `unknownLinkDataByte`, `unsupportedEngine`, `rejectsModem`, `damagedRecords`, `noEndOfDatabase`, `databaseFull`, `databaseNotCached` (a null `device` is the modem's), `unexpectedDatabaseLayout` (the cached records are not in descending order with the end last, so nothing is written over them), `wouldOverwriteRecord`, and for a removal `deviceInScenes` and `sceneRemovalRefused` (below).
+- `isApplicable` is true when the plan has steps and no refusal, and `consent` is then `{"writeLinkRecords": true, "readFingerprint": "sha256:..."}`, the consent that applying a database link plan takes. A plan that can't be applied has a null `consent`.
+
+A removal of a device the catalog doesn't describe is planned from the records alone, as `insteon unlink ADDRESS --database` does. An addition needs the device's identity and the catalog's links.
+
+#### Removing a device that is in scenes
+
+A removal writes every record of a link between the device and the modem, and a scene the modem controls is such a link: the modem's controller record for the device in the scene and the device's responder record for it. So removing a device that is a member of one of the modem's scenes takes it out of that scene. A removal that would write looks at the scenes the service knows, from the same cached databases, and the plan's `scenes` lists those the device is in, in the order of their numbers, with no address: `number` (1 through 254), `role` (`member` answers the scene, `source` starts it and other devices answer it), `controlledBy` (`modem` or `device`) and `removed` (whether the plan takes the device out of the scene). The links the catalog gives the device to a Hub (the modem's group 0, or whichever group the catalog names) are not scenes while the device is the only member of the group, and a group another device joined is a scene. Group 0, group 255 and a group the device controls that only the modem answers are not scenes. Two devices that each control a scene of the same number are two scenes in the list. A removal that writes nothing, and an addition, have no `scenes` and no guard.
+
+- **Without `cascade`** the plan is refused with `deviceInScenes`, lists the scenes, has no steps, a null `planId` and a null `consent`, and nothing can be applied. A person sees what the device is part of before it is removed, and chooses to take it out of the scenes first or to ask again with `cascade`.
+- **With `"cascade": true`** the removal is the same plan, with the same steps, fingerprint and consent, and the plan marks each scene the modem controls as `removed` and warns `removesFromScenes`. The scene planner's removal of the device from each of those scenes is made too, and every step it makes must be one of the plan's: if it refuses, or finds no record to remove, or makes a step the unlink doesn't, the whole plan is refused as `sceneRemovalRefused` and names the scene. One apply with the one consent removes the device from its scenes and then unlinks it, under every rule of applying a link plan: the hardware read, the fingerprint, the read before each slot, the three outcomes, the read back to the end, the cache reload of the device and the modem and no other, and no address in a detail.
+- **A scene another device controls** (the device answers a button of a remote, or controls a scene that other devices answer) is listed with `removed` false in both cases. The service does not change another device's records, so a cascade leaves these scenes as they are, says so in a `scenesLeftInPlace` warning and writes nothing to the other devices. A device still answers a remote's button after it is removed from the network, until it is removed from that scene at the remote.
+
+A limit: the service changes no other device's records, so a cascade never takes the device out of a scene another device controls. Those scenes stay, listed and warned, until the device is taken out of them at the controlling device.
+
+**An incomplete list.** The scene list is what the cached databases show. When any device's database, or the modem's, was not read whole, or a record has no other half, the plan warns `scenesMayBeIncomplete` (with or without `cascade`, and on a refusal too): the device may be in scenes the plan does not list, and a plan with no `scenes` is not a promise that there are none. The `device` of this warning is null and means the listing as a whole, not the modem as it does in `databaseNotCached`, which is a different finding: a plan that can't be made. A removal takes the device out of every scene it holds a record of the modem for, including scenes the plan does not list because their controllers could not be read, so a cascade under this warning removes more than `scenes` shows. Refresh the scenes (`POST /api/v1/scenes/refresh`) and plan again.
+
+**A device the catalog does not describe.** When the catalog gives no links between the device and a Hub (or the service holds no identity for it), a link can't be told from a scene, so every group 1 through 254 that the modem controls and the device is in is listed as a scene, and the plan warns `scenesMayIncludeHubLink` (the `device` is the device). Without `cascade` the removal is refused as `deviceInScenes`. With `cascade` the plan is made, takes the device out of those scenes with the records of its links, and warns `removesFromScenes` with the note that the scenes could not be checked, because the scene planner can't plan them without the catalog; `sceneRemovalRefused` is never answered for such a device. A group the catalog names for the device's own link is a scene only when another device is in it: the modem holds a record of another device in the group, or another device holds a record that names the group, whether or not its database was read.
+
+The `planId` covers the modem's records and the device's, which is what the plan writes and what applying it reads again, so a change to them that turns a link group into a scene changes the `planId`. The scenes another device controls come from that device's cached database, which neither the `planId` nor applying a plan reads again: the list of those scenes is as old as the cache, and a plan never writes another device's records.
+
+The warnings of a removal (`removesEveryLink`, `orphansLeftInPlace`, `scenesMayBeIncomplete`, `scenesMayIncludeHubLink`) are in a refusal for `deviceInScenes` or `sceneRemovalRefused` too, so a client sees what the removal would do before it asks again with `cascade`.
+
+`insteon unlink ADDRESS --database` reads the databases from the devices and does not ask about scenes: it takes a device out of the modem's scenes with the rest of its links, as it did.
+
+`cascade` true on an addition, or a value that is not a boolean (a number, a string or null), is `invalidLinkRequest`; `cascade` false on an addition is taken and changes nothing. A cascade for a device in no scene adds nothing: the plan is the one without it.
+
+```sh
+curl -s -X POST -H "Authorization: Bearer $(cat admin.token)" -H "X-Insteon-Request: 1" -H "Content-Type: application/json" -d '{"action":"add","device":"1A.2B.3C","method":"database"}' $BASE/api/v1/links/plans
+```
+
+### Applying a link plan
+
+`POST /api/v1/links/plans/{id}/apply` (`admin`, with `X-Insteon-Request: 1`, `Content-Type: application/json` and an optional `Idempotency-Key`) writes the records of a plan from `POST /api/v1/links/plans`, in the plan's order, through the same write, read-back and retry-once path as `insteon link ADDRESS --database`. The body is `{"consent": {"writeLinkRecords": true, "readFingerprint": "sha256:..."}}` and nothing else, at most 8 KiB; `readFingerprint` is the plan's `consent.readFingerprint`, which is its `planId`. There is no `force`: a plan never overwrites a record in use, and a field this route does not take is `invalidCommand`. Consent is never implied by the `admin` scope: a missing or false `writeLinkRecords`, or no fingerprint, is `consentRequired` (422), and a fingerprint of another plan is `consentMismatch` (422). Consent is judged before the plan is looked up and before the modem is considered, so a request that never agreed learns nothing about the plans the service holds or about the modem, and a fingerprint other than the plan's in the path is `consentMismatch` at once.
+
+What the service does, in order:
+
+1. **Before anything is sent.** A plan whose steps do not fit the databases they name (every step on the device must carry a memory address, every step on the modem none) is `planNotApplicable`, with nothing sent, and the plan stays as it was. A plan the service does not hold is `unknownPlan` (404), one older than five minutes by its injected clock is `planExpired` (410), and a plan that was used is `planAlreadyApplied` (409).
+2. **The admission gate.** Another operation holding it is `busy`, with nothing sent and the plan usable. A Hub Pro takes no database write: `databasesUnavailable`. A modem that is away is `modemUnavailable`.
+3. **The read from the hardware.** It reads the modem's database and the device's, never from its cache, and compares them with what the plan was made from. Records are compared by the link each holds (the role, the group, the other device and the three data bytes), and not by flag bits a copy of a database cannot know, such as the hop counts. A difference writes nothing and closes the plan as stale: `planStale` (409), and asking again says `planStale`, not that the plan was applied.
+4. **Every slot, just before it is written.** The service reads the slot again, including a slot below the end of the database where a new end goes, and writes only if it holds exactly what the plan assumed. Otherwise the steps stop; if that is before the first step it is `planStale`, and after it the answer says how many steps were made.
+5. **The steps.** Each step is written and read back, written once more if it reads back differently, and the steps stop after the first that fails. Nothing is rolled back.
+6. **The reading afterward.** The modem's database and the device's are read again and compared with what the steps made should have left. The reading runs to its end even when the request is canceled after something was written, and what it gathered is kept when a read fails.
+7. **The cache.** The service reads the databases it changed into its cache inside the same turn, and `cacheReload` says `reloaded` or `failed`. A device of the i2CS engine that rejects the modem once its last record of the modem is removed is expected unreadable: it is listed in `expectedUnreadable` and does not make `cacheReload` `failed`.
+
+The answer is one of three, with each step's `outcome` (`written`, `writtenOnRetry`, `unverifiable`, `notWritten`, `rejected`, `unanswered` or `notReached`), the `mismatches` the reading afterward found, `modemChecked`, `deviceChecks` (`checked`, `rejectsModemAfterUnlinking`, `unanswered` or `notRead`), `interruption` and `interruptionDetail`, `cacheReload`, `expectedUnreadable` and `persistence`:
+
+| `outcome` | Status | Means |
+| --- | --- | --- |
+| `applied` | 200 | Every step was made and both databases read back as planned. |
+| `appliedUnverified` | 200 | Every step was made and no record was found other than expected, but reading the databases again did not finish. Nothing says a record is wrong; a client refreshes the databases and checks. |
+| `incomplete` | 502 `outcomeUnknown`, `sent` true | A step was not made, or a record read back differently. The answer is also the error body, so a client sees which records were written and which were not. |
+
+`interruptionDetail` names steps by their number and carries no device address, in keeping with the error contract. A failure before the first step is not an outcome: a device that does not answer a read is `deviceNotAnswering` (504), the modem failing is `modemRejected` or `modemUnavailable`, and a canceled request is `canceled`, each with `sent` false, nothing written and the plan still usable. Once any step was tried the plan is closed, whatever happens next, so a retry never writes the same steps twice: ask for a new plan from a fresh read.
+
+With an `Idempotency-Key`, a repeat of the same apply returns the recorded answer with `Idempotent-Replay: true` and writes nothing. Only an answer that may have written something is recorded (`applied`, `appliedUnverified` and `incomplete`); a refusal that sent nothing is not, so a retry after a `busy` or a `deviceNotAnswering` runs again. A key used for another plan or another consent is `idempotencyKeyReused`.
+
+Either answer publishes a numbered `linkChanged` event on `/api/v1/events`, a kind of its own: it is neither a `scene` run nor a `sceneMembership` change. It carries the device as `address`, `source` (`api`), `outcome` (`applied`, `appliedUnverified` or `incomplete`), `stepsMade`, `stepsNotMade` and `firedAt`.
+
+```sh
+curl -s -X POST -H "Authorization: Bearer $(cat admin.token)" -H "X-Insteon-Request: 1" -H "Content-Type: application/json" -H "Idempotency-Key: link-1" -d '{"consent":{"writeLinkRecords":true,"readFingerprint":"sha256:..."}}' $BASE/api/v1/links/plans/sha256:.../apply
+```
+
+## Device settings
+
+What a device lets a person set (a ramp rate, an on-level, a light's brightness) comes from the Insteon device catalog, never from the service: the same description `insteon device ADDRESS settings` and `insteon device ADDRESS set` read. A client lists the settings, shows each as the catalog says, and writes one at a time.
+
+### Reading a device's settings
+
+`GET /api/v1/devices/{address}/settings` (`control`) asks the device and answers `{"version": 1, "address": "1A.2B.3C", "productName": "...", "settings": [...]}`. It needs `control`, not `read`, because it sends requests to the device, and it takes the service's one admission gate while it does (`busy`, with nothing queued). Each entry has the setting's `key` and `label`, its `section` and `summary`, and what it takes: `kind` is `toggle` (choices `on` and `off`), `choice` (one of `choices`), `buttons`, `number` (a number in `unit`, between `minimum` and `maximum` when the catalog gives them), `byte` (written as `0x1C`) or `reading` (a value the device reports and nothing writes). `isWritable` says the catalog gives a way to write it and does not keep it as it is; `isAdvanced` says a settings page keeps it out of sight unless asked. `value` is the value as the page shows it, such as `on`, `0.5 s` or `50%`, with the `raw` byte and the factory `defaultValue` when the catalog has one. A value the device did not report is `null`: a device that does not answer a request is an answer, not a failure of the listing. A read in which the device answered at all marks the exchange and saves a checkpoint; one it answered nothing does neither. A value that is per button has an entry for each button the device was asked about, with its `button`. A product the catalog describes no settings for lists none. It writes nothing to the device.
+
+### Changing a setting
+
+`PUT /api/v1/devices/{address}/settings/{key}` (`admin`, with `X-Insteon-Request: 1`, `Content-Type: application/json` and an optional `Idempotency-Key`) takes `{"value": "on"}`, with `"button": 2` for a value that is per button, and nothing else. `{key}` is a `key` from the listing. The shape of the path comes first: a key that is not a letter followed by letters, digits, `.`, `_` and `-` (a label with a space, even percent-encoded) is `invalidSetting` (400). A well-formed key that is not the catalog's exact key for the device (another case, or a label with no space) is `unknownSetting` (404). A setting the listing marks `isWritable` false is `settingNotWritable` whatever the value is; a value is judged only for a setting that can be written. It needs `admin`, not `control`, because a setting changes what the device does, and a plan is not needed: one value of one device is written, never a record of a database.
+
+The service reads the setting from the device before it writes, writes once, and reads it again, and the answer says only what it read:
+
+- `applied` (200): the device reported the requested value afterward.
+- `appliedUnverified` (200): the device acknowledged the write but did not report the setting afterward, so the change is not confirmed. `reported` is `null` and a `message` says to read the settings.
+- `notChanged` (502 `settingNotChanged`, `sent` true): the device reported another value, which `reported` holds. The body is the write's answer plus `code`, `sent` and `requestId`, so a client reads one shape.
+
+`before` is the value the device reported before the write, and `alsoChanged` lists each other setting whose value the write changed as a side effect (some devices turn a flag on when a value that is not zero is written). A write the service refuses before anything is sent: a setting the catalog does not list (`unknownSetting`), one it gives no way to write or keeps as it is because a wrong value can cut the device off from the modem (`settingNotWritable`), a value or a button the setting does not take, or turning on a setting that is only ever turned off so a device is never left locked (`settingValueRefused`), a Hub Pro (`settingsUnavailable`), the modem away (`modemUnavailable`), or another operation running (`busy`). A request that fails after it was sent, or is canceled, is `outcomeUnknown` or `canceled` with `sent` true, and a client reads the settings before it writes again. The service never repeats a write.
+
+With an `Idempotency-Key`, a repeat of the same write (device, key, value and button) returns the recorded answer with `Idempotent-Replay: true` and sends nothing; the same key for another write is `idempotencyKeyReused`. A refusal that sent nothing is not recorded. Every setting is guarded by the catalog's own rules, the ones `insteon device ADDRESS set` applies: a flag that could cut a device off from the modem is never written (`settingNotWritable`), and one that locks linking is only ever turned off (turning it on is `settingValueRefused`).
+
+A write records the device's answer in the service's cache (`lastAnsweredAt` in `GET /api/v1/devices`), saves a checkpoint (`persistence` in the answer) and publishes a numbered `settingChanged` event on `/api/v1/events`: the device as `address`, the setting's key as `name`, the button as `group` (null unless the setting is per button), `source` (`api`), `outcome` (`applied`, `appliedUnverified` or `notChanged`) and `firedAt`, and no value. A write that fails or is canceled after it may have been sent (`outcomeUnknown` or `canceled`, `sent` true) publishes the same event with `outcome` `unknown`; the device answered nothing, so that failure marks no exchange and saves no checkpoint. A failure before the write was sent publishes none. A client that follows the event reads the settings again.
+
+The log carries no address: `device settings read` and `device setting written` at debug and info, `device setting written without confirmation` and `device setting not changed` at warning, and `device setting refused` at debug with the error's `code`.
+
+```sh
+curl -s -H "Authorization: Bearer $(cat control.token)" $BASE/api/v1/devices/1A.2B.3C/settings
+curl -s -X PUT -H "Authorization: Bearer $(cat admin.token)" -H "X-Insteon-Request: 1" -H "Content-Type: application/json" -H "Idempotency-Key: set-1" -d '{"value":"on"}' $BASE/api/v1/devices/1A.2B.3C/settings/glow
 ```
 
 ## Persistence and lifecycle
@@ -707,7 +916,7 @@ The service writes its own network snapshot at
 `--state /absolute/path/gateway.json` for another file. It is separate from the CLI's cache
 and contains no credentials. Use a dedicated state file for each configured modem or Hub.
 The file is saved after successful operations and during startup and graceful shutdown;
-passive events aren't stored as history. The schedules, the timers and the home's time zone and location are kept in
+passive events aren't stored as history. The schedules, the timers and the network's time zone and location are kept in
 `gateway-schedules.json` beside it (mode 600, written atomically); a file the server can't read stops it before it
 listens and is left as it is.
 
@@ -819,6 +1028,11 @@ same status for the same failure.
 | `invalidLevel` | 400 | false | The percentage is outside 0 through 100, or the device or action doesn't take one. |
 | `invalidIdempotencyKey` | 400 | false | The `Idempotency-Key` header is malformed. |
 | `unknownDevice` | 404 | false | The service doesn't know the device. |
+| `invalidScene` | 400 | false | The scene number is not a group from 1 through 254. |
+| `invalidMembership` | 400 | false | A membership change needs `add` and `remove` lists of at most 32 devices each, at least one in all, with an `onLevel` and `rampRate` of 0 through 255, and no other field. |
+| `invalidLinkRequest` | 400 | false | A link plan needs `action` (`add` or `remove`), `device` (an Insteon address), `method` (`database`), a boolean `cascade` only on a removal (`false` is also taken on an addition), and no other field. |
+| `unknownScene` | 404 | false | The service holds no scene of that number that the modem controls. |
+| `sceneEmpty` | 422 | false | The scene has no members, so nothing was sent. |
 | `routeNotFound` | 404 | false | No such route. |
 | `apiMarkerMissing` | 403 | false | `X-Insteon-Request: 1` is missing. |
 | `bodyTooLarge` | 413 | false | The body is over 8 KiB. |
@@ -833,8 +1047,15 @@ same status for the same failure.
 | `modemRejected` | 503 | false | The modem refused the command (a NAK). |
 | `modemUnavailable` | 503 | false | The Hub or modem is away, or the Hub rejected its credentials. `cause` says why; a Hub target that doesn't answer is `hubUnreachable`, a serial modem that doesn't is `modemUnreachable`. |
 | `canceled` | 503 | true for a control, false for a read | The request was canceled while it ran. |
+| `databasesUnavailable` | 422 | false | The network doesn't give out its ALL-Link databases, as a Hub Pro doesn't, so a scenes refresh and a scene membership plan have nothing to read. |
 | `deviceNotAnswering` | 504 | false | A read got no answer, or failed in the modem. |
 | `outcomeUnknown` | 502 | true | A control may have reached the device and no answer proves what happened. Read status before repeating it. |
+| `invalidSetting` | 400 | false | A setting write needs a `value` of 1 through 64 characters without control characters or surrounding spaces, an optional `button` from 1 through 255, no other field, and a key in the path of a letter followed by letters, digits, `.`, `_` and `-`. |
+| `unknownSetting` | 404 | false | The catalog lists no such setting for the device. |
+| `settingNotWritable` | 422 | false | The catalog gives no way to write the setting, or keeps it as it is because a wrong value can cut the device off from the modem. |
+| `settingValueRefused` | 422 | false | The setting doesn't take that value, or that button, or it is only ever turned off. |
+| `settingsUnavailable` | 422 | false | A Hub Pro gives out no device settings, so a read or a write of them is refused. |
+| `settingNotChanged` | 502 | true | The device was sent the write and reported another value afterward. The body is the write's answer, with `reported`. |
 
 A client retries on its own judgment: `sent: false` is safe to repeat once the cause is gone;
 `sent: true` is not, until status has been read. The server never repeats a command itself.
@@ -969,6 +1190,32 @@ without credentials logs `authenticationRequired` at info level, a wrong passwor
 a refused command logs a warning. The log doesn't
 summarize or rate-limit failed authentication.
 
+### Log level
+
+`--log-level LEVEL` sets how much the server logs: `trace`, `debug`, `info`, `notice`, `warning`, `error` or `critical`, `info` by default. Without the option, the `INSTEON_LOG_LEVEL` variable in the process's environment is used, and the option wins when both are given. The environment file does not set it: it is read after logging starts. A value that is not one of the levels, in either place, stops the server with `log_level_invalid` and exit status 78, even when the other one is good; the level is read case-insensitively. `insteon-server pair` takes the option too.
+
+```sh
+insteon-server --hub 192.168.1.20 --log-level debug
+INSTEON_LOG_LEVEL=debug insteon-server --hub 192.168.1.20
+```
+
+The debug lines are the scene run's, `scene run finished` and `scene run failed`. They carry the scene number, the action, the seconds the run took, whether the cleanups completed, how many members acknowledged them and, for a failure, its code. Debug lines carry no device addresses, no credentials and nothing a client sent. This holds unless a later change says otherwise in its pull request and here.
+
+### Tracing
+
+At `--log-level trace`, and only then, the server logs the raw traffic to its modem, one line each, to standard error. For a Hub, a line for every request it sends (the path and, for a command, its bytes) and for every read of the Hub's buffer: the bytes new since the previous read, the buffer's end position, whether the cursor treated the buffer as `advanced`, `wrapped`, `cleared` (all zeros), `refilled` (cleared, then written again) or `unchanged`, and `gap=` the time since the previous read. For a serial modem, every frame written and every chunk read. Each line starts with the time since the previous line. Reads that bring nothing new are not logged one by one: the first after a change is, and the quiet reads after it are counted into one line, `hub read unchanged x59 for 29.500s`, written when the next change or request comes, and at least every 30 seconds, so the gaps stay known. Above the trace level nothing is built, so a server that isn't tracing does no work for it.
+
+```
++0.000s hub request /3 02 62 @A1 0F 11 FF
++0.512s hub read end=11 cursor=advanced gap=0.512s 02 62 @A1 0F 11 FF 06
+```
+
+Insteon addresses are masked: each 3-byte address in a frame the trace recognizes shows as a short tag such as `@A1`. The same address has the same tag for one run of the server, a different address another tag, and a new run uses a new salt, so a tag means nothing outside its trace. Masking is best effort. It knows the frames numbered `0x50`, `0x51`, `0x53`, `0x56`, `0x57`, `0x5C`, `0x60`, `0x62` and `0x6F`; the layouts of `0x56` (six bytes, a group then an address) and `0x5C` (like `0x50`) are inferred from a Hub 2's bench trace. In a frame it doesn't know, a three-byte run that is an address seen earlier in the same read is masked too; other bytes outside a recognized frame show as they are. The trace never holds the Hub's user name or password or the `Authorization` header.
+
+`--trace-addresses`, or `INSTEON_TRACE_ADDRESSES=1` in the process's environment, turns masking off; the option wins. An unmasked trace names your devices, so treat it as sensitive and don't post it.
+
+To send a trace, run with `--log-level trace`, do one thing (such as run a scene), copy the lines around it from standard error, and paste them in the report as they are, masked.
+
 The server is a prototype for local and private VPN testing. Tests cover a real local HTTP
 listener and an in-memory modem. macOS and physical hardware validation are still required
 before relying on it unattended.
@@ -1003,12 +1250,12 @@ package. Existing environment keys and state paths retain their names for compat
 
 ## Remote test from a phone
 
-Keep the home computer awake and the service running on its private VPN IPv4 address. Connect
+Keep that computer awake and the service running on its private VPN IPv4 address. Connect
 the phone to the same VPN, turn off the phone's Wi-Fi, and open the service's printed HTTP URL
 in the phone's browser. Authenticate with the separate server credential, then use Read status
 and a chosen test device's controls. Restore the device's original state after testing.
 
-The phone connects to the home service, and the service connects locally to the Hub. No Hub
+The phone connects to the service, and the service connects locally to the Hub. No Hub
 subnet route, router port forwarding or public tunnel is required. The VPN encrypts the remote
 path. The browser page subscribes to the event API and updates cards when other clients complete
 commands. Native clients can consume the same events.

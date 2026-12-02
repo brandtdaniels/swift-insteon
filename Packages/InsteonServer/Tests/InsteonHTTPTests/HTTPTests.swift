@@ -443,7 +443,7 @@ struct HTTPTests {
     #expect(await service.reads == 1)
   }
 
-  @Test(arguments: [ServiceControlError.busy, .unknownDevice, .invalidLevel, .unsupportedControl, .notIdentified, .notLinked, .modemUnavailable(.hubUnreachable)])
+  @Test(arguments: [ServiceControlError.busy, .unknownDevice, .invalidLevel, .unsupportedControl, .notIdentified, .notLinked, .modemUnavailable(.hubUnreachable), .databasesUnavailable, .unknownScene, .sceneEmpty, .unknownPlan, .planExpired, .planAlreadyApplied, .planNotApplicable, .planStale, .consentRequired, .consentMismatch, .deviceNotAnswering, .settingsUnavailable, .unknownSetting, .settingNotWritable, .settingValueRefused])
   func serviceRefusalsHaveAnHTTPMapping(_ failure: ServiceControlError) async throws {
     let service = FakeService(refusal: failure)
     let app = Application(responder: makeInsteonRouter(service: service, authentication: try HTTPAuthentication(password: password)).buildResponder())
@@ -456,6 +456,14 @@ struct HTTPTests {
         case .unsupportedControl: #expect(response.status == .unprocessableContent)
         case .notIdentified, .notLinked: #expect(response.status == .conflict)
         case .modemUnavailable: #expect(response.status == .serviceUnavailable)
+        case .databasesUnavailable, .settingsUnavailable, .settingNotWritable, .settingValueRefused: #expect(response.status == .unprocessableContent)
+        case .unknownScene, .unknownSetting: #expect(response.status == .notFound)
+        case .sceneEmpty: #expect(response.status == .unprocessableContent)
+        case .unknownPlan: #expect(response.status == .notFound)
+        case .planExpired: #expect(response.status == .gone)
+        case .planAlreadyApplied, .planStale: #expect(response.status == .conflict)
+        case .planNotApplicable, .consentRequired, .consentMismatch: #expect(response.status == .unprocessableContent)
+        case .deviceNotAnswering: #expect(response.status == .gatewayTimeout)
         }
       }
     }
@@ -518,6 +526,32 @@ actor FakeService: InsteonServiceAPI {
   /// The notification rules the service holds, and the refusal every rule call answers with.
   private(set) var rules: [ServiceNotificationRule] = []
   let ruleFailure: NotificationRuleError?
+  /// The scenes the service reports, and how many times it was asked.
+  let scenes: SceneListing
+  private(set) var sceneReads = 0
+  /// How many times the service was asked to read the databases again, and the error it answers with.
+  private(set) var refreshes = 0
+  let refreshFailure: (any Error)?
+  /// The scene commands the service was asked to run, what it answers and the error it answers with instead.
+  private(set) var sceneCommands: [SceneCommand] = []
+  let sceneReceipt: SceneReceipt?
+  let sceneFailure: (any Error)?
+  /// The membership changes the service was asked to plan, what it answers and the error it answers with instead.
+  private(set) var membershipRequests: [SceneMembershipChange] = []
+  /// The link changes the service was asked to plan, what it answers and the error it answers with instead.
+  private(set) var linkRequests: [LinkChange] = []
+  let linkReceipt: LinkPlanReceipt?
+  let linkFailure: (any Error)?
+  let membershipReceipt: SceneMembershipPlanReceipt?
+  let membershipFailure: (any Error)?
+  /// What the catalog says each member's bytes mean, and what the service was asked.
+  let memberMeanings: [InsteonAddress: LinkDataMeaning]
+  struct MeaningQuestion: Hashable, Sendable {
+    let device: InsteonAddress
+    let data: [UInt8]
+    let group: UInt8
+  }
+  private(set) var askedMeanings: [MeaningQuestion] = []
   /// The schedules and timers the service holds, and the refusal every schedule or timer call answers with.
   private(set) var storedSchedules: [ServiceSchedule] = []
   private(set) var storedTimers: [ServiceTimer] = []
@@ -527,7 +561,16 @@ actor FakeService: InsteonServiceAPI {
   private var openSources: [AsyncStream<ServiceEvent>.Continuation] = []
   var reported = ServiceHealth(readiness: .ready, modem: .connected, lastHardwareExchange: nil, deviceInformationUpdated: nil, persistence: .saved, checkedAt: Date(timeIntervalSince1970: 1_800_000_000))
   let address = InsteonAddress(0x1A, 0x2B, 0x3C)
-  init(persistence: PersistenceOutcome = .saved, fails: Bool = false, refusal: ServiceControlError? = nil, failure: (any Error)? = nil, reading: DeviceStatus.Reading = .percent(50), eventStream: AsyncStream<ServiceEvent>? = nil, endlessEvents: Bool = false, scriptedItems: [SequencedItem] = [], ruleFailure: NotificationRuleError? = nil) {
+  init(persistence: PersistenceOutcome = .saved, fails: Bool = false, refusal: ServiceControlError? = nil, failure: (any Error)? = nil, reading: DeviceStatus.Reading = .percent(50), eventStream: AsyncStream<ServiceEvent>? = nil, endlessEvents: Bool = false, scriptedItems: [SequencedItem] = [], ruleFailure: NotificationRuleError? = nil, scenes: SceneListing = SceneListing(scenes: []), memberMeanings: [InsteonAddress: LinkDataMeaning] = [:], refreshFailure: (any Error)? = nil, sceneReceipt: SceneReceipt? = nil, sceneFailure: (any Error)? = nil, membershipReceipt: SceneMembershipPlanReceipt? = nil, membershipFailure: (any Error)? = nil, linkReceipt: LinkPlanReceipt? = nil, linkFailure: (any Error)? = nil) {
+    self.linkReceipt = linkReceipt
+    self.linkFailure = linkFailure
+    self.membershipReceipt = membershipReceipt
+    self.membershipFailure = membershipFailure
+    self.sceneReceipt = sceneReceipt
+    self.sceneFailure = sceneFailure
+    self.refreshFailure = refreshFailure
+    self.scenes = scenes
+    self.memberMeanings = memberMeanings
     self.ruleFailure = ruleFailure
     self.endlessEvents = endlessEvents
     self.scriptedItems = scriptedItems
@@ -552,16 +595,109 @@ actor FakeService: InsteonServiceAPI {
     guard rules.contains(where: { $0.id == id }) else { throw NotificationRuleError.unknownRule }
     rules.removeAll { $0.id == id }
   }
+  func scenes() async -> SceneListing {
+    sceneReads += 1
+    return scenes
+  }
+  func refreshScenes() async throws -> SceneListing {
+    refreshes += 1
+    if let refreshFailure { throw refreshFailure }
+    return scenes
+  }
+  func runScene(_ command: SceneCommand) async throws -> SceneReceipt {
+    sceneCommands.append(command)
+    if let sceneFailure { throw sceneFailure }
+    return sceneReceipt ?? SceneReceipt(scene: command.number, action: command.action, acknowledged: [], unacknowledged: [], isComplete: true, responderCount: 0, persistence: persistence)
+  }
+  func planLink(_ change: LinkChange) async throws -> LinkPlanReceipt {
+    linkRequests.append(change)
+    if let linkFailure { throw linkFailure }
+    guard let linkReceipt else { throw ServiceControlError.databasesUnavailable }
+    return linkReceipt
+  }
+  func planSceneMembership(_ change: SceneMembershipChange) async throws -> SceneMembershipPlanReceipt {
+    membershipRequests.append(change)
+    if let membershipFailure { throw membershipFailure }
+    guard let membershipReceipt else { throw ServiceControlError.unknownScene }
+    return membershipReceipt
+  }
+  /// What the service was asked to apply, what it answers and the error it answers with instead.
+  struct ApplyRequest: Equatable, Sendable {
+    let scene: UInt8
+    let planId: String
+    let consent: DatabaseLinkConsent
+  }
+  private(set) var applyRequests: [ApplyRequest] = []
+  private var applyAnswer: SceneMembershipApplication?
+  private var applyFailure: (any Error)?
+  func scriptApply(answer: SceneMembershipApplication? = nil, failure: (any Error)? = nil) {
+    applyAnswer = answer
+    applyFailure = failure
+  }
+  func applySceneMembership(scene: UInt8, planId: String, consent: DatabaseLinkConsent) async throws -> SceneMembershipApplication {
+    applyRequests.append(ApplyRequest(scene: scene, planId: planId, consent: consent))
+    if let applyFailure { throw applyFailure }
+    guard let applyAnswer else { throw ServiceControlError.unknownPlan }
+    return applyAnswer
+  }
+  /// What the service was asked to apply of a link plan, what it answers and the error it answers with instead.
+  struct LinkApplyRequest: Equatable, Sendable {
+    let planId: String
+    let consent: DatabaseLinkConsent
+  }
+  private(set) var linkApplyRequests: [LinkApplyRequest] = []
+  private var linkApplyAnswer: LinkApplication?
+  private var linkApplyFailure: (any Error)?
+  func scriptLinkApply(answer: LinkApplication? = nil, failure: (any Error)? = nil) {
+    linkApplyAnswer = answer
+    linkApplyFailure = failure
+  }
+  func applyLink(planId: String, consent: DatabaseLinkConsent) async throws -> LinkApplication {
+    linkApplyRequests.append(LinkApplyRequest(planId: planId, consent: consent))
+    if let linkApplyFailure { throw linkApplyFailure }
+    guard let linkApplyAnswer else { throw ServiceControlError.unknownPlan }
+    return linkApplyAnswer
+  }
+  /// The devices whose settings the service was asked to read, what it answers and the error it answers with instead.
+  private(set) var settingsReads: [InsteonAddress] = []
+  private var settingsListing: DeviceSettingsListing?
+  private var settingsFailure: (any Error)?
+  func scriptSettings(listing: DeviceSettingsListing? = nil, failure: (any Error)? = nil) {
+    settingsListing = listing
+    settingsFailure = failure
+  }
+  func deviceSettings(of address: InsteonAddress) async throws -> DeviceSettingsListing {
+    settingsReads.append(address)
+    if let settingsFailure { throw settingsFailure }
+    return settingsListing ?? DeviceSettingsListing(address: address, productName: nil, entries: [])
+  }
+  /// The setting writes the service was asked to make, what it answers and the error it answers with instead.
+  private(set) var settingWrites: [DeviceSettingRequest] = []
+  private var settingReceipt: DeviceSettingReceipt?
+  private var settingWriteFailure: (any Error)?
+  func scriptSettingWrite(receipt: DeviceSettingReceipt? = nil, failure: (any Error)? = nil) {
+    settingReceipt = receipt
+    settingWriteFailure = failure
+  }
+  func writeDeviceSetting(_ request: DeviceSettingRequest) async throws -> DeviceSettingReceipt {
+    settingWrites.append(request)
+    if let settingWriteFailure { throw settingWriteFailure }
+    return settingReceipt ?? DeviceSettingReceipt(address: request.address, key: request.key, button: request.button, outcome: .applied, before: "off", requested: request.value, reported: request.value, persistence: persistence)
+  }
+  func meaning(ofMemberData data: [UInt8], of device: InsteonAddress, group: UInt8) async -> LinkDataMeaning? {
+    askedMeanings.append(MeaningQuestion(device: device, data: data, group: group))
+    return memberMeanings[device]
+  }
   /// What the service says its backup holds, and how many times it was asked.
   private(set) var backups = 0
-  func homeBackup() async -> HomeBackup {
+  func networkBackup() async -> NetworkBackup {
     backups += 1
     let lamp = BackupDevice(address: address, type: "Example", identity: BackupIdentity(category: 0x01, subcategory: 0x02, firmwareVersion: 0x41), engine: .i2, allLinkDatabase: BackupDatabase(delta: 0x07, records: [
       BackupRecord(state: .inUse, role: .responder, group: 1, address: InsteonAddress(0x11, 0x22, 0x33), data: [0xFF, 0x1F, 0x01], memoryAddress: 0x0FFF),
       BackupRecord(state: .end, role: .responder, group: 0, address: InsteonAddress(0, 0, 0), data: [0, 0, 0], memoryAddress: 0x0FF7)
     ]))
     let sensor = BackupDevice(address: InsteonAddress(0x0A, 0x0B, 0x0C), unreadable: BackupUnreadable(reason: .notCached))
-    return HomeBackup(createdAt: Date(timeIntervalSince1970: 1_800_000_000), source: .service, modem: BackupModem(address: InsteonAddress(0x11, 0x22, 0x33), allLinkDatabase: [BackupRecord(state: .inUse, role: .controller, group: 1, address: address, data: [1, 2, 3])]), devices: [lamp, sensor])
+    return NetworkBackup(createdAt: Date(timeIntervalSince1970: 1_800_000_000), source: .service, modem: BackupModem(address: InsteonAddress(0x11, 0x22, 0x33), allLinkDatabase: [BackupRecord(state: .inUse, role: .controller, group: 1, address: address, data: [1, 2, 3])]), devices: [lamp, sensor])
   }
   /// The next run the fake reports for every schedule.
   static let nextRun = Date(timeIntervalSince1970: 1_800_003_600)

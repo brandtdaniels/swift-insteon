@@ -199,7 +199,7 @@ struct TransferExecutorTests {
       Example.device(Example.lamp, records: [before(), Example.end(0x0FF7)]),
       Example.device(Example.plug, records: [before(), Example.end(0x0FF7)])
     ]
-    let backup: HomeBackup = Example.backup(devices, modemRecords: [controls(Example.lamp), controls(Example.plug)])
+    let backup: NetworkBackup = Example.backup(devices, modemRecords: [controls(Example.lamp), controls(Example.plug)])
     let plan: TransferPlan = try TransferPlanner.plan(from: backup, to: TransferTarget(address: new, records: []))
     let writer: ScriptedTransferWriter = ScriptedTransferWriter(slots: [Example.lamp: [0x0FFF: before()], Example.plug: [0x0FFF: before()]])
 
@@ -307,7 +307,7 @@ struct TransferExecutorTests {
   @Test func refusesToRemoveAModemRecordWhenAnotherOfTheSameGroupAndDeviceCouldGoInstead() async throws {
 
     let devices: [BackupDevice] = [Example.device(Example.lamp, records: [Self.before(), Example.end(0x0FF7)])]
-    let backup: HomeBackup = Example.backup(devices, modemRecords: [Self.controls(Example.lamp)])
+    let backup: NetworkBackup = Example.backup(devices, modemRecords: [Self.controls(Example.lamp)])
     let controller: BackupRecord = Example.record(.controller, group: 4, Example.outlet, data: [0x00, 0x00, 0x00])
     let responder: BackupRecord = Example.record(.responder, group: 4, Example.outlet, data: [0x00, 0x00, 0x00])
     let plan: TransferPlan = try TransferPlanner.plan(from: backup, to: TransferTarget(address: Self.new, records: [controller, responder]), existingLinks: .replaceDatabase)
@@ -414,7 +414,7 @@ struct TransferExecutorTests {
   @Test func removesTheModemsOwnRecordsWhenThePlanReplacesItsDatabase() async throws {
 
     let devices: [BackupDevice] = [Example.device(Example.lamp, records: [Self.before(), Example.end(0x0FF7)])]
-    let backup: HomeBackup = Example.backup(devices, modemRecords: [Self.controls(Example.lamp)])
+    let backup: NetworkBackup = Example.backup(devices, modemRecords: [Self.controls(Example.lamp)])
     let leftover: BackupRecord = Example.record(.controller, group: 4, Example.outlet, data: [0x00, 0x00, 0x00])
     let plan: TransferPlan = try TransferPlanner.plan(from: backup, to: TransferTarget(address: Self.new, records: [leftover]), existingLinks: .replaceDatabase)
     let writer: ScriptedTransferWriter = ScriptedTransferWriter(modem: [leftover], slots: [Example.lamp: [0x0FFF: Self.before()]])

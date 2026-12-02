@@ -21,7 +21,9 @@ case BackupSourceKind.modem
 case BackupSourceKind.service
 case BackupUnreadableReason.damagedRecords
 case BackupUnreadableReason.failed
+case BackupUnreadableReason.hubStoppedAnswering
 case BackupUnreadableReason.incomplete
+case BackupUnreadableReason.modemStoppedEchoing
 case BackupUnreadableReason.noAnswer
 case BackupUnreadableReason.notCached
 case BackupUnreadableReason.rejectedModem
@@ -32,20 +34,26 @@ case BackupValue.integer(_:)
 case BackupValue.null
 case BackupValue.object(String:)
 case BackupValue.string(_:)
+case DatabaseLinkConsentRefusal.consentRequired
 case DatabaseLinkDirection.link
 case DatabaseLinkDirection.unlink
 case DatabaseLinkRefusal.changedSincePlanned(_:)
+case DatabaseLinkRefusal.damagedCopy(_:)
 case DatabaseLinkRefusal.damagedRecords(_:count:)
 case DatabaseLinkRefusal.databaseFull(_:needed:available:)
+case DatabaseLinkRefusal.databaseNotCached(_:)
 case DatabaseLinkRefusal.noCatalogLinks(_:)
 case DatabaseLinkRefusal.noEndOfDatabase(_:)
 case DatabaseLinkRefusal.notIdentified(_:)
 case DatabaseLinkRefusal.notInCatalog(_:)
 case DatabaseLinkRefusal.rejectsModem(_:)
 case DatabaseLinkRefusal.undescribedLinkData(_:group:)
+case DatabaseLinkRefusal.unexpectedDatabaseLayout(_:)
 case DatabaseLinkRefusal.unknownLinkDataByte(_:name:)
 case DatabaseLinkRefusal.unsupportedEngine(_:_:)
+case DatabaseLinkRefusal.wouldOverwriteRecord(_:memoryAddress:)
 case DatabaseLinkResult.DeviceCheck.checked
+case DatabaseLinkResult.DeviceCheck.notRead
 case DatabaseLinkResult.DeviceCheck.rejectsModemAfterUnlinking
 case DatabaseLinkResult.DeviceCheck.unanswered
 case DatabaseLinkStep.Kind.addDeviceRecord
@@ -104,6 +112,10 @@ case DeviceRegistryStoreError.malformedContents
 case DeviceRegistryStoreError.unreadableFile
 case DeviceRegistryStoreError.unsupportedVersion(_:)
 case DeviceRegistryStoreError.writeFailed(code:)
+case DeviceScene.Role.member
+case DeviceScene.Role.source
+case DeviceScenes.Gap.linksNotDescribed
+case DeviceScenes.Gap.listingIncomplete
 case DeviceSettingControl.buttons
 case DeviceSettingControl.byte(range:)
 case DeviceSettingControl.choice(_:)
@@ -149,10 +161,6 @@ case ExistingLinksHandling.replaceDatabase
 case ExistingLinksHandling.unread
 case ExpectedProductKey.key(_:)
 case ExpectedProductKey.notReported
-case HomeBackupError.checksumMismatch
-case HomeBackupError.notABackup(_:)
-case HomeBackupError.notJSON
-case HomeBackupError.unsupportedFormat(_:)
 case HubFailure.stoppedAnswering
 case HubFailure.unanswered
 case HubIdentification.declined
@@ -236,6 +244,10 @@ case ModemRecordDeletionReason.modemLinksUnreadable(_:)
 case ModemRecordDeletionReason.noAnswer
 case ModemRecordDeletionReason.remoteLinkingUnsupported
 case ModemRecordDeletionReason.remoteUnlinkingFailed(_:)
+case NetworkBackupError.checksumMismatch
+case NetworkBackupError.notABackup(_:)
+case NetworkBackupError.notJSON
+case NetworkBackupError.unsupportedFormat(_:)
 case ProductCatalogError.bundledCopyMissing
 case ProductCatalogError.bundledCopyUnreadable
 case ProductCatalogError.weakensGuards(_:)
@@ -301,6 +313,43 @@ case ResendDecision.doNotResend
 case ResendDecision.resend
 case ResetErasure.links
 case ResetErasure.settings
+case SceneMembershipFinding.Code.addedAndRemoved
+case SceneMembershipFinding.Code.alreadyMember
+case SceneMembershipFinding.Code.damagedRecords
+case SceneMembershipFinding.Code.databaseFull
+case SceneMembershipFinding.Code.databaseNotCached
+case SceneMembershipFinding.Code.duplicateEntry
+case SceneMembershipFinding.Code.groupCannotRespond
+case SceneMembershipFinding.Code.halfLinkCompleted
+case SceneMembershipFinding.Code.noEndOfDatabase
+case SceneMembershipFinding.Code.notAMember
+case SceneMembershipFinding.Code.notIdentified
+case SceneMembershipFinding.Code.notInCatalog
+case SceneMembershipFinding.Code.notYetSupported
+case SceneMembershipFinding.Code.rejectsModem
+case SceneMembershipFinding.Code.undescribedLinkData
+case SceneMembershipFinding.Code.unexpectedDatabaseLayout
+case SceneMembershipFinding.Code.unknownGroup
+case SceneMembershipFinding.Code.unknownLinkDataByte
+case SceneMembershipFinding.Code.unsupportedEngine
+case SceneMembershipFinding.Code.unverifiedLinkData
+case SceneMembershipFinding.Code.valueNotTaken
+case SceneMembershipFinding.Code.valueOutOfRange
+case SceneMembershipRefusal.consentMismatch
+case SceneMembershipRefusal.consentRequired
+case SceneMembershipRefusal.deviceNotAnswering(_:)
+case SceneMembershipRefusal.notApplicable
+case SceneMembershipRefusal.planStale(_:)
+case SceneMembershipRefusal.unexpectedDatabaseLayout
+case SceneMembershipRefusal.wouldOverwriteRecord(_:)
+case SceneMembershipStep.Kind.addDeviceRecord
+case SceneMembershipStep.Kind.addModemRecord
+case SceneMembershipStep.Kind.markEndOfDatabase
+case SceneMembershipStep.Kind.removeDeviceRecord
+case SceneMembershipStep.Kind.removeModemRecord
+case SceneMembershipStep.Kind.updateDeviceRecord
+case SceneMembershipStep.Risk.movesEndOfDatabase
+case SceneMembershipStep.Risk.rejectsModemOnceUnlinked
 case SelfTestCheckKind.answers
 case SelfTestCheckKind.beep
 case SelfTestCheckKind.catalog
@@ -380,7 +429,9 @@ enum BackupRecordState
 enum BackupSourceKind
 enum BackupUnreadableReason
 enum BackupValue
+enum DatabaseLinkConsentRefusal
 enum DatabaseLinkDirection
+enum DatabaseLinkPlanner
 enum DatabaseLinkRefusal
 enum DatabaseLinkResult.DeviceCheck
 enum DatabaseLinkStep.Kind
@@ -392,6 +443,8 @@ enum DeviceKeptReason
 enum DeviceMonitorEvent
 enum DeviceOperation
 enum DeviceRegistryStoreError
+enum DeviceScene.Role
+enum DeviceScenes.Gap
 enum DeviceSettingControl
 enum DeviceSettingError
 enum DeviceSettingFieldProblem
@@ -400,8 +453,6 @@ enum DeviceStatus.Reading
 enum ExistingLinksChoice
 enum ExistingLinksHandling
 enum ExpectedProductKey
-enum HomeBackupError
-enum HomeBackupReader
 enum HubFailure
 enum HubIdentification
 enum HubLinkingJoin
@@ -416,6 +467,8 @@ enum ManualTransferReason
 enum ModemLinksPurpose
 enum ModemNotice
 enum ModemRecordDeletionReason
+enum NetworkBackupError
+enum NetworkBackupReader
 enum ProductCatalogError
 enum ProductCatalogStoreError
 enum ProductCatalogUpdate
@@ -428,6 +481,11 @@ enum RelayStateLinkingError
 enum ResendDecision
 enum ResendPolicy
 enum ResetErasure
+enum SceneMembershipFinding.Code
+enum SceneMembershipPlanner
+enum SceneMembershipRefusal
+enum SceneMembershipStep.Kind
+enum SceneMembershipStep.Risk
 enum SelfTestCheckKind
 enum SelfTestChecklistItem
 enum SelfTestFix
@@ -451,6 +509,7 @@ func BackupIdentity.encode(to:)
 func BackupModem.encode(to:)
 func BackupRecord.encode(to:)
 func BackupValue.encode(to:)
+func DatabaseLinkConsent.grants(_:)
 func Device.beep()
 func Device.capabilities()
 func Device.changeInstantly(to:)
@@ -465,9 +524,11 @@ func Device.turnOffFast()
 func Device.turnOn(level:group:)
 func Device.turnOn(outputs:group:)
 func Device.turnOnFast(level:)
-func Device.writeSetting(_:to:button:)
+func Device.writeSetting(_:to:button:beforeSending:)
 func DeviceInfo.meaning(of:)
+func DeviceInfo.meaning(ofResponderData:group:)
 func DeviceLinkingCoordinator.apply(_:)
+func DeviceLinkingCoordinator.apply(_:consent:)
 func DeviceLinkingCoordinator.link(_:as:group:twoWay:setButtonTimeout:usesCatalogLegs:observer:)
 func DeviceLinkingCoordinator.linkBySETButton(as:group:twoWay:timeout:observer:)
 func DeviceLinkingCoordinator.linkRelay(_:group:twoWay:setButtonTimeout:observer:)
@@ -485,6 +546,7 @@ func DeviceNetwork.identify(_:)
 func DeviceNetwork.modemDatabase()
 func DeviceNetwork.modemInfo()
 func DeviceNetwork.productData(of:)
+func DeviceNetwork.run(_:turningOn:wait:)
 func DeviceNetwork.send(_:collectingFor:consent:onSending:onAcknowledgment:)
 func DeviceNetwork.snapshot()
 func DeviceNetwork.state(of:)
@@ -503,8 +565,6 @@ func DeviceRegistry.setCatalog(_:)
 func DeviceRegistryStore.load()
 func DeviceRegistryStore.save(_:)
 func DeviceSettingsReading.raw(for:button:)
-func HomeBackup.encoded()
-func HomeBackup.including(notificationRules:routes:schedules:)
 func HubCandidate.record(_:)
 func HubLocation.isSameEndpoint(as:)
 func HubProDevice.beep()
@@ -547,7 +607,7 @@ func ModemDeviceOperations.turnOffFast()
 func ModemDeviceOperations.turnOn(level:)
 func ModemDeviceOperations.turnOnFast(level:)
 func ModemScene.responders(in:)
-func ModemScene.send(turningOn:responderCount:through:)
+func ModemScene.send(turningOn:through:wait:)
 func ModemSession.beep(isDouble:)
 func ModemSession.cancelLinking()
 func ModemSession.info()
@@ -558,6 +618,8 @@ func ModemTransferWriter.deviceRecord(of:at:)
 func ModemTransferWriter.modemRecords()
 func ModemTransferWriter.removeFromModem(_:)
 func ModemTransferWriter.write(_:to:)
+func NetworkBackup.encoded()
+func NetworkBackup.including(notificationRules:routes:schedules:)
 func NetworkSnapshot.merging(changesFrom:to:)
 func NetworkSnapshotStore.loadNetwork()
 func NetworkSnapshotStore.saveNetwork(_:)
@@ -565,6 +627,9 @@ func ProductCatalog.productName(category:subcategory:firmwareVersion:)
 func ProductCatalogStore.cachedJSON()
 func ProductCatalogStore.cachedVersion()
 func ProductCatalogStore.save(json:version:)
+func SceneListing.scenes(of:hubControlledGroups:modem:modemRecords:)
+func SceneListing.unreadableReason(of:)
+func SceneResult.hash(into:)
 func SelfTestReport.check(_:)
 func TransferExecutor.run(_:onStep:)
 func TransferPlan.json()
@@ -590,8 +655,11 @@ init BackupRecord(state:role:group:address:data:memoryAddress:)
 init BackupRoute(kind:ticket:)
 init BackupUnreadable(reason:detail:)
 init BackupValue(from:)
+init DatabaseLinkCacheReload(isModemReloaded:unreadDevices:expectedUnreadable:)
+init DatabaseLinkConsent(writeLinkRecords:readFingerprint:)
 init DatabaseLinkInterrupted(result:cause:)
 init DatabaseLinkResult.StepResult(step:outcome:)
+init DatabaseLinkSlotChanged(device:made:total:)
 init DatabaseMismatch(isDevice:memoryAddress:expected:found:)
 init Device(address:network:beforeIdentifying:)
 init DeviceBeepResult(isListed:)
@@ -611,6 +679,8 @@ init DeviceProductData(category:subcategory:productKey:)
 init DeviceRegistry(catalog:snapshot:)
 init DeviceRegistrySnapshot(identities:)
 init DeviceRemovalResult(address:removed:remainingLinks:remoteUnlinkingFailure:deletedModemRecords:forgotten:keptBecause:leftoverRecords:factoryReset:)
+init DeviceScene(number:role:controller:)
+init DeviceScenes(scenes:gaps:)
 init DeviceSetButtonPress(_:productName:)
 init DeviceSetting(key:label:section:summary:isAdvanced:isWritable:isPerButton:control:)
 init DeviceSettingChange(setting:button:before:requested:after:otherSettings:)
@@ -630,9 +700,6 @@ init DeviceUnlinkingResult(link:remainingLinks:)
 init DirectMessage(to:command1:command2:data:hasChecksum:)
 init FactoryResetSteps(address:info:procedure:erases:)
 init ForgottenDevice(address:device:)
-init HomeBackup(createdAt:source:modem:devices:notificationRules:routes:schedules:)
-init HomeBackup(parsing:)
-init HomeBackupCheck(backup:checksumMatches:)
 init HubAddressRefused(host:)
 init HubFailure?(_:hubHasAnswered:)
 init HubLinkingLeg(device:index:count:modemRole:modemGroup:deviceGroup:remoteEnterLinkingMode:allGroupsWhen:)
@@ -642,12 +709,13 @@ init HubProNetwork(host:port:catalog:snapshot:)
 init HubProNetwork(transport:catalog:snapshot:pollInterval:clock:listRefreshPolls:now:onPollSucceeded:)
 init HubProNetwork(transport:catalog:snapshot:pollInterval:clock:onPollSucceeded:)
 init HubSearch(hubProPorts:hubProModels:)
+init InsteonEngine(_:)
 init InstructionStep(text:expectation:isOnOtherDevice:)
 init Instructions(steps:notes:)
 init JSONFileDeviceRegistryStore(fileURL:)
 init LeftoverRecordScan(removedDevice:holders:unread:)
 init LeftoverRecords(address:device:records:)
-init LinkDataField(position:name:label:value:valueName:isPerGroup:documentedValue:)
+init LinkDataField(position:name:label:value:valueName:isPerGroup:documentedValue:verification:)
 init LinkDataMeaning(bytes:)
 init LinkDatabase(delta:records:)
 init LinkMade(address:group:mode:category:subcategory:firmwareVersion:)
@@ -658,6 +726,9 @@ init ModemDeviceOperations(_:)
 init ModemScene(group:)
 init ModemTransferWriter(modem:plan:)
 init ModemTransferWriter(network:plan:)
+init NetworkBackup(createdAt:source:modem:devices:notificationRules:routes:schedules:)
+init NetworkBackup(parsing:)
+init NetworkBackupCheck(backup:checksumMatches:)
 init NetworkDeviceState(engine:allLinkDatabase:level:lastSeen:)
 init NetworkSnapshot(registry:devices:modemDatabase:hub:)
 init ProductCatalog(json:)
@@ -671,7 +742,21 @@ init RelayStateLink(device:state:group:recordedData1:recordFailure:clearedFlags:
 init RemoteUnlinkingError(device:info:underlying:)
 init RemovedLinks(address:device:links:)
 init SETButtonPrompt(direction:group:timeout:device:info:steps:modemRole:deviceGroup:)
-init SceneResult(acknowledged:unacknowledged:isComplete:)
+init SceneListing(_:)
+init SceneListing(scenes:looseHalfLinks:unreadable:unreadableReasons:unlisted:isModemUnread:)
+init SceneListing.Member(address:data:)
+init SceneListing.Scene(number:controller:members:halfLinks:)
+init SceneMembershipCacheReload(isModemReloaded:unreadDevices:expectedUnreadable:)
+init SceneMembershipChange.Addition(device:onLevel:rampRate:group:)
+init SceneMembershipChange.Removal(device:group:)
+init SceneMembershipChange?(scene:additions:removals:)
+init SceneMembershipFinding(code:device:detail:)
+init SceneMembershipInterrupted(result:cause:)
+init SceneMembershipResult(plan:steps:mismatches:deviceChecks:isModemChecked:cacheReload:)
+init SceneMembershipResult.Mismatch(device:mismatch:)
+init SceneMembershipResult.StepResult(step:outcome:)
+init SceneMembershipSlotChanged(device:made:total:)
+init SceneResult(acknowledged:unacknowledged:isComplete:statusReportAfter:failureReportedAfter:responderCount:)
 init SelfTestCheck(kind:outcome:detail:fixes:group:)
 init SelfTestGroup(number:name:)
 init SelfTestOptions(actuates:)
@@ -701,6 +786,9 @@ internal(set) var DatabaseLinkStep.kind
 internal(set) var DatabaseLinkStep.record
 let DatabaseLinkInterrupted.cause
 let DatabaseLinkInterrupted.result
+let DatabaseLinkSlotChanged.device
+let DatabaseLinkSlotChanged.made
+let DatabaseLinkSlotChanged.total
 let Device.address
 let Device.network
 let DeviceGroupKind.rawValue
@@ -710,37 +798,39 @@ let DeviceNetwork.registry
 let DirectMessage.command1
 let DirectMessage.command2
 let DirectMessage.device
-let HomeBackup.checksum
-let HomeBackup.createdAt
-let HomeBackup.devices
-let HomeBackup.format
-let HomeBackup.modem
-let HomeBackup.notificationRules
-let HomeBackup.routes
-let HomeBackup.schedules
-let HomeBackup.source
 let HubAddressRefused.host
 let HubProDevice.address
 let HubProNetwork.registry
 let JSONFileDeviceRegistryStore.fileURL
 let ModemDeviceOperations.device
 let ModemSession.hub
+let NetworkBackup.checksum
+let NetworkBackup.createdAt
+let NetworkBackup.devices
+let NetworkBackup.format
+let NetworkBackup.modem
+let NetworkBackup.notificationRules
+let NetworkBackup.routes
+let NetworkBackup.schedules
+let NetworkBackup.source
 let ReceivedFrame.frame
 let ReceivedFrame.summary
+let SceneMembershipInterrupted.cause
+let SceneMembershipInterrupted.result
+let SceneMembershipSlotChanged.device
+let SceneMembershipSlotChanged.made
+let SceneMembershipSlotChanged.total
 private(set) var DeviceRegistry.catalog
 protocol DeviceOperating
 protocol DeviceRegistryStore
 protocol LinkingObserver
 protocol NetworkSnapshotStore
 protocol TransferWriting
+static func DatabaseLinkPlanner.plan(_:device:from:registered:modemLinkData:)
 static func DeviceMonitor.replyKind(_:)
 static func DeviceNetwork.offline(catalog:snapshot:hub:)
 static func DeviceSettingChange.OtherSettings.compared(_:unread:)
 static func DeviceSettingChange.OtherSettings.notReread(_:)
-static func HomeBackup.check(_:)
-static func HomeBackupReader.backup(from:modem:catalog:createdAt:)
-static func HomeBackupReader.read(hubPro:createdAt:)
-static func HomeBackupReader.read(network:createdAt:progress:)
 static func HubLinkingLeg.canSucceedOnRetry(after:)
 static func HubSearch.merge(_:into:)
 static func InsteonErrorDescription.didntConfirmSending(to:)
@@ -748,12 +838,16 @@ static func InsteonErrorDescription.isRejectedHubCredentials(_:)
 static func InsteonErrorDescription.linkMismatch(_:direction:device:)
 static func InsteonErrorDescription.message(for:)
 static func InsteonErrorDescription.modemUnanswered(command:)
+static func InsteonErrorDescription.scrubbedReason(for:)
 static func JSONFileDeviceRegistryStore.json(_:)
 static func JSONFileDeviceRegistryStore.networkSnapshot(json:)
 static func JSONFileDeviceRegistryStore.snapshot(json:)
-static func ModemScene.cleanupTimeout(responderCount:)
-static func ModemSession.withHub(host:port:user:password:catalog:onPollSucceeded:_:)
-static func ModemSession.withSerialPort(path:catalog:_:)
+static func ModemSession.withHub(host:port:user:password:catalog:onPollSucceeded:tracer:pollInterval:_:)
+static func ModemSession.withSerialPort(path:catalog:tracer:_:)
+static func NetworkBackup.check(_:)
+static func NetworkBackupReader.backup(from:modem:catalog:createdAt:)
+static func NetworkBackupReader.read(hubPro:createdAt:)
+static func NetworkBackupReader.read(network:createdAt:progress:)
 static func ProductCatalog.bundledCatalogURL()
 static func ProductCatalog.bundledVersion()
 static func ProductCatalog.load(contentsOf:)
@@ -761,6 +855,8 @@ static func ProductCatalog.update(replacing:currentVersion:from:requestTimeout:r
 static func ProductCatalogStore.version(json:)
 static func ProductCatalogStore.versionJSON(_:)
 static func ResendPolicy.decision(after:isIdempotent:)
+static func SceneMembershipPlanner.plan(_:from:devices:modemLinkData:)
+static func SceneResult.==(left:right:)
 static func SendPolicy.decision(effect:declaredEffect:refusal:consent:)
 static func SerialCommandPolicy.consent(forcing:)
 static func SerialCommandPolicy.decision(of:commands:forcing:)
@@ -794,13 +890,13 @@ static let DeviceSettingChange.OtherSettings.ReadFailure.canceled
 static let DeviceSettingChange.OtherSettings.ReadFailure.connectionClosed
 static let DeviceSettingChange.OtherSettings.ReadFailure.failed
 static let DeviceSettingChange.OtherSettings.ReadFailure.notAnswered
-static let HomeBackup.currentFormat
 static let HubLocation.defaultPort
 static let HubProNetwork.defaultListRefreshPolls
 static let HubProNetwork.defaultPollInterval
 static let HubProNetwork.minimumPollInterval
 static let InsteonErrorDescription.hubStoppedAnsweringInline
 static let JSONFileDeviceRegistryStore.formatVersion
+static let NetworkBackup.currentFormat
 static let ProductCatalog.updateLocation
 static var ProductCatalog.bundleName
 struct BackupDatabase
@@ -810,10 +906,13 @@ struct BackupModem
 struct BackupRecord
 struct BackupRoute
 struct BackupUnreadable
+struct DatabaseLinkCacheReload
+struct DatabaseLinkConsent
 struct DatabaseLinkInterrupted
 struct DatabaseLinkPlan
 struct DatabaseLinkResult
 struct DatabaseLinkResult.StepResult
+struct DatabaseLinkSlotChanged
 struct DatabaseLinkStep
 struct DatabaseMismatch
 struct Device
@@ -834,6 +933,8 @@ struct DeviceOutput
 struct DeviceProductData
 struct DeviceRegistrySnapshot
 struct DeviceRemovalResult
+struct DeviceScene
+struct DeviceScenes
 struct DeviceSetButtonPress
 struct DeviceSetting
 struct DeviceSettingChange
@@ -854,9 +955,6 @@ struct DeviceUnlinkingResult
 struct DirectMessage
 struct FactoryResetSteps
 struct ForgottenDevice
-struct HomeBackup
-struct HomeBackupCheck
-struct HomeBackupCheck.UnreadableDevice
 struct HubAddressRefused
 struct HubCandidate
 struct HubLinkingLeg
@@ -882,6 +980,9 @@ struct ModemDeviceOperations
 struct ModemScene
 struct ModemSession
 struct ModemTransferWriter
+struct NetworkBackup
+struct NetworkBackupCheck
+struct NetworkBackupCheck.UnreadableDevice
 struct NetworkDeviceState
 struct NetworkSnapshot
 struct ProductCatalog
@@ -895,6 +996,22 @@ struct RelayStateLink
 struct RemoteUnlinkingError
 struct RemovedLinks
 struct SETButtonPrompt
+struct SceneListing
+struct SceneListing.Member
+struct SceneListing.Scene
+struct SceneMembershipCacheReload
+struct SceneMembershipChange
+struct SceneMembershipChange.Addition
+struct SceneMembershipChange.Removal
+struct SceneMembershipDevice
+struct SceneMembershipFinding
+struct SceneMembershipInterrupted
+struct SceneMembershipPlan
+struct SceneMembershipResult
+struct SceneMembershipResult.Mismatch
+struct SceneMembershipResult.StepResult
+struct SceneMembershipSlotChanged
+struct SceneMembershipStep
 struct SceneResult
 struct SelfTestCheck
 struct SelfTestGroup
@@ -965,7 +1082,16 @@ var BackupRoute.kind
 var BackupRoute.ticket
 var BackupUnreadable.detail
 var BackupUnreadable.reason
+var DatabaseLinkCacheReload.expectedUnreadable
+var DatabaseLinkCacheReload.isModemReloaded
+var DatabaseLinkCacheReload.isReloaded
+var DatabaseLinkCacheReload.unreadDevices
+var DatabaseLinkConsent.readFingerprint
+var DatabaseLinkConsent.writeLinkRecords
+var DatabaseLinkConsentRefusal.description
+var DatabaseLinkConsentRefusal.errorDescription
 var DatabaseLinkPlan.deviceSteps
+var DatabaseLinkPlan.fingerprint
 var DatabaseLinkPlan.isEmpty
 var DatabaseLinkPlan.modemSteps
 var DatabaseLinkPlan.rejectsModemOnceUnlinked
@@ -974,11 +1100,20 @@ var DatabaseLinkRefusal.description
 var DatabaseLinkRefusal.errorDescription
 var DatabaseLinkResult.StepResult.outcome
 var DatabaseLinkResult.StepResult.step
+var DatabaseLinkResult.cacheReload
+var DatabaseLinkResult.changedDevices
 var DatabaseLinkResult.deviceCheck
 var DatabaseLinkResult.isComplete
+var DatabaseLinkResult.isModemChecked
+var DatabaseLinkResult.isUnverified
+var DatabaseLinkResult.madeSteps
 var DatabaseLinkResult.mismatches
 var DatabaseLinkResult.plan
+var DatabaseLinkResult.readingFailure
 var DatabaseLinkResult.steps
+var DatabaseLinkResult.unmadeSteps
+var DatabaseLinkSlotChanged.description
+var DatabaseLinkSlotChanged.errorDescription
 var DatabaseLinkStep.isDeviceStep
 var DatabaseLinkStepOutcome.isDone
 var DatabaseMismatch.expected
@@ -1072,6 +1207,11 @@ var DeviceRemovalResult.leftoverRecords
 var DeviceRemovalResult.remainingLinks
 var DeviceRemovalResult.remoteUnlinkingFailure
 var DeviceRemovalResult.removed
+var DeviceScene.controller
+var DeviceScene.number
+var DeviceScene.role
+var DeviceScenes.gaps
+var DeviceScenes.scenes
 var DeviceSetButtonPress.command1
 var DeviceSetButtonPress.device
 var DeviceSetButtonPress.identity
@@ -1119,6 +1259,7 @@ var DeviceSettingsReading.Entry.text
 var DeviceSettingsReading.advancedSettingsLeftOut
 var DeviceSettingsReading.buttons
 var DeviceSettingsReading.commandSet
+var DeviceSettingsReading.deviceAnswered
 var DeviceSettingsReading.entries
 var DeviceSettingsReading.items
 var DeviceSettingsReading.operatingFlags
@@ -1153,16 +1294,6 @@ var FactoryResetSteps.info
 var FactoryResetSteps.procedure
 var ForgottenDevice.address
 var ForgottenDevice.device
-var HomeBackupCheck.UnreadableDevice.address
-var HomeBackupCheck.UnreadableDevice.unreadable
-var HomeBackupCheck.backup
-var HomeBackupCheck.checksumMatches
-var HomeBackupCheck.isComplete
-var HomeBackupCheck.modemRecordCount
-var HomeBackupCheck.readableDeviceCount
-var HomeBackupCheck.unreadableDevices
-var HomeBackupError.description
-var HomeBackupError.errorDescription
 var HubAddressRefused.description
 var HubCandidate.category
 var HubCandidate.firmware
@@ -1197,6 +1328,7 @@ var HubLocation.insteonID
 var HubLocation.port
 var HubProNetwork.reportedTime
 var HubProNetwork.softwareVersions
+var InsteonEngine.wireName
 var InstructionStep.expectation
 var InstructionStep.isOnOtherDevice
 var InstructionStep.text
@@ -1215,6 +1347,7 @@ var LinkDataField.name
 var LinkDataField.position
 var LinkDataField.value
 var LinkDataField.valueName
+var LinkDataField.verification
 var LinkDataMeaning.bytes
 var LinkDatabase.delta
 var LinkDatabase.hasIntactChecksums
@@ -1249,6 +1382,16 @@ var ModemDatabaseEntry.device
 var ModemDatabaseEntry.record
 var ModemDeviceOperations.address
 var ModemScene.group
+var NetworkBackupCheck.UnreadableDevice.address
+var NetworkBackupCheck.UnreadableDevice.unreadable
+var NetworkBackupCheck.backup
+var NetworkBackupCheck.checksumMatches
+var NetworkBackupCheck.isComplete
+var NetworkBackupCheck.modemRecordCount
+var NetworkBackupCheck.readableDeviceCount
+var NetworkBackupCheck.unreadableDevices
+var NetworkBackupError.description
+var NetworkBackupError.errorDescription
 var NetworkDeviceState.allLinkDatabase
 var NetworkDeviceState.engine
 var NetworkDeviceState.isEmpty
@@ -1269,6 +1412,7 @@ var ProductCatalogStore.versionPath
 var ProductCatalogStoreError.description
 var ProtectedCommand.command2
 var RegisteredDevice.address
+var RegisteredDevice.hubControlledGroups
 var RegisteredDevice.identity
 var RegisteredDevice.info
 var RelayFlag.label
@@ -1322,8 +1466,83 @@ var SETButtonPrompt.info
 var SETButtonPrompt.modemRole
 var SETButtonPrompt.steps
 var SETButtonPrompt.timeout
+var SceneListing.Member.address
+var SceneListing.Member.data
+var SceneListing.Scene.controller
+var SceneListing.Scene.halfLinks
+var SceneListing.Scene.isWritable
+var SceneListing.Scene.members
+var SceneListing.Scene.number
+var SceneListing.isModemUnread
+var SceneListing.isWhole
+var SceneListing.looseHalfLinks
+var SceneListing.scenes
+var SceneListing.unlisted
+var SceneListing.unreadable
+var SceneListing.unreadableReasons
+var SceneMembershipCacheReload.expectedUnreadable
+var SceneMembershipCacheReload.isModemReloaded
+var SceneMembershipCacheReload.isReloaded
+var SceneMembershipCacheReload.unreadDevices
+var SceneMembershipChange.Addition.device
+var SceneMembershipChange.Addition.group
+var SceneMembershipChange.Addition.onLevel
+var SceneMembershipChange.Addition.rampRate
+var SceneMembershipChange.Removal.device
+var SceneMembershipChange.Removal.group
+var SceneMembershipChange.additions
+var SceneMembershipChange.removals
+var SceneMembershipChange.scene
+var SceneMembershipDevice.acceptsRemoteWrite
+var SceneMembershipDevice.address
+var SceneMembershipDevice.engine
+var SceneMembershipDevice.product
+var SceneMembershipFinding.code
+var SceneMembershipFinding.detail
+var SceneMembershipFinding.device
+var SceneMembershipInterrupted.description
+var SceneMembershipInterrupted.errorDescription
+var SceneMembershipPlan.devices
+var SceneMembershipPlan.fingerprint
+var SceneMembershipPlan.id
+var SceneMembershipPlan.isApplicable
+var SceneMembershipPlan.isEmpty
+var SceneMembershipPlan.refusals
+var SceneMembershipPlan.requiredConsent
+var SceneMembershipPlan.scene
+var SceneMembershipPlan.steps
+var SceneMembershipPlan.warnings
+var SceneMembershipRefusal.description
+var SceneMembershipRefusal.errorDescription
+var SceneMembershipResult.Mismatch.device
+var SceneMembershipResult.Mismatch.mismatch
+var SceneMembershipResult.StepResult.outcome
+var SceneMembershipResult.StepResult.step
+var SceneMembershipResult.cacheReload
+var SceneMembershipResult.changedDevices
+var SceneMembershipResult.deviceChecks
+var SceneMembershipResult.isComplete
+var SceneMembershipResult.isModemChecked
+var SceneMembershipResult.isUnverified
+var SceneMembershipResult.madeSteps
+var SceneMembershipResult.mismatches
+var SceneMembershipResult.plan
+var SceneMembershipResult.readingFailure
+var SceneMembershipResult.steps
+var SceneMembershipResult.unmadeSteps
+var SceneMembershipSlotChanged.description
+var SceneMembershipSlotChanged.errorDescription
+var SceneMembershipStep.endpoint
+var SceneMembershipStep.isRemoval
+var SceneMembershipStep.isUpdateInPlace
+var SceneMembershipStep.kind
+var SceneMembershipStep.record
+var SceneMembershipStep.risks
 var SceneResult.acknowledged
+var SceneResult.failureReportedAfter
 var SceneResult.isComplete
+var SceneResult.responderCount
+var SceneResult.statusReportAfter
 var SceneResult.unacknowledged
 var SelfTestCheck.detail
 var SelfTestCheck.fixes

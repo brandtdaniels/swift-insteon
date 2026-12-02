@@ -297,14 +297,6 @@ public actor Modem: SerialCommandSender {
 
   }
 
-  /// How long ``Modem/sendAllLinkCommand(group:command:timeout:)`` waits for the cleanups by
-  /// default: 10 seconds.
-  ///
-  /// The Insteon Developer's Guide gives the worst case as 2.150 seconds from the broadcast to the
-  /// first member's cleanup report and 1.550 seconds to each one after, so 10 seconds covers a
-  /// group of up to six members that all need every retry. Pass more for a larger group.
-  public static let defaultAllLinkCommandTimeout: Duration = .seconds(10)
-
   /// Sends a command to one of the modem's ALL-Link groups and waits for the modem to finish
   /// its cleanups.
   ///
@@ -313,6 +305,14 @@ public actor Modem: SerialCommandSender {
   /// Cleanup Status Report (`0x58`), since the Insteon Developer's Guide says any message sent
   /// before then cancels the rest of the cleanups. Meanwhile each member's cleanup acknowledgment,
   /// cleanup NAK or ALL-Link Cleanup Failure Report (`0x56`) is collected.
+  /// A Hub was seen to send the status report ahead of a member's acknowledgment, so the call
+  /// goes on collecting them for `wait.grace` after it, whatever else arrives or doesn't, so a
+  /// run takes that much longer.
+  ///
+  /// The command counts as sent once the modem echoes it with an ACK. After that the call waits
+  /// for the status report while cleanup traffic keeps arriving, as `wait` says. If the report
+  /// doesn't come, the call still returns, with what was collected and `isComplete` false: the
+  /// command went out, and only how the cleanups ended is unknown.
   ///
   /// ```swift
   /// let report = try await modem.sendAllLinkCommand(group: 0x01, command: StandardDirectCommand.on(level: 0xFF).command)
@@ -327,39 +327,26 @@ public actor Modem: SerialCommandSender {
   ///   - command: The command to broadcast. Its cmd2 goes in the broadcast; the cleanups carry the
   ///     group number instead. The Insteon Developer's Guide says not to send Light Start Manual
   ///     Change (cmd1 `0x17`) this way, so it isn't allowed.
-  ///   - timeout: How long to wait for the modem's echo and every cleanup together. Defaults to
-  ///     ``Modem/defaultAllLinkCommandTimeout``.
-  /// - Returns: Which members acknowledged their cleanup, which didn't, and whether the modem
-  ///   reached them all.
+  ///   - wait: How long to wait for the echo and the cleanups. Defaults to ``AllLinkCleanupWait/standard``.
+  /// - Returns: Which members acknowledged their cleanup, which didn't, whether the modem
+  ///   reported that it reached them all, and how long its reports took.
   /// - Throws: ``ModemError/rejected(_:)`` if the modem NAKs every attempt, as it does for a
-  ///   group it has no records for, ``ModemError/timedOut(_:)`` if the cleanups don't finish
-  ///   in time, ``ModemError/connectionClosed`` if the modem is closed, `CancellationError` if
-  ///   the task is canceled, or the connection's error.
+  ///   group it has no records for, ``ModemError/timedOut(_:)`` if the modem doesn't echo the
+  ///   command within the echo wait, so it may not have been sent,
+  ///   ``ModemError/connectionClosed`` if the modem is closed, `CancellationError` if the task is
+  ///   canceled, or the connection's error.
   public func sendAllLinkCommand(
     group: AllLinkGroupNumber,
     command: Command,
-    timeout: Duration = Modem.defaultAllLinkCommandTimeout
+    wait: AllLinkCleanupWait = .standard
   ) async throws -> AllLinkCleanupReport {
 
     precondition(command.command1 != 0x17, "Send Light Start Manual Change as a direct message, not to a group.")
 
     let serialCommand = SerialCommand.sendAllLinkCommand(group: group, command: command)
     let echo = Self.exchange(for: serialCommand).steps
-    let status = AnswerStep<ModemReply>(
-      verdict: { reply in
-
-        if case .allLinkCleanupStatus = reply {
-
-          return .accepted
-
-        }
-
-        return nil
-
-      },
-      timedOut: ModemError.timedOut(.sendAllLinkCommand)
-    )
-    let exchange = Exchange(bytes: serialCommand.bytes, steps: echo + [status], timeout: timeout)
+    let exchange = Exchange(bytes: serialCommand.bytes, steps: echo, timeout: wait.echo)
+    let clock = self.clock
 
     return try await pacer.withTurn { turn in
 
@@ -369,60 +356,303 @@ public actor Modem: SerialCommandSender {
 
       _ = try await turn.send(exchange)
 
-      return try await Self.cleanupReport(in: replies, for: serialCommand, group: group, command1: command.command1)
+      // The modem has accepted the command: every time below is counted from the echo, on the modem's own clock.
+      let sinceAccepted = Self.stopwatch(clock)
+      let collected = await Self.collectCleanups(in: replies, for: serialCommand, group: group, command1: command.command1, wait: wait, clock: clock, sinceAccepted: sinceAccepted)
+
+      try Task.checkCancellation()
+
+      // The replies ended with no report, and the wait didn't run out: the connection closed.
+      if collected.endedWithoutReport && !collected.timedOut {
+
+        throw ModemError.connectionClosed
+
+      }
+
+      return collected.report
 
     }
 
   }
 
+  /// What was heard of a group command's cleanups.
+  private struct CleanupCollection: Sendable {
+
+    var acknowledged: [InsteonAddress] = []
+
+    var unacknowledged: [InsteonAddress] = []
+
+    /// The modem's report of whether it reached every member, or `nil` if it never came.
+    var isComplete: Bool?
+
+    var statusReportAfter: Duration?
+
+    var failureReportedAfter: Duration?
+
+    /// Whether the wait ran out.
+    var timedOut = false
+
+    /// Whether the replies ended with no status report.
+    var endedWithoutReport: Bool { isComplete == nil }
+
+    var report: AllLinkCleanupReport {
+
+      let answered = Set(acknowledged)
+
+      return AllLinkCleanupReport(
+        acknowledged: Modem.unique(acknowledged),
+        unacknowledged: Modem.unique(unacknowledged.filter { !answered.contains($0) }),
+        isComplete: isComplete ?? false,
+        statusReportAfter: statusReportAfter,
+        failureReportedAfter: failureReportedAfter
+      )
+
+    }
+
+  }
+
+  /// What the cleanup wait hears: a reply, the end of the replies, or a timer going off.
+  private enum CleanupEvent: Sendable {
+
+    case reply(ModemReply)
+
+    case repliesEnded
+
+    /// The timer started with this number went off.
+    case timer(Int)
+
+  }
+
   /// Reads a group command's cleanups from the replies that followed it, up to the modem's
-  /// status report.
-  private static func cleanupReport(
+  /// status report, or until the wait runs out, or the task is canceled.
+  ///
+  /// Replies and timers feed one stream of events that this reads in order, so what each message
+  /// does to the wait never depends on which task ran first.
+  private static func collectCleanups(
     in replies: AsyncStream<ModemReply>,
     for serialCommand: SerialCommand,
     group: AllLinkGroupNumber,
-    command1: UInt8
-  ) async throws -> AllLinkCleanupReport {
+    command1: UInt8,
+    wait: AllLinkCleanupWait,
+    clock: any Clock<Duration>,
+    sinceAccepted: @escaping @Sendable () -> Duration
+  ) async -> CleanupCollection {
 
-    // What came before the command's accepted echo belongs to something else.
-    var hasStarted = false
-    var acknowledged: [InsteonAddress] = []
-    var unacknowledged: [InsteonAddress] = []
+    let (events, continuation) = AsyncStream<CleanupEvent>.makeStream()
 
-    for await reply in replies {
+    return await withTaskGroup(of: Void.self) { tasks in
 
-      switch reply {
-      case let .echo(echo) where isAcceptedEcho(echo, of: serialCommand):
-        hasStarted = true
-      // A cleanup acknowledgment repeats the command, with the group in cmd2.
-      case let .messageReceived(message)
-        where hasStarted && message.command == Command(command1: command1, command2: group.rawValue)
-          && message.flags.messageType == .allLinkCleanupAcknowledgment:
-        acknowledged.append(message.sender)
-      // A cleanup NAK carries its reason in cmd2. A device still searching its database
-      // answers again once it's done, so that one isn't a failure.
-      case let .messageReceived(message)
-        where hasStarted && message.command.command1 == command1
-          && message.flags.messageType == .allLinkCleanupNegativeAcknowledgment
-          && message.nakReason != .databaseSearchPending:
-        unacknowledged.append(message.sender)
-      case let .allLinkCleanupFailed(failedGroup, address) where hasStarted && failedGroup == group:
-        unacknowledged.append(address)
-      case let .allLinkCleanupStatus(isComplete) where hasStarted:
-        let answered = Set(acknowledged)
+      tasks.addTask {
 
-        return AllLinkCleanupReport(
-          acknowledged: unique(acknowledged),
-          unacknowledged: unique(unacknowledged.filter { !answered.contains($0) }),
-          isComplete: isComplete
-        )
-      default:
-        break
+        for await reply in replies {
+
+          continuation.yield(.reply(reply))
+
+        }
+
+        continuation.yield(.repliesEnded)
+
+      }
+
+      // What came before the command's accepted echo belongs to something else.
+      var hasStarted = false
+      // Whether the status report came, after which only the cleanup messages behind it are collected.
+      var inGrace = false
+      var collected = CleanupCollection()
+      var timerNumber = 0
+      // Cancels the quiet-period timer that is running, so a superseded timer never lingers.
+      var cancelTimer: AsyncStream<Void>.Continuation?
+      var iterator = events.makeAsyncIterator()
+      // The quiet period starts when the command is accepted, and again at each cleanup message, but never runs past the cap.
+      var timerBudget: Duration?
+
+      while true {
+
+        if let budget = timerBudget {
+
+          cancelTimer?.finish()
+          timerNumber += 1
+          cancelTimer = startTimer(&tasks, number: timerNumber, after: budget, clock: clock, continuation: continuation)
+          timerBudget = nil
+
+        }
+
+        let heard: CleanupEvent? = await iterator.next()
+        // When the event arrived, counted from the command being accepted.
+        let elapsed: Duration = sinceAccepted()
+
+        guard let event = heard else {
+
+          cancelTimer?.finish()
+          tasks.cancelAll()
+
+          return collected
+
+        }
+
+        var isTraffic = false
+
+        switch event {
+        case .repliesEnded:
+          cancelTimer?.finish()
+          tasks.cancelAll()
+
+          return collected
+        case let .timer(number):
+          // A timer from before the latest cleanup message doesn't count.
+          if number == timerNumber {
+
+            // The grace after the status report is how that wait ends, not a timeout.
+            collected.timedOut = !inGrace
+            cancelTimer?.finish()
+          tasks.cancelAll()
+
+            return collected
+
+          }
+        case let .reply(reply):
+          switch reply {
+          case let .echo(echo) where isAcceptedEcho(echo, of: serialCommand):
+            hasStarted = true
+            // The quiet period starts when the modem accepted the command.
+            timerBudget = min(wait.quietPeriod, wait.cap)
+          // A cleanup acknowledgment repeats the command, with the group in cmd2.
+          case let .messageReceived(message)
+            where hasStarted && message.command == Command(command1: command1, command2: group.rawValue)
+              && message.flags.messageType == .allLinkCleanupAcknowledgment:
+            collected.acknowledged.append(message.sender)
+            isTraffic = true
+          // A cleanup NAK carries its reason in cmd2. A device still searching its database
+          // answers again once it's done, so that one isn't a failure, but it is traffic.
+          case let .messageReceived(message)
+            where hasStarted && message.command.command1 == command1
+              && message.flags.messageType == .allLinkCleanupNegativeAcknowledgment:
+            if message.nakReason != .databaseSearchPending {
+
+              collected.unacknowledged.append(message.sender)
+
+            }
+
+            isTraffic = true
+          case let .allLinkCleanupFailed(failedGroup, address) where hasStarted && failedGroup == group:
+            collected.unacknowledged.append(address)
+            collected.failureReportedAfter = collected.failureReportedAfter ?? elapsed
+            isTraffic = true
+          case let .allLinkCleanupStatus(isComplete) where hasStarted && !inGrace:
+            collected.isComplete = isComplete
+            collected.statusReportAfter = elapsed
+
+            // A Hub was seen to send the status report ahead of a member's acknowledgment, so
+            // the cleanup messages behind it are collected for the grace, without extending it.
+            guard wait.grace > .zero else {
+
+              cancelTimer?.finish()
+              tasks.cancelAll()
+
+              return collected
+
+            }
+
+            inGrace = true
+            timerBudget = wait.grace
+          default:
+            // Anything else, an unrecognized frame (`ModemReply.unrecognized`) included, is neither
+            // cleanup traffic nor device traffic: it doesn't start the quiet period again, since
+            // nothing says it belongs to this command's cleanups.
+            break
+          }
+        }
+
+        if isTraffic && !inGrace {
+
+          let budget: Duration = min(wait.quietPeriod, wait.cap - sinceAccepted())
+
+          guard budget > .zero else {
+
+            collected.timedOut = true
+            cancelTimer?.finish()
+          tasks.cancelAll()
+
+            return collected
+
+          }
+
+          timerBudget = budget
+
+        }
+
       }
 
     }
 
-    throw ModemError.connectionClosed
+  }
+
+  /// Starts a timer that adds its number to the events when it goes off.
+  ///
+  /// - Returns: A continuation that cancels the timer when it is finished.
+  private static func startTimer(
+    _ tasks: inout TaskGroup<Void>,
+    number: Int,
+    after delay: Duration,
+    clock: any Clock<Duration>,
+    continuation: AsyncStream<CleanupEvent>.Continuation
+  ) -> AsyncStream<Void>.Continuation {
+
+    let (canceled, cancel) = AsyncStream<Void>.makeStream()
+
+    tasks.addTask {
+
+      let fired: Bool = await withTaskGroup(of: Bool.self) { race in
+
+        race.addTask {
+
+          do {
+
+            try await clock.sleep(for: delay)
+
+            return true
+
+          } catch {
+
+            return false
+
+          }
+
+        }
+        race.addTask {
+
+          for await _ in canceled {}
+
+          return false
+
+        }
+
+        let first: Bool = await race.next() ?? false
+
+        race.cancelAll()
+
+        return first
+
+      }
+
+      if fired {
+
+        continuation.yield(.timer(number))
+
+      }
+
+    }
+
+    return cancel
+
+  }
+
+  /// Reads the clock, and answers how long ago that was each time it is called.
+  private static func stopwatch<C: Clock<Duration>>(_ clock: C) -> @Sendable () -> Duration {
+
+    let start: C.Instant = clock.now
+
+    return { start.duration(to: clock.now) }
 
   }
 

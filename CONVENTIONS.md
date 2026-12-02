@@ -36,6 +36,46 @@ everywhere. `repo-check terms` checks the forms it can, and CI runs it.
 - **Group numbers in decimal** in prose: group 1, group 254.
 - **category** and **subcategory**, glossed once as DevCat and SubCat where it helps.
 
+## Domain language
+
+One vocabulary, from the protocol to the screen. Each layer uses the words below, and a word
+means one thing. A change that needs a word this list lacks adds it here first.
+
+**What is organized**
+
+- **Insteon network:** one modem or Hub, with the devices linked to it. A user organizes and
+  names these. A local network (Ethernet or wifi) can hold several, so can a computer with USB
+  or serial modems. Say **local network** for the Ethernet or wifi, and **network** alone for an
+  Insteon network. A house is a place and never the name of a network: no "home" in names or
+  prose for what a network holds, as `repo-check terms` checks for a few forms.
+- **Service:** the program that serves one Insteon network over HTTP. A client reaches one
+  service by one of its **routes**. A service can run on a computer, a phone or a container.
+- **Client:** an app, command or program that talks to a service. A user **pairs** a client with
+  a service. Pairing is only about clients. **Linking** is only about devices.
+- **Device:** anything on an Insteon network. A modem or Hub is a device too, with the role of
+  controller and the others on its network. **Endpoint:** one function of a device, a group or
+  a button. A dimmer has one endpoint, a keypad has several.
+- **Scene:** a group the modem controls and its members' stored levels and ramp rates. **Source**
+  is what starts a scene and **member** is a device that answers it, in the service's JSON and in
+  an app. The protocol layers keep **controller**, **responder** and **ALL-Link group**, the Developer's
+  Guide's words, which also name the flags in a database record.
+- **Schedule, timer, notification rule:** what a service runs at a time, after a delay, or when a
+  device event matches.
+
+**Shape**
+
+- **Hierarchy** is what contains what: a user's networks, a network's devices, a device's
+  endpoints. **Topology** is how things connect: the local network, and the powerline and radio
+  paths between devices. Name containment a hierarchy, and paths a topology.
+- The shape follows Matter and HomeKit where it can: a device is a node, an endpoint is an
+  endpoint or service, a capability is a cluster or characteristic, an ALL-Link group is a group, a
+  scene is a scene, and a schedule is an automation.
+
+**The API**
+
+- Say **HTTP API** or **JSON API**. Don't call it REST: it has no hypermedia, so by Fielding's
+  definition it isn't. The routes table and the generated OpenAPI description are its contract.
+
 ## Documents
 
 Cite each document by its own title, never as "the guide" alone.
@@ -61,9 +101,19 @@ would date.
 
 ## Device knowledge
 
-InsteonCore, the `insteon` command, the in-memory modem and their tests know no device: what a
-device is and does comes from the Insteon device catalog. They don't name a real product or
-operating flag, and a test builds its own catalog with invented names. `repo-check device-neutral`
-checks it, with the words taken from the bundled catalog, and CI runs it. An exception is a line
-in `Scripts/check-device-neutral-allowlist.txt`: the path, the word and the reason, separated by
+InsteonCore, the service, server and client, the demo, the app, the `insteon` command, the
+in-memory modem, the tools and their tests know no device: what a device is and does comes from
+the Insteon device catalog. They don't name a real product or operating flag, and a test builds its
+own catalog with invented names. `repo-check device-neutral` checks it, with the words taken from
+the bundled catalog, and CI runs it. An exception is a line in
+`Scripts/check-device-neutral-allowlist.txt`: the path, the word and the reason, separated by
 tabs. The list only shrinks, so CI fails a pull request that adds one.
+
+They don't branch on a kind of device either. `repo-check device-conditionals` finds a comparison
+or `switch` on a category, subcategory, product key, model number or engine, such a value written
+as a literal, and an enumeration of device kinds, in every package but the catalog's reader and
+the protocol package, where those are protocol facts, and for engines also InsteonCore, InsteonLinking, InsteonModem, InsteonHubClient and InsteonHubPro, which speak the protocol. The finding says to read it from the
+catalog. A line that is itself a protocol fact or a sentinel is excused by `// device-neutral: RULE: REASON`, with
+the reason, and listed in `Scripts/check-device-conditionals-exemptions.txt`; any other exception is
+a line in `Scripts/check-device-conditionals-allowlist.txt`. Both lists only shrink, so an
+exemption can be removed but not added. Say an engine in the wire form with `InsteonEngine.wireName`.

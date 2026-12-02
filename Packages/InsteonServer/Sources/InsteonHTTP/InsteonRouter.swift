@@ -29,12 +29,16 @@ func makeRegisteredRouter<Service: InsteonServiceAPI>(service: Service, authenti
   router.add(middleware: AuthenticationMiddleware<BasicRequestContext>(authentication: authentication, clients: clients))
   router.add(middleware: RequestBodyLimitMiddleware<BasicRequestContext>())
   let streams = EventStreamRegistry(limit: EventStreamPolicy.standard.maximumStreams)
-  let api = DeviceAPI(service: service, idempotency: IdempotencyStore(now: now), registry: streams, isClientActive: { id in ((try? await clients.clients()) ?? []).contains { $0.id == id } })
+  let idempotency = IdempotencyStore(now: now)
+  let api = DeviceAPI(service: service, idempotency: idempotency, registry: streams, isClientActive: { id in ((try? await clients.clients()) ?? []).contains { $0.id == id } })
   let clientAPI = ClientAPI(clients: clients, pairing: pairing, routes: routes, streams: streams)
   let routeAPI = RouteAPI(routes: routes)
   let ruleAPI = NotificationRuleAPI(service: service)
   let backupAPI = BackupAPI(service: service, routes: routes)
   let scheduleAPI = ScheduleAPI(service: service)
+  let linkAPI = LinkAPI(service: service, logger: logger, idempotency: idempotency, now: now)
+  let sceneAPI = SceneAPI(service: service, logger: logger, idempotency: idempotency, now: now)
+  let settingsAPI = SettingsAPI(service: service, logger: logger, idempotency: idempotency, now: now)
   let website = DeviceWebsite(service: service)
 
   // The one place a route is registered. The switch is exhaustive, so an operation without a handler doesn't compile.
@@ -43,6 +47,8 @@ func makeRegisteredRouter<Service: InsteonServiceAPI>(service: Service, authenti
     case .listDevices: { _, _ in try await api.devices() }
     case .health: { _, _ in try await api.health() }
     case .executeCommand: { request, context in try await api.command(request, address: context.parameters.get("address")) }
+    case .getDeviceSettings: { _, context in try await settingsAPI.list(address: context.parameters.get("address")) }
+    case .putDeviceSetting: { request, context in try await settingsAPI.write(request, address: context.parameters.get("address"), key: context.parameters.get("key"), requestID: "\(context.id)") }
     case .streamEvents: { request, _ in await api.events(resumingAfter: EventCursor(request)) }
     case .openAPI: { _, _ in Response(status: .ok, headers: [.contentType: "application/json"], body: .init(byteBuffer: ByteBuffer(bytes: OpenAPIDocument.bytes))) }
     case .listClients: { _, _ in try await clientAPI.list() }
@@ -62,6 +68,13 @@ func makeRegisteredRouter<Service: InsteonServiceAPI>(service: Service, authenti
     case .putRoute: { request, context in try await routeAPI.put(request, kind: context.parameters.get("kind")) }
     case .deleteRoute: { request, context in try await routeAPI.remove(request, kind: context.parameters.get("kind")) }
     case .getBackup: { _, _ in try await backupAPI.get() }
+    case .listScenes: { _, _ in try await sceneAPI.list() }
+    case .refreshScenes: { request, _ in try await sceneAPI.refresh(request) }
+    case .runScene: { request, context in try await sceneAPI.run(request, number: context.parameters.get("number")) }
+    case .planSceneMembership: { request, context in try await sceneAPI.planMembership(request, number: context.parameters.get("number")) }
+    case .applySceneMembership: { request, context in try await sceneAPI.applyMembership(request, number: context.parameters.get("number"), planId: context.parameters.get("id"), requestID: "\(context.id)") }
+    case .planLink: { request, _ in try await linkAPI.plan(request) }
+    case .applyLink: { request, context in try await linkAPI.apply(request, planId: context.parameters.get("id"), requestID: "\(context.id)") }
     case .browserIndex: { request, _ in try await website.index(request) }
     case .browserControls: { _, _ in Response(status: .ok, headers: [.contentType: "text/javascript; charset=utf-8"], body: .init(byteBuffer: ByteBuffer(string: BrowserControls.source))) }
     case .browserCard: { _, context in try await website.device(address: context.parameters.get("address")) }

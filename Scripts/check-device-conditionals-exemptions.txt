@@ -1,0 +1,10 @@
+# The `// device-neutral: RULE: REASON` comments `repo-check device-conditionals` knows, each
+# a path from the repository's root, the rule and the code of the line it excuses, separated
+# by tabs.
+# Entries only go: CI fails a pull request that adds one.
+Packages/InsteonCLI/Sources/InsteonCLISupport/ObservationRun.swift	identity-comparison	detail: productKey == Observation.noKey ? "" : ""
+Packages/InsteonCLI/Tests/InsteonCLISupportTests/HubProObservationTests.swift	identity-comparison	return try await HubProObservationRun.observe(network, productName: { category, _, _ in category == 1 ? "" : nil })
+Packages/InsteonCLI/Tests/InsteonCLISupportTests/HubProObservationTests.swift	identity-comparison	let dimmer = try #require(findings.devices.first { $0.category == "" })
+Packages/InsteonCore/Sources/InsteonCore/DeviceProductData.swift	identity-literal	let none: ProductKey = ProductKey(0, 0, 0)
+Packages/InsteonCore/Sources/InsteonCore/DeviceProductData.swift	identity-comparison	productKey: data.productKey == none ? nil : data.productKey
+Packages/InsteonTestSupport/Sources/InsteonLinkingTestSupport/InMemoryModem.swift	identity-literal	return ModemInfo(address: address, category: 0x03, subcategory: 0x15, firmwareVersion: 0x9E)

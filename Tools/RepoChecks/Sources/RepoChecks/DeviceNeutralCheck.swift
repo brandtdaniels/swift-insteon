@@ -10,10 +10,11 @@ public struct DeviceNeutralViolation: Equatable {
   public let line: Int
 }
 
-/// Checks that InsteonCore, the insteon command and the in-memory modem know no device.
+/// Checks that the code and its tests know no device: InsteonCore, the insteon command, the
+/// in-memory modem, the service, server, client, demo, the app and the tools.
 ///
-/// What a device is and does comes from the Insteon device catalog, so the libraries a front end
-/// uses, their command and their tests, sources and docs alike, don't name a real product or one
+/// What a device is and does comes from the Insteon device catalog, so the libraries, the front ends
+/// and their tests, sources and docs alike, don't name a real product or one
 /// of its operating flags: a test builds an invented catalog with invented names instead. The
 /// words ruled out come from the bundled catalog as the check runs, so they follow it:
 ///
@@ -50,7 +51,20 @@ public struct DeviceNeutralCheck: RepoCheck {
   static let checked = [
     "Packages/InsteonCore",
     "Packages/InsteonCLI",
+    "Packages/InsteonService",
+    "Packages/InsteonServer",
+    "Packages/InsteonClient",
+    "Packages/InsteonDemo",
+    "Apps/InsteonApp",
+    "Tools",
     "Packages/InsteonTestSupport/Sources/InsteonLinkingTestSupport"
+  ]
+
+  // The check's own source and tests hold the `explicit` products by necessity, as the words they
+  // rule out, so they're the one place a real product is named.
+  static let exempt: Set<String> = [
+    "Tools/RepoChecks/Sources/RepoChecks/DeviceNeutralCheck.swift",
+    "Tools/RepoChecks/Tests/RepoCheckTests/DeviceNeutralCheckTests.swift"
   ]
 
   // Products the catalog spells otherwise, ruled out too, in any case.
@@ -266,13 +280,17 @@ public struct DeviceNeutralCheck: RepoCheck {
         continue
       }
 
-      for entry in try SourceFiles.entries(under: base, pruning: []) where !entry.isDirectory {
+      for entry in try SourceFiles.entries(under: base) where !entry.isDirectory {
         let file = entry.url(under: base)
         guard let text = try? TextFile.read(file) else {
           continue
         }
 
         let relative = directory + "/" + entry.relativePath
+
+        if exempt.contains(relative) {
+          continue
+        }
 
         for word in sortedWords {
           if let match = patterns[word]!.search(text) {

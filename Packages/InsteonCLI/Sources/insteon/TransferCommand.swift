@@ -7,14 +7,14 @@ import InsteonCore
 enum TransferCommand {
 
   /// Reads the backup, checking its checksum, before any modem is connected.
-  static func load(_ options: TransferPlanOptions) throws -> HomeBackup {
+  static func load(_ options: TransferPlanOptions) throws -> NetworkBackup {
 
-    try HomeBackup(parsing: BackupFile.read(options.path))
+    try NetworkBackup(parsing: BackupFile.read(options.path))
 
   }
 
   /// Plans for the modem a session is connected to.
-  static func plan(_ backup: HomeBackup, options: TransferPlanOptions, modem: ModemSession, hub: HubLocation?, names: ProductNames, printsJSON: Bool) async throws {
+  static func plan(_ backup: NetworkBackup, options: TransferPlanOptions, modem: ModemSession, hub: HubLocation?, names: ProductNames, printsJSON: Bool) async throws {
 
     Output.note("Reading the new modem's address and ALL-Link database. Nothing is written.")
 
@@ -28,7 +28,7 @@ enum TransferCommand {
   }
 
   /// Plans for a Hub Pro, whose modem address comes from its device list.
-  static func plan(_ backup: HomeBackup, options: TransferPlanOptions, hubPro network: HubProNetwork, printsJSON: Bool) async throws {
+  static func plan(_ backup: NetworkBackup, options: TransferPlanOptions, hubPro network: HubProNetwork, printsJSON: Bool) async throws {
 
     Output.note("Reading the Hub Pro's device list for its modem's address. Nothing is written.")
 
@@ -44,7 +44,7 @@ enum TransferCommand {
 
   /// Carries a plan out on the modem a session is connected to: reads the modem, shows the plan,
   /// asks, and writes, reading before each write.
-  static func apply(_ backup: HomeBackup, options: TransferApplyOptions, modem: ModemSession, hub: HubLocation?, names: ProductNames, printsJSON: Bool) async throws {
+  static func apply(_ backup: NetworkBackup, options: TransferApplyOptions, modem: ModemSession, hub: HubLocation?, names: ProductNames, printsJSON: Bool) async throws {
 
     let asks: Bool = try options.asksForConfirmation(readsFromTerminal: Terminal.readsFromTerminal)
 
@@ -101,7 +101,7 @@ enum TransferCommand {
   }
 
   /// Asks each device of the backup to answer through the connected modem.
-  static func verify(_ backup: HomeBackup, modem: ModemSession, hub: HubLocation?, names: ProductNames, printsJSON: Bool) async throws {
+  static func verify(_ backup: NetworkBackup, modem: ModemSession, hub: HubLocation?, names: ProductNames, printsJSON: Bool) async throws {
 
     Output.note("Asking each device of the backup to answer through this modem. A ping changes nothing.")
 
@@ -116,7 +116,7 @@ enum TransferCommand {
   }
 
   /// The same, through a Hub Pro.
-  static func verify(_ backup: HomeBackup, hubPro network: HubProNetwork, printsJSON: Bool) async throws {
+  static func verify(_ backup: NetworkBackup, hubPro network: HubProNetwork, printsJSON: Bool) async throws {
 
     Output.note("Asking each device of the backup to answer through this Hub Pro. A ping changes nothing.")
 
@@ -172,7 +172,7 @@ enum TransferCommand {
 
   }
 
-  private static func print(_ backup: HomeBackup, target: TransferTarget, options: TransferPlanOptions, printsJSON: Bool) throws {
+  private static func print(_ backup: NetworkBackup, target: TransferTarget, options: TransferPlanOptions, printsJSON: Bool) throws {
 
     try print(TransferPlanner.plan(from: backup, to: target, existingLinks: options.existingLinks), printsJSON: printsJSON)
 

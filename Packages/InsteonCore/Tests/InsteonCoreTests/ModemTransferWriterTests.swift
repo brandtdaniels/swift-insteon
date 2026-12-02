@@ -23,7 +23,7 @@ struct ModemTransferWriterTests {
   static func plan(_ modem: InMemoryModem) async throws -> TransferPlan {
 
     let held: [BackupRecord] = [Example.record(.responder, group: 1, old, memory: 0x0FFF), Example.end(0x0FF7)]
-    let backup: HomeBackup = HomeBackup(
+    let backup: NetworkBackup = NetworkBackup(
       createdAt: Example.createdAt,
       source: .modem,
       modem: BackupModem(address: old, allLinkDatabase: [Example.record(.controller, group: 1, lamp, data: [0x01, 0x02, 0x03])]),

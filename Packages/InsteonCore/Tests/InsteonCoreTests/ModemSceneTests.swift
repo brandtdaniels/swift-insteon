@@ -28,14 +28,6 @@ struct ModemSceneTests {
 
   }
 
-  @Test func waitsLongerForMoreResponders() {
-
-    #expect(ModemScene.cleanupTimeout(responderCount: 0) == .seconds(10))
-    #expect(ModemScene.cleanupTimeout(responderCount: 3) == .seconds(10))
-    #expect(ModemScene.cleanupTimeout(responderCount: 5) == .seconds(13))
-
-  }
-
   @Test func takesAProductKeyOfZerosAsNone() {
 
     let zeros = ProductData(sender: Example.plug, productKey: ProductKey(0, 0, 0), category: 0x02, subcategory: 0x7A, userDefined: [])

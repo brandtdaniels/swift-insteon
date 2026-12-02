@@ -28,7 +28,7 @@ try await ModemSession.withHub(host: host, port: HubLocation.defaultPort, user: 
 }
 ```
 
-``ModemSession/withHub(host:port:user:password:catalog:onPollSucceeded:_:)`` sends the Hub's user name and password,
+``ModemSession/withHub(host:port:user:password:catalog:onPollSucceeded:tracer:pollInterval:_:)`` sends the Hub's user name and password,
 which the Hub's plain HTTP carries readably, only to an IPv4 address in `10.0.0.0/8`,
 `172.16.0.0/12` or `192.168.0.0/16`. A host name, an IPv6, loopback or link-local address, and
 a public address are refused with ``HubAddressRefused`` before anything is sent, and
@@ -125,7 +125,7 @@ group lists its ``DeviceGroup/armModes``.
 
 ``DeviceCapabilities`` says what to show for a device: its groups, whether it dims or beeps,
 and its settings with their controls. ``Device/readSettings(includingAdvanced:beforeReading:)``
-reads the settings, and ``Device/writeSetting(_:to:button:)`` changes one and reads it back.
+reads the settings, and ``Device/writeSetting(_:to:button:beforeSending:)`` changes one and reads it back.
 Each ``DeviceSetting`` carries what a settings page needs from the catalog: its label,
 section, whether it's advanced, its control, and its default as each reading's entry shows it.
 A write can change other settings too, as some devices turn a flag on when a value that isn't
@@ -224,7 +224,7 @@ in the Insteon device catalog says it means, whether it turns the group on or of
 product's name. A device is known from the identities the network's registry holds and from
 any identity a device reports while the stream runs, which the monitor records in the
 registry. It records nothing else: not when a device was heard, which for a sensor would be a
-record of what happens in a home, so a device's last-seen time stays the time it last
+record of what happens on a network, so a device's last-seen time stays the time it last
 answered a command. The stream runs in its reader's task, one task at a time, and ends when
 that task is canceled or the modem's replies finish:
 
@@ -368,10 +368,10 @@ do {
 
 ### Backing up and moving to another modem
 
-- ``HomeBackup``
-- ``HomeBackupReader``
-- ``HomeBackupCheck``
-- ``HomeBackupError``
+- ``NetworkBackup``
+- ``NetworkBackupReader``
+- ``NetworkBackupCheck``
+- ``NetworkBackupError``
 - ``BackupDevice``
 - ``BackupModem``
 - ``BackupRecord``

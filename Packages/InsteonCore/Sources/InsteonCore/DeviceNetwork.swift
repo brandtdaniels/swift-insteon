@@ -307,6 +307,19 @@ public actor DeviceNetwork {
 
   }
 
+  /// The engine a device reported, or the registry holds for it, or `nil` when neither does.
+  private func knownEngine(of device: InsteonAddress) async -> InsteonEngine? {
+
+    if let engine = devices[device]?.engine {
+
+      return engine
+
+    }
+
+    return await registry.device(device)?.info.engine
+
+  }
+
   /// A device's ALL-Link database as the cache holds it, the way
   /// ``allLinkDatabase(of:beforeReading:)`` returns it.
   func databaseCopy(
@@ -314,7 +327,8 @@ public actor DeviceNetwork {
     beforeReading: @Sendable () -> Void = {}
   ) async throws -> AllLinkDatabaseCopy {
 
-    let reading: AllLinkDatabaseReading = try await cache.database(of: device, beforeReading: beforeReading)
+    let engine: InsteonEngine? = await knownEngine(of: device)
+    let reading: AllLinkDatabaseReading = try await cache.database(of: device, engine: engine, beforeReading: beforeReading)
 
     devices[device, default: NetworkDeviceState()].level = reading.status
     markSeen(device)
@@ -502,7 +516,7 @@ public actor DeviceNetwork {
   /// Operating Flags bytes are sent only to a device the ``registry`` knows whose command set
   /// names the cmd2 for a flag or command it doesn't guard. Nor are the bytes the device's
   /// command set never sends, or an extended message that writes a byte holding a flag the
-  /// catalog guards, which only ``Device/writeSetting(_:to:button:)`` writes. An extended Set
+  /// catalog guards, which only ``Device/writeSetting(_:to:button:beforeSending:)`` writes. An extended Set
   /// to a device with no command set, or with a selector its command set doesn't list, isn't
   /// sent either, since which bits it writes can't be told. The device isn't asked for its
   /// identity first.
@@ -594,6 +608,30 @@ public actor DeviceNetwork {
     if answered {
 
       markSeen(device)
+
+    }
+
+  }
+
+  /// Forgets the copies of the databases that a plan found different from what it was made from, and nothing else, so a
+  /// plan made from the copies isn't the same plan again. The device answered the read that found the difference.
+  ///
+  /// - Parameters:
+  ///   - device: The device whose database differed, or `nil` when it didn't.
+  ///   - isModemStale: Whether the modem's records differed.
+  func forgetStaleCopies(ofDevice device: InsteonAddress?, isModemStale: Bool) async {
+
+    if let device {
+
+      await cache.invalidate(device)
+      markSeen(device)
+
+    }
+
+    if isModemStale {
+
+      await cache.invalidateModem()
+      modemRecords = nil
 
     }
 

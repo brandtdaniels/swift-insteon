@@ -667,6 +667,108 @@ struct DeviceTests {
 
   }
 
+  @Test(.timeLimit(.minutes(1))) func saysTheDeviceAnsweredWhenAnyReplyCame() async throws {
+
+    let answering = SettingsModem(device: ControlExample.dimmer, flags: 0x02, values: [7: 0x1C, 8: 0xFF])
+    let reading: DeviceSettingsReading = try await self.network(answering).device(ControlExample.dimmer).readSettings()
+    let silent = DeviceSettingsReading(productName: nil, commandSet: reading.commandSet, items: reading.items, operatingFlags: [:], values: [0x01: [:]], buttons: [0x01])
+    var onlyValues = silent
+    onlyValues.values = [0x01: ["rampRate": 0x1C]]
+
+    #expect(reading.deviceAnswered)
+    #expect(silent.deviceAnswered == false)
+    #expect(onlyValues.deviceAnswered)
+
+  }
+
+  @Test(.timeLimit(.minutes(1))) func saysTheDeviceAnsweredWhenOnlyItsFlagRepliesOrOnlyItsValueRepliesCame() async throws {
+
+    // Each kind of request in turn is unanswered, as a device that doesn't answer it does.
+    for unanswered in ["1F", "2E"] {
+
+      let modem = SettingsModem(device: ControlExample.dimmer, flags: 0x02, values: [7: 0x1C, 8: 0xFF])
+      await modem.setBeforeSending { (sent: String) throws -> Void in
+
+        if sent.hasPrefix(unanswered) {
+
+          throw ModemError.deviceTimedOut(ControlExample.dimmer)
+
+        }
+
+      }
+
+      let reading: DeviceSettingsReading = try await self.network(modem).device(ControlExample.dimmer).readSettings()
+
+      #expect(reading.deviceAnswered, "only \(unanswered) went unanswered")
+      #expect(unanswered == "1F" ? reading.operatingFlags.isEmpty : reading.values.isEmpty)
+
+    }
+
+    // Neither answered.
+    let modem = SettingsModem(device: ControlExample.dimmer, flags: 0x02, values: [7: 0x1C, 8: 0xFF])
+    await modem.setBeforeSending { (_: String) throws -> Void in throw ModemError.deviceTimedOut(ControlExample.dimmer) }
+    let silent: DeviceSettingsReading = try await self.network(modem).device(ControlExample.dimmer).readSettings()
+
+    #expect(silent.deviceAnswered == false)
+    #expect(silent.entries.allSatisfy { (entry: DeviceSettingsReading.Entry) -> Bool in entry.raw == nil })
+
+  }
+
+  @Test(.timeLimit(.minutes(1))) func callsBeforeSendingOnceJustBeforeAFlagIsWritten() async throws {
+
+    let modem = SettingsModem(device: ControlExample.buttons, flags: 0x02, values: [:])
+    let called = Count()
+    let sentWhenCalled = SentLog()
+
+    _ = try await self.network(modem).device(ControlExample.buttons).writeSetting("pressTone", to: "off", beforeSending: { () async -> Void in
+
+      called.increment()
+      await sentWhenCalled.record(await modem.sent)
+
+    })
+
+    #expect(called.value == 1)
+    #expect(await sentWhenCalled.seen.allSatisfy { (sent: [String]) -> Bool in !sent.contains("20 0B") })
+    #expect(await modem.sent.contains("20 0B"))
+
+  }
+
+  @Test(.timeLimit(.minutes(1))) func callsBeforeSendingOnceJustBeforeAValueIsWritten() async throws {
+
+    let modem = SettingsModem(device: ControlExample.dimmer, flags: 0x02, values: [7: 0x1C, 8: 0xFF])
+    let called = Count()
+    let writesWhenCalled = SentLog()
+
+    _ = try await self.network(modem).device(ControlExample.dimmer).writeSetting("rampRate", to: "0.1 s", beforeSending: { () async -> Void in
+
+      called.increment()
+      await writesWhenCalled.record([String(await modem.extendedWrites.count)])
+
+    })
+
+    #expect(called.value == 1)
+    #expect(await writesWhenCalled.seen == [["0"]])
+    #expect(await modem.extendedWrites.count == 1)
+
+  }
+
+  @Test(.timeLimit(.minutes(1))) func neverCallsBeforeSendingWhenTheWriteIsRefusedOrFailsBeforeItIsSent() async throws {
+
+    let modem = SettingsModem(device: ControlExample.dimmer, flags: 0x02, values: [7: 0x1C, 8: 0xFF])
+    let called = Count()
+    let device = self.network(modem).device(ControlExample.dimmer)
+
+    await #expect(throws: DeviceSettingError.self) { try await device.writeSetting("nope", to: "on", beforeSending: { () async -> Void in called.increment() }) }
+    await #expect(throws: DeviceSettingError.self) { try await device.writeSetting("rampRate", to: "sideways", beforeSending: { () async -> Void in called.increment() }) }
+
+    // A failure in the read that comes before the write.
+    await modem.setBeforeSending { (_: String) throws -> Void in throw ModemError.connectionClosed }
+    await #expect(throws: ModemError.connectionClosed) { try await device.writeSetting("rampRate", to: "0.1 s", beforeSending: { () async -> Void in called.increment() }) }
+
+    #expect(called.value == 0)
+
+  }
+
   @Test(.timeLimit(.minutes(1))) func readsEachButtonsValues() async throws {
 
     let modem = SettingsModem(device: ControlExample.buttons, flags: 0x00, values: [8: 0xFF])
@@ -1200,12 +1302,31 @@ struct ClosedModem: LinkingModem {
 
   }
 
+  func sendAllLinkCommand(group: AllLinkGroupNumber, command: Command, wait: AllLinkCleanupWait) async throws -> AllLinkCleanupReport {
+
+    throw ModemError.rejected(.sendAllLinkCommand)
+
+  }
+
   func replies() async -> AsyncStream<ModemReply> {
 
     let (stream, continuation): (AsyncStream<ModemReply>, AsyncStream<ModemReply>.Continuation) = AsyncStream<ModemReply>.makeStream()
     continuation.finish()
 
     return stream
+
+  }
+
+}
+
+/// What a hook saw, in order.
+private actor SentLog {
+
+  private(set) var seen: [[String]] = []
+
+  func record(_ sent: [String]) {
+
+    seen.append(sent)
 
   }
 

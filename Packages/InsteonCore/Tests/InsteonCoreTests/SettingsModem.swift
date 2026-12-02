@@ -315,6 +315,12 @@ actor SettingsModem: LinkingModem {
 
   }
 
+  func sendAllLinkCommand(group: AllLinkGroupNumber, command: Command, wait: AllLinkCleanupWait) async throws -> AllLinkCleanupReport {
+
+    throw ModemError.rejected(.sendAllLinkCommand)
+
+  }
+
   func replies() -> AsyncStream<ModemReply> {
 
     let (stream, continuation) = AsyncStream<ModemReply>.makeStream()

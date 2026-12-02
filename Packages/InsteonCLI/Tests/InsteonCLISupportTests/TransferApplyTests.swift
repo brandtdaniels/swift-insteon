@@ -114,7 +114,7 @@ struct TransferApplyTests {
   @Test func hasNothingToWriteWhenThePlanHasOnlyReads() async throws {
 
     let empty = try TransferPlanner.plan(
-      from: HomeBackup(createdAt: Date(timeIntervalSince1970: 1_800_000_000), source: .modem, modem: BackupModem(address: TransferPlanTextTests.old, allLinkDatabase: []), devices: []),
+      from: NetworkBackup(createdAt: Date(timeIntervalSince1970: 1_800_000_000), source: .modem, modem: BackupModem(address: TransferPlanTextTests.old, allLinkDatabase: []), devices: []),
       to: TransferTarget(address: TransferPlanTextTests.new, records: [])
     )
     let decision = try await TransferApplyText.decision(empty, options: Self.options, asks: true) { _ in Issue.record("asked"); return true }

@@ -114,6 +114,115 @@ struct HubProServiceTests {
     }
   }
 
+  @Test func refusesASceneRefreshBecauseAHubProDoesNotGiveOutItsDatabasesAndSendsNothing() async throws {
+    let unit = Unit()
+    let service = service(unit)
+    try await running(service) { events in
+      _ = try await next(events) { $0 == .modemReconnected }
+      let before = await unit.routes.sent.count
+      await #expect(throws: ServiceControlError.databasesUnavailable) {
+        try await service.refreshScenes()
+      }
+      #expect(await unit.routes.sent.count == before)
+      // The gate is free again.
+      #expect(try await service.execute(ServiceCommand(address: address, action: .status)).outcome == .read)
+    }
+  }
+
+  @Test func refusesASceneMembershipPlanBecauseAHubProDoesNotGiveOutItsDatabasesAndSendsNothing() async throws {
+    let unit = Unit()
+    let service = service(unit)
+    try await running(service) { events in
+      _ = try await next(events) { $0 == .modemReconnected }
+      let before = await unit.routes.sent.count
+      let change = SceneMembershipChange(scene: 4, additions: [.init(device: address, onLevel: 255, rampRate: 31)], removals: [])!
+      await #expect(throws: ServiceControlError.databasesUnavailable) {
+        try await service.planSceneMembership(change)
+      }
+      #expect(await unit.routes.sent.count == before)
+    }
+  }
+
+  @Test func refusesALinkPlanBecauseAHubProDoesNotGiveOutItsDatabasesAndSendsNothing() async throws {
+    let unit = Unit()
+    let service = service(unit)
+    try await running(service) { events in
+      _ = try await next(events) { $0 == .modemReconnected }
+      let before = await unit.routes.sent.count
+      for action in LinkChange.Action.allCases {
+        await #expect(throws: ServiceControlError.databasesUnavailable) {
+          try await service.planLink(LinkChange(action: action, device: address, method: .database))
+        }
+      }
+      #expect(await unit.routes.sent.count == before)
+    }
+  }
+
+  @Test func refusesToApplyASceneMembershipPlanBecauseAHubProTakesNoDatabaseWriteAndSendsNothing() async throws {
+    let unit = Unit()
+    let service = service(unit)
+    try await running(service) { events in
+      _ = try await next(events) { $0 == .modemReconnected }
+      let before = await unit.routes.sent.count
+      let id = "sha256:" + String(repeating: "a", count: 64)
+      await #expect(throws: ServiceControlError.databasesUnavailable) {
+        try await service.applySceneMembership(scene: 4, planId: id, consent: DatabaseLinkConsent(writeLinkRecords: true, readFingerprint: id))
+      }
+      #expect(await unit.routes.sent.count == before)
+      // The gate is free again.
+      #expect(try await service.execute(ServiceCommand(address: address, action: .status)).outcome == .read)
+    }
+  }
+
+  @Test func refusesToReadOrWriteASettingBecauseAHubProGivesOutNoSettingsAndSendsNothing() async throws {
+    let unit = Unit()
+    let service = service(unit)
+    try await running(service) { events in
+      _ = try await next(events) { $0 == .modemReconnected }
+      let before = await unit.routes.sent.count
+      await #expect(throws: ServiceControlError.settingsUnavailable) {
+        try await service.deviceSettings(of: address)
+      }
+      await #expect(throws: ServiceControlError.settingsUnavailable) {
+        try await service.writeDeviceSetting(DeviceSettingRequest(address: address, key: "rampRate", value: "0.5 s"))
+      }
+      #expect(await unit.routes.sent.count == before)
+      // The gate is free again.
+      #expect(try await service.execute(ServiceCommand(address: address, action: .status)).outcome == .read)
+    }
+  }
+
+  @Test func refusesToApplyALinkPlanBecauseAHubProTakesNoDatabaseWriteAndSendsNothing() async throws {
+    let unit = Unit()
+    let service = service(unit)
+    try await running(service) { events in
+      _ = try await next(events) { $0 == .modemReconnected }
+      let before = await unit.routes.sent.count
+      let id = "sha256:" + String(repeating: "a", count: 64)
+      await #expect(throws: ServiceControlError.databasesUnavailable) {
+        try await service.applyLink(planId: id, consent: DatabaseLinkConsent(writeLinkRecords: true, readFingerprint: id))
+      }
+      #expect(await unit.routes.sent.count == before)
+      // The gate is free again.
+      #expect(try await service.execute(ServiceCommand(address: address, action: .status)).outcome == .read)
+    }
+  }
+
+  @Test func tellsARequestThatDidNotAgreeToAnApplyNothingAboutAHubPro() async throws {
+    let unit = Unit()
+    let service = service(unit)
+    try await running(service) { events in
+      _ = try await next(events) { $0 == .modemReconnected }
+      let id = "sha256:" + String(repeating: "a", count: 64)
+      await #expect(throws: ServiceControlError.consentRequired) {
+        try await service.applyLink(planId: id, consent: DatabaseLinkConsent(writeLinkRecords: false, readFingerprint: id))
+      }
+      await #expect(throws: ServiceControlError.consentRequired) {
+        try await service.applySceneMembership(scene: 4, planId: id, consent: DatabaseLinkConsent(writeLinkRecords: false, readFingerprint: id))
+      }
+    }
+  }
+
   @Test func refusesACommandTheUnitDoesNotListWithoutSendingIt() async throws {
     let unit = Unit()
     await unit.routes.answer("GET /insteon/describe?device=3A.4B.01", with: answerJSON(HubProUnit.describe(device: "3A.4B.01", category: 1, subcategory: 125, firmware: 69, commands: [("StatusRequest", [])])))

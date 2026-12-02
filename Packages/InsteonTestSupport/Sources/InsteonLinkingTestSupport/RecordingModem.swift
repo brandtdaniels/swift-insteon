@@ -130,6 +130,13 @@ public actor RecordingModem: LinkingModem {
 
   }
 
+  /// The base modem's cleanup report, unrecorded.
+  public func sendAllLinkCommand(group: AllLinkGroupNumber, command: Command, wait: AllLinkCleanupWait) async throws -> AllLinkCleanupReport {
+
+    try await base.sendAllLinkCommand(group: group, command: command, wait: wait)
+
+  }
+
   /// The base modem's replies, unrecorded.
   public func replies() async -> AsyncStream<ModemReply> {
 

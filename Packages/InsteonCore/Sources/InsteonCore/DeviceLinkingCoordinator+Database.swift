@@ -61,7 +61,7 @@ extension DeviceLinkingCoordinator {
       // A description without a profile is the catalog not knowing the identity.
       guard let description = reading.description, description.profile != nil else {
 
-        throw reading.identification.identity == nil ? DatabaseLinkRefusal.notIdentified(device) : DatabaseLinkRefusal.notInCatalog(device)
+        throw reading.identity == nil ? DatabaseLinkRefusal.notIdentified(device) : DatabaseLinkRefusal.notInCatalog(device)
 
       }
 
@@ -143,6 +143,9 @@ extension DeviceLinkingCoordinator {
 
     var identification: DeviceIdentification
 
+    /// The identity the device reported, which a record the modem keeps for it can hold bytes of.
+    var identity: ReportedIdentity?
+
     var engine: InsteonEngine
 
     var description: DeviceDescription?
@@ -199,6 +202,7 @@ extension DeviceLinkingCoordinator {
       device: device,
       modem: modemInfo.address,
       identification: identification,
+      identity: identification.identity.map(ReportedIdentity.init),
       engine: engine,
       description: description,
       deviceRecords: records,
@@ -365,7 +369,7 @@ extension DeviceLinkingCoordinator {
 
       if record.isModems {
 
-        let data: [UInt8] = modemData(reading.modemLinkData, isController: record.isController, identity: reading.identification.identity)
+        let data: [UInt8] = modemData(reading.modemLinkData, isController: record.isController, identity: reading.identity)
         let written = AllLinkRecord(
           flags: .linked(isController: record.isController),
           group: record.group,
@@ -451,7 +455,7 @@ extension DeviceLinkingCoordinator {
   /// The data bytes of a record the modem keeps for the device, from the catalog's profile of
   /// the modem: a fixed value, or a byte of the identity the device reported. A byte the
   /// catalog doesn't give, or one of an identity the device didn't report, is `0x00`.
-  static func modemData(_ linkData: ModemLinkData?, isController: Bool, identity: SetButtonPressed?) -> [UInt8] {
+  static func modemData(_ linkData: ModemLinkData?, isController: Bool, identity: ReportedIdentity?) -> [UInt8] {
 
     var data: [UInt8] = [0x00, 0x00, 0x00]
     let bytes: [ModemLinkDataByte] = (isController ? linkData?.controller : linkData?.responder) ?? []
@@ -626,173 +630,453 @@ extension DeviceLinkingCoordinator {
   // MARK: - Applying
 
   /// Carries out a plan from ``DeviceLinkingCoordinator/planDatabaseLink(_:relayState:)`` or
-  /// ``DeviceLinkingCoordinator/planDatabaseUnlink(_:removingOrphans:)``.
+  /// ``DeviceLinkingCoordinator/planDatabaseUnlink(_:removingOrphans:)``, or a plan made from the
+  /// databases a service holds (``DatabaseLinkPlanner``).
   ///
-  /// Both databases are read again first; when either changed since the plan was made,
-  /// nothing is written. Each step is then made in order and read back. Before a device's
-  /// record is written, its slot is read again, and the steps stop if it changed. A device's
-  /// record is written with Read/Write ALL-Link Database (`0x2F`) and read back from its slot;
-  /// a modem's record is added or deleted with Manage ALL-Link Record (`0x6F`) and the modem's
-  /// records for the device in the group are read back. A step that reads back differently is
-  /// made once more, and only then; when it still reads back differently, or the device or
-  /// modem doesn't answer or rejects it, the steps after it aren't made. Last, both databases
-  /// are read again and compared with what the steps that were made should have left; every
-  /// other record is expected unchanged.
+  /// A step on the device's database must have a slot of it, and a step on the modem's none, as the
+  /// planners make them; a plan that doesn't fit is refused before anything is sent.
   ///
-  /// Nothing else is sent: no operating flag is read or written, and no device is put into
-  /// linking mode. Afterward, the network forgets its copies of the device's and the modem's
-  /// databases, so they're read again when next needed.
+  /// Both databases are then read again from the devices, never from a copy the network holds, and
+  /// nothing is written unless both are as the plan read them. Records are compared by the link they
+  /// hold, its role, group, other device and data bytes, and not by the flag bits a copy of a database
+  /// can't know, such as the hop counts. Each step is then made in order and read back. Before every write
+  /// to the device the slot is read again, whether or not it was in the database read before the steps (a
+  /// slot below the end of the database, where a new end is written, is one that wasn't), and the record
+  /// is written only if the slot holds what the plan assumed; otherwise the steps stop. A device's record
+  /// is written with Read/Write ALL-Link Database (`0x2F`) and read back from its slot; a modem's record is
+  /// added or deleted with Manage ALL-Link Record (`0x6F`) and the modem's records for the device in the
+  /// group are read back. A step that reads back differently is made once more, and only then; when it
+  /// still reads back differently, or the device or modem doesn't answer or rejects it, the steps after it
+  /// aren't made. Nothing is rolled back. Last, both databases are read again and compared with what the
+  /// steps that were made should have left; that reading runs to its end even when the request is
+  /// canceled, and what it gathered is kept when a read fails.
+  ///
+  /// Nothing else is sent: no operating flag is read or written, and no device is put into linking mode.
+  /// Afterward, when any step was tried, the network forgets its copies of the device's and the modem's
+  /// databases, so they're read again when next needed. ``apply(_:consent:)->DatabaseLinkResult`` also reads them again at once, and says
+  /// whether it could (``DatabaseLinkResult/cacheReload``).
   ///
   /// - Parameter plan: The plan.
   /// - Returns: Each step's outcome and what reading both databases again found.
-  /// - Throws: ``DatabaseLinkRefusal`` when a database changed or doesn't read whole, before
-  ///   anything is written. ``DatabaseLinkInterrupted`` when the steps stop partway for
-  ///   anything but the device's own timeouts and rejections, such as the modem's error, a
-  ///   slot that changed before it was written, or `CancellationError`: it carries the
-  ///   outcome of each step, and what reading the databases again found when they could be
-  ///   read. The device's own timeouts and rejections don't throw; a step's outcome says so.
+  /// - Throws: ``DatabaseLinkRefusal`` when the plan doesn't fit the databases it names
+  ///   (``DatabaseLinkRefusal/unexpectedDatabaseLayout(_:)``) or a database changed, doesn't read whole, or a slot
+  ///   the first step writes changed, each before anything is written. The modem's error, a device's timeout or
+  ///   rejection, or `CancellationError` when a read fails or the request is canceled before the first step is
+  ///   tried: nothing was written. ``DatabaseLinkInterrupted`` when steps were tried and then stop for anything
+  ///   but a step's own failure: the modem's error, a slot that changed (``DatabaseLinkSlotChanged``), a device
+  ///   that didn't answer the read of the slot of a later step, or `CancellationError`. It carries the outcome of
+  ///   each step, and what reading the databases again found; `CancellationError` also when the request is canceled during
+  ///   that reading after every step was made. Any other read that fails then doesn't throw: the result is unverified. A step's own timeouts and rejections of a write
+  ///   or its read back don't throw; the step's outcome says so.
   public func apply(_ plan: DatabaseLinkPlan) async throws -> DatabaseLinkResult {
 
-    try await inTurn(changing: plan.device) { () async throws -> DatabaseLinkResult in
+    try await apply(plan, reloadingCache: false)
 
-      let device: InsteonAddress = plan.device
-      let modem: any LinkingModem = network.modem
+  }
 
-      // Nothing is written unless both databases are as the plan read them.
-      let records: [AllLinkRecordResponse] = try await modem.readAllLinkDatabase(of: device, timeout: Modem.defaultExtendedRequestTimeout)
+  /// Carries out a plan as ``apply(_:)`` does and, when asked, reads the databases it changed into the network's cache.
+  ///
+  /// - Parameters:
+  ///   - plan: The plan.
+  ///   - reloadingCache: Whether the databases the steps changed are read again into the network's cache, as a service
+  ///     that holds the cache for its clients needs. A command that ends with the plan has no use for the copy.
+  func apply(_ plan: DatabaseLinkPlan, reloadingCache: Bool) async throws -> DatabaseLinkResult {
 
-      try Self.checkReadable(records, of: device, engine: plan.engine)
+    try Self.checkLayout(of: plan)
 
-      let modemAddress: InsteonAddress = try await network.modemInfo().address
-      let modemRecords: [AllLinkRecord] = try await modem.allLinkRecords().filter { (record: AllLinkRecord) -> Bool in record.flags.contains(.inUse) }
+    // The network's copies are forgotten and read again inside the turn, so no other link or unlink runs beside
+    // the reading. Reading takes no turn of its own, so it can't wait on this one.
+    return try await inTurn(changing: nil) { () async throws -> DatabaseLinkResult in
 
-      guard
-        modemAddress == plan.modem,
-        Self.equalsIgnoringDeviceMaintained(records, plan.deviceRecords),
-        Self.isSameModemRecords(modemRecords, plan.allModemRecords)
-      else {
+      do {
 
-        throw DatabaseLinkRefusal.changedSincePlanned(device)
+        return await self.finish(try await self.applyAfterChecks(plan), reloadingCache: reloadingCache)
+
+      } catch let interrupted as DatabaseLinkInterrupted {
+
+        throw DatabaseLinkInterrupted(result: await self.finish(interrupted.result, reloadingCache: reloadingCache), cause: interrupted.cause)
 
       }
 
-      var results: [DatabaseLinkResult.StepResult] = []
-      var isStopped: Bool = false
-      var interruption: (any Error)?
-      // What each slot of the device's database holds, as read and as written since.
-      var slots: [UInt16: AllLinkRecord] = Self.slots(of: plan.deviceRecords)
-      let lastDeviceLinkIndex: Int? = plan.steps.lastIndex { (step: DatabaseLinkStep) -> Bool in step.kind == .removeDeviceRecord }
+    }
 
-      for (index, step) in plan.steps.enumerated() {
+  }
 
-        guard !isStopped else {
+  /// Refuses a plan whose steps don't fit the databases they name: a step on the device's database has a slot of
+  /// it, and a step on the modem's has none. Anything else was changed after the plan was made, and is never sent
+  /// as the other kind of write.
+  static func checkLayout(of plan: DatabaseLinkPlan) throws {
+
+    guard plan.steps.allSatisfy({ (step: DatabaseLinkStep) -> Bool in step.isDeviceStep == (step.record.memoryAddress != nil) }) else {
+
+      throw DatabaseLinkRefusal.unexpectedDatabaseLayout(plan.device)
+
+    }
+
+  }
+
+  /// What the databases held before the first step, as the plan compares them.
+  private enum Preflight {
+
+    /// The step may be made. A modem's step carries the records it read for the device in the group.
+    case ready(modemBefore: [AllLinkRecord]?)
+
+    /// The slot holds something other than the plan assumed.
+    case changed
+
+    /// The read failed.
+    case failed(any Error)
+
+  }
+
+  /// Reads what a step is about to write over: a device's slot, or the modem's records for the device in the group.
+  private func preflight(_ step: DatabaseLinkStep, plan: DatabaseLinkPlan, slots: [UInt16: AllLinkRecord]) async -> Preflight {
+
+    do {
+
+      guard step.isDeviceStep, let address = step.record.memoryAddress else {
+
+        return .ready(modemBefore: try await network.modem.allLinkRecords(group: step.written.group, device: plan.device))
+
+      }
+
+      let read: AllLinkRecordResponse = try await readRecord(at: address, of: plan.device, engine: plan.engine)
+
+      // A slot the plan read must hold what it was read or written as. One it didn't read, below the end of the
+      // database, must hold no record in use.
+      if let expected = slots[address] {
+
+        return Self.holds(read, expected, at: address) ? .ready(modemBefore: nil) : .changed
+
+      }
+
+      return read.record.flags.contains(.inUse) ? .changed : .ready(modemBefore: nil)
+
+    } catch {
+
+      return .failed(error)
+
+    }
+
+  }
+
+  private func applyAfterChecks(_ plan: DatabaseLinkPlan) async throws -> DatabaseLinkResult {
+
+    let device: InsteonAddress = plan.device
+    let modem: any LinkingModem = network.modem
+
+    // A plan with no device records and no device step has nothing of the device to compare or write: it was made for a
+    // device that rejects the modem, so only the modem's records are removed. The device isn't asked, since it would
+    // reject the read and that is no reason to leave the modem's records in place.
+    let hasDeviceBasis: Bool = !plan.deviceRecords.isEmpty || !plan.deviceSteps.isEmpty
+    var isDevicePlanned: Bool = true
+
+    // Nothing is written unless both databases are as the plan read them.
+    if hasDeviceBasis {
+
+      let records: [AllLinkRecordResponse] = try await modem.readAllLinkDatabase(of: device, timeout: Modem.defaultExtendedRequestTimeout)
+
+      do {
+
+        try Self.checkReadable(records, of: device, engine: plan.engine)
+
+      } catch {
+
+        await network.forgetStaleCopies(ofDevice: device, isModemStale: true)
+
+        throw error
+
+      }
+
+      isDevicePlanned = Self.isPlanned(records, plan.deviceRecords)
+
+    }
+
+    let modemAddress: InsteonAddress = try await network.modemInfo().address
+    let modemRecords: [AllLinkRecord] = try await modem.allLinkRecords().filter { (record: AllLinkRecord) -> Bool in record.flags.contains(.inUse) }
+
+    let isModemPlanned: Bool = modemAddress == plan.modem && Self.isPlanned(modemRecords, plan.allModemRecords)
+
+    guard isDevicePlanned, isModemPlanned else {
+
+      // Only what differs is forgotten, so a plan made again from the copies isn't this plan.
+      await network.forgetStaleCopies(ofDevice: isDevicePlanned ? nil : device, isModemStale: !isModemPlanned)
+
+      throw DatabaseLinkRefusal.changedSincePlanned(device)
+
+    }
+
+    var results: [DatabaseLinkResult.StepResult] = []
+    var isStopped: Bool = false
+    var interruption: (any Error)?
+    // A stop before any step was tried: nothing was written, so it is thrown as it is.
+    var beforeWriting: (any Error)?
+    // What each slot of the device's database holds, as read and as written since.
+    var slots: [UInt16: AllLinkRecord] = Self.slots(of: plan.deviceRecords)
+    let lastDeviceLinkIndex: Int? = plan.steps.lastIndex { (step: DatabaseLinkStep) -> Bool in step.kind == .removeDeviceRecord }
+
+    for (index, step) in plan.steps.enumerated() {
+
+      // A request canceled between two steps makes no step after it.
+      if !isStopped, Task.isCancelled {
+
+        interruption = CancellationError()
+        isStopped = true
+
+      }
+
+      guard !isStopped else {
+
+        results.append(DatabaseLinkResult.StepResult(step: step, outcome: .notReached))
+
+        continue
+
+      }
+
+      // Every write is preceded by a read of what it writes over.
+      let modemBefore: [AllLinkRecord]?
+
+      switch await preflight(step, plan: plan, slots: slots) {
+      case let .ready(before):
+
+        modemBefore = before
+
+      case .changed:
+
+        // Something else wrote the slot since it was read, so it isn't written over. Before the first step that is a
+        // plan gone stale with nothing written; after one, steps stay written and the cause says how many.
+        if results.isEmpty {
+
+          beforeWriting = DatabaseLinkRefusal.changedSincePlanned(device)
+
+        } else {
 
           results.append(DatabaseLinkResult.StepResult(step: step, outcome: .notReached))
-
-          continue
+          interruption = DatabaseLinkSlotChanged(device: device, made: results.filter { (result: DatabaseLinkResult.StepResult) -> Bool in result.outcome.isDone }.count, total: plan.steps.count)
 
         }
 
-        do {
+        isStopped = true
 
-          let outcome: DatabaseLinkStepOutcome
+        continue
 
-          if step.isDeviceStep, let address = step.record.memoryAddress {
+      case let .failed(error):
 
-            if let expected = slots[address] {
+        // Only a read was sent, so the step was not reached.
+        if results.isEmpty {
 
-              let holds: Bool
+          beforeWriting = error
 
-              do {
+        } else {
 
-                holds = try await slotHolds(expected, at: address, of: device, engine: plan.engine)
+          results.append(DatabaseLinkResult.StepResult(step: step, outcome: .notReached))
+          interruption = error
 
-              } catch where Self.isDeviceProblem(error) {
+        }
 
-                results.append(DatabaseLinkResult.StepResult(step: step, outcome: .unanswered))
-                isStopped = true
+        isStopped = true
 
-                continue
+        continue
 
-              }
+      }
 
-              guard holds else {
+      do {
 
-                // Something else wrote the slot since it was read, so it isn't written over.
-                results.append(DatabaseLinkResult.StepResult(step: step, outcome: .notReached))
-                interruption = DatabaseLinkRefusal.changedSincePlanned(device)
-                isStopped = true
+        let outcome: DatabaseLinkStepOutcome
 
-                continue
+        if step.isDeviceStep, let address = step.record.memoryAddress {
 
-              }
+          // An i2CS device rejects the modem once its last record of the modem is gone.
+          let mayBecomeUnreadable: Bool = plan.engine == .i2cs && index == lastDeviceLinkIndex
 
-            }
+          outcome = try await writeDeviceRecord(step, of: device, engine: plan.engine, mayBecomeUnreadable: mayBecomeUnreadable)
 
-            // An i2CS device rejects the modem once its last record of the modem is gone.
-            let mayBecomeUnreadable: Bool = plan.engine == .i2cs && index == lastDeviceLinkIndex
+          if outcome.isDone {
 
-            outcome = try await writeDeviceRecord(step, of: device, engine: plan.engine, mayBecomeUnreadable: mayBecomeUnreadable)
-
-            if outcome.isDone {
-
-              slots[address] = step.written
-
-            }
-
-          } else {
-
-            outcome = try await writeModemRecord(step, of: device)
+            slots[address] = step.written
 
           }
 
-          results.append(DatabaseLinkResult.StepResult(step: step, outcome: outcome))
-          isStopped = !outcome.isDone
+        } else {
 
-        } catch {
-
-          // It isn't known whether the step took; the steps after it aren't made.
-          results.append(DatabaseLinkResult.StepResult(step: step, outcome: .unanswered))
-          interruption = error
-          isStopped = true
+          outcome = try await writeModemRecord(step, of: device, before: modemBefore)
 
         }
 
-      }
+        results.append(DatabaseLinkResult.StepResult(step: step, outcome: outcome))
+        isStopped = !outcome.isDone
 
-      var mismatches: [DatabaseMismatch] = []
-      var deviceCheck: DatabaseLinkResult.DeviceCheck = .unanswered
+      } catch {
 
-      // A canceled task reads nothing more, so the databases aren't read again.
-      if !(interruption is CancellationError) {
-
-        do {
-
-          (mismatches, deviceCheck) = try await verify(plan, results: results)
-
-        } catch {
-
-          interruption = interruption ?? error
-
-        }
+        // It isn't known whether the step took; the steps after it aren't made.
+        results.append(DatabaseLinkResult.StepResult(step: step, outcome: .unanswered))
+        interruption = error
+        isStopped = true
 
       }
 
-      let result = DatabaseLinkResult(plan: plan, steps: results, mismatches: mismatches, deviceCheck: deviceCheck)
+    }
 
-      if let interruption {
+    // No step was tried, so nothing was written: whatever stopped the steps is thrown as it is.
+    if !results.contains(where: { (result: DatabaseLinkResult.StepResult) -> Bool in result.outcome != .notReached }), let stop = beforeWriting ?? interruption {
 
-        throw DatabaseLinkInterrupted(result: result, cause: interruption)
+      if let refusal = stop as? DatabaseLinkRefusal, case .changedSincePlanned = refusal {
+
+        await network.forgetStaleCopies(ofDevice: device, isModemStale: false)
 
       }
 
-      await network.recordLinkChange(of: device, answered: true)
+      throw stop
+
+    }
+
+    // A plan with no steps wrote nothing, and the databases were just read as the plan has them.
+    guard !plan.steps.isEmpty else {
+
+      return DatabaseLinkResult(plan: plan, steps: [], mismatches: [], deviceCheck: .checked, isModemChecked: true)
+
+    }
+
+    // The databases are read again, and the reading runs to its end even if the request is canceled meanwhile: the
+    // writes were made, and a result without the comparison would say nothing about them.
+    let coordinator: DeviceLinkingCoordinator = self
+    let steps: [DatabaseLinkResult.StepResult] = results
+
+    let verification: Verification = await Self.runToEnd { () async -> Verification in await coordinator.verify(plan, results: steps) }
+
+    // A cancellation that reached the reading is still a cancellation, and nothing else is: a read that fails for another
+    // reason after the writes is not what stopped them, whether or not the request was canceled afterward. The result says
+    // what was gathered and why, and whether every step was made says whether the writes are unverified
+    // (``DatabaseLinkResult/isUnverified``) or incomplete.
+    if let cancellation = verification.failure as? CancellationError {
+
+      interruption = interruption ?? cancellation
+
+    }
+
+    var result = DatabaseLinkResult(plan: plan, steps: results, mismatches: verification.mismatches, deviceCheck: verification.deviceCheck, isModemChecked: verification.isModemChecked)
+
+    result.readingFailure = verification.failure.map(InsteonErrorDescription.scrubbedReason)
+
+    if let interruption {
+
+      throw DatabaseLinkInterrupted(result: result, cause: interruption)
+
+    }
+
+    return result
+
+  }
+
+  // MARK: - After the writes
+
+  /// Forgets the network's copies of the device's and the modem's databases, and reads them again. A step was tried,
+  /// so a copy may be old; the device is marked as having answered only when a step or the reading afterward heard
+  /// from it. A plan no step of which was tried changed nothing, so nothing is forgotten.
+  private func finish(_ result: DatabaseLinkResult, reloadingCache: Bool) async -> DatabaseLinkResult {
+
+    let changed: [InsteonAddress] = result.changedDevices
+
+    guard !changed.isEmpty else {
 
       return result
 
     }
 
+    let answered: Bool = result.deviceCheck == .checked || result.steps.contains { (step: DatabaseLinkResult.StepResult) -> Bool in
+
+      switch step.outcome {
+      case .written, .writtenOnRetry, .notWritten, .unverifiable:
+        step.step.isDeviceStep
+      case .unanswered, .rejected, .notReached:
+        false
+      }
+
+    }
+
+    for device in changed {
+
+      await network.recordLinkChange(of: device, answered: answered)
+
+    }
+
+    guard reloadingCache else {
+
+      return result
+
+    }
+
+    // A device that rejects the modem once its last record of it is gone is expected not to be read again.
+    let expected: [InsteonAddress] = result.deviceCheck == .rejectsModemAfterUnlinking || result.steps.contains { (step: DatabaseLinkResult.StepResult) -> Bool in
+      step.step.isDeviceStep && step.outcome == .unverifiable
+    } ? changed : []
+    let coordinator: DeviceLinkingCoordinator = self
+    var finished: DatabaseLinkResult = result
+
+    // Runs to its end whatever the request does: the copies were forgotten, and a client reads what is left.
+    let reload: SceneMembershipCacheReload = await Self.runToEnd { () async -> SceneMembershipCacheReload in await coordinator.reload(changed, expected: expected) }
+
+    finished.cacheReload = DatabaseLinkCacheReload(isModemReloaded: reload.isModemReloaded, unreadDevices: reload.unreadDevices, expectedUnreadable: reload.expectedUnreadable)
+
+    return finished
+
   }
+
+  /// What reading the databases again found. A read that fails ends the reading and is kept in `failure`, with
+  /// everything found before it.
+  private struct Verification: Sendable {
+
+    var mismatches: [DatabaseMismatch] = []
+
+    var deviceCheck: DatabaseLinkResult.DeviceCheck = .notRead
+
+    var isModemChecked: Bool = false
+
+    var failure: (any Error)?
+
+  }
+
+  /// Whether a record read from a slot is the one a plan assumed there. A record a plan was made from a copy of can't
+  /// be told apart from the device's by the flag bits a copy doesn't keep, so the two are the same when they hold the
+  /// same link: the state, role, group, other device and data bytes.
+  static func holds(_ read: AllLinkRecordResponse, _ expected: AllLinkRecord, at address: UInt16) -> Bool {
+
+    read.record.equalsIgnoringDeviceMaintained(expected) || BackupRecord(LinkRecord(read)) == BackupRecord(Self.deviceRecord(expected, at: address))
+
+  }
+
+  /// Whether a device's records read as a plan's did, record for record, by the link each holds.
+  static func isPlanned(_ responses: [AllLinkRecordResponse], _ planned: [AllLinkRecordResponse]) -> Bool {
+
+    responses.count == planned.count && zip(responses, planned).allSatisfy { (pair: (AllLinkRecordResponse, AllLinkRecordResponse)) -> Bool in
+
+      BackupRecord(LinkRecord(pair.0)) == BackupRecord(LinkRecord(pair.1))
+
+    }
+
+  }
+
+  /// Whether the modem's records in use are those a plan read, in any order, by the link each holds.
+  static func isPlanned(_ records: [AllLinkRecord], _ planned: [AllLinkRecord]) -> Bool {
+
+    var counts: [BackupRecord: Int] = [:]
+
+    for record in records {
+
+      counts[BackupRecord(LinkRecord(record)), default: 0] += 1
+
+    }
+
+    for record in planned {
+
+      counts[BackupRecord(LinkRecord(record)), default: 0] -= 1
+
+    }
+
+    return counts.values.allSatisfy { (count: Int) -> Bool in count == 0 }
+
+  }
+
 
   /// Each slot of a device's database and the record it holds.
   static func slots(of records: [AllLinkRecordResponse]) -> [UInt16: AllLinkRecord] {
@@ -937,12 +1221,28 @@ extension DeviceLinkingCoordinator {
 
   /// Adds or deletes a modem's record and reads the modem's records for the device in the
   /// group back, making the change once more when it didn't take.
-  func writeModemRecord(_ step: DatabaseLinkStep, of device: InsteonAddress) async throws -> DatabaseLinkStepOutcome {
+  ///
+  /// - Parameters:
+  ///   - step: The step.
+  ///   - device: The device.
+  ///   - before: The modem's records for the device in the group, if the caller read them already, or `nil` to read them.
+  func writeModemRecord(_ step: DatabaseLinkStep, of device: InsteonAddress, before known: [AllLinkRecord]? = nil) async throws -> DatabaseLinkStepOutcome {
 
     let modem: any LinkingModem = network.modem
     let record: AllLinkRecord = step.written
     let isController: Bool = record.flags.contains(.controller)
-    let before: [AllLinkRecord] = try await modem.allLinkRecords(group: record.group, device: device)
+    let before: [AllLinkRecord]
+
+    if let known {
+
+      before = known
+
+    } else {
+
+      before = try await modem.allLinkRecords(group: record.group, device: device)
+
+    }
+
     var rejections: Int = 0
 
     for attempt in 1...2 {
@@ -996,12 +1296,28 @@ extension DeviceLinkingCoordinator {
 
   /// Reads both databases again and compares them with what the steps that were made should
   /// have left.
-  func verify(_ plan: DatabaseLinkPlan, results: [DatabaseLinkResult.StepResult]) async throws -> ([DatabaseMismatch], DatabaseLinkResult.DeviceCheck) {
+  private func verify(_ plan: DatabaseLinkPlan, results: [DatabaseLinkResult.StepResult]) async -> Verification {
+
+    var found: Verification = Verification()
+
+    do {
+
+      try await verify(plan, results: results, into: &found)
+
+    } catch {
+
+      found.failure = error
+
+    }
+
+    return found
+
+  }
+
+  private func verify(_ plan: DatabaseLinkPlan, results: [DatabaseLinkResult.StepResult], into found: inout Verification) async throws {
 
     let device: InsteonAddress = plan.device
     let modem: any LinkingModem = network.modem
-    var mismatches: [DatabaseMismatch] = []
-    var deviceCheck: DatabaseLinkResult.DeviceCheck = .checked
 
     // The device: each slot as read, with the writes made.
     var expected: [UInt16: AllLinkRecord] = Self.slots(of: plan.deviceRecords)
@@ -1019,15 +1335,17 @@ extension DeviceLinkingCoordinator {
     do {
 
       let records: [AllLinkRecordResponse] = try await modem.readAllLinkDatabase(of: device, timeout: Modem.defaultExtendedRequestTimeout)
-      let found: [UInt16: AllLinkRecordResponse] = Dictionary(records.map { (response: AllLinkRecordResponse) -> (UInt16, AllLinkRecordResponse) in (response.address, response) }) { (first: AllLinkRecordResponse, _: AllLinkRecordResponse) -> AllLinkRecordResponse in first }
+      let onDevice: [UInt16: AllLinkRecordResponse] = Dictionary(records.map { (response: AllLinkRecordResponse) -> (UInt16, AllLinkRecordResponse) in (response.address, response) }) { (first: AllLinkRecordResponse, _: AllLinkRecordResponse) -> AllLinkRecordResponse in first }
       let end: UInt16 = records.last?.address ?? DeviceDatabaseLayout.firstRecordAddress
 
-      for address in Set(expected.keys).union(found.keys).sorted(by: >) {
+      found.deviceCheck = .checked
+
+      for address in Set(expected.keys).union(onDevice.keys).sorted(by: >) {
 
         let want: AllLinkRecord? = expected[address]
-        let got: AllLinkRecordResponse? = found[address]
+        let got: AllLinkRecordResponse? = onDevice[address]
 
-        if let want, let got, got.record.equalsIgnoringDeviceMaintained(want) {
+        if let want, let got, Self.holds(got, want, at: address) {
 
           continue
 
@@ -1041,7 +1359,7 @@ extension DeviceLinkingCoordinator {
 
         }
 
-        mismatches.append(DatabaseMismatch(
+        found.mismatches.append(DatabaseMismatch(
           isDevice: true,
           memoryAddress: address,
           expected: want.map { (record: AllLinkRecord) -> LinkRecord in Self.deviceRecord(record, at: address) },
@@ -1052,11 +1370,11 @@ extension DeviceLinkingCoordinator {
 
     } catch ModemError.deviceRejected(_, .notLinked) where plan.engine == .i2cs && plan.direction == .unlink {
 
-      deviceCheck = .rejectsModemAfterUnlinking
+      found.deviceCheck = .rejectsModemAfterUnlinking
 
     } catch where Self.isDeviceProblem(error) {
 
-      deviceCheck = .unanswered
+      found.deviceCheck = .unanswered
 
     }
 
@@ -1097,7 +1415,7 @@ extension DeviceLinkingCoordinator {
 
       } else {
 
-        mismatches.append(DatabaseMismatch(isDevice: false, memoryAddress: nil, expected: LinkRecord(want), found: nil))
+        found.mismatches.append(DatabaseMismatch(isDevice: false, memoryAddress: nil, expected: LinkRecord(want), found: nil))
 
       }
 
@@ -1105,11 +1423,11 @@ extension DeviceLinkingCoordinator {
 
     for extra in unmatched {
 
-      mismatches.append(DatabaseMismatch(isDevice: false, memoryAddress: nil, expected: nil, found: LinkRecord(extra)))
+      found.mismatches.append(DatabaseMismatch(isDevice: false, memoryAddress: nil, expected: nil, found: LinkRecord(extra)))
 
     }
 
-    return (mismatches, deviceCheck)
+    found.isModemChecked = true
 
   }
 

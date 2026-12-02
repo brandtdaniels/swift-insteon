@@ -10,7 +10,7 @@ import Testing
 
 @Suite(.timeLimit(.minutes(1)))
 struct EventStreamTests {
-  let policy = EventStreamPolicy(heartbeatInterval: .seconds(10), maximumLifetime: .seconds(30), maximumStreams: 2)
+  let policy = EventStreamPolicy(keepAliveInterval: .seconds(10), maximumLifetime: .seconds(30), maximumStreams: 2)
 
   /// Opens an event response whose source never ends, so only the policy can end it.
   private func openStream(_ api: DeviceAPI<FakeService>) -> (task: Task<Void, any Error>, chunks: AsyncStream<String>) {
@@ -123,7 +123,7 @@ struct EventStreamTests {
 
   @Test func theStandardPolicyLeavesConnectionsForRequests() {
     let standard = EventStreamPolicy.standard
-    #expect(standard.heartbeatInterval < standard.maximumLifetime)
+    #expect(standard.keepAliveInterval < standard.maximumLifetime)
     #expect(standard.maximumStreams <= ConnectionLimits.maximumConnections / 2)
   }
 }

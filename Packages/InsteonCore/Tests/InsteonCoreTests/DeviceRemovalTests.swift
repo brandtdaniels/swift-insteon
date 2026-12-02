@@ -669,6 +669,12 @@ struct RejectingModem: LinkingModem {
 
   }
 
+  func sendAllLinkCommand(group: AllLinkGroupNumber, command: Command, wait: AllLinkCleanupWait) async throws -> AllLinkCleanupReport {
+
+    try await inner.sendAllLinkCommand(group: group, command: command, wait: wait)
+
+  }
+
   func replies() async -> AsyncStream<ModemReply> {
 
     await inner.replies()

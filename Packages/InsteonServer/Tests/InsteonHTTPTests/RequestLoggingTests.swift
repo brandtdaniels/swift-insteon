@@ -178,7 +178,17 @@ private actor ScriptedService: InsteonServiceAPI {
   func notificationRules() async throws -> [ServiceNotificationRule] { [] }
   func putNotificationRule(_ rule: ServiceNotificationRule) async throws {}
   func removeNotificationRule(id: String) async throws {}
-  func homeBackup() async -> HomeBackup { HomeBackup(createdAt: Date(timeIntervalSince1970: 1_800_000_000), source: .service, modem: nil, devices: []) }
+  func scenes() async -> SceneListing { SceneListing(scenes: []) }
+  func refreshScenes() async throws -> SceneListing { SceneListing(scenes: []) }
+  func runScene(_ command: SceneCommand) async throws -> SceneReceipt { SceneReceipt(scene: command.number, action: command.action, acknowledged: [], unacknowledged: [], isComplete: true, responderCount: 0, persistence: .notConfigured) }
+  func planLink(_ change: LinkChange) async throws -> LinkPlanReceipt { throw ServiceControlError.databasesUnavailable }
+  func applyLink(planId: String, consent: DatabaseLinkConsent) async throws -> LinkApplication { throw ServiceControlError.unknownPlan }
+  func planSceneMembership(_ change: SceneMembershipChange) async throws -> SceneMembershipPlanReceipt { throw ServiceControlError.unknownScene }
+  func applySceneMembership(scene: UInt8, planId: String, consent: DatabaseLinkConsent) async throws -> SceneMembershipApplication { throw ServiceControlError.unknownPlan }
+  func deviceSettings(of address: InsteonAddress) async throws -> DeviceSettingsListing { throw ServiceControlError.settingsUnavailable }
+  func writeDeviceSetting(_ request: DeviceSettingRequest) async throws -> DeviceSettingReceipt { throw ServiceControlError.settingsUnavailable }
+  func meaning(ofMemberData data: [UInt8], of device: InsteonAddress, group: UInt8) async -> LinkDataMeaning? { nil }
+  func networkBackup() async -> NetworkBackup { NetworkBackup(createdAt: Date(timeIntervalSince1970: 1_800_000_000), source: .service, modem: nil, devices: []) }
   func schedules() async throws -> [ScheduleEntry] { [] }
   func putSchedule(_ schedule: ServiceSchedule) async throws -> ScheduleEntry { ScheduleEntry(schedule: schedule, nextRun: nil) }
   func removeSchedule(id: String) async throws {}

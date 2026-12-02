@@ -66,6 +66,15 @@ struct HealthDTO: Encodable {
   let snapshotAgeSeconds: Int?
   let persistence: String
   let notes: [Note]
+  let tuning: [TuningValue]
+
+  /// One tuning value in use, and where it came from.
+  struct TuningValue: Encodable {
+    let name: String
+    let value: Int
+    let unit = "ms"
+    let source: String
+  }
 
   /// Something worth knowing that doesn't change what the service can do.
   struct Note: Encodable {
@@ -96,6 +105,7 @@ struct HealthDTO: Encodable {
     lastPollAgeSeconds = age(health.lastPoll)
     snapshotAgeSeconds = age(health.deviceInformationUpdated)
     persistence = PersistenceName(health.persistence).rawValue
+    tuning = health.tuning.map { TuningValue(name: $0.name, value: $0.milliseconds, source: $0.source.rawValue) }
     notes = health.notes.map { note in
       switch note {
       case .timeZoneUnavailable: Note(code: HealthNoteCode.timeZoneUnavailable.rawValue, message: "The configured time zone isn't in this host's time zone database, so schedules with a time of day are refused.")
@@ -114,8 +124,9 @@ struct HealthDTO: Encodable {
     try container.encode(snapshotAgeSeconds, forKey: .snapshotAgeSeconds)
     try container.encode(persistence, forKey: .persistence)
     try container.encode(notes, forKey: .notes)
+    try container.encode(tuning, forKey: .tuning)
   }
-  private enum CodingKeys: String, CodingKey { case version, status, modem, lastExchangeAgeSeconds, lastPollAgeSeconds, snapshotAgeSeconds, persistence, notes }
+  private enum CodingKeys: String, CodingKey { case version, status, modem, lastExchangeAgeSeconds, lastPollAgeSeconds, snapshotAgeSeconds, persistence, notes, tuning }
 }
 
 struct DeviceDTO: Encodable {
@@ -147,6 +158,32 @@ struct StatusDTO: Encodable {
     case let .named(name): kind = ReadingKind.named.rawValue; percent = nil; label = name
     case .raw: kind = ReadingKind.raw.rawValue; percent = nil; label = nil
     }
+  }
+}
+
+/// What a client's request for a scene says to do, and what the `scene` event reports.
+enum HTTPSceneAction: String, Decodable, CaseIterable, Sendable { case on, off }
+
+/// A scene's answer to a command. `acknowledged` means the modem acknowledged sending the group
+/// command; each member's own cleanup is in `acknowledged` and `unacknowledged`.
+struct SceneReceiptDTO: Encodable {
+  let version = 1
+  let scene: Int
+  let action: String
+  let outcome = ReceiptOutcome.acknowledged.rawValue
+  let acknowledged: [String]
+  let unacknowledged: [String]
+  let isComplete: Bool
+  let responderCount: Int
+  let persistence: String
+  init(_ receipt: SceneReceipt) {
+    scene = Int(receipt.scene)
+    action = (receipt.action == .on ? HTTPSceneAction.on : .off).rawValue
+    acknowledged = receipt.acknowledged.map(\.description)
+    unacknowledged = receipt.unacknowledged.map(\.description)
+    isComplete = receipt.isComplete
+    responderCount = receipt.responderCount
+    persistence = PersistenceName(receipt.persistence).rawValue
   }
 }
 
@@ -198,6 +235,14 @@ struct EventDTO: Encodable {
   let outcome: String?
   let reason: String?
   let nextRun: String?
+  let scene: Int?
+  let action: String?
+  let acknowledged: [String]?
+  let unacknowledged: [String]?
+  let isComplete: Bool?
+  /// On `sceneMembership`: how many steps of the applied plan were made, and how many were not.
+  let stepsMade: Int?
+  let stepsNotMade: Int?
   init(_ event: ServiceEvent, at position: EventCursor) {
     runId = position.runID
     sequence = position.sequence
@@ -208,6 +253,18 @@ struct EventDTO: Encodable {
     case let .schedule(run):
       ruleId = nil; ruleName = nil
       firedAt = ISO8601DateFormatter().string(from: run.firedAt)
+    case let .scene(run):
+      ruleId = nil; ruleName = nil
+      firedAt = ISO8601DateFormatter().string(from: run.firedAt)
+    case let .sceneChanged(changed):
+      ruleId = nil; ruleName = nil
+      firedAt = ISO8601DateFormatter().string(from: changed.firedAt)
+    case let .linkChanged(changed):
+      ruleId = nil; ruleName = nil
+      firedAt = ISO8601DateFormatter().string(from: changed.firedAt)
+    case let .settingChanged(changed):
+      ruleId = nil; ruleName = nil
+      firedAt = ISO8601DateFormatter().string(from: changed.firedAt)
     default:
       ruleId = nil; ruleName = nil; firedAt = nil
     }
@@ -228,8 +285,49 @@ struct EventDTO: Encodable {
       case .unknown: outcome = ScheduleOutcomeName.unknown.rawValue; reason = nil
       }
       nextRun = run.nextRun.map { ISO8601DateFormatter().string(from: $0) }
+    } else if case .scene = event {
+      scheduleId = nil; source = SceneSourceName.api.rawValue; outcome = nil; reason = nil; nextRun = nil
+    } else if case let .sceneChanged(changed) = event {
+      scheduleId = nil; source = SceneSourceName.api.rawValue; reason = nil; nextRun = nil
+      switch changed.outcome {
+      case .applied: outcome = "applied"
+      case .appliedUnverified: outcome = "appliedUnverified"
+      case .incomplete: outcome = "incomplete"
+      }
+    } else if case let .linkChanged(changed) = event {
+      scheduleId = nil; source = SceneSourceName.api.rawValue; reason = nil; nextRun = nil
+      switch changed.outcome {
+      case .applied: outcome = "applied"
+      case .appliedUnverified: outcome = "appliedUnverified"
+      case .incomplete: outcome = "incomplete"
+      }
+    } else if case let .settingChanged(changed) = event {
+      scheduleId = nil; source = SceneSourceName.api.rawValue; reason = nil; nextRun = nil
+      switch changed.outcome {
+      case .applied: outcome = DeviceSettingOutcomeName.applied.rawValue
+      case .appliedUnverified: outcome = DeviceSettingOutcomeName.appliedUnverified.rawValue
+      case .notChanged: outcome = DeviceSettingOutcomeName.notChanged.rawValue
+      case .unknown: outcome = ScheduleOutcomeName.unknown.rawValue
+      }
     } else {
       scheduleId = nil; source = nil; outcome = nil; reason = nil; nextRun = nil
+    }
+    if case let .scene(run) = event {
+      scene = Int(run.number)
+      action = run.action == .on ? HTTPSceneAction.on.rawValue : HTTPSceneAction.off.rawValue
+      acknowledged = run.receipt.acknowledged.map(\.description)
+      unacknowledged = run.receipt.unacknowledged.map(\.description)
+      isComplete = run.receipt.isComplete
+      stepsMade = nil; stepsNotMade = nil
+    } else if case let .sceneChanged(changed) = event {
+      scene = Int(changed.number)
+      action = nil; acknowledged = nil; unacknowledged = nil; isComplete = nil
+      stepsMade = changed.stepsMade; stepsNotMade = changed.stepsNotMade
+    } else if case let .linkChanged(changed) = event {
+      scene = nil; action = nil; acknowledged = nil; unacknowledged = nil; isComplete = nil
+      stepsMade = changed.stepsMade; stepsNotMade = changed.stepsNotMade
+    } else {
+      scene = nil; action = nil; acknowledged = nil; unacknowledged = nil; isComplete = nil; stepsMade = nil; stepsNotMade = nil
     }
     if case let .commandCompleted(command, receipt) = event {
       completion = CommandCompletionDTO(command: command, receipt: receipt)
@@ -257,6 +355,14 @@ struct EventDTO: Encodable {
       kind = EventKind.notification.rawValue; address = note.device.description; group = nil; name = note.eventName; productName = nil
     case let .schedule(run):
       kind = EventKind.schedule.rawValue; address = run.device.description; group = nil; name = run.name; productName = nil
+    case let .scene(run):
+      kind = EventKind.scene.rawValue; address = nil; group = nil; name = run.name; productName = nil
+    case .sceneChanged:
+      kind = EventKind.sceneMembership.rawValue; address = nil; group = nil; name = nil; productName = nil
+    case let .linkChanged(changed):
+      kind = EventKind.linkChanged.rawValue; address = changed.device.description; group = nil; name = nil; productName = nil
+    case let .settingChanged(changed):
+      kind = EventKind.settingChanged.rawValue; address = changed.device.description; group = changed.button; name = changed.key; productName = nil
     }
   }
 }

@@ -41,6 +41,14 @@ enum EventKind: String, CaseIterable, Sendable {
   case notification
   /// A schedule or a timer ran, or a run was missed.
   case schedule
+  /// A scene ran.
+  case scene
+  /// A scene's members were changed by applying a plan, in whole or in part.
+  case sceneMembership
+  /// A device's links were changed by applying a plan, in whole or in part.
+  case linkChanged
+  /// One of a device's settings was written.
+  case settingChanged
   /// The client missed events the server can't replay.
   case gap
 }
@@ -58,6 +66,29 @@ enum ScheduleOutcomeName: String, CaseIterable, Sendable {
 /// Whether a schedule or a timer ran.
 enum ScheduleSourceName: String, CaseIterable, Sendable {
   case schedule, timer
+}
+
+/// What started a scene run.
+enum SceneSourceName: String, CaseIterable, Sendable {
+  case api
+}
+
+/// The kinds of control a device's setting takes.
+enum SettingKindName: String, CaseIterable, Sendable {
+  case toggle, choice, buttons, number, byte, reading
+}
+
+/// What a write to a device's setting came to.
+enum DeviceSettingOutcomeName: String, CaseIterable, Sendable {
+  case applied, appliedUnverified, notChanged
+
+  init(_ outcome: DeviceSettingReceipt.Outcome) {
+    switch outcome {
+    case .applied: self = .applied
+    case .appliedUnverified: self = .appliedUnverified
+    case .notChanged: self = .notChanged
+    }
+  }
 }
 
 /// How a schedule's time of day is written.
