@@ -36,6 +36,7 @@ enum APIErrorCode: String, CaseIterable, Sendable {
   case invalidCommand
   case invalidIdempotencyKey
   case invalidLevel
+  case invalidQuery
   case unknownDevice
   case invalidScene
   case invalidMembership
@@ -79,7 +80,7 @@ enum APIErrorCode: String, CaseIterable, Sendable {
   var status: HTTPResponse.Status {
     switch self {
     case .authenticationRequired, .authenticationFailed: .unauthorized
-    case .invalidAddress, .invalidCommand, .invalidIdempotencyKey, .invalidLevel, .invalidClient, .invalidNotificationRule, .invalidRouteRegistration, .invalidSchedule, .invalidTimer, .invalidScene, .invalidMembership, .invalidLinkRequest, .invalidBody, .invalidSetting: .badRequest
+    case .invalidAddress, .invalidCommand, .invalidIdempotencyKey, .invalidLevel, .invalidQuery, .invalidClient, .invalidNotificationRule, .invalidRouteRegistration, .invalidSchedule, .invalidTimer, .invalidScene, .invalidMembership, .invalidLinkRequest, .invalidBody, .invalidSetting: .badRequest
     case .unknownPlan, .unknownSetting: .notFound
     case .planExpired: .gone
     case .unknownDevice, .routeNotFound, .unknownClient, .unknownNotificationRule, .unknownRouteRegistration, .unknownSchedule, .unknownTimer, .unknownScene: .notFound
@@ -138,6 +139,7 @@ enum APIErrorCode: String, CaseIterable, Sendable {
     case .invalidIdempotencyKey: "The Idempotency-Key must be one token of 1 through 128 characters from A-Z, a-z, 0-9 and . _ ~ : -."
     case .idempotencyKeyReused: "That Idempotency-Key was used for a different command. Use a new key for a new command."
     case .invalidLevel: "The device or action does not accept that percentage."
+    case .invalidQuery: "A query parameter has a value the route does not take. See the route in the OpenAPI description."
     case .unknownDevice: "Unknown device."
     case .invalidScene: "A scene is a group number from 1 through 254."
     case .invalidMembership: "A membership change needs `add`, a list of devices with an optional `onLevel` and `rampRate` of 0 through 255, or `remove`, a list of device addresses or `{device, group}` objects, at most 32 of each, and no other field."

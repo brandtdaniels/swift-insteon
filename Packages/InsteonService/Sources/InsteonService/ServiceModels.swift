@@ -17,9 +17,27 @@ public struct ServiceDevice: Equatable, Sendable {
   public let value: UInt8?
   /// When the device last answered a command, not when it was passively heard.
   public let lastAnsweredAt: Date?
+  /// Whether the service holds the identity the device reported, even when the catalog has no
+  /// product for it.
+  public let isIdentified: Bool
+
+  /// Whether the service has identified the device or has had an answer from it. A device the
+  /// modem's records name and nothing else tells of, such as one left from an earlier network,
+  /// has not.
+  public var hasAnswered: Bool { isIdentified || lastAnsweredAt != nil }
 
   /// Creates a cached description.
-  public init(address: InsteonAddress, productName: String?, canTurnOnAndOff: Bool, canDim: Bool, value: UInt8?, lastAnsweredAt: Date?) {
+  ///
+  /// - Parameters:
+  ///   - address: The device's address.
+  ///   - productName: The catalog's product name, if known.
+  ///   - canTurnOnAndOff: Whether the main group can be turned on and off.
+  ///   - canDim: Whether the main group accepts a percentage.
+  ///   - value: The last cached byte.
+  ///   - lastAnsweredAt: When the device last answered a command.
+  ///   - isIdentified: Whether the identity is held. Defaults to whether a product name is known.
+  public init(address: InsteonAddress, productName: String?, canTurnOnAndOff: Bool, canDim: Bool, value: UInt8?, lastAnsweredAt: Date?, isIdentified: Bool? = nil) {
+    self.isIdentified = isIdentified ?? (productName != nil)
     self.address = address
     self.productName = productName
     self.canTurnOnAndOff = canTurnOnAndOff

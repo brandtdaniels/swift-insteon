@@ -44,7 +44,7 @@ func makeRegisteredRouter<Service: InsteonServiceAPI>(service: Service, authenti
   // The one place a route is registered. The switch is exhaustive, so an operation without a handler doesn't compile.
   func handler(for operation: APIOperation) -> @Sendable (Request, BasicRequestContext) async throws -> Response {
     switch operation {
-    case .listDevices: { _, _ in try await api.devices() }
+    case .listDevices: { request, _ in try await api.devices(request) }
     case .health: { _, _ in try await api.health() }
     case .executeCommand: { request, context in try await api.command(request, address: context.parameters.get("address")) }
     case .getDeviceSettings: { _, context in try await settingsAPI.list(address: context.parameters.get("address")) }

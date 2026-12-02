@@ -199,6 +199,7 @@ struct HTTPFailure: Sendable {
     case SceneInputError.invalidBody: self.init(.invalidBody)
     case LinkInputError.invalidLinkRequest: self.init(.invalidLinkRequest)
     case SettingInputError.invalidSetting: self.init(.invalidSetting)
+    case QueryInputError.invalidQuery: self.init(.invalidQuery)
     case IdempotencyError.invalidKey: self.init(.invalidIdempotencyKey)
     case IdempotencyError.reused: self.init(.idempotencyKeyReused)
     case is HTTPInputError: self.init(.invalidCommand)
