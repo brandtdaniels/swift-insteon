@@ -11,6 +11,7 @@ import InsteonScheduling
 import InsteonService
 import Logging
 import NIOCore
+import ServiceLifecycle
 
 /// Starts the optional Swift server using the CLI's environment and modem selection rules.
 public enum ServerRunner {
@@ -167,6 +168,16 @@ public enum ServerRunner {
     let reminderInterval: Duration
     let now: @Sendable () -> Date
     let onListening: @Sendable (Int) -> Void
+    /// Returns when the server is asked to stop. The default waits for SIGTERM or SIGINT.
+    let shutdownRequested: @Sendable () async -> Void
+    /// Measures the time allowed for a stop.
+    let shutdownClock: any Clock<Duration>
+    /// How long a stop may take once asked: the reads in flight are canceled at once, and what is
+    /// still open when the time runs out is closed.
+    let shutdownGrace: Duration
+
+    /// Waits for SIGTERM or SIGINT.
+    static let processSignals: @Sendable () async -> Void = { await TerminationRequest.received() }
 
     init(
       reconnect: ReconnectPolicy = .standard,
@@ -175,7 +186,10 @@ public enum ServerRunner {
       reminderClock: any Clock<Duration> = ContinuousClock(),
       reminderInterval: Duration = .seconds(900),
       now: @escaping @Sendable () -> Date = { Date() },
-      onListening: @escaping @Sendable (Int) -> Void = { _ in }
+      onListening: @escaping @Sendable (Int) -> Void = { _ in },
+      shutdownRequested: @escaping @Sendable () async -> Void = Timing.processSignals,
+      shutdownClock: any Clock<Duration> = ContinuousClock(),
+      shutdownGrace: Duration = .seconds(10)
     ) {
       self.reconnect = reconnect
       self.clock = clock
@@ -184,6 +198,9 @@ public enum ServerRunner {
       self.reminderInterval = reminderInterval
       self.now = now
       self.onListening = onListening
+      self.shutdownRequested = shutdownRequested
+      self.shutdownClock = shutdownClock
+      self.shutdownGrace = shutdownGrace
     }
   }
 
@@ -321,7 +338,20 @@ public enum ServerRunner {
             do { while true { try await timing.reminderClock.sleep(for: timing.reminderInterval); await outage.remind() } } catch {}
             return false
           }
-          group.addTask { try await app.runService(); return true }
+          // The group has no signals of its own: the stop below is the one way the listener is asked to close.
+          let listener = ServiceGroup(configuration: .init(services: [app], gracefulShutdownSignals: [], logger: logger))
+          group.addTask { try await listener.run(); return true }
+          group.addTask {
+            await timing.shutdownRequested()
+            guard !Task.isCancelled else { return false }
+            logger.notice("Stopping: canceling the reads in flight and closing the listener.")
+            // Reads in flight end first, so a request waiting on a device answers instead of holding the listener open.
+            await service.beginShutdown()
+            await listener.triggerGracefulShutdown()
+            do { try await timing.shutdownClock.sleep(for: timing.shutdownGrace) } catch { return false }
+            logger.warning("Connections didn't close within \(timing.shutdownGrace), so the server closed them.")
+            return true
+          }
           defer { group.cancelAll() }
           while let hostEnded = try await group.next(), !hostEnded {}
         }

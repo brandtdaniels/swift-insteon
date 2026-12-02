@@ -253,6 +253,9 @@ final class ScriptingConnection: ModemConnection, @unchecked Sendable {
   private let incoming: AsyncThrowingStream<[UInt8], any Error>.Continuation
   private let identity: [UInt8]
   private let ending: ScriptedModem.Ending
+  /// Each message the server sends the modem, for a test that waits on one.
+  let sent: AsyncStream<[UInt8]>
+  private let sentContinuation: AsyncStream<[UInt8]>.Continuation
 
   init(identity: [UInt8], ending: ScriptedModem.Ending) {
     var continuation: AsyncThrowingStream<[UInt8], any Error>.Continuation!
@@ -260,9 +263,11 @@ final class ScriptingConnection: ModemConnection, @unchecked Sendable {
     incoming = continuation
     self.identity = identity
     self.ending = ending
+    (sent, sentContinuation) = AsyncStream.makeStream()
   }
 
   func write(_ bytes: [UInt8]) async throws {
+    sentContinuation.yield(bytes)
     switch bytes.count > 1 ? bytes[1] : 0 {
     case 0x60: incoming.yield([0x02, 0x60] + identity + [0x06])
     case 0x69:

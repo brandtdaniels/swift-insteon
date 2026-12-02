@@ -920,7 +920,11 @@ passive events aren't stored as history. The schedules, the timers and the netwo
 `gateway-schedules.json` beside it (mode 600, written atomically); a file the server can't read stops it before it
 listens and is left as it is.
 
-Control-C or SIGTERM stops the HTTP service and closes the hardware session. A lost Hub or modem
+Control-C or SIGTERM stops the HTTP service and closes the hardware session. The server first cancels the reads
+in flight, a scene refresh or a read of a device's settings, including one waiting on a device that never
+answers: each answers `canceled` (503), keeps what it had read, and publishes no event. A request that writes
+finishes on its own. It then closes the listener, and a connection still open 10 seconds after the stop began (an
+event stream, for example) is closed, with a warning in the log. The server ends with exit status 0. A lost Hub or modem
 connection doesn't stop the server; it reconnects as described under Staying up. A corrupt or
 unsupported state file is refused rather than overwritten.
 
