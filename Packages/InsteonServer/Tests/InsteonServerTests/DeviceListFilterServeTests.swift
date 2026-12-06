@@ -70,4 +70,14 @@ struct DeviceListFilterServeTests: ServingTests {
     #expect(refused.json["sent"] as? Bool == false)
     await server.stop()
   }
+
+  @Test func aRepeatedParameterIsRefusedRatherThanReadFromItsFirstValue() async throws {
+    let server = try await start(try directory(), openModem: opener(ScriptedHubOpener([.fail(HubStoppedAnswering(underlyingError: URLError(.timedOut)))])))
+    for query in ["answered=true&answered=false", "answered=false&answered=true", "answered=true&answered=true"] {
+      let refused = try await server.request("/api/v1/devices?" + query, password: gatewayPassword)
+      #expect(refused.status == 400)
+      #expect(refused.json["code"] as? String == "invalidQuery")
+    }
+    await server.stop()
+  }
 }

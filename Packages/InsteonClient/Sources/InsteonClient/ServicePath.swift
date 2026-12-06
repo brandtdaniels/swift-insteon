@@ -441,11 +441,12 @@ private struct ServiceCalls: ConnectionCalls {
       let canDim: Bool
       let value: UInt8?
       let lastAnsweredAt: Date?
-      let isIdentified: Bool
+      /// Absent from a list an older service gave.
+      let isIdentified: Bool?
 
       func device() throws -> ServiceDevice {
         guard let address = InsteonAddress(address) else { throw ConnectionPathError.badResponse }
-        return ServiceDevice(address: address, productName: productName, canTurnOnAndOff: canTurnOnAndOff, canDim: canDim, value: value, lastAnsweredAt: lastAnsweredAt, isIdentified: isIdentified)
+        return ServiceDevice(address: address, productName: productName, canTurnOnAndOff: canTurnOnAndOff, canDim: canDim, value: value, lastAnsweredAt: lastAnsweredAt, isIdentified: isIdentified ?? (productName != nil || lastAnsweredAt != nil))
       }
     }
   }
