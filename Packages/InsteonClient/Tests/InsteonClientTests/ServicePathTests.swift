@@ -87,7 +87,7 @@ struct ServicePathTests {
 
     let devices = try await c.devices()
 
-    // A product or an answer shows the service knew the device; neither shows only a name in the modem's records.
+    // The fallback is a guess for a service older than the field: a product or an answer shows it knew the device.
     #expect(devices.map(\.isIdentified) == [true, true, false])
     #expect(devices.map(\.hasAnswered) == [true, true, false])
   }

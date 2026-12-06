@@ -38,11 +38,4 @@ struct DeviceAnsweredTests {
     #expect(device?.isIdentified == false)
     #expect(device?.hasAnswered == false)
   }
-
-  @Test func aCallerThatLeavesOutTheIdentifiedFlagGetsItFromTheProductOrAnAnswer() {
-    let answered = ServiceDevice(address: identified, productName: nil, canTurnOnAndOff: false, canDim: false, value: nil, lastAnsweredAt: Date(timeIntervalSince1970: 1))
-    let named = ServiceDevice(address: identified, productName: "Example", canTurnOnAndOff: false, canDim: false, value: nil, lastAnsweredAt: nil)
-    let neither = ServiceDevice(address: identified, productName: nil, canTurnOnAndOff: false, canDim: false, value: nil, lastAnsweredAt: nil)
-    #expect([answered, named, neither].map(\.isIdentified) == [true, true, false])
-  }
 }

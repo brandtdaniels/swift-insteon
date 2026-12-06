@@ -35,9 +35,9 @@ public struct ServiceDevice: Equatable, Sendable {
   ///   - canDim: Whether the main group accepts a percentage.
   ///   - value: The last cached byte.
   ///   - lastAnsweredAt: When the device last answered a command.
-  ///   - isIdentified: Whether the service holds the identity the device reported. Defaults to whether a product name is known or the device has answered.
-  public init(address: InsteonAddress, productName: String?, canTurnOnAndOff: Bool, canDim: Bool, value: UInt8?, lastAnsweredAt: Date?, isIdentified: Bool? = nil) {
-    self.isIdentified = isIdentified ?? (productName != nil || lastAnsweredAt != nil)
+  ///   - isIdentified: Whether the service holds the identity the device reported.
+  public init(address: InsteonAddress, productName: String?, canTurnOnAndOff: Bool, canDim: Bool, value: UInt8?, lastAnsweredAt: Date?, isIdentified: Bool) {
+    self.isIdentified = isIdentified
     self.address = address
     self.productName = productName
     self.canTurnOnAndOff = canTurnOnAndOff

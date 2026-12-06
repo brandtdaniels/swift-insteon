@@ -441,12 +441,16 @@ private struct ServiceCalls: ConnectionCalls {
       let canDim: Bool
       let value: UInt8?
       let lastAnsweredAt: Date?
-      /// Absent from a list an older service gave.
+      /// Absent from a list a service older than the field gave.
       let isIdentified: Bool?
 
       func device() throws -> ServiceDevice {
         guard let address = InsteonAddress(address) else { throw ConnectionPathError.badResponse }
-        return ServiceDevice(address: address, productName: productName, canTurnOnAndOff: canTurnOnAndOff, canDim: canDim, value: value, lastAnsweredAt: lastAnsweredAt, isIdentified: isIdentified ?? (productName != nil || lastAnsweredAt != nil))
+        // Unverified guess for a service older than the field: a product or an answer shows it knew the
+        // device. One identified with no product and never heard from reads as unidentified. A newer
+        // service sends the field, and it is used as sent.
+        let identified = isIdentified ?? (productName != nil || lastAnsweredAt != nil)
+        return ServiceDevice(address: address, productName: productName, canTurnOnAndOff: canTurnOnAndOff, canDim: canDim, value: value, lastAnsweredAt: lastAnsweredAt, isIdentified: identified)
       }
     }
   }
