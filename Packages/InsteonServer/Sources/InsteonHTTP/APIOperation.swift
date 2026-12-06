@@ -137,7 +137,7 @@ enum APIOperation: String, CaseIterable, Sendable {
 
   var details: String {
     switch self {
-    case .listDevices: "Answers from the cache and sends nothing to hardware. `stale` is true, with the `cause`, while the Hub or modem is away. The list holds every address the service knows, including each one the modem's records name, though a modem that kept records from an earlier network names devices that answer nothing. With `answered=true` it lists only the devices the service has identified or had an answer from. Any other value of `answered` than `true` or `false` is `invalidQuery`."
+    case .listDevices: "Answers from the cache and sends nothing to hardware. `stale` is true, with the `cause`, while the Hub or modem is away. The list holds every address the service knows, including each one the modem's records name, though a modem that kept records from an earlier network names devices that answer nothing. With `answered=true` it lists only the devices the service has identified or had an answer from. Any other value of `answered` than `true` or `false`, and a repeated `answered`, is `invalidQuery` (a repeat is refused, not read from its first value)."
     case .health: "Sends nothing to hardware and answers 200 whatever the status."
     case .executeCommand: "A command is sent at most once. With an `Idempotency-Key`, a repeat of the same command returns the recorded answer with `Idempotent-Replay: true` and sends nothing. `sent` in an error says whether a command that changes a device may have reached it."
     case .streamEvents: "Each frame has an SSE `id` of `<runId>-<sequence>` and a JSON `data` line. A client resumes with `Last-Event-ID` (or `lastEventId`) and receives what it missed, or a `gap` frame telling it to refresh everything."
@@ -191,7 +191,7 @@ enum APIOperation: String, CaseIterable, Sendable {
         Parameter(name: "Idempotency-Key", location: "header", required: false, schema: Schema.string(pattern: IdempotencyKey.pattern), description: "A token the client picks, 1 through 128 characters. A repeat with the same key and command returns the recorded answer.")
       ]
     case .listDevices:
-      [Parameter(name: "answered", location: "query", required: false, schema: Schema.string(enum: ["true", "false"]), description: "`true` lists only the devices the service has identified or has had an answer from, leaving out the addresses the modem's records name and nothing else tells of, such as devices left from an earlier network. `false`, the default, lists every address.")]
+      [Parameter(name: "answered", location: "query", required: false, schema: Schema.string(enum: ["true", "false"]), description: "`true` lists only the devices the service has identified or has had an answer from, leaving out the addresses the modem's records name and nothing else tells of, such as devices left from an earlier network. `false`, the default, lists every address. Give the parameter once: a repeat is `invalidQuery`.")]
     case .getDeviceSettings: [Self.addressParameter]
     case .putDeviceSetting:
       [

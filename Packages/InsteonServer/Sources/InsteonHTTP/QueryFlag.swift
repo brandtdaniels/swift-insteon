@@ -9,8 +9,11 @@ enum QueryFlag {
   ///
   /// - Throws: ``QueryInputError/invalidQuery`` for any value but `true` or `false`, in lowercase.
   static func value(of name: String, in request: Request) throws -> Bool {
-    guard let text = request.uri.queryParameters[Substring(name)] else { return false }
-    switch String(text) {
+    let values = request.uri.queryParameters.getAll(name)
+    // A repeated parameter has no one value, so it is refused rather than read from its first.
+    guard values.count <= 1 else { throw QueryInputError.invalidQuery }
+    guard let text = values.first else { return false }
+    switch text {
     case "true": return true
     case "false": return false
     default: throw QueryInputError.invalidQuery

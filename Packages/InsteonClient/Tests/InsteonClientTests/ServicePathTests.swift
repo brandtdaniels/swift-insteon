@@ -81,11 +81,15 @@ struct ServicePathTests {
     #expect(!devices[1].isIdentified && !devices[1].hasAnswered)
   }
 
-  @Test func aListingWithoutTheIdentifiedFlagIsABadResponse() async throws {
-    let body = #"{"version":1,"devices":[{"address":"1A.2B.3C","productName":null,"canTurnOnAndOff":true,"canDim":true,"value":1,"lastAnsweredAt":null}],"stale":false,"cause":null}"#
+  @Test func aListingFromAnOlderServiceWithoutTheIdentifiedFlagIsReadFromWhatItCarries() async throws {
+    let body = #"{"version":1,"devices":[{"address":"1A.2B.3C","productName":"Example Dimmer","canTurnOnAndOff":true,"canDim":true,"value":1,"lastAnsweredAt":null},{"address":"4D.5E.6F","productName":null,"canTurnOnAndOff":false,"canDim":false,"value":null,"lastAnsweredAt":"2026-11-25T10:00:00Z"},{"address":"7A.8B.9C","productName":null,"canTurnOnAndOff":false,"canDim":false,"value":null,"lastAnsweredAt":null}],"stale":false,"cause":null}"#
     let c = try await calls(FakeHTTPClient { request in request.url?.path == "/api/v1/health" ? healthy : json(body) })
 
-    await #expect(throws: ConnectionPathError.badResponse) { _ = try await c.devices() }
+    let devices = try await c.devices()
+
+    // The fallback is a guess for a service older than the field: a product or an answer shows it knew the device.
+    #expect(devices.map(\.isIdentified) == [true, true, false])
+    #expect(devices.map(\.hasAnswered) == [true, true, false])
   }
 
   @Test func datesAreReadWithAndWithoutFractionalSeconds() async throws {

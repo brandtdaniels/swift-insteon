@@ -32,4 +32,10 @@ struct DeviceAnsweredTests {
     #expect(devices.filter(\.hasAnswered).map(\.address).sorted { $0.description < $1.description } == [identified, answeredOnly])
     #expect(devices.first { $0.address == leftover }?.hasAnswered == false)
   }
+
+  @Test func anAddressOnlyALinkRecordNamesIsNotIdentified() async throws {
+    let device = try await service().devices().first { $0.address == leftover }
+    #expect(device?.isIdentified == false)
+    #expect(device?.hasAnswered == false)
+  }
 }
