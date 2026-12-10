@@ -19,6 +19,13 @@ import InsteonProtocol
 /// half is dead, so the plan leaves it as it is and says so. Links between devices, which name
 /// neither modem, are never touched.
 ///
+/// A device can hold one link more than once. Every record of it that names the old modem is
+/// rewritten, each keeping its own slot and data bytes, since the backup can't tell which of
+/// them a link was made with. A link the device already holds with the new modem, with the same
+/// role and group, isn't made a second time: its record naming the old modem is left as it is,
+/// and the old modem's half is still added to the new modem. So a move to a modem and back
+/// leaves the device's records as they were.
+///
 /// ```swift
 /// let target = TransferTarget(address: newModemAddress, records: newModemRecords)
 /// let plan = try TransferPlanner.plan(from: backup, to: target, existingLinks: .merge)
@@ -115,20 +122,15 @@ public enum TransferPlanner {
 
       var rewrites: [(replaces: BackupRecord, record: BackupRecord)] = []
       var findings: [TransferFinding] = []
-      var seen: Set<Key> = []
       var paired: Set<Key> = []
 
+      // The links the device already holds with the new modem.
+      let withNew: Set<Key> = Set(database.records.filter { (record: BackupRecord) -> Bool in record.isInUse && record.address == target.address }.map { (record: BackupRecord) -> Key in Key(record) })
+
+      // Every record naming the old modem is a link to move, a repeat of a link included: the
+      // device does toward the new modem what it did toward the old one, and which of the
+      // repeats a link "is" can't be told from the backup.
       for record in naming {
-
-        let key: Key = Key(record)
-
-        guard seen.insert(key).inserted else {
-
-          findings.append(TransferFinding(kind: .duplicateRecord, record: record, summary: "The record at \(BackupText.memory(record.memoryAddress ?? 0)) repeats an earlier record of the same link, so it's left as it is."))
-
-          continue
-
-        }
 
         // The old modem's half of the link: the opposite role, the same group, this device.
         let partner: BackupRecord? = held.first { (modemRecord: BackupRecord) -> Bool in
@@ -143,12 +145,26 @@ public enum TransferPlanner {
 
         }
 
+        // The new modem gets its half of the link either way, so the link the device already
+        // names it in works.
         paired.insert(Key(partner))
-        rewrites.append((record, BackupRecord(state: .inUse, role: record.role, group: record.group, address: target.address, data: record.data, memoryAddress: record.memoryAddress)))
 
         let added: BackupRecord = BackupRecord(state: .inUse, role: partner.role, group: partner.group, address: device.address, data: partner.data)
 
         modemAdds[Key(added)] = added
+
+        // A link the device already holds with the new modem isn't made twice. The record
+        // naming the old modem is left, so a move back finds it and rewrites only the record
+        // this move would have.
+        guard !withNew.contains(Key(role: record.role, group: record.group, address: target.address)) else {
+
+          findings.append(TransferFinding(kind: .linkHeldWithNewModem, record: record, summary: "The device already holds this link with the new modem, so the record at \(BackupText.memory(record.memoryAddress ?? 0)) naming the old modem is left as it is."))
+
+          continue
+
+        }
+
+        rewrites.append((record, BackupRecord(state: .inUse, role: record.role, group: record.group, address: target.address, data: record.data, memoryAddress: record.memoryAddress)))
 
       }
 
@@ -423,9 +439,15 @@ public enum TransferPlanner {
 
     init(_ record: BackupRecord) {
 
-      self.role = record.role
-      self.group = record.group
-      self.address = record.address
+      self.init(role: record.role, group: record.group, address: record.address)
+
+    }
+
+    init(role: BackupRecordRole, group: UInt8, address: InsteonAddress) {
+
+      self.role = role
+      self.group = group
+      self.address = address
 
     }
 

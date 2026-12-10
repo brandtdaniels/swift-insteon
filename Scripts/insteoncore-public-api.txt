@@ -402,7 +402,7 @@ case TransferEffect.readOnly
 case TransferFinding.Kind.alreadyInPlace
 case TransferFinding.Kind.conflictingModemRecord
 case TransferFinding.Kind.duplicateModemRecord
-case TransferFinding.Kind.duplicateRecord
+case TransferFinding.Kind.linkHeldWithNewModem
 case TransferFinding.Kind.noMatchingDeviceRecord
 case TransferFinding.Kind.noMatchingModemRecord
 case TransferFinding.Kind.recordForUnknownDevice

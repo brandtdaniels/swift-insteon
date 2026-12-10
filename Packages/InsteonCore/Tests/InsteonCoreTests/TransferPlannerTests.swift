@@ -260,15 +260,190 @@ struct TransferPlannerTests {
 
   }
 
-  @Test func rewritesTheFirstOfTwoIdenticalRecordsAndSaysAboutTheSecond() throws {
+  @Test func rewritesEveryRecordOfALinkTheDeviceHoldsMoreThanOnceEachWithItsOwnData() throws {
 
-    let records: [BackupRecord] = [Example.record(.responder, group: 1, Self.old, memory: 0x0FFF), Example.record(.responder, group: 1, Self.old, memory: 0x0FF7), Example.end(0x0FEF)]
+    // Two controller records of group 1 name the old modem, with other data bytes. Neither is
+    // left naming the old modem, and each keeps its slot and data, so the device does toward
+    // the new modem what it did toward the old one.
+    let records: [BackupRecord] = [
+      Example.record(.controller, group: 1, Self.old, data: [0x03, 0x1C, 0x01], memory: 0x0FFF),
+      Example.record(.controller, group: 1, Self.old, data: [0x00, 0x00, 0x01], memory: 0x0FF7),
+      Example.end(0x0FEF)
+    ]
+    let plan = try Self.plan(Example.backup([Example.device(Example.lamp, records: records)], modemRecords: [Example.record(.responder, group: 1, Example.lamp, data: [0x01, 0x0E, 0x3B])]))
+    let device = try #require(plan.devices.first)
+    let rewrites = device.steps.filter { $0.action == .rewriteRecord }
+
+    #expect(rewrites.map(\.replaces) == [records[1], records[0]])
+    #expect(rewrites.map(\.record) == [
+      Example.record(.controller, group: 1, Self.new, data: [0x00, 0x00, 0x01], memory: 0x0FF7),
+      Example.record(.controller, group: 1, Self.new, data: [0x03, 0x1C, 0x01], memory: 0x0FFF)
+    ])
+    #expect(device.findings.isEmpty)
+    #expect(plan.modemSteps.map(\.record) == [Example.record(.responder, group: 1, Example.lamp, data: [0x01, 0x0E, 0x3B])])
+    #expect(plan.modemFindings.isEmpty)
+
+  }
+
+  @Test func leavesARecordNamingTheOldModemAloneWhenTheDeviceHoldsTheSameLinkWithTheNewModem() throws {
+
+    let records: [BackupRecord] = [
+      Example.record(.controller, group: 1, Self.new, data: [0x00, 0x00, 0x01], memory: 0x0FFF),
+      Example.record(.controller, group: 1, Self.old, data: [0x03, 0x1C, 0x01], memory: 0x0FF7),
+      Example.record(.responder, group: 1, Self.old, memory: 0x0FEF),
+      Example.end(0x0FE7)
+    ]
+    let modem: [BackupRecord] = [Example.record(.responder, group: 1, Example.lamp, data: [0x01, 0x0E, 0x3B]), Example.record(.controller, group: 1, Example.lamp)]
+    let plan = try Self.plan(Example.backup([Example.device(Example.lamp, records: records)], modemRecords: modem))
+    let device = try #require(plan.devices.first)
+
+    // The responder record, which the new modem isn't named by yet, is still rewritten.
+    #expect(device.steps.filter { $0.action == .rewriteRecord }.compactMap(\.record?.memoryAddress) == [0x0FEF])
+    #expect(device.findings.map(\.kind) == [.linkHeldWithNewModem])
+    #expect(device.findings.first?.record == records[1])
+    #expect(device.findings.first?.summary.contains("0x0FF7") == true)
+    // The old modem's half of that link is still added, so the new modem holds both halves of
+    // the link the device already names it in.
+    #expect(plan.modemSteps.map(\.record) == [modem[1], modem[0]])
+    #expect(plan.modemFindings.isEmpty)
+
+  }
+
+  @Test func countsADeviceWhoseOnlyRecordsNamingTheOldModemAreHeldWithTheNewModemAsHavingFindingsOnly() throws {
+
+    let records: [BackupRecord] = [
+      Example.record(.responder, group: 1, Self.new, memory: 0x0FFF),
+      Example.record(.responder, group: 1, Self.old, memory: 0x0FF7),
+      Example.end(0x0FEF)
+    ]
     let plan = try Self.plan(Example.backup([Example.device(Example.lamp, records: records)]))
     let device = try #require(plan.devices.first)
 
-    #expect(device.steps.filter { $0.action == .rewriteRecord }.count == 1)
-    #expect(device.findings.map(\.kind) == [.duplicateRecord])
-    #expect(device.findings.first?.record.memoryAddress == 0x0FF7)
+    #expect(device.steps.isEmpty)
+    #expect(device.findings.map(\.kind) == [.linkHeldWithNewModem])
+    #expect(plan.unchangedDevices.isEmpty)
+
+  }
+
+  @Test func doesNotCountAFreeRecordNamingTheNewModemAsTheLinkHeld() throws {
+
+    let records: [BackupRecord] = [
+      Example.record(.responder, group: 1, Self.new, state: .free, memory: 0x0FFF),
+      Example.record(.responder, group: 1, Self.old, memory: 0x0FF7),
+      Example.end(0x0FEF)
+    ]
+    let plan = try Self.plan(Example.backup([Example.device(Example.lamp, records: records)]))
+    let device = try #require(plan.devices.first)
+
+    #expect(device.steps.filter { $0.action == .rewriteRecord }.compactMap(\.record?.memoryAddress) == [0x0FF7])
+    #expect(device.findings.isEmpty)
+
+  }
+
+  // MARK: - A move there and back
+
+  /// A dimmer as the 2026-12-01 bench run found it, with invented addresses: the first modem
+  /// controls its group 0 and responds to its group 1, and a second modem, linked to it before,
+  /// responds to its group 1 too.
+  enum MoveBack {
+
+    static let first = Example.oldModem
+    static let second = Example.newModem
+    static let dimmer = Example.lamp
+    static let keypad = Example.plug
+
+    static let records: [BackupRecord] = [
+      Example.record(.controller, group: 1, second, data: [0x00, 0x00, 0x01], memory: 0x0FFF),
+      Example.record(.responder, group: 1, keypad, memory: 0x0FF7),
+      Example.record(.responder, group: 1, keypad, state: .free, memory: 0x0FEF),
+      Example.record(.controller, group: 1, first, data: [0x03, 0x1C, 0x01], memory: 0x0FE7),
+      Example.record(.responder, group: 0, first, data: [0x00, 0x00, 0x00], memory: 0x0FDF),
+      Example.end(0x0FD7)
+    ]
+
+    static let firstModem: [BackupRecord] = [
+      Example.record(.controller, group: 0, dimmer, data: [0x01, 0x0E, 0x3B]),
+      Example.record(.responder, group: 1, dimmer, data: [0x01, 0x0E, 0x3B])
+    ]
+
+    static let secondModem: [BackupRecord] = [
+      Example.record(.responder, group: 1, dimmer, data: [0x01, 0x0E, 0x3B])
+    ]
+
+    static func backup(modem: InsteonAddress, modemRecords: [BackupRecord], records: [BackupRecord]) -> NetworkBackup {
+
+      NetworkBackup(createdAt: Example.createdAt, source: .modem, modem: BackupModem(address: modem, allLinkDatabase: modemRecords), devices: [Example.device(dimmer, records: records)])
+
+    }
+
+    /// The records as they are after every rewrite of the plan.
+    static func rewritten(_ records: [BackupRecord], by plan: TransferPlan) -> [BackupRecord] {
+
+      records.map { (record: BackupRecord) -> BackupRecord in plan.steps.first { $0.action == .rewriteRecord && $0.replaces == record }?.record ?? record }
+
+    }
+
+    /// The modem's records after the plan's adds.
+    static func added(_ records: [BackupRecord], by plan: TransferPlan) -> [BackupRecord] {
+
+      records + plan.modemSteps.filter { $0.action == .addModemRecord }.compactMap(\.record)
+
+    }
+
+  }
+
+  @Test func movesADeviceToASecondModemItIsAlreadyLinkedWithRewritingOnlyWhatTheSecondLacks() throws {
+
+    let plan = try TransferPlanner.plan(
+      from: MoveBack.backup(modem: MoveBack.first, modemRecords: MoveBack.firstModem, records: MoveBack.records),
+      to: TransferTarget(address: MoveBack.second, records: MoveBack.secondModem),
+      existingLinks: .merge
+    )
+    let device = try #require(plan.devices.first)
+
+    #expect(device.steps.filter { $0.action == .rewriteRecord }.compactMap(\.record?.memoryAddress) == [0x0FDF])
+    #expect(device.findings.map(\.kind) == [.linkHeldWithNewModem])
+    #expect(device.findings.first?.record.memoryAddress == 0x0FE7)
+    #expect(plan.modemSteps.map(\.record) == [MoveBack.firstModem[0]])
+    #expect(plan.modemFindings.map(\.kind) == [.alreadyInPlace])
+
+  }
+
+  @Test func movingADeviceThereAndBackLeavesItsRecordsAsTheyWere() throws {
+
+    let there = try TransferPlanner.plan(
+      from: MoveBack.backup(modem: MoveBack.first, modemRecords: MoveBack.firstModem, records: MoveBack.records),
+      to: TransferTarget(address: MoveBack.second, records: MoveBack.secondModem),
+      existingLinks: .merge
+    )
+    let moved: [BackupRecord] = MoveBack.rewritten(MoveBack.records, by: there)
+    let back = try TransferPlanner.plan(
+      from: MoveBack.backup(modem: MoveBack.second, modemRecords: MoveBack.added(MoveBack.secondModem, by: there), records: moved),
+      to: TransferTarget(address: MoveBack.first, records: MoveBack.firstModem),
+      existingLinks: .merge
+    )
+
+    #expect(MoveBack.rewritten(moved, by: back) == MoveBack.records)
+    #expect(back.modemSteps.isEmpty)
+
+  }
+
+  @Test func movesADeviceBackWhoseEarlierMoveLeftItTwoRecordsOfOneLinkWithNeitherLeftNamingTheModemItLeaves() throws {
+
+    // What a move made before this rule leaves: the record at 0x0FE7 rewritten to name the
+    // second modem beside the one at 0x0FFF that already did.
+    let earlier: [BackupRecord] = MoveBack.records.map { (record: BackupRecord) -> BackupRecord in
+      record.address == MoveBack.first ? BackupRecord(state: record.state, role: record.role, group: record.group, address: MoveBack.second, data: record.data, memoryAddress: record.memoryAddress) : record
+    }
+    let back = try TransferPlanner.plan(
+      from: MoveBack.backup(modem: MoveBack.second, modemRecords: MoveBack.secondModem + [MoveBack.firstModem[0]], records: earlier),
+      to: TransferTarget(address: MoveBack.first, records: MoveBack.firstModem),
+      existingLinks: .merge
+    )
+    let after: [BackupRecord] = MoveBack.rewritten(earlier, by: back)
+
+    #expect(back.devices.first?.steps.filter { $0.action == .rewriteRecord }.compactMap(\.record?.memoryAddress) == [0x0FDF, 0x0FE7, 0x0FFF])
+    #expect(!after.contains { $0.isInUse && $0.address == MoveBack.second })
 
   }
 
