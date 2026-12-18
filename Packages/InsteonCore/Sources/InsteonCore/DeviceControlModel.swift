@@ -384,7 +384,7 @@ struct DeviceControlModel: Sendable {
   /// - Parameter description: The device's description, or `nil` if its identity isn't known.
   /// - Returns: The catalog's group types when the profile gives any; or else, for a device
   ///   whose category is dimmable lighting control or switched lighting control, one group
-  ///   that dims or switches, as `GroupType.Kind.fallback(for:)` says; or else no groups.
+  ///   that dims or switches, as `CategoryFallback` gives it; or else no groups.
   static func make(_ description: DeviceDescription?) -> DeviceControlModel {
 
     guard let description else {
@@ -431,113 +431,23 @@ struct DeviceControlModel: Sendable {
 
     }
 
-    guard let kind = GroupType.Kind.fallback(for: description.category) else {
+    guard let fallback = CategoryFallback(for: description.category) else {
 
       return DeviceControlModel(description: description, source: .uncontrolled, groups: [], mainGroupNumber: nil, standardCommands: [], extendedCommands: [])
 
     }
 
-    let isDimmer: Bool = kind == .dimmer
-    let type: GroupType = isDimmer ? Fallback.dimmer : Fallback.relay
-    let group = Group(number: 1, name: type.label, type: type)
+    let group = Group(number: 1, name: fallback.groupType.label, type: fallback.groupType)
 
     return DeviceControlModel(
       description: description,
       source: .categoryFallback,
       groups: [group],
       mainGroupNumber: group.number,
-      standardCommands: isDimmer ? Fallback.dimmerCommands : Fallback.relayCommands,
+      standardCommands: fallback.standardCommands,
       extendedCommands: []
     )
 
   }
-
-}
-
-/// The group types and commands a device gets from its category when the catalog gives none,
-/// as the Insteon Developer's Guide gives them for lighting control.
-private enum Fallback {
-
-  static let lightOn: SettingName = "lightOn"
-
-  static let lightOff: SettingName = "lightOff"
-
-  static let readStatus: SettingName = "readStatus"
-
-  /// Light On, with the level in cmd2.
-  static let lightOnCommand = DeviceStandardCommand(
-    name: lightOn,
-    summary: "Turns the load on to the level in cmd2.",
-    command1: StandardDirectCommand.on(level: 0xFF).command.command1,
-    command2: .parameter(MessageField(name: "onLevel", summary: "The level to go to.", location: .command2, range: 0...255))
-  )
-
-  /// Light Off.
-  static let lightOffCommand = DeviceStandardCommand(
-    name: lightOff,
-    summary: "Turns the load off.",
-    command1: StandardDirectCommand.off.command.command1,
-    command2: .fixed(StandardDirectCommand.off.command.command2)
-  )
-
-  /// Light Status Request, whose acknowledgment carries the level in cmd2.
-  static func readStatusCommand(reply: MessageField) -> DeviceStandardCommand {
-
-    DeviceStandardCommand(
-      name: readStatus,
-      summary: "Reads the load's level.",
-      command1: StandardDirectCommand.statusRequest().command.command1,
-      command2: .fixed(StandardDirectCommand.statusRequest().command.command2),
-      reply: reply
-    )
-
-  }
-
-  static let dimmerCommands: [DeviceStandardCommand] = [
-    lightOnCommand,
-    lightOffCommand,
-    readStatusCommand(reply: MessageField(
-      name: "onLevel",
-      summary: "The load's level.",
-      location: .command2,
-      kind: .number(isSigned: false, scale: 100.0 / 255.0, unit: .percent)
-    ))
-  ]
-
-  static let relayCommands: [DeviceStandardCommand] = [
-    lightOnCommand,
-    lightOffCommand,
-    readStatusCommand(reply: MessageField(name: "onLevel", summary: "0x00 when off.", location: .command2))
-  ]
-
-  /// A load that dims.
-  static let dimmer = GroupType(
-    name: "light",
-    label: "Light",
-    kind: .dimmer,
-    state: GroupType.State(command: readStatus),
-    actions: [
-      GroupType.Action(name: DeviceControlModel.onAction, label: "On", command: lightOn),
-      GroupType.Action(name: DeviceControlModel.offAction, label: "Off", command: lightOff)
-    ]
-  )
-
-  /// A load switched on and off.
-  static let relay = GroupType(
-    name: "load",
-    label: "Load",
-    kind: .relay,
-    state: GroupType.State(
-      command: readStatus,
-      ranges: [
-        GroupType.State.Range(values: 0x00...0x00, label: "Off"),
-        GroupType.State.Range(values: 0x01...0xFF, label: "On")
-      ]
-    ),
-    actions: [
-      GroupType.Action(name: DeviceControlModel.onAction, label: "On", command: lightOn, value: 0xFF),
-      GroupType.Action(name: DeviceControlModel.offAction, label: "Off", command: lightOff)
-    ]
-  )
 
 }
