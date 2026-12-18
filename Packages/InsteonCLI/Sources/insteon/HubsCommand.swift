@@ -1,5 +1,6 @@
 import Foundation
 import InsteonCLISupport
+import InsteonConfiguration
 
 /// `insteon hubs`: lists the Hub files. Needs no modem, and never prints a user name or a
 /// password.

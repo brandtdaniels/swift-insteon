@@ -1,5 +1,6 @@
 import Foundation
 import InsteonCLISupport
+import InsteonConfiguration
 import InsteonCore
 
 /// `insteon discover`: finds Hubs on the local network, and with Insteon Connect when asked.

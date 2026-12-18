@@ -21,6 +21,7 @@ Swift packages for working with [Insteon](https://www.insteon.com) devices, from
 | [InsteonService](Packages/InsteonService) | Serve one Insteon network: device queries and commands, monitoring, scenes, planning and applying device links and settings, schedules, notification rules, events and snapshots, behind one admission gate, with no HTTP in it |
 | [InsteonServer](Packages/InsteonServer) | An optional HTTP/JSON API and browser pages for one InsteonService, with paired clients, scopes, server-sent events and a generated OpenAPI description; its own package, so its HTTP dependencies stay out of the libraries |
 | [InsteonClient](Packages/InsteonClient) | One connection from an app to a service, over the local network or a remote route, with pairings, events that resume after a lost path, scenes, and device links planned then applied |
+| [InsteonConfiguration](Packages/InsteonConfiguration) | What the `insteon` command and the server read before they connect: the environment file, checked before it is read, and which modem or Hub to use |
 | [InsteonDemo](Packages/InsteonDemo) | A made-up Insteon network with invented devices and scenes, for an app to run on with no Hub |
 
 The package also has a command, [`insteon`](Packages/InsteonCLI), for driving a Hub or modem, and its devices, from a terminal: finding Hubs, reading ALL-Link databases, linking devices by their addresses or SET buttons, sending commands and watching events.

@@ -1,4 +1,5 @@
 import Foundation
+import InsteonConfiguration
 import InsteonCore
 
 /// A command that couldn't do what was asked, with a message that says why and what to do.

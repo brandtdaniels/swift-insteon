@@ -1,5 +1,6 @@
 import Foundation
 import InsteonCLISupport
+import InsteonConfiguration
 import InsteonCore
 
 /// Opens the modem a command line names, through InsteonCore's `ModemSession`, and runs a

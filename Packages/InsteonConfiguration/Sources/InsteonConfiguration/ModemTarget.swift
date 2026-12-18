@@ -1,6 +1,6 @@
 import InsteonCore
 
-/// The environment variables the `insteon` command reads.
+/// The environment variables the `insteon` command and the server read.
 public enum EnvironmentKey {
 
   /// The Hub's user name, printed on the Hub: `INSTEON_HUB_USERNAME`.
@@ -18,8 +18,8 @@ public enum EnvironmentKey {
 
 }
 
-/// The modem the `insteon` command talks to: an Insteon Hub's built-in modem, or a modem on a
-/// serial or USB port.
+/// The modem the `insteon` command or the server talks to: an Insteon Hub's built-in modem, or a
+/// modem on a serial or USB port.
 public enum ModemTarget: Hashable, Sendable {
 
   /// A Hub at a host, and the port of its HTTP interface, or `nil` for the Hub's default port.
@@ -32,8 +32,8 @@ public enum ModemTarget: Hashable, Sendable {
   ///
   /// `--hub` and `--serial` can't both be given. Without either, the Hub's host comes from
   /// `INSTEON_HUB_HOST`, which a Hub file named with `--hub NAME` can set. An address given
-  /// with `--hub` wins over the host in a file. A host without a port takes its port from `INSTEON_HUB_PORT`, if it's
-  /// set.
+  /// with `--hub` wins over the host in a file. A host without a port takes its port from
+  /// `INSTEON_HUB_PORT`, if it's set.
   ///
   /// - Parameters:
   ///   - hub: The value of `--hub`, `HOST` or `HOST:PORT`, if given.
@@ -95,7 +95,12 @@ public enum ModemTarget: Hashable, Sendable {
 
   /// Splits `HOST:PORT` into its host and port. A host with more than one colon is an IPv6
   /// address without a port.
-  static func hostAndPort(_ text: String) throws(ConfigurationError) -> (host: String, port: Int?) {
+  ///
+  /// - Parameter text: `HOST` or `HOST:PORT`.
+  /// - Returns: The host, and the port if one is given.
+  /// - Throws: ``ConfigurationError/invalidHost(_:)`` for an empty or malformed host, and
+  ///   ``ConfigurationError/invalidPort(_:)`` for a port that isn't from 1 to 65,535.
+  public static func hostAndPort(_ text: String) throws(ConfigurationError) -> (host: String, port: Int?) {
 
     let parts = text.split(separator: ":", omittingEmptySubsequences: false)
 
@@ -256,7 +261,8 @@ public enum HubNameSource: Hashable, Sendable {
 
 }
 
-/// A modem or Hub the `insteon` command can't use as configured, with a message that says why.
+/// A modem or Hub the `insteon` command or the server can't use as configured, with a message
+/// that says why.
 public enum ConfigurationError: Error, Hashable, Sendable {
 
   /// Neither `--hub`, `--serial` nor `INSTEON_HUB_HOST` says which modem to use.

@@ -1,5 +1,6 @@
 import Testing
 import InsteonCLISupport
+import InsteonConfiguration
 import InsteonCore
 
 struct ExitStatusTests {

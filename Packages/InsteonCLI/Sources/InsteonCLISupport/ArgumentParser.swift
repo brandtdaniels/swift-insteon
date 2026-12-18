@@ -1,3 +1,4 @@
+import InsteonConfiguration
 import InsteonCore
 
 extension Invocation {

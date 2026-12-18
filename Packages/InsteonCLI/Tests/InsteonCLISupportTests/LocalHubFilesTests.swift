@@ -2,6 +2,7 @@
 import Foundation
 import Testing
 import InsteonCLISupport
+import InsteonConfiguration
 
 /// Hub files in a temporary directory, with the permissions each test gives them. The files hold
 /// made-up values, never a real Hub's.
