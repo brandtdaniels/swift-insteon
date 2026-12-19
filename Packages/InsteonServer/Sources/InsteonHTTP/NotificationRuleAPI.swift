@@ -165,7 +165,9 @@ struct NotificationRuleBody {
     guard let kind = object["kind"] as? String else { throw NotificationRuleRequestError.malformed }
     if NotificationTriggerKind(rawValue: kind) == .modemUnavailable {
       guard Set(object.keys) == ["kind", "forSeconds"] else { throw NotificationRuleRequestError.malformed }
-      return .init(kind: kind, event: nil, command1: nil, group: nil, device: nil, forSeconds: try integer(object["forSeconds"] as Any))
+      let seconds = try integer(object["forSeconds"] as Any)
+      guard (ServiceNotificationRule.shortestOutageSeconds...ServiceNotificationRule.longestOutageSeconds).contains(seconds) else { throw NotificationRuleRequestError.malformed }
+      return .init(kind: kind, event: nil, command1: nil, group: nil, device: nil, forSeconds: seconds)
     }
     guard let device = object["device"] as? String else { throw NotificationRuleRequestError.malformed }
     switch NotificationTriggerKind(rawValue: kind) {
