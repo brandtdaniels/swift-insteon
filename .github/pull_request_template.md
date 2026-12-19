@@ -1,13 +1,19 @@
+<!-- Keep these five sections, in this order, and add no other "## " heading: put detail under
+"### " headings inside a section. The Why job in CI holds a description to this shape. Text
+before the first section is allowed. -->
+
 ## Why
 
 <!-- Which objective this serves, written as "Objective N" (CLAUDE.md lists them), and what goes
-wrong without it. CI fails a description without it. -->
+wrong without it. -->
 
 ## What changes
 
-<!-- The behavior, in a sentence or two. -->
+<!-- The behavior, in a sentence or two, as Given/When/Then where it helps. -->
 
 ## Checks
+
+<!-- Tick what ran and passed. Name any check that didn't run, and why. -->
 
 - [ ] CI passes on the head commit: Terms, macOS, Linux, iOS and Why
 - [ ] Tests describe behavior and use invented devices in the core and command tests
@@ -16,13 +22,17 @@ wrong without it. CI fails a description without it. -->
 
 ## Hardware test
 
-Complete this section when the change can alter what a device does (linking, settings, commands,
-catalog data the code acts on). Otherwise write "Not device-affecting" and say why.
+Needed: <!-- "yes" when the change can alter what a device does (linking, settings, commands,
+catalog data the code acts on); otherwise "no" and why not, on this line. -->
+
+<!-- When needed, fill these in. CI keeps a ready pull request failing until "Head commit tested"
+names its head commit. The `bench-run` skill says how to run the test. -->
 
 - Head commit tested:
 - Devices and firmware:
-- Plan and result: <!-- link or paste the report -->
+- Plan and result:
 - State the devices were left in:
 
-The `bench-run` skill says how to run the test. Mark the pull request ready only after this
-section is filled in.
+## Open decisions
+
+<!-- What the reviewer has to decide before merging, one per line, or "None". -->

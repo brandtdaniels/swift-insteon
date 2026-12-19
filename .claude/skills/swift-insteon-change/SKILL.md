@@ -18,7 +18,8 @@ Read CLAUDE.md and CONVENTIONS.md first. CLAUDE.md has the layers, the flow rule
 4. Update the docs, the OpenAPI description and the routes table in the same commit.
 5. One logical change per commit. No attribution lines, no dashes of any kind.
 6. Run the checks in CLAUDE.md "Before pushing", with real exit codes.
-7. Open a draft pull request, fill in the template, wait for Terms, macOS, Linux, iOS and Why.
+7. Open a draft pull request from the template, its five sections in order and no others, and
+   wait for Terms, macOS, Linux, iOS and Why.
 8. Run `/code-review` (high for anything that writes). Check each claim against the current
    head, fix with a new commit, never a force push.
 9. Ready only after the hardware gate below (the `bench-run` skill).
@@ -97,9 +98,9 @@ Read CLAUDE.md and CONVENTIONS.md first. CLAUDE.md has the layers, the flow rule
 
 A change that writes to a device, changes what is written, or changes catalog data the code
 acts on needs a run on a bench (a Hub 2 and devices) at the pull request's head before it is
-ready. Fill in the template's Hardware test section: head commit, devices and firmware, plan
-and result, and the state the devices were left in. A Hub Pro is read only. Otherwise write
-"Not device-affecting" and say why.
+ready. Write "Needed: yes" in the template's Hardware test section and fill in head commit,
+devices and firmware, plan and result, and the state the devices were left in. A Hub Pro is read
+only. Otherwise write "Needed: no" and why not, on the same line.
 
 ## Pull request hygiene
 
