@@ -109,7 +109,7 @@ then apply:
 ## Before pushing
 
 - `swift build -Xswiftc -warnings-as-errors` and `swift test` in the packages you touched.
-- In `Tools/RepoChecks`: `swift build -Xswiftc -warnings-as-errors` and `swift test`, then each check as `swift run --package-path Tools/RepoChecks repo-check NAME`: `terms`, `workflows`, `time-limits`, `cli-thin`, `app-thin`, `concurrency`, `credentials`, `device-neutral`, `device-conditionals` and `public-api`.
+- In `Tools/RepoChecks`: `swift build -Xswiftc -warnings-as-errors` and `swift test`, then each check as `swift run --package-path Tools/RepoChecks repo-check NAME`: `terms`, `workflows`, `time-limits`, `cli-thin`, `app-thin`, `server-layers`, `command-layers`, `concurrency`, `credentials`, `device-neutral`, `device-conditionals` and `public-api`.
 - In `Apps/InsteonApp`: `swift test`, and `xcodebuild build -scheme InsteonApp` for `-destination 'platform=macOS'` and `'generic/platform=iOS Simulator'`. The app is thin like the command: `repo-check cli-thin` and `repo-check app-thin` read its sources.
 - `repo-check public-api --update` when InsteonCore's public API changes.
 - `Scripts/build-docs.sh` with no warning when a DocC comment or article changes.
