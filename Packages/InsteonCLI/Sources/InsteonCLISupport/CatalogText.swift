@@ -152,6 +152,3 @@ public enum CatalogText {
   }
 
 }
-
-/// Two choices are equal when they chose the same catalog from the same copy.
-extension CatalogCache.Choice: Equatable where Catalog: Equatable {}
