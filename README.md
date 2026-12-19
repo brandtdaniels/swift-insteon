@@ -168,7 +168,7 @@ Each library lives in `Packages/<Name>`, with its sources, tests and DocC catalo
 
 [CONVENTIONS.md](CONVENTIONS.md) says how the docs name Insteon's products, commands and documents, and `repo-check terms` checks the forms it rules out.
 
-CI also runs these checks, each a subcommand of `repo-check`, the Swift package in `Tools/RepoChecks`, which has their tests. Run one with `swift run --package-path Tools/RepoChecks repo-check NAME`:
+CI also runs these checks, each a subcommand of `repo-check`, the Swift package in `Tools/RepoChecks`, which has their tests. `swift run --package-path Tools/RepoChecks repo-check all` runs every one of them but `allowlist-growth`, as CI does, and names the ones that failed; run one alone with `repo-check NAME`:
 
 - `repo-check time-limits`: every async test has a `.timeLimit`, on itself or its suite.
 - `repo-check concurrency`: the libraries add no unstructured task, `@unchecked Sendable`, `Task.sleep` or real clock outside a default argument; `Scripts/check-concurrency-allowlist.txt` lists the known ones, each with a reason, and only shrinks.
@@ -184,6 +184,8 @@ CI also runs these checks, each a subcommand of `repo-check`, the Swift package 
 - `repo-check public-api`: the names of InsteonCore's public declarations, with their argument labels, match `Scripts/insteoncore-public-api.txt`, so adding, removing or renaming part of the API front ends build on shows in review. It reads names, not whole signatures or conformances, so a change to a type or a conformance doesn't show. After a deliberate change, run `repo-check public-api --update` and commit the list with it.
 
 - `repo-check allowlist-growth`: on a pull request, no allow-list gains an entry compared with its base; it replaces the shell steps that did this.
+
+CI lints the workflows with actionlint as well, which reads their syntax, expressions and the shell in their run steps.
 
 `swift test --package-path Tools/RepoChecks` runs the checks' tests.
 
