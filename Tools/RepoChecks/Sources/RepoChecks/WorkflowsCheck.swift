@@ -9,8 +9,8 @@ import RepoCheckSupport
 ///   version it is, such as `actions/checkout@<sha> # v4.4.0`; a local action, `./...`, is fine;
 /// - each `container:` or `image:` names its image by digest, `name:tag@sha256:<64 digits>`;
 /// - and each job sets `timeout-minutes`, so a job that hangs fails in minutes rather than after
-///   GitHub's six-hour limit; a job that calls a reusable workflow can't, and the workflow it
-///   calls limits its own jobs.
+///   GitHub's six-hour limit. A job that calls a reusable workflow can't set one: a local
+///   reusable workflow's jobs are checked here like any other, and a remote one isn't read.
 ///
 /// It reads `.github/workflows/*.yml` and `*.yaml` under the root line by line rather than as
 /// YAML, and reports each line that breaks a rule.

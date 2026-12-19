@@ -124,8 +124,8 @@ struct WorkflowsCheckTests {
     }
   }
 
-  // GitHub refuses timeout-minutes on a job that calls a reusable workflow; the workflow it calls
-  // limits its own jobs.
+  // GitHub refuses timeout-minutes on a job that calls a reusable workflow. A local one's jobs are
+  // checked as its own file; a remote one isn't read.
   @Test("doesn't ask a job that calls a reusable workflow for a time limit")
   func leavesReusableWorkflowCall() throws {
     let workflow = """
