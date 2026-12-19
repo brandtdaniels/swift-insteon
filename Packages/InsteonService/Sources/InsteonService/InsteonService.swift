@@ -756,6 +756,7 @@ public actor InsteonService: InsteonServiceAPI {
       var updated = ruleBook ?? NotificationRuleBook()
       guard updated.contains(rule.id) || updated.rules.count < ServiceNotificationRule.maximumCount else { throw NotificationRuleError.limitReached }
       updated.put(rule)
+      updated.syncSilenceWatches(at: now())
       try await save(updated)
       ruleBook = updated
     }
@@ -770,6 +771,7 @@ public actor InsteonService: InsteonServiceAPI {
       var updated = ruleBook ?? NotificationRuleBook()
       guard updated.contains(id) else { throw NotificationRuleError.unknownRule }
       updated.remove(id)
+      updated.syncSilenceWatches(at: now())
       try await save(updated)
       ruleBook = updated
     }
@@ -780,7 +782,11 @@ public actor InsteonService: InsteonServiceAPI {
     guard ruleBook == nil else { return }
     let stored: [ServiceNotificationRule]?
     do { stored = try await notificationPersistence?.load() } catch { throw NotificationRuleError.notSaved }
-    if ruleBook == nil { ruleBook = NotificationRuleBook(rules: stored ?? []) }
+    if ruleBook == nil {
+      var book = NotificationRuleBook(rules: stored ?? [])
+      book.syncSilenceWatches(at: now())
+      ruleBook = book
+    }
   }
 
   private func save(_ book: NotificationRuleBook) async throws {
@@ -807,9 +813,12 @@ public actor InsteonService: InsteonServiceAPI {
       guard (1...limit).contains(name.count), name.first?.isLowercase == true, name.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber) }) else { throw NotificationRuleError.invalidRule }
     case let .groupCommand(_, group, _):
       guard (1...255).contains(group) else { throw NotificationRuleError.invalidRule }
+    case .silence:
+      break
     }
     let network = network
     guard Self.addresses(in: await network.snapshot()).contains(rule.trigger.device) else { throw NotificationRuleError.unknownDevice }
+    if case let .silence(device) = rule.trigger, !(await sendsHeartbeat(device, in: network)) { throw NotificationRuleError.invalidRule }
     if case let .event(name, device) = rule.trigger, let names = await eventNames(of: device, in: network), !names.contains(name) { throw NotificationRuleError.invalidRule }
     return rule
   }
@@ -821,6 +830,34 @@ public actor InsteonService: InsteonServiceAPI {
     var names: Set<String> = []
     for case let .groupEvents(events) in profile.capabilities { names.formUnion(events.map(\.event.rawValue)) }
     return names
+  }
+
+  /// Whether the catalog says a device's product sends a heartbeat. A device the catalog has no profile for is
+  /// allowed: the person who adds the rule knows the device, and a rule for a device that never speaks is the
+  /// very thing a silence rule reports.
+  private func sendsHeartbeat(_ device: InsteonAddress, in network: any ServedNetwork) async -> Bool {
+    guard let identity = await network.registeredDevice(device)?.identity, let catalog = await network.catalog(),
+          let profile = catalog.profile(category: identity.category, subcategory: identity.subcategory, firmwareVersion: identity.firmwareVersion) else { return true }
+    return profile.capabilities.contains { if case .heartbeat = $0 { true } else { false } }
+  }
+
+  /// How often the service looks for devices that have gone silent. A silence is three heartbeat intervals of
+  /// about a day each, so a few minutes of delay in saying so costs nothing.
+  static let silenceCheckInterval: Duration = .seconds(300)
+
+  private func watchForSilence() async throws {
+    while true {
+      try await clock.sleep(for: Self.silenceCheckInterval)
+      checkForSilence()
+    }
+  }
+
+  /// Looks for silent devices, only while the modem is connected: nothing can be heard while it is away.
+  private func checkForSilence() {
+    guard case .connected = connection, var book = ruleBook, !book.rules.isEmpty else { return }
+    let fired = book.notificationsForSilence(at: now())
+    ruleBook = book
+    for notification in fired { publish(.notification(notification)) }
   }
 
   private func evaluateNotificationRules(for event: DeviceMonitorEvent) {
@@ -998,6 +1035,7 @@ public actor InsteonService: InsteonServiceAPI {
         group.addTask { try await self.maintainConnection() }
         let scheduler = self.schedulerInstance()
         group.addTask { await scheduler.run() }
+        group.addTask { try await self.watchForSilence() }
         defer { group.cancelAll() }
         _ = try await group.next()
       }
@@ -1062,6 +1100,7 @@ public actor InsteonService: InsteonServiceAPI {
 
   private func heard(_ event: DeviceMonitorEvent) {
     lastExchange = now()
+    if let sender = event.sender { ruleBook?.heard(from: sender, at: now()) }
     if let event = ServiceEvent(event) { publish(event) }
     evaluateNotificationRules(for: event)
   }
@@ -1075,6 +1114,7 @@ public actor InsteonService: InsteonServiceAPI {
     connection = .connected
     hasConnected = true
     attemptConnected = true
+    ruleBook?.restartSilenceWatches(at: now())
     lastExchange = now()
     informationUpdated = now()
     publish(.modemReconnected)
@@ -1116,4 +1156,17 @@ public actor InsteonService: InsteonServiceAPI {
 private actor SendMark {
   private(set) var isMarked = false
   func mark() { isMarked = true }
+}
+
+private extension DeviceMonitorEvent {
+  /// The device the event came from, for the events that come from one.
+  var sender: InsteonAddress? {
+    switch self {
+    case let .identified(address, _), let .heartbeat(address, _), let .heartbeatBroadcast(address, _), let .statusChanged(address): address
+    case let .setButtonPressed(press): press.device
+    case let .groupCommand(command): command.device
+    case let .message(summary): summary.sender
+    case .modem, .rawMessage, .rawReply: nil
+    }
+  }
 }

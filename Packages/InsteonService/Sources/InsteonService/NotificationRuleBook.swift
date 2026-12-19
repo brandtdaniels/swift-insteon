@@ -22,6 +22,7 @@ struct ServiceInstant: InstantProtocol, Sendable {
 struct NotificationRuleBook: Sendable {
   private(set) var rules: [ServiceNotificationRule]
   private var set: NotificationRuleSet<ServiceInstant>
+  private var heartbeat = HeartbeatMonitor<ServiceInstant>()
 
   init(rules: [ServiceNotificationRule] = []) {
     self.rules = []
@@ -45,7 +46,37 @@ struct NotificationRuleBook: Sendable {
 
   /// The notifications a device event sets off at `date`.
   mutating func notifications(for event: DeviceEvent, at date: Date) -> [ServiceNotification] {
-    set.notifications(for: event, at: ServiceInstant(date: date)).compactMap { fired in
+    notifications(set.notifications(for: event, at: ServiceInstant(date: date)), at: date)
+  }
+
+  /// Notes that a device was heard from, which starts its silence allowance over.
+  mutating func heard(from device: InsteonAddress, at date: Date) {
+    heartbeat.heard(from: device, at: ServiceInstant(date: date))
+  }
+
+  /// Watches the devices the silence rules name and stops watching the rest. A device already watched keeps the
+  /// time it was last heard from.
+  mutating func syncSilenceWatches(at date: Date) {
+    var named: Set<InsteonAddress> = []
+    for rule in rules { if case let .silence(device) = rule.trigger { named.insert(device) } }
+    for device in heartbeat.watchedDevices where !named.contains(device) { heartbeat.stopWatching(device) }
+    for device in named where heartbeat.lastHeard(from: device) == nil { heartbeat.watch(device, since: ServiceInstant(date: date)) }
+  }
+
+  /// Counts every watched device as heard from at `date`, such as when the modem reconnects, because nothing could
+  /// be heard while it was away.
+  mutating func restartSilenceWatches(at date: Date) {
+    for device in heartbeat.watchedDevices { heartbeat.watch(device, since: ServiceInstant(date: date)) }
+  }
+
+  /// The notifications the devices that have gone silent set off at `date`.
+  mutating func notificationsForSilence(at date: Date) -> [ServiceNotification] {
+    let instant = ServiceInstant(date: date)
+    return notifications(set.notifications(forSilent: heartbeat.silentDevices(at: instant), at: instant), at: date)
+  }
+
+  private func notifications(_ fired: [DeviceNotification<ServiceInstant>], at date: Date) -> [ServiceNotification] {
+    fired.compactMap { fired in
       guard let rule = rules.first(where: { $0.id == fired.rule.id.rawValue }) else { return nil }
       var eventName: String?
       if rule.includesDetail, case let .event(name, _) = rule.trigger { eventName = name }
@@ -60,6 +91,8 @@ struct NotificationRuleBook: Sendable {
       trigger = .event(DeviceEventName(rawValue: name), from: device)
     case let .groupCommand(command1, group, device):
       trigger = .groupCommand(command1: command1, group: AllLinkGroupNumber(rawValue: UInt8(clamping: group)), from: device)
+    case let .silence(device):
+      trigger = .silence(of: device)
     }
     return NotificationRule(id: NotificationRuleID(rawValue: rule.id), name: rule.name, trigger: trigger, cooldown: .seconds(rule.cooldownSeconds), isEnabled: rule.isEnabled)
   }

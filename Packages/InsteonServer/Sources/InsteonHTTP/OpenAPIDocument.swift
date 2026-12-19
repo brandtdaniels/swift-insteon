@@ -486,9 +486,10 @@ enum OpenAPIDocument {
       "NotificationTrigger": [
         "oneOf": [
           Schema.object(["kind": Schema.constant(NotificationTriggerKind.event.rawValue), "event": Schema.string(description: "An event the device's product reports, in lower camel case, such as `wet`."), "device": address], required: ["kind", "event", "device"]),
-          Schema.object(["kind": Schema.constant(NotificationTriggerKind.groupCommand.rawValue), "command1": Schema.integer(minimum: 0, maximum: 255), "group": Schema.integer(minimum: 1, maximum: 255), "device": address], required: ["kind", "command1", "group", "device"])
+          Schema.object(["kind": Schema.constant(NotificationTriggerKind.groupCommand.rawValue), "command1": Schema.integer(minimum: 0, maximum: 255), "group": Schema.integer(minimum: 1, maximum: 255), "device": address], required: ["kind", "command1", "group", "device"]),
+          Schema.object(["kind": Schema.constant(NotificationTriggerKind.silence.rawValue), "device": address], required: ["kind", "device"])
         ],
-        "description": "What makes a rule fire: a device reports an event its product's profile names, or sends a command to one of its groups. A heartbeat is not a group command here."
+        "description": "What makes a rule fire: a device reports an event its product's profile names, sends a command to one of its groups, or goes silent. A heartbeat is not a group command here. `silence` fires once when a device whose product sends a heartbeat has not been heard from for three heartbeat intervals, counted from when the server started or the modem last reconnected, and again only after the device is heard from and goes silent anew."
       ],
       "NotificationRule": Schema.object([
         "id": Schema.string(description: "The rule's identifier: letters, digits, `-`, `_` and `.`, at most 64 characters."),

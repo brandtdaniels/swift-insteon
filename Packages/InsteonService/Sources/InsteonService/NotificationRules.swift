@@ -22,11 +22,16 @@ public struct ServiceNotificationRule: Hashable, Sendable {
     /// A device sends a command to one of its groups, for a product whose profile names no event for it.
     /// A group is 1 through 255. A heartbeat is not a group command here.
     case groupCommand(command1: UInt8, group: Int, device: InsteonAddress)
+    /// A device whose product sends a heartbeat is not heard from for three heartbeat intervals, such as a
+    /// sensor whose battery has died. It fires once per silence, and again only after the device is heard from and
+    /// goes silent anew. The service counts from when it started, or when the modem last reconnected, so a Hub
+    /// outage does not make every sensor look silent.
+    case silence(device: InsteonAddress)
 
     /// The device the trigger is about.
     public var device: InsteonAddress {
       switch self {
-      case let .event(_, device), let .groupCommand(_, _, device): device
+      case let .event(_, device), let .groupCommand(_, _, device), let .silence(device): device
       }
     }
   }

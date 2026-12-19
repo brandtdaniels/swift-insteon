@@ -423,7 +423,8 @@ struct OpenAPIContractTests {
     let (_, document) = try await fetch()
     let rules = [
       ServiceNotificationRule(id: "basement-leak", name: "Basement leak", trigger: .event("wet", device: address), cooldownSeconds: 300, isEnabled: true, includesDetail: true),
-      ServiceNotificationRule(id: "paddle", name: "Paddle", trigger: .groupCommand(command1: 0x13, group: 5, device: address), cooldownSeconds: 0, isEnabled: false, includesDetail: false)
+      ServiceNotificationRule(id: "paddle", name: "Paddle", trigger: .groupCommand(command1: 0x13, group: 5, device: address), cooldownSeconds: 0, isEnabled: false, includesDetail: false),
+      ServiceNotificationRule(id: "quiet", name: "Quiet", trigger: .silence(device: address), cooldownSeconds: 0, isEnabled: true, includesDetail: false)
     ]
     validate(try json(NotificationRuleListDTO(rules: rules.map(NotificationRuleRecord.init))), as: "NotificationRuleList", in: document)
     validate(try json(NotificationRuleListDTO(rules: [])), as: "NotificationRuleList", in: document)
@@ -434,11 +435,12 @@ struct OpenAPIContractTests {
     let accepted = [
       NotificationRoutesTests.body,
       #"{"name":"Paddle","trigger":{"kind":"groupCommand","command1":19,"group":5,"device":"1A.2B.3C"}}"#,
-      #"{"name":"Leak","trigger":{"kind":"event","event":"wet","device":"1A.2B.3C"},"enabled":false}"#
+      #"{"name":"Leak","trigger":{"kind":"event","event":"wet","device":"1A.2B.3C"},"enabled":false}"#,
+      #"{"name":"Quiet","trigger":{"kind":"silence","device":"1A.2B.3C"}}"#
     ]
     let refused = [
       "{}", #"{"name":"Leak"}"#, #"{"trigger":{"kind":"event","event":"wet","device":"1A.2B.3C"}}"#,
-      #"{"name":"Leak","trigger":{"kind":"silence","device":"1A.2B.3C"}}"#,
+      #"{"name":"Leak","trigger":{"kind":"silence","device":"1A.2B.3C","event":"wet"}}"#,
       #"{"name":"Leak","trigger":{"kind":"event","event":"wet","device":"1A.2B.3C"},"extra":1}"#,
       #"{"name":"Leak","trigger":{"kind":"groupCommand","command1":300,"group":5,"device":"1A.2B.3C"}}"#,
       #"{"name":"Leak","trigger":{"kind":"event","event":"wet","device":"1A.2B.3C"},"cooldownSeconds":"5"}"#

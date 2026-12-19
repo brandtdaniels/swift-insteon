@@ -1,0 +1,158 @@
+import Foundation
+import InsteonCore
+import InsteonDeviceCatalog
+import InsteonLinkingTestSupport
+import InsteonProtocol
+import InsteonTestSupport
+import Testing
+@testable import InsteonService
+
+/// A silence rule fires when a device that should send a heartbeat has not been heard from for three heartbeat
+/// intervals. Nothing waits on time: the wall clock and the service's clock are moved by hand.
+@Suite(.timeLimit(.minutes(1)))
+struct SilenceRuleTests {
+  let sensor = InsteonAddress(0x5C, 0x6D, 0x01)
+  let other = InsteonAddress(0x5C, 0x6D, 0x02)
+  let start = Date(timeIntervalSince1970: 1_800_000_000)
+  let hour: TimeInterval = 3_600
+
+  /// A made-up sensor that sends a heartbeat to group 4 every day, and one that sends none.
+  static let beating = DeviceProfile(
+    model: "9202",
+    name: "Example Beating Sensor",
+    identities: [DeviceIdentity(category: 0x10, subcategory: 0x7B)],
+    groups: [DeviceProfile.Group(number: 4, name: "Heartbeat", role: .controller)],
+    capabilities: [.heartbeat(group: AllLinkGroupNumber(rawValue: 4), interval: .seconds(86_400))]
+  )
+  static let beatingIdentity = ReportedIdentity(category: 0x10, subcategory: 0x7B, firmwareVersion: 0x45)
+
+  private func silence(_ id: String = "quiet", device: InsteonAddress, cooldown: Int = 0) -> ServiceNotificationRule {
+    ServiceNotificationRule(id: id, name: "Sensor quiet", trigger: .silence(device: device), cooldownSeconds: cooldown)
+  }
+
+  // MARK: The book
+
+  @Test func aDeviceThatIsNotHeardFromForLongerThanTheAllowanceFiresOnce() {
+    var book = NotificationRuleBook(rules: [silence(device: sensor)])
+    book.syncSilenceWatches(at: start)
+    #expect(book.notificationsForSilence(at: start.addingTimeInterval(70 * hour)).isEmpty)
+    let fired = book.notificationsForSilence(at: start.addingTimeInterval(72 * hour))
+    #expect(fired == [ServiceNotification(ruleID: "quiet", ruleName: "Sensor quiet", device: sensor, firedAt: start.addingTimeInterval(72 * hour), eventName: nil)])
+    #expect(book.notificationsForSilence(at: start.addingTimeInterval(73 * hour)).isEmpty)
+  }
+
+  @Test func aMessageFromTheDeviceStartsTheAllowanceOver() {
+    var book = NotificationRuleBook(rules: [silence(device: sensor)])
+    book.syncSilenceWatches(at: start)
+    book.heard(from: sensor, at: start.addingTimeInterval(60 * hour))
+    #expect(book.notificationsForSilence(at: start.addingTimeInterval(120 * hour)).isEmpty)
+    #expect(book.notificationsForSilence(at: start.addingTimeInterval(133 * hour)).count == 1)
+  }
+
+  @Test func aDeviceHeardFromAfterBeingSilentCanFireAgainWhenItGoesSilentAgain() {
+    var book = NotificationRuleBook(rules: [silence(device: sensor)])
+    book.syncSilenceWatches(at: start)
+    #expect(book.notificationsForSilence(at: start.addingTimeInterval(80 * hour)).count == 1)
+    book.heard(from: sensor, at: start.addingTimeInterval(81 * hour))
+    #expect(book.notificationsForSilence(at: start.addingTimeInterval(82 * hour)).isEmpty)
+    #expect(book.notificationsForSilence(at: start.addingTimeInterval(160 * hour)).count == 1)
+  }
+
+  @Test func restartingTheWatchesCountsEveryWatchedDeviceFromThatMoment() {
+    var book = NotificationRuleBook(rules: [silence(device: sensor)])
+    book.syncSilenceWatches(at: start)
+    book.restartSilenceWatches(at: start.addingTimeInterval(100 * hour))
+    #expect(book.notificationsForSilence(at: start.addingTimeInterval(110 * hour)).isEmpty)
+    #expect(book.notificationsForSilence(at: start.addingTimeInterval(172 * hour)).count == 1)
+  }
+
+  @Test func syncingKeepsAWatchedDevicesTimeAndDropsADeviceNoRuleNames() {
+    var book = NotificationRuleBook(rules: [silence(device: sensor)])
+    book.syncSilenceWatches(at: start)
+    book.heard(from: sensor, at: start.addingTimeInterval(50 * hour))
+    book.syncSilenceWatches(at: start.addingTimeInterval(60 * hour))
+    #expect(book.notificationsForSilence(at: start.addingTimeInterval(100 * hour)).isEmpty)
+    book.remove("quiet")
+    book.syncSilenceWatches(at: start.addingTimeInterval(101 * hour))
+    #expect(book.notificationsForSilence(at: start.addingTimeInterval(300 * hour)).isEmpty)
+  }
+
+  @Test func aDisabledSilenceRuleFiresNothing() {
+    var rule = silence(device: sensor)
+    rule.isEnabled = false
+    var book = NotificationRuleBook(rules: [rule])
+    book.syncSilenceWatches(at: start)
+    #expect(book.notificationsForSilence(at: start.addingTimeInterval(100 * hour)).isEmpty)
+  }
+
+  // MARK: The service
+
+  private final class Harness: Sendable {
+    let service: InsteonService
+    let clock: TestClock
+    let now: ManualNow
+    let stop: AsyncStream<Void>.Continuation
+    let finished: Task<Void, any Error>
+
+    init(start: Date, sensor: InsteonAddress, sensorIdentity: ReportedIdentity) {
+      let catalog = DeviceCatalog(profiles: [SilenceRuleTests.beating, NotificationRuleTests.profile])
+      let link = ScriptedLink(modem: InMemoryModem())
+      let clock = TestClock()
+      let now = ManualNow(start)
+      let opener = ScriptedOpener([.connect(link)], catalog: catalog, clock: TestClock())
+      let snapshot = NetworkSnapshot(registry: DeviceRegistrySnapshot(identities: [sensor: sensorIdentity]))
+      let network = DeviceNetwork(modem: InMemoryModem(), catalog: catalog, snapshot: snapshot)
+      let service = InsteonService(network: network, opener: opener, reconnect: .never, clock: clock, now: { now.now })
+      let (hostStopped, stop) = AsyncStream<Void>.makeStream()
+      self.service = service
+      self.clock = clock
+      self.now = now
+      self.stop = stop
+      finished = Task { _ = try await service.run { for await _ in hostStopped {} } }
+    }
+
+    func shutDown() async {
+      stop.finish()
+      _ = try? await finished.value
+    }
+  }
+
+  @Test func theServiceChecksForSilenceOnItsOwnClockAndPublishesANotification() async throws {
+    let harness = Harness(start: start, sensor: sensor, sensorIdentity: Self.beatingIdentity)
+    var iterator = await harness.service.sequencedEvents(after: nil).makeAsyncIterator()
+    // The service checks only while the modem is connected, so wait for the connection first.
+    if case let .position(cursor)? = try await iterator.next(), cursor.sequence == 0 {
+      var connected = false
+      while !connected, let item = try await iterator.next() {
+        if case .event(.modemReconnected, _) = item { connected = true }
+      }
+    }
+    try await harness.service.putNotificationRule(silence(device: sensor))
+    await harness.clock.waitForSleeper(until: .seconds(300))
+    harness.now.advance(by: 80 * hour)
+    harness.clock.advance(by: .seconds(300))
+    var fired: ServiceNotification?
+    while fired == nil, let item = try await iterator.next() {
+      if case let .event(.notification(notification), _) = item { fired = notification }
+    }
+    #expect(fired?.device == sensor)
+    #expect(fired?.ruleID == "quiet")
+    await harness.shutDown()
+  }
+
+  @Test func aSilenceRuleForADeviceWhoseProductSendsNoHeartbeatIsRefused() async throws {
+    let harness = Harness(start: start, sensor: sensor, sensorIdentity: NotificationRuleTests.identity)
+    await #expect(throws: NotificationRuleError.invalidRule) {
+      try await harness.service.putNotificationRule(silence(device: sensor))
+    }
+    await harness.shutDown()
+  }
+
+  @Test func aSilenceRuleForADeviceTheServiceDoesNotKnowIsRefused() async throws {
+    let harness = Harness(start: start, sensor: sensor, sensorIdentity: Self.beatingIdentity)
+    await #expect(throws: NotificationRuleError.unknownDevice) {
+      try await harness.service.putNotificationRule(silence(device: other))
+    }
+    await harness.shutDown()
+  }
+}
