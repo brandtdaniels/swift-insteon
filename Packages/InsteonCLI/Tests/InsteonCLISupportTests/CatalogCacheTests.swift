@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 import InsteonCLISupport
+import InsteonConfiguration
 import InsteonCore
 import InsteonDeviceCatalog
 import InsteonProtocol

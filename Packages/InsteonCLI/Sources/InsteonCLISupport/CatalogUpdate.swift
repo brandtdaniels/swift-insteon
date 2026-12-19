@@ -1,39 +1,6 @@
 import Foundation
+import InsteonConfiguration
 import InsteonCore
-
-/// The `insteon` command's two copies of the Insteon device catalog, as they are on disk: the
-/// one bundled next to the command, and the one `insteon catalog update` keeps in the cache
-/// directory.
-public protocol CatalogCopies {
-
-  /// The bundled copy's version, or `nil` if the bundle or its manifest isn't there.
-  func bundledVersion() -> DeviceCatalogVersion?
-
-  /// The cached copy's file, or `nil` if there's no cache directory, as when neither
-  /// `XDG_CACHE_HOME` nor `HOME` is set.
-  var catalogPath: String? { get }
-
-  /// The file of the cached copy's version, or `nil` if there's no cache directory.
-  var versionPath: String? { get }
-
-  /// Whether there's a cached copy, readable or not.
-  var hasCachedCopy: Bool { get }
-
-  /// The cached copy's version, or `nil` if there's no cached copy or its version can't be
-  /// read.
-  func cachedVersion() -> DeviceCatalogVersion?
-
-  /// The cached copy's JSON, or `nil` if there's none or it can't be read.
-  func cachedJSON() -> Data?
-
-}
-
-extension CatalogCopies {
-
-  /// Whether there's a cache directory to keep a copy in: both files have a path.
-  public var hasCacheDirectory: Bool { catalogPath != nil && versionPath != nil }
-
-}
 
 /// What `insteon catalog update` does once it has asked the catalog's site.
 public enum CatalogUpdateOutcome: Hashable, Sendable {
@@ -60,7 +27,7 @@ public enum CatalogUpdate {
 
   /// Compares the published catalog with the copy in use.
   ///
-  /// The copy in use is the cached one when ``CatalogCache/source(bundled:cached:)`` chooses
+  /// The copy in use is the cached one when `CatalogCache.source(bundled:cached:)` chooses
   /// it and it reads as a catalog; a cached copy that fails, such as one that weakens the
   /// bundled copy's guards, isn't in use, so the published copy replaces it. Otherwise it's
   /// the bundled copy. Only an HTTPS address is asked. A published copy in another format,

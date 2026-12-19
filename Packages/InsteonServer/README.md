@@ -82,6 +82,15 @@ On macOS, use the modem's actual `/dev/cu.*` path. Run one controlling service p
 don't run the CLI's `watch` or other controller processes against the same modem while the
 service is active.
 
+## The device catalog
+
+The server reads the Insteon device catalog when it starts. It uses the copy `insteon catalog update`
+saved in the per-user cache directory (`$XDG_CACHE_HOME/insteon/catalog.json`, or
+`~/.cache/insteon/catalog.json`) when that copy has the same format as the bundled one, is at least
+as new and keeps the bundled copy's guards. Otherwise it uses the bundled copy, and logs one warning
+if a cached copy was there and was passed over. The log says which copy is in use. The server never
+downloads a catalog itself, and a new copy takes effect when the server restarts.
+
 ## Browser controls
 
 With browser scripting enabled, Identify, Read status, On and Off update only their device
