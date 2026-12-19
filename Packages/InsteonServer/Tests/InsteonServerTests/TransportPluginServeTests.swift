@@ -8,6 +8,11 @@ import InsteonLoopbackTransport
 import InsteonPluginKit
 import Testing
 @testable import InsteonServerSupport
+#if canImport(Darwin)
+import Darwin
+#else
+import Glibc
+#endif
 
 /// The reference transport in front of the real server, router and service over the scripted modem. A remote client reaches
 /// the service through the transport's own port, and every contract behavior is the one the LAN has. Nothing waits on time:
@@ -201,7 +206,11 @@ struct TransportPluginServeTests: ServingTests {
 
   /// A forwarder whose service is gone closes each connection it can't pass on, and keeps accepting.
   @Test func aForwarderWhoseServiceIsGoneClosesEachConnectionAndKeepsAccepting() async throws {
-    let forwarder = LoopbackForwarder(upstreamPort: try FreePort.unused())
+    // The upstream port stays bound, never listening, until the test ends, so a server another
+    // test starts can't take it and answer in its place.
+    let upstream = try FreePort.bind()
+    defer { close(upstream.fileDescriptor) }
+    let forwarder = LoopbackForwarder(upstreamPort: upstream.port)
     let (ports, listening) = AsyncStream<Int>.makeStream()
     let task = Task { try await forwarder.run { listening.yield($0) } }
     let ended = Task { _ = await task.result; listening.finish() }

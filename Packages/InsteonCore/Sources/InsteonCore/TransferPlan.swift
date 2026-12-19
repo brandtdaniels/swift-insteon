@@ -61,9 +61,9 @@ public struct TransferFinding: Codable, Hashable, Sendable {
 
   /// What kind of finding it is.
   public enum Kind: String, Codable, Hashable, Sendable {
-    /// A second record of a device's repeats a link its first record holds, so only the first is
-    /// rewritten.
-    case duplicateRecord
+    /// A device's record names the old modem, but the device already holds the same link, with
+    /// the same role and group, naming the new modem, so the record is left as it is.
+    case linkHeldWithNewModem
     /// A device's record names the old modem, but the old modem holds no matching record, so the
     /// link is already dead and the record is left as it is.
     case noMatchingModemRecord
