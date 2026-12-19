@@ -168,7 +168,7 @@ Each library lives in `Packages/<Name>`, with its sources, tests and DocC catalo
 
 [CONVENTIONS.md](CONVENTIONS.md) says how the docs name Insteon's products, commands and documents, and `repo-check terms` checks the forms it rules out.
 
-CI also runs these checks, each a subcommand of `repo-check`, the Swift package in `Tools/RepoChecks`, which has their tests. Run one with `swift run --package-path Tools/RepoChecks repo-check NAME`:
+CI also runs these checks, each a subcommand of `repo-check`, the Swift package in `Tools/RepoChecks`, which has their tests. `swift run --package-path Tools/RepoChecks repo-check all` runs every one of them but `allowlist-growth`, as CI does, and names the ones that failed; run one alone with `repo-check NAME`:
 
 - `repo-check time-limits`: every async test has a `.timeLimit`, on itself or its suite.
 - `repo-check concurrency`: the libraries add no unstructured task, `@unchecked Sendable`, `Task.sleep` or real clock outside a default argument; `Scripts/check-concurrency-allowlist.txt` lists the known ones, each with a reason, and only shrinks.
