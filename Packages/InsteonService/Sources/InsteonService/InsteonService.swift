@@ -1070,7 +1070,7 @@ public actor InsteonService: InsteonServiceAPI {
     guard !running else { throw ServiceLifecycleError.alreadyRunning }
     running = true
     defer { running = false }
-    // Read the rules now, so an outage that starts the run is counted even if the modem never answers.
+    // Read the rules first, so an outage that starts the run is counted even if the modem never answers.
     try? await loadNotificationRules()
     do {
       try await withThrowingTaskGroup(of: Void.self) { group in
