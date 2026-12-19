@@ -102,7 +102,7 @@ struct SilenceRuleTests {
       let opener = ScriptedOpener([.connect(link)], catalog: catalog, clock: TestClock())
       let snapshot = NetworkSnapshot(registry: DeviceRegistrySnapshot(identities: [sensor: sensorIdentity]))
       let network = DeviceNetwork(modem: InMemoryModem(), catalog: catalog, snapshot: snapshot)
-      let service = InsteonService(network: network, opener: opener, reconnect: .never, clock: clock, now: { now.now })
+      let service = InsteonService(network: network, opener: opener, reconnect: .never, now: { now.now }, silenceClock: clock)
       let (hostStopped, stop) = AsyncStream<Void>.makeStream()
       self.service = service
       self.clock = clock

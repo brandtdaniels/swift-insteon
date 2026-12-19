@@ -22,6 +22,7 @@ public actor InsteonService: InsteonServiceAPI {
   private let opener: any ServedNetworkOpening
   private let reconnect: ReconnectPolicy
   private let clock: any Clock<Duration>
+  private let silenceClock: any Clock<Duration>
   private let now: @Sendable () -> Date
   private let jitter: @Sendable () -> Double
   private let throughHub: Bool
@@ -116,6 +117,7 @@ public actor InsteonService: InsteonServiceAPI {
   ///   - scheduling: The network's time zone and location and where schedules and timers are kept. Schedules and timers run on `clock` and `now`.
   ///   - tuning: How long scene runs wait. Check it with ``ServiceTuning/validated()`` first; the service uses it as given.
   ///   - tuningSources: Where each tuning value came from, by name such as `scenes.echoWaitMs`, for health. A value with no entry is a default.
+  ///   - silenceClock: Times the checks for devices that have gone silent. It is its own clock so a test that moves `clock` to drive reconnects doesn't also drive these.
   public init(
     network: DeviceNetwork,
     opener: any ServedNetworkOpening,
@@ -130,9 +132,10 @@ public actor InsteonService: InsteonServiceAPI {
     notificationRules: (any NotificationRulePersisting)? = nil,
     scheduling: ScheduleConfiguration = ScheduleConfiguration(),
     tuning: ServiceTuning = .standard,
-    tuningSources: [String: TuningSource] = [:]
+    tuningSources: [String: TuningSource] = [:],
+    silenceClock: any Clock<Duration> = ContinuousClock()
   ) {
-    self.init(network: network, opener: opener, persistence: persistence, snapshotSavedAt: snapshotSavedAt, reconnect: reconnect, clock: clock, now: now, jitter: jitter, isConnected: false, throughHub: throughHub, runID: runID, notificationRules: notificationRules, scheduling: scheduling, tuning: tuning, tuningSources: tuningSources)
+    self.init(network: network, opener: opener, persistence: persistence, snapshotSavedAt: snapshotSavedAt, reconnect: reconnect, clock: clock, now: now, jitter: jitter, isConnected: false, throughHub: throughHub, runID: runID, notificationRules: notificationRules, scheduling: scheduling, tuning: tuning, tuningSources: tuningSources, silenceClock: silenceClock)
   }
 
   private init(
@@ -150,8 +153,10 @@ public actor InsteonService: InsteonServiceAPI {
     notificationRules: (any NotificationRulePersisting)? = nil,
     scheduling: ScheduleConfiguration = ScheduleConfiguration(),
     tuning: ServiceTuning = .standard,
-    tuningSources: [String: TuningSource] = [:]
+    tuningSources: [String: TuningSource] = [:],
+    silenceClock: any Clock<Duration> = ContinuousClock()
   ) {
+    self.silenceClock = silenceClock
     self.tuning = tuning
     self.tuningSources = tuningSources
     self.scheduling = scheduling
@@ -847,7 +852,7 @@ public actor InsteonService: InsteonServiceAPI {
 
   private func watchForSilence() async throws {
     while true {
-      try await clock.sleep(for: Self.silenceCheckInterval)
+      try await silenceClock.sleep(for: Self.silenceCheckInterval)
       checkForSilence()
     }
   }
