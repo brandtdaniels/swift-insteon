@@ -421,11 +421,11 @@ fields are refused:
   "device": "1A.2B.3C" }` fires when the device sends that command to that group (1 through 255), for a
   product whose profile names no event for it. A heartbeat is not a group command here.
   `{ "kind": "silence", "device": "1A.2B.3C" }` fires once when a device whose product sends a heartbeat
-  has not been heard from (any message counts) for three heartbeat intervals, about 71 hours for the
-  usual sensor. It fires again only after the device is heard from and goes silent anew. The server checks
+  has not been heard from (any message counts) for three of its product's heartbeat intervals, about 71
+  hours for the usual sensor. A device the catalog has no profile for counts three intervals of 23.8 hours. It fires again only after the device is heard from and goes silent anew. The server checks
   every five minutes while the modem is connected, and counts from when it started or the modem last
   reconnected, so a Hub outage or a restart does not make every sensor look silent; it keeps no silence
-  across a restart. The device's product must send a heartbeat when the catalog has a profile for it.
+  across a restart. A rule for a device whose catalog profile sends no heartbeat is refused as `invalidNotificationRule`.
 - `cooldownSeconds`: 0 (the default) through 604800. After a rule fires it stays quiet for this long.
 - `enabled`: `true` by default. A disabled rule never fires.
 - `includeDetail`: `false` by default (see Content-free by default).

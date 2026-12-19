@@ -116,7 +116,7 @@ enum APIErrorCode: String, CaseIterable, Sendable {
     case .unknownClient: "Unknown client."
     case .clientLimitReached: "The service keeps at most \(ClientStore.maximumClients) clients. Revoke one first."
     case .clientsNotSaved: "The clients could not be read or saved. Nothing changed."
-    case .invalidNotificationRule: "A rule needs an identifier and a name of 1 through 64 characters, a trigger the device's product reports, a cooldown of 0 through \(ServiceNotificationRule.longestCooldownSeconds) seconds, and no other field."
+    case .invalidNotificationRule: "A rule needs an identifier and a name of 1 through 64 characters, a trigger the device's product reports (a silence trigger needs a product that sends a heartbeat), a cooldown of 0 through \(ServiceNotificationRule.longestCooldownSeconds) seconds, and no other field."
     case .unknownNotificationRule: "Unknown notification rule."
     case .notificationRuleLimitReached: "The service keeps at most \(ServiceNotificationRule.maximumCount) notification rules. Remove one first."
     case .notificationRulesNotSaved: "The notification rules could not be read or saved. Nothing changed."

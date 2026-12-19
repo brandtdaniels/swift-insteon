@@ -77,6 +77,22 @@ struct SilenceRuleTests {
     #expect(book.notificationsForSilence(at: start.addingTimeInterval(300 * hour)).isEmpty)
   }
 
+  @Test func aProductsOwnHeartbeatIntervalSetsHowLongItsDeviceIsGiven() {
+    var book = NotificationRuleBook(rules: [silence(device: sensor)])
+    book.syncSilenceWatches(at: start, intervals: [sensor: .seconds(3_600)])
+    #expect(book.notificationsForSilence(at: start.addingTimeInterval(2 * hour)).isEmpty)
+    #expect(book.notificationsForSilence(at: start.addingTimeInterval(4 * hour)).count == 1)
+  }
+
+  @Test func changingTheIntervalKeepsWhenTheDeviceWasLastHeard() {
+    var book = NotificationRuleBook(rules: [silence(device: sensor)])
+    book.syncSilenceWatches(at: start)
+    book.heard(from: sensor, at: start.addingTimeInterval(10 * hour))
+    book.syncSilenceWatches(at: start.addingTimeInterval(20 * hour), intervals: [sensor: .seconds(3_600)])
+    #expect(book.notificationsForSilence(at: start.addingTimeInterval(12 * hour)).isEmpty)
+    #expect(book.notificationsForSilence(at: start.addingTimeInterval(14 * hour)).count == 1)
+  }
+
   @Test func aDisabledSilenceRuleFiresNothing() {
     var rule = silence(device: sensor)
     rule.isEnabled = false

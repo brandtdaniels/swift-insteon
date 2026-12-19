@@ -761,7 +761,7 @@ public actor InsteonService: InsteonServiceAPI {
       var updated = ruleBook ?? NotificationRuleBook()
       guard updated.contains(rule.id) || updated.rules.count < ServiceNotificationRule.maximumCount else { throw NotificationRuleError.limitReached }
       updated.put(rule)
-      updated.syncSilenceWatches(at: now())
+      updated.syncSilenceWatches(at: now(), intervals: await heartbeatIntervals(for: updated))
       try await save(updated)
       ruleBook = updated
     }
@@ -776,7 +776,7 @@ public actor InsteonService: InsteonServiceAPI {
       var updated = ruleBook ?? NotificationRuleBook()
       guard updated.contains(id) else { throw NotificationRuleError.unknownRule }
       updated.remove(id)
-      updated.syncSilenceWatches(at: now())
+      updated.syncSilenceWatches(at: now(), intervals: await heartbeatIntervals(for: updated))
       try await save(updated)
       ruleBook = updated
     }
@@ -787,11 +787,9 @@ public actor InsteonService: InsteonServiceAPI {
     guard ruleBook == nil else { return }
     let stored: [ServiceNotificationRule]?
     do { stored = try await notificationPersistence?.load() } catch { throw NotificationRuleError.notSaved }
-    if ruleBook == nil {
-      var book = NotificationRuleBook(rules: stored ?? [])
-      book.syncSilenceWatches(at: now())
-      ruleBook = book
-    }
+    var book = NotificationRuleBook(rules: stored ?? [])
+    book.syncSilenceWatches(at: now(), intervals: await heartbeatIntervals(for: book))
+    if ruleBook == nil { ruleBook = book }
   }
 
   private func save(_ book: NotificationRuleBook) async throws {
@@ -837,17 +835,34 @@ public actor InsteonService: InsteonServiceAPI {
     return names
   }
 
-  /// Whether the catalog says a device's product sends a heartbeat. A device the catalog has no profile for is
-  /// allowed: the person who adds the rule knows the device, and a rule for a device that never speaks is the
-  /// very thing a silence rule reports.
-  private func sendsHeartbeat(_ device: InsteonAddress, in network: any ServedNetwork) async -> Bool {
+  /// What the catalog says about a device's heartbeat: whether its product sends one, and how often. A device the
+  /// catalog has no profile for is allowed, with no interval: the person who adds the rule knows the device, and
+  /// the sensors' 23.8 hours stands in. A rule for a device that never speaks is the very thing a silence rule reports.
+  private func heartbeat(of device: InsteonAddress, in network: any ServedNetwork) async -> (sends: Bool, interval: Duration?) {
     guard let identity = await network.registeredDevice(device)?.identity, let catalog = await network.catalog(),
-          let profile = catalog.profile(category: identity.category, subcategory: identity.subcategory, firmwareVersion: identity.firmwareVersion) else { return true }
-    return profile.capabilities.contains { if case .heartbeat = $0 { true } else { false } }
+          let profile = catalog.profile(category: identity.category, subcategory: identity.subcategory, firmwareVersion: identity.firmwareVersion) else { return (true, nil) }
+    return (profile.capabilities.contains { if case .heartbeat = $0 { true } else { false } }, profile.heartbeatInterval)
+  }
+
+  private func sendsHeartbeat(_ device: InsteonAddress, in network: any ServedNetwork) async -> Bool {
+    await heartbeat(of: device, in: network).sends
+  }
+
+  /// The heartbeat interval of each device a silence rule names, where the catalog gives one.
+  private func heartbeatIntervals(for book: NotificationRuleBook) async -> [InsteonAddress: Duration] {
+    var intervals: [InsteonAddress: Duration] = [:]
+    let network = network
+    for rule in book.rules {
+      guard case let .silence(device) = rule.trigger, let interval = await heartbeat(of: device, in: network).interval else { continue }
+      intervals[device] = interval
+    }
+    return intervals
   }
 
   /// How often the service looks for devices that have gone silent. A silence is three heartbeat intervals of
-  /// about a day each, so a few minutes of delay in saying so costs nothing.
+  /// about a day each, so a few minutes of delay in saying so costs nothing. The wait runs on its own clock and the
+  /// silence is measured on the wall clock, which differ only when the host sleeps or its clock is set: the next
+  /// check then reports what the wall clock says.
   static let silenceCheckInterval: Duration = .seconds(300)
 
   private func watchForSilence() async throws {

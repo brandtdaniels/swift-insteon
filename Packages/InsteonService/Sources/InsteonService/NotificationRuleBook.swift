@@ -22,7 +22,13 @@ struct ServiceInstant: InstantProtocol, Sendable {
 struct NotificationRuleBook: Sendable {
   private(set) var rules: [ServiceNotificationRule]
   private var set: NotificationRuleSet<ServiceInstant>
-  private var heartbeat = HeartbeatMonitor<ServiceInstant>()
+  /// What each device a silence rule names is watched with, each with its own allowance.
+  private var heartbeats: [InsteonAddress: HeartbeatMonitor<ServiceInstant>] = [:]
+
+  /// How long a device is given when its product's heartbeat interval isn't known: the sensors' 23.8 hours.
+  static let defaultHeartbeatInterval: Duration = .seconds(85_680)
+  /// How many heartbeat intervals a device may go unheard before it is silent, so one lost heartbeat is forgiven.
+  static let allowedIntervals = 3
 
   init(rules: [ServiceNotificationRule] = []) {
     self.rules = []
@@ -51,28 +57,36 @@ struct NotificationRuleBook: Sendable {
 
   /// Notes that a device was heard from, which starts its silence allowance over.
   mutating func heard(from device: InsteonAddress, at date: Date) {
-    heartbeat.heard(from: device, at: ServiceInstant(date: date))
+    heartbeats[device]?.heard(from: device, at: ServiceInstant(date: date))
   }
 
-  /// Watches the devices the silence rules name and stops watching the rest. A device already watched keeps the
-  /// time it was last heard from.
-  mutating func syncSilenceWatches(at date: Date) {
+  /// Watches the devices the silence rules name and stops watching the rest. A device may go unheard for three of
+  /// its product's heartbeat intervals, from `intervals`, or of 23.8 hours when none is given. A device already
+  /// watched keeps the time it was last heard from, even when its interval changes.
+  mutating func syncSilenceWatches(at date: Date, intervals: [InsteonAddress: Duration] = [:]) {
     var named: Set<InsteonAddress> = []
     for rule in rules { if case let .silence(device) = rule.trigger { named.insert(device) } }
-    for device in heartbeat.watchedDevices where !named.contains(device) { heartbeat.stopWatching(device) }
-    for device in named where heartbeat.lastHeard(from: device) == nil { heartbeat.watch(device, since: ServiceInstant(date: date)) }
+    for device in heartbeats.keys where !named.contains(device) { heartbeats[device] = nil }
+    for device in named {
+      let allowance = (intervals[device] ?? Self.defaultHeartbeatInterval) * Self.allowedIntervals
+      let since = heartbeats[device]?.lastHeard(from: device) ?? ServiceInstant(date: date)
+      if heartbeats[device]?.allowance == allowance { continue }
+      var monitor = HeartbeatMonitor<ServiceInstant>(allowance: allowance)
+      monitor.watch(device, since: since)
+      heartbeats[device] = monitor
+    }
   }
 
   /// Counts every watched device as heard from at `date`, such as when the modem reconnects, because nothing could
   /// be heard while it was away.
   mutating func restartSilenceWatches(at date: Date) {
-    for device in heartbeat.watchedDevices { heartbeat.watch(device, since: ServiceInstant(date: date)) }
+    for device in heartbeats.keys { heartbeats[device]?.watch(device, since: ServiceInstant(date: date)) }
   }
 
   /// The notifications the devices that have gone silent set off at `date`.
   mutating func notificationsForSilence(at date: Date) -> [ServiceNotification] {
     let instant = ServiceInstant(date: date)
-    return notifications(set.notifications(forSilent: heartbeat.silentDevices(at: instant), at: instant), at: date)
+    return notifications(set.notifications(forSilent: heartbeats.flatMap { $0.value.silentDevices(at: instant) }, at: instant), at: date)
   }
 
   private func notifications(_ fired: [DeviceNotification<ServiceInstant>], at date: Date) -> [ServiceNotification] {
