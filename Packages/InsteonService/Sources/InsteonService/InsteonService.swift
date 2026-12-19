@@ -94,8 +94,8 @@ public actor InsteonService: InsteonServiceAPI {
   /// Creates a service for a network whose connection the host keeps open, and an optional
   /// persistence policy. The run ends if that connection does. `tuning` and `tuningSources` are as for
   /// ``init(network:opener:persistence:snapshotSavedAt:reconnect:clock:now:jitter:throughHub:runID:notificationRules:scheduling:tuning:tuningSources:silenceClock:)``.
-  public init(network: DeviceNetwork, persistence: (any SnapshotPersisting)? = nil, clock: any Clock<Duration> = ContinuousClock(), now: @escaping @Sendable () -> Date = { Date() }, runID: String? = nil, scheduling: ScheduleConfiguration = ScheduleConfiguration(), tuning: ServiceTuning = .standard, tuningSources: [String: TuningSource] = [:]) {
-    self.init(network: network, opener: FixedNetworkOpener(network: network), persistence: persistence, snapshotSavedAt: nil, reconnect: .never, clock: clock, now: now, jitter: { 0 }, isConnected: true, runID: runID, scheduling: scheduling, tuning: tuning, tuningSources: tuningSources)
+  public init(network: DeviceNetwork, persistence: (any SnapshotPersisting)? = nil, clock: any Clock<Duration> = ContinuousClock(), now: @escaping @Sendable () -> Date = { Date() }, runID: String? = nil, scheduling: ScheduleConfiguration = ScheduleConfiguration(), tuning: ServiceTuning = .standard, tuningSources: [String: TuningSource] = [:], silenceClock: any Clock<Duration> = ContinuousClock()) {
+    self.init(network: network, opener: FixedNetworkOpener(network: network), persistence: persistence, snapshotSavedAt: nil, reconnect: .never, clock: clock, now: now, jitter: { 0 }, isConnected: true, runID: runID, scheduling: scheduling, tuning: tuning, tuningSources: tuningSources, silenceClock: silenceClock)
   }
 
   /// Creates a service that opens and reopens its own modem connection.
@@ -761,9 +761,13 @@ public actor InsteonService: InsteonServiceAPI {
       var updated = ruleBook ?? NotificationRuleBook()
       guard updated.contains(rule.id) || updated.rules.count < ServiceNotificationRule.maximumCount else { throw NotificationRuleError.limitReached }
       updated.put(rule)
-      updated.syncSilenceWatches(at: now(), intervals: await heartbeatIntervals(for: updated))
+      let intervals = await heartbeatIntervals(for: updated)
       try await save(updated)
-      ruleBook = updated
+      // Apply the edit to the book as it is now: what the service heard while it waited stays.
+      var live = ruleBook ?? NotificationRuleBook()
+      live.put(rule)
+      live.syncSilenceWatches(at: now(), intervals: intervals)
+      ruleBook = live
     }
   }
 
@@ -776,9 +780,12 @@ public actor InsteonService: InsteonServiceAPI {
       var updated = ruleBook ?? NotificationRuleBook()
       guard updated.contains(id) else { throw NotificationRuleError.unknownRule }
       updated.remove(id)
-      updated.syncSilenceWatches(at: now(), intervals: await heartbeatIntervals(for: updated))
+      let intervals = await heartbeatIntervals(for: updated)
       try await save(updated)
-      ruleBook = updated
+      var live = ruleBook ?? NotificationRuleBook()
+      live.remove(id)
+      live.syncSilenceWatches(at: now(), intervals: intervals)
+      ruleBook = live
     }
   }
 

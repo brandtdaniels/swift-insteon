@@ -424,7 +424,8 @@ fields are refused:
   has not been heard from (any message counts) for three of its product's heartbeat intervals, about 71
   hours for the usual sensor. A device the catalog has no profile for counts three intervals of 23.8 hours. It fires again only after the device is heard from and goes silent anew. The server checks
   every five minutes while the modem is connected, and counts from when it started or the modem last
-  reconnected, so a Hub outage or a restart does not make every sensor look silent; it keeps no silence
+  reconnected, so a Hub outage or a restart does not make every sensor look silent (a Hub that reconnects at
+  least every three heartbeat intervals therefore keeps giving a dead sensor a fresh allowance); it keeps no silence
   across a restart. A rule for a device whose catalog profile does not list a heartbeat is refused as `invalidNotificationRule`.
 - `cooldownSeconds`: 0 (the default) through 604800. After a rule fires it stays quiet for this long.
 - `enabled`: `true` by default. A disabled rule never fires.
