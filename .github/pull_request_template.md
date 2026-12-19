@@ -1,6 +1,7 @@
 <!-- Keep these five sections, in this order, and add no other "## " heading: put detail under
 "### " headings inside a section. The Why job in CI holds a description to this shape. Text
-before the first section is allowed. -->
+before the first section is allowed. No "Generated with Claude Code" line or claude.ai session
+link: the job fails a description that has one. -->
 
 ## Why
 
