@@ -964,3 +964,20 @@ extension ValueTable: Decodable {
   }
 
 }
+
+extension GroupType {
+
+  /// Whether a responder record for a group of this type holds, as Data 1, the state a
+  /// controller's group On switches the group to: `0x00` for off and `0xFF` for on, with a
+  /// group Off switching it to the other. A load switched on and off, a
+  /// ``GroupType/Kind/relay`` group, records its state so; a group that dims holds a level
+  /// there instead.
+  ///
+  /// Code that links a group to record a state reads this rather than the group's kind.
+  public var recordsSwitchedState: Bool {
+
+    kind == .relay
+
+  }
+
+}

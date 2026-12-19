@@ -65,7 +65,7 @@ extension DeviceLinkingCoordinator {
 
       }
 
-      if relayState != nil, description.mainGroupType?.kind != .relay {
+      if relayState != nil, description.mainGroupType?.recordsSwitchedState != true {
 
         throw RelayStateLinkingError.notARelay(device, product: DeviceControlModel.product(of: description))
 
@@ -443,12 +443,12 @@ extension DeviceLinkingCoordinator {
   }
 
   /// Whether a device's responder record for a link in which `deviceGroup` is its group holds
-  /// a relay's state as Data 1: when the catalog gives the group a type that's a relay. A
-  /// group without a type isn't taken for the main group, so its Data 1 is left as the
-  /// catalog says.
+  /// a relay's state as Data 1: when the catalog gives the group a type that records its
+  /// switched state, as `GroupType.recordsSwitchedState` says. A group without a type isn't
+  /// taken for the main group, so its Data 1 is left as the catalog says.
   static func recordsRelayState(_ description: DeviceDescription?, deviceGroup: AllLinkGroupNumber) -> Bool {
 
-    description?.groupType(forGroup: deviceGroup)?.kind == .relay
+    description?.groupType(forGroup: deviceGroup)?.recordsSwitchedState == true
 
   }
 

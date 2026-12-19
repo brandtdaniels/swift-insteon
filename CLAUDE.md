@@ -21,7 +21,8 @@ wrong without it. CI fails a description that names none.
   in-memory modem and their tests name no real product or operating flag. A test builds its own
   catalog with invented names. If a behavior can't be expressed from the catalog, the catalog's
   schema grows a field in protocol terms; the code doesn't learn the device.
-- **The command stays thin.** `insteon` depends only on InsteonCore and InsteonCLISupport.
+- **The command stays thin.** `insteon` depends only on InsteonCore, InsteonConfiguration and
+  InsteonCLISupport. The server shares InsteonConfiguration and never imports InsteonCLISupport.
 - **Facts come from hardware observations or public documents cited by exact title.** A value
   nobody has checked is marked unverified. A third-party page, such as a forum post, a hobbyist
   site or another project's code, is a lead to confirm in one of those, never a source.

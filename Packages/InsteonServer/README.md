@@ -1241,8 +1241,10 @@ swift test --package-path Packages/InsteonServer --skip-build
   API routing, browser form handling and a separate HTML renderer. Clients, scopes and
   pairing documents live here too: the route table gives each operation its scope. Both commands and event
   streams use the same injected service. Authentication can be replaced independently.
-- `InsteonServerSupport`: composition and configuration. Opens the hardware session, restores
-  state, creates the service and adapters, and hosts HTTP during the service runtime.
+- `InsteonServerSupport`: composition and configuration. Reads the environment file and picks
+  the modem with InsteonConfiguration, which the `insteon` command shares, opens the hardware
+  session, restores state, creates the service and adapters, and hosts HTTP during the service
+  runtime. It doesn't import the command's InsteonCLISupport.
 - `insteon-server`: executable entry point and safe error reporting.
 - `InsteonPluginKit`, `InsteonLoopbackTransport`, `insteon-reference-transport` and
   `insteon-reference-notifier`: the reference plugins. They speak the HTTP contract and depend on

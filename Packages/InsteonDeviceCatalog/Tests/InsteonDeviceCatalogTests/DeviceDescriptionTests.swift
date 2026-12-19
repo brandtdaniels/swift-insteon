@@ -264,4 +264,31 @@ struct DeviceDescriptionTests {
 
   }
 
+  @Test func givesADimmingOrSwitchedGroupForALightingCategoryWithoutGroupTypes() throws {
+
+    let dimming = try #require(CategoryFallback(for: 0x01))
+    let switched = try #require(CategoryFallback(for: 0x02))
+
+    #expect(dimming.groupType.action(named: "on")?.value == nil)
+    #expect(switched.groupType.action(named: "on")?.value == 0xFF)
+    #expect(switched.groupType.state?.ranges.count == 2)
+    #expect(dimming.standardCommands.map(\.name) == ["lightOn", "lightOff", "readStatus"])
+    #expect(switched.standardCommands.map(\.name) == ["lightOn", "lightOff", "readStatus"])
+    #expect(CategoryFallback(for: 0x07) == nil)
+    #expect(CategoryFallback(for: 0x00) == nil)
+
+  }
+
+  @Test func aSwitchedGroupRecordsItsStateAndADimmingGroupDoesNot() {
+
+    let switched = GroupType(name: "load", label: "Load", kind: .relay)
+    let dimming = GroupType(name: "light", label: "Light", kind: .dimmer)
+    let button = GroupType(name: "button", label: "Button", kind: .button)
+
+    #expect(switched.recordsSwitchedState)
+    #expect(!dimming.recordsSwitchedState)
+    #expect(!button.recordsSwitchedState)
+
+  }
+
 }

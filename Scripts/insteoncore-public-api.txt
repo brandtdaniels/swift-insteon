@@ -1047,6 +1047,7 @@ typealias InsteonAddress
 typealias InsteonEngine
 typealias LinkingDirection
 typealias ManualLinkingRole
+typealias ModemError
 typealias ModemInfo
 typealias ModemLink
 typealias ModemRole

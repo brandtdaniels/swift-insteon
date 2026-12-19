@@ -1286,7 +1286,7 @@ struct RelayStateLinkingTests {
 
     #expect(device == module)
     #expect(flag.name == "pulse")
-    #expect(reason is ModemError)
+    #expect(reason is InsteonModem.ModemError)
     #expect(await recorder.lines.contains("relay state: failed \(module)"))
 
   }

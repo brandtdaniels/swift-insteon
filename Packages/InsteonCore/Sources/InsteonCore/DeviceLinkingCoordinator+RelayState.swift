@@ -571,7 +571,7 @@ extension DeviceLinkingCoordinator {
 
     }
 
-    guard description.mainGroupType?.kind == .relay else {
+    guard description.mainGroupType?.recordsSwitchedState == true else {
 
       throw RelayStateLinkingError.notARelay(device, product: DeviceControlModel.product(of: description))
 

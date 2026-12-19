@@ -1,6 +1,6 @@
 /// Reads a file of environment variables in `.env` form, such as the Hub's credentials.
 ///
-/// The `insteon` command reads this form from its ``EnvironmentFile``. Each line is
+/// The `insteon` command and the server read this form from an ``EnvironmentFile``. Each line is
 /// `KEY=VALUE`, optionally after `export` and a space or tab. A UTF-8 byte order mark at the
 /// start of the file is skipped. Blank lines and lines starting with `#` are ignored. A value
 /// may be wrapped in matching single or double quotes, which are removed, keeping any spaces
@@ -148,7 +148,7 @@ public enum DotEnv {
 
 }
 
-/// An environment file the `insteon` command can't read.
+/// An environment file the `insteon` command or the server can't read.
 ///
 /// The error names only the line, never its text, which may hold a password.
 public enum DotEnvError: Error, Hashable, Sendable {

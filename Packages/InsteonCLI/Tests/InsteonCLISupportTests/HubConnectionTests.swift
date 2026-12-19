@@ -1,5 +1,6 @@
 import Testing
 import InsteonCLISupport
+import InsteonConfiguration
 import InsteonCore
 
 /// Where the `insteon` command connects for '--hub HOST[:PORT]'.

@@ -1,5 +1,6 @@
 import Testing
 import InsteonCLISupport
+import InsteonConfiguration
 
 /// A Hub file store over a dictionary, so the tests never touch the real home directory.
 ///

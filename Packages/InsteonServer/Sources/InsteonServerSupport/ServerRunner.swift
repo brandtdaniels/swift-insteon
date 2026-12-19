@@ -1,7 +1,7 @@
 import Foundation
 import Hummingbird
 import HummingbirdCore
-import InsteonCLISupport
+import InsteonConfiguration
 import InsteonCore
 import InsteonHTTP
 import InsteonHubClient

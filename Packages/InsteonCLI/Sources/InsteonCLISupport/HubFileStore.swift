@@ -1,4 +1,5 @@
 import Foundation
+import InsteonConfiguration
 
 /// Where the `insteon` command reads its environment files from, so the rules for choosing
 /// among them can be tested without the real home directory.

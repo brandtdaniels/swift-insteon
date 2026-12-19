@@ -7,8 +7,8 @@ import Glibc
 import Musl
 #endif
 
-/// The per-user file the `insteon` command reads environment variables from, such as the Hub's
-/// credentials, and the checks it makes before reading it.
+/// The per-user file the `insteon` command and the server read environment variables from, such
+/// as the Hub's credentials, and the checks it makes before reading it.
 ///
 /// The file is `$XDG_CONFIG_HOME/insteon/env`, or `~/.config/insteon/env` when
 /// `XDG_CONFIG_HOME` isn't set, unless `--env-file PATH` names another. It's never read from the
@@ -262,7 +262,7 @@ public enum EnvironmentFile {
 
 }
 
-/// An environment file the `insteon` command won't or can't read.
+/// An environment file the `insteon` command or the server won't or can't read.
 ///
 /// The error names the file, never its contents, which may hold a password.
 public enum EnvironmentFileError: Error, Hashable, Sendable {

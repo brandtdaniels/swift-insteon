@@ -1,5 +1,5 @@
 import Foundation
-import InsteonCLISupport
+import InsteonConfiguration
 import InsteonCore
 import InsteonHTTP
 import InsteonHubClient

@@ -1,5 +1,6 @@
 import Testing
 import InsteonCLISupport
+import InsteonConfiguration
 
 /// Which environment file a command reads, and what it makes of the Hub files in the per-user
 /// directory, with the filesystem faked.

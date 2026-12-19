@@ -30,6 +30,7 @@ let package = Package(
     .library(name: "InsteonService", targets: ["InsteonService"]),
     .library(name: "InsteonDemo", targets: ["InsteonDemo"]),
     .library(name: "InsteonClient", targets: ["InsteonClient"]),
+    .library(name: "InsteonConfiguration", targets: ["InsteonConfiguration"]),
     .library(name: "InsteonCLISupport", targets: ["InsteonCLISupport"]),
     .executable(name: "insteon", targets: ["insteon"])
   ],
@@ -253,18 +254,32 @@ let package = Package(
     // --explicit-target-dependency-import-check error, so an import of a lower-level module fails.
     .executableTarget(
       name: "insteon",
-      dependencies: ["InsteonCLISupport", "InsteonCore"],
+      dependencies: ["InsteonCLISupport", "InsteonConfiguration", "InsteonCore"],
       path: "Packages/InsteonCLI/Sources/insteon"
+    ),
+    // What a front end that talks to a modem reads before it connects, shared by the `insteon`
+    // command and the server: the environment file and its variables, and which modem or Hub
+    // to use. It holds no device logic and no presentation.
+    .target(
+      name: "InsteonConfiguration",
+      dependencies: ["InsteonCore"],
+      path: "Packages/InsteonConfiguration/Sources/InsteonConfiguration"
+    ),
+    .testTarget(
+      name: "InsteonConfigurationTests",
+      dependencies: ["InsteonConfiguration", "InsteonCore"],
+      path: "Packages/InsteonConfiguration/Tests/InsteonConfigurationTests"
     ),
     .target(
       name: "InsteonCLISupport",
-      dependencies: ["InsteonCore"],
+      dependencies: ["InsteonConfiguration", "InsteonCore"],
       path: "Packages/InsteonCLI/Sources/InsteonCLISupport"
     ),
     .testTarget(
       name: "InsteonCLISupportTests",
       dependencies: [
         "InsteonCLISupport",
+        "InsteonConfiguration",
         "InsteonCore",
         "InsteonDeviceCatalog",
         "InsteonHubPro",

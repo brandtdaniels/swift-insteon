@@ -1,3 +1,5 @@
+import InsteonConfiguration
+
 /// The Hub files `insteon hubs` lists: the default file, and each file in the directory of Hub
 /// files, with the address each sets and what keeps a file from being used.
 ///
