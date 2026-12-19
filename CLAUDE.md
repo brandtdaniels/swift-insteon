@@ -90,7 +90,8 @@ then apply:
 - Verify a review claim against the current head before acting on it. A finding can be about a
   line already changed, or wrong.
 - Never force-push; add a commit. Commit messages and pull request text carry no attribution
-  lines.
+  lines: no "Generated with Claude Code" line, no "Requested by" line and no claude.ai session or
+  project link, which the Why job fails.
 - The `swift-insteon-change` skill (`.claude/skills`) is the checklist for a change.
 
 ## How a change goes
@@ -101,10 +102,14 @@ then apply:
 3. Make them pass, then refactor with the tests green.
 4. One logical change per commit. The author is the person who owns the work; commit messages
    carry no attribution lines.
-5. Open a draft pull request, with its Why section filled in. CI runs Terms, macOS, Linux, iOS and
-   Why. All must pass on the head commit.
+5. Open a draft pull request from `.github/pull_request_template.md`, keeping its five sections in order:
+   Why, What changes, Checks, Hardware test, Open decisions. Put detail under `###` headings. The
+   Why job fails a description that drops, renames, reorders or adds a section, whose Why names no
+   objective, or whose Hardware test doesn't open with "Needed: yes" or "Needed: no" and why not.
+   CI runs Terms, macOS, Linux, iOS and Why. All must pass on the head commit.
 6. A change that can alter what a device does needs a hardware test on the pull request's head
-   before it is marked ready (see the pull request template).
+   before it is marked ready. Its Hardware test section says "Needed: yes", and the Why job fails a
+   ready pull request until "Head commit tested" names its head commit.
 
 ## Before pushing
 
