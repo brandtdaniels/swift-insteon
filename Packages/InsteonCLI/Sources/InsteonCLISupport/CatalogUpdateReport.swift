@@ -1,4 +1,5 @@
 import Foundation
+import InsteonConfiguration
 import InsteonCore
 
 /// What `insteon catalog update` prints and exits with.

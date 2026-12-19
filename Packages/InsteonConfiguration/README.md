@@ -12,6 +12,10 @@ server share it, so neither depends on the other's code.
   given or the environment, and the Hub's location, refused before connecting when it isn't a
   private IPv4 address the password may go to
 - `HubCredentials`: a Hub's user name and password from the environment, never printed
+- `CachePaths`, `CatalogCache`, `CatalogCopies` and `CachedCatalogFiles`: where the per-user cache
+  directory is, and which copy of the Insteon device catalog to use, the one the package ships
+  with or the newer one `insteon catalog update` saved there. The server reads that copy when it
+  starts and downloads nothing
 - `ConfigurationError`, `EnvironmentFileError` and `DotEnvError`: why a configuration can't be
   used, each with a one-line message
 

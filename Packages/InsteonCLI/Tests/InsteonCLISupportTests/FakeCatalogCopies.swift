@@ -1,5 +1,6 @@
 import Foundation
 import InsteonCLISupport
+import InsteonConfiguration
 import InsteonCore
 
 /// The `insteon` command's copies of the catalog as a test sets them: made-up versions and
