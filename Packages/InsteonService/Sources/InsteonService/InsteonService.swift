@@ -841,7 +841,8 @@ public actor InsteonService: InsteonServiceAPI {
   private func heartbeat(of device: InsteonAddress, in network: any ServedNetwork) async -> (sends: Bool, interval: Duration?) {
     guard let identity = await network.registeredDevice(device)?.identity, let catalog = await network.catalog(),
           let profile = catalog.profile(category: identity.category, subcategory: identity.subcategory, firmwareVersion: identity.firmwareVersion) else { return (true, nil) }
-    return (profile.capabilities.contains { if case .heartbeat = $0 { true } else { false } }, profile.heartbeatInterval)
+    for case let .heartbeat(_, interval) in profile.capabilities { return (true, interval) }
+    return (false, nil)
   }
 
   private func sendsHeartbeat(_ device: InsteonAddress, in network: any ServedNetwork) async -> Bool {
