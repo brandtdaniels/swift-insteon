@@ -12,6 +12,10 @@ public struct ServiceNotificationRule: Hashable, Sendable {
   public static let maximumCount = 64
   /// The longest cooldown a rule has: one week.
   public static let longestCooldownSeconds = 604_800
+  /// The shortest outage a ``Trigger/modemUnavailable(forSeconds:)`` rule can wait for: the service checks every five minutes.
+  public static let shortestOutageSeconds = 300
+  /// The longest outage a ``Trigger/modemUnavailable(forSeconds:)`` rule can wait for: one day.
+  public static let longestOutageSeconds = 86_400
   /// The longest a rule's identifier or name is, in characters.
   public static let longestTextLength = 64
 
@@ -27,11 +31,18 @@ public struct ServiceNotificationRule: Hashable, Sendable {
     /// goes silent anew. The service counts from when it started, or when the modem last reconnected, so a Hub
     /// outage does not make every sensor look silent.
     case silence(device: InsteonAddress)
+    /// The modem has been unavailable, such as a Hub that lost power, for at least this many seconds, from
+    /// ``ServiceNotificationRule/shortestOutageSeconds`` to ``ServiceNotificationRule/longestOutageSeconds``. It fires
+    /// once per outage, and the service checks every five minutes, so it can come up to five minutes late. A
+    /// reconnect that takes less is no notice. The outage counts from when the service started if the modem never
+    /// answered. The notification names no device.
+    case modemUnavailable(forSeconds: Int)
 
-    /// The device the trigger is about.
-    public var device: InsteonAddress {
+    /// The device the trigger is about, or `nil` for a trigger that is about the modem.
+    public var device: InsteonAddress? {
       switch self {
       case let .event(_, device), let .groupCommand(_, _, device), let .silence(device): device
+      case .modemUnavailable: nil
       }
     }
   }
@@ -71,15 +82,15 @@ public struct ServiceNotification: Equatable, Sendable {
   public let ruleID: String
   /// The rule's name.
   public let ruleName: String
-  /// The device that set the rule off.
-  public let device: InsteonAddress
+  /// The device that set the rule off, or `nil` when the rule is about the modem.
+  public let device: InsteonAddress?
   /// When the rule fired.
   public let firedAt: Date
   /// The event's name, such as `wet`, when the rule includes detail and its trigger names an event.
   public let eventName: String?
 
   /// Creates a notification.
-  public init(ruleID: String, ruleName: String, device: InsteonAddress, firedAt: Date, eventName: String?) {
+  public init(ruleID: String, ruleName: String, device: InsteonAddress?, firedAt: Date, eventName: String?) {
     self.ruleID = ruleID
     self.ruleName = ruleName
     self.device = device

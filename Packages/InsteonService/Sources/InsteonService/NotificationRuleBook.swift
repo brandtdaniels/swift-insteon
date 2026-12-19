@@ -25,6 +25,12 @@ struct NotificationRuleBook: Sendable {
   /// What each device a silence rule names is watched with, each with its own allowance.
   private var heartbeats: [InsteonAddress: HeartbeatMonitor<ServiceInstant>] = [:]
 
+  /// When the modem became unavailable, or `nil` while it is connected.
+  private var outageStart: Date?
+  /// The outage rules that have fired in this outage, and when each rule last fired.
+  private var firedInOutage: Set<String> = []
+  private var lastOutageFiring: [String: Date] = [:]
+
   /// How long a device is given when its product's heartbeat interval isn't known: the sensors' 23.8 hours.
   static let defaultHeartbeatInterval: Duration = .seconds(85_680)
   /// How many heartbeat intervals a device may go unheard before it is silent, so one lost heartbeat is forgiven.
@@ -42,7 +48,7 @@ struct NotificationRuleBook: Sendable {
   /// its trigger is the same.
   mutating func put(_ rule: ServiceNotificationRule) {
     if let index = rules.firstIndex(where: { $0.id == rule.id }) { rules[index] = rule } else { rules.append(rule) }
-    set.add(Self.rule(rule))
+    if let converted = Self.rule(rule) { set.add(converted) } else { set.remove(NotificationRuleID(rawValue: rule.id)) }
   }
 
   mutating func remove(_ id: String) {
@@ -98,7 +104,34 @@ struct NotificationRuleBook: Sendable {
     }
   }
 
-  private static func rule(_ rule: ServiceNotificationRule) -> NotificationRule {
+  /// Notes that the modem is unavailable. The first note of an outage starts it.
+  mutating func noteModemUnavailable(at date: Date) {
+    if outageStart == nil { outageStart = date }
+  }
+
+  /// Notes that the modem is connected, which ends the outage.
+  mutating func noteModemConnected() {
+    outageStart = nil
+    firedInOutage = []
+  }
+
+  /// The notifications the modem's outage sets off at `date`: each enabled rule whose time the outage has reached,
+  /// once per outage and not within its cooldown of its last firing.
+  mutating func notificationsForOutage(at date: Date) -> [ServiceNotification] {
+    guard let start = outageStart else { return [] }
+    var fired: [ServiceNotification] = []
+    for rule in rules where rule.isEnabled {
+      guard case let .modemUnavailable(seconds) = rule.trigger, !firedInOutage.contains(rule.id),
+            date.timeIntervalSince(start) >= TimeInterval(seconds) else { continue }
+      firedInOutage.insert(rule.id)
+      if let last = lastOutageFiring[rule.id], date.timeIntervalSince(last) < TimeInterval(rule.cooldownSeconds) { continue }
+      lastOutageFiring[rule.id] = date
+      fired.append(ServiceNotification(ruleID: rule.id, ruleName: rule.name, device: nil, firedAt: date, eventName: nil))
+    }
+    return fired
+  }
+
+  private static func rule(_ rule: ServiceNotificationRule) -> NotificationRule? {
     let trigger: NotificationTrigger
     switch rule.trigger {
     case let .event(name, device):
@@ -107,6 +140,8 @@ struct NotificationRuleBook: Sendable {
       trigger = .groupCommand(command1: command1, group: AllLinkGroupNumber(rawValue: UInt8(clamping: group)), from: device)
     case let .silence(device):
       trigger = .silence(of: device)
+    case .modemUnavailable:
+      return nil
     }
     return NotificationRule(id: NotificationRuleID(rawValue: rule.id), name: rule.name, trigger: trigger, cooldown: .seconds(rule.cooldownSeconds), isEnabled: rule.isEnabled)
   }
