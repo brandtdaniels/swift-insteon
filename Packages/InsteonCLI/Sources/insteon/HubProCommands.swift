@@ -1,7 +1,6 @@
 import Foundation
 import InsteonCLISupport
 import InsteonCore
-import InsteonModem
 
 /// The commands that run on a Hub Pro: `info`, `observe`, and `device ADDRESS` with `id`,
 /// `status`, `on`, `off` (each with `--fast`), `ping` and `beep`. The decisions are in

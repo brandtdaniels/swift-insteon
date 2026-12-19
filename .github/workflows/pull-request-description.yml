@@ -1,0 +1,29 @@
+name: Pull request description
+
+on:
+  pull_request:
+    types: [opened, edited, reopened, synchronize]
+
+permissions: {}
+
+jobs:
+  why:
+    name: Why
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      # The body arrives in the environment, never in the script's text, so nothing in it runs.
+      - name: Check that the description says which objective the change serves
+        env:
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: |
+          python3 - <<'EOF'
+          import os, re, sys
+          body = re.sub(r"<!--.*?-->", "", os.environ.get("PR_BODY") or "", flags=re.S)
+          section = re.search(r"^## Why[ \t]*\r?$(.*?)(?=^## |\Z)", body, flags=re.S | re.M)
+          if not section or not section.group(1).strip():
+              sys.exit('The description needs a "## Why" section: which objective the change serves and what goes wrong without it.')
+          if not re.search(r"\bObjective [1-4]\b", section.group(1), flags=re.I):
+              sys.exit('The Why section names no objective. Write "Objective N", N from 1 to 4, as CLAUDE.md lists them.')
+          print("The Why section names an objective.")
+          EOF
