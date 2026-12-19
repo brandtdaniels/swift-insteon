@@ -108,7 +108,7 @@ enum WeekdayName: String, CaseIterable, Sendable {
 
 /// What makes a notification rule fire.
 enum NotificationTriggerKind: String, CaseIterable, Sendable {
-  case event, groupCommand
+  case event, groupCommand, silence
 }
 
 extension ModemUnavailability {

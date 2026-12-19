@@ -22,6 +22,13 @@ struct ServiceInstant: InstantProtocol, Sendable {
 struct NotificationRuleBook: Sendable {
   private(set) var rules: [ServiceNotificationRule]
   private var set: NotificationRuleSet<ServiceInstant>
+  /// What each device a silence rule names is watched with, each with its own allowance.
+  private var heartbeats: [InsteonAddress: HeartbeatMonitor<ServiceInstant>] = [:]
+
+  /// How long a device is given when its product's heartbeat interval isn't known: the sensors' 23.8 hours.
+  static let defaultHeartbeatInterval: Duration = .seconds(85_680)
+  /// How many heartbeat intervals a device may go unheard before it is silent, so one lost heartbeat is forgiven.
+  static let allowedIntervals = 3
 
   init(rules: [ServiceNotificationRule] = []) {
     self.rules = []
@@ -45,7 +52,45 @@ struct NotificationRuleBook: Sendable {
 
   /// The notifications a device event sets off at `date`.
   mutating func notifications(for event: DeviceEvent, at date: Date) -> [ServiceNotification] {
-    set.notifications(for: event, at: ServiceInstant(date: date)).compactMap { fired in
+    notifications(set.notifications(for: event, at: ServiceInstant(date: date)), at: date)
+  }
+
+  /// Notes that a device was heard from, which starts its silence allowance over.
+  mutating func heard(from device: InsteonAddress, at date: Date) {
+    heartbeats[device]?.heard(from: device, at: ServiceInstant(date: date))
+  }
+
+  /// Watches the devices the silence rules name and stops watching the rest. A device may go unheard for three of
+  /// its product's heartbeat intervals, from `intervals`, or of 23.8 hours when none is given. A device already
+  /// watched keeps the time it was last heard from, even when its interval changes.
+  mutating func syncSilenceWatches(at date: Date, intervals: [InsteonAddress: Duration] = [:]) {
+    var named: Set<InsteonAddress> = []
+    for rule in rules { if case let .silence(device) = rule.trigger { named.insert(device) } }
+    for device in heartbeats.keys where !named.contains(device) { heartbeats[device] = nil }
+    for device in named {
+      let allowance = (intervals[device] ?? Self.defaultHeartbeatInterval) * Self.allowedIntervals
+      let since = heartbeats[device]?.lastHeard(from: device) ?? ServiceInstant(date: date)
+      if heartbeats[device]?.allowance == allowance { continue }
+      var monitor = HeartbeatMonitor<ServiceInstant>(allowance: allowance)
+      monitor.watch(device, since: since)
+      heartbeats[device] = monitor
+    }
+  }
+
+  /// Counts every watched device as heard from at `date`, such as when the modem reconnects, because nothing could
+  /// be heard while it was away.
+  mutating func restartSilenceWatches(at date: Date) {
+    for device in heartbeats.keys { heartbeats[device]?.watch(device, since: ServiceInstant(date: date)) }
+  }
+
+  /// The notifications the devices that have gone silent set off at `date`.
+  mutating func notificationsForSilence(at date: Date) -> [ServiceNotification] {
+    let instant = ServiceInstant(date: date)
+    return notifications(set.notifications(forSilent: heartbeats.flatMap { $0.value.silentDevices(at: instant) }, at: instant), at: date)
+  }
+
+  private func notifications(_ fired: [DeviceNotification<ServiceInstant>], at date: Date) -> [ServiceNotification] {
+    fired.compactMap { fired in
       guard let rule = rules.first(where: { $0.id == fired.rule.id.rawValue }) else { return nil }
       var eventName: String?
       if rule.includesDetail, case let .event(name, _) = rule.trigger { eventName = name }
@@ -60,6 +105,8 @@ struct NotificationRuleBook: Sendable {
       trigger = .event(DeviceEventName(rawValue: name), from: device)
     case let .groupCommand(command1, group, device):
       trigger = .groupCommand(command1: command1, group: AllLinkGroupNumber(rawValue: UInt8(clamping: group)), from: device)
+    case let .silence(device):
+      trigger = .silence(of: device)
     }
     return NotificationRule(id: NotificationRuleID(rawValue: rule.id), name: rule.name, trigger: trigger, cooldown: .seconds(rule.cooldownSeconds), isEnabled: rule.isEnabled)
   }

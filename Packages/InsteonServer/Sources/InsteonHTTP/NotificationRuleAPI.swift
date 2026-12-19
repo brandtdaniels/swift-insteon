@@ -43,7 +43,7 @@ enum NotificationRuleRequestError: Error { case malformed }
 public struct NotificationRuleRecord: Codable, Sendable, Equatable {
   /// What makes the rule fire.
   public struct Trigger: Codable, Sendable, Equatable {
-    /// `event` or `groupCommand`.
+    /// `event`, `groupCommand` or `silence`.
     public let kind: String
     /// The event's name, for an `event` trigger.
     public let event: String?
@@ -77,6 +77,8 @@ public struct NotificationRuleRecord: Codable, Sendable, Equatable {
       trigger = Trigger(kind: NotificationTriggerKind.event.rawValue, event: name, command1: nil, group: nil, device: device.description)
     case let .groupCommand(command1, group, device):
       trigger = Trigger(kind: NotificationTriggerKind.groupCommand.rawValue, event: nil, command1: Int(command1), group: group, device: device.description)
+    case let .silence(device):
+      trigger = Trigger(kind: NotificationTriggerKind.silence.rawValue, event: nil, command1: nil, group: nil, device: device.description)
     }
     cooldownSeconds = rule.cooldownSeconds
     enabled = rule.isEnabled
@@ -99,6 +101,9 @@ public struct NotificationRuleRecord: Codable, Sendable, Equatable {
     case .groupCommand:
       guard trigger.event == nil, let command1 = trigger.command1.flatMap({ UInt8(exactly: $0) }), let group = trigger.group else { throw NotificationRuleRequestError.malformed }
       converted = .groupCommand(command1: command1, group: group, device: device)
+    case .silence:
+      guard trigger.event == nil, trigger.command1 == nil, trigger.group == nil else { throw NotificationRuleRequestError.malformed }
+      converted = .silence(device: device)
     case nil:
       throw NotificationRuleRequestError.malformed
     }
@@ -151,6 +156,9 @@ struct NotificationRuleBody {
       let command1 = try integer(object["command1"] as Any)
       guard (0...255).contains(command1) else { throw NotificationRuleRequestError.malformed }
       return .init(kind: kind, event: nil, command1: command1, group: try integer(object["group"] as Any), device: device)
+    case .silence:
+      guard Set(object.keys) == ["kind", "device"] else { throw NotificationRuleRequestError.malformed }
+      return .init(kind: kind, event: nil, command1: nil, group: nil, device: device)
     case nil:
       throw NotificationRuleRequestError.malformed
     }
