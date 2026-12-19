@@ -185,6 +185,8 @@ CI also runs these checks, each a subcommand of `repo-check`, the Swift package 
 
 - `repo-check allowlist-growth`: on a pull request, no allow-list gains an entry compared with its base; it replaces the shell steps that did this.
 
+CI lints the workflows with actionlint as well, which reads their syntax, expressions and the shell in their run steps.
+
 `swift test --package-path Tools/RepoChecks` runs the checks' tests.
 
 ## License
