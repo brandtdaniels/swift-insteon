@@ -9,7 +9,8 @@ import RepoCheckSupport
 ///   version it is, such as `actions/checkout@<sha> # v4.4.0`; a local action, `./...`, is fine;
 /// - each `container:` or `image:` names its image by digest, `name:tag@sha256:<64 digits>`;
 /// - and each job sets `timeout-minutes`, so a job that hangs fails in minutes rather than after
-///   GitHub's six-hour limit.
+///   GitHub's six-hour limit; a job that calls a reusable workflow can't, and the workflow it
+///   calls limits its own jobs.
 ///
 /// It reads `.github/workflows/*.yml` and `*.yaml` under the root line by line rather than as
 /// YAML, and reports each line that breaks a rule.
@@ -87,12 +88,15 @@ public struct WorkflowsCheck: RepoCheck {
     return found
   }
 
-  /// Each job, in the workflow's `jobs:` map, that doesn't set `timeout-minutes`.
+  /// Each job, in the workflow's `jobs:` map, that doesn't set `timeout-minutes`, leaving out a
+  /// job that calls a reusable workflow with its own `uses:`. The `jobs:` key may be quoted or
+  /// followed by a comment.
   func jobsWithoutTimeouts(in lines: [String], named relative: String) -> [String] {
     struct Job {
       let name: String
       let line: Int
       var hasTimeout = false
+      var callsWorkflow = false
       var keyIndent: Int?
     }
 
@@ -103,7 +107,7 @@ public struct WorkflowsCheck: RepoCheck {
     var jobIndent: Int?
 
     func finish() {
-      if let job, !job.hasTimeout {
+      if let job, !job.hasTimeout, !job.callsWorkflow {
         found.append("\(relative):\(job.line): job \(job.name) has no timeout-minutes")
       }
     }
@@ -120,7 +124,7 @@ public struct WorkflowsCheck: RepoCheck {
       if indent == 0 {
         finish()
         job = nil
-        inJobs = PythonText.areEqual(PythonText.rstrip(line), "jobs:")
+        inJobs = patterns.jobsKey.match(PythonText.rstrip(line)) != nil
         continue
       }
 
@@ -150,6 +154,10 @@ public struct WorkflowsCheck: RepoCheck {
 
       if indent == current.keyIndent, patterns.timeout.match(line) != nil {
         current.hasTimeout = true
+      }
+
+      if indent == current.keyIndent, patterns.usesKey.match(line) != nil {
+        current.callsWorkflow = true
       }
 
       job = current
@@ -194,6 +202,10 @@ public struct WorkflowsCheck: RepoCheck {
     let pinnedImage = PythonPattern("@sha256:[0-9a-f]{64}$")
 
     let timeout = PythonPattern("^\(s)*timeout-minutes:\(s)*\(PythonPattern.nonSpace)")
+
+    let usesKey = PythonPattern("^\(s)*uses:\(s)*\(PythonPattern.nonSpace)")
+
+    let jobsKey = PythonPattern("^[\"']?jobs[\"']?:\(s)*(?:#.*)?$")
   }
 }
 

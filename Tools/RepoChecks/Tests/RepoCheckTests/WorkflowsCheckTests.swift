@@ -111,6 +111,37 @@ struct WorkflowsCheckTests {
     #expect(found == [".github/workflows/ci.yml:4: job lint has no timeout-minutes"])
   }
 
+  @Test("reads a jobs key with a comment or quotes")
+  func readsCommentedOrQuotedJobsKey() throws {
+    for key in ["jobs: # lint and build", "\"jobs\":", "'jobs': # quoted"] {
+      let workflow = pinned
+        .replacing("    timeout-minutes: 10\n", with: "")
+        .replacing("\njobs:\n", with: "\n\(key)\n")
+
+      let found = try Repository().problems(workflow)
+
+      #expect(found == [".github/workflows/ci.yml:4: job lint has no timeout-minutes"])
+    }
+  }
+
+  // GitHub refuses timeout-minutes on a job that calls a reusable workflow; the workflow it calls
+  // limits its own jobs.
+  @Test("doesn't ask a job that calls a reusable workflow for a time limit")
+  func leavesReusableWorkflowCall() throws {
+    let workflow = """
+      on: [push]
+      jobs:
+        publish:
+          uses: ./.github/workflows/publish.yml
+          secrets: inherit
+        remote:
+          uses: octo-org/example/.github/workflows/build.yml@\(sha) # v1.0.0
+
+      """
+
+    #expect(try Repository().problems(workflow) == [])
+  }
+
   // test_exits_with_status_1_on_a_problem_and_0_without
   @Test("ends with status 1 on a problem and 0 without")
   func statusFollowsFindings() throws {
