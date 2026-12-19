@@ -9,7 +9,7 @@ struct RepoCheckCommand: ParsableCommand {
     commandName: "repo-check",
     abstract: "Checks the repository against its rules.",
     discussion: "Each check exits with status 0 if it finds nothing and 1 if it finds a problem.",
-    subcommands: [WorkflowsCommand.self, TermsCommand.self, CLIThinCommand.self, AppThinCommand.self, ServerLayerCommand.self, ConcurrencyCommand.self, CredentialsCommand.self, DeviceNeutralCommand.self, DeviceConditionalsCommand.self, TimeLimitsCommand.self, PublicAPICommand.self, AllowListGrowthCommand.self, CatalogManifestCommand.self]
+    subcommands: [WorkflowsCommand.self, TermsCommand.self, CLIThinCommand.self, AppThinCommand.self, ServerLayerCommand.self, CommandLayerCommand.self, ConcurrencyCommand.self, CredentialsCommand.self, DeviceNeutralCommand.self, DeviceConditionalsCommand.self, TimeLimitsCommand.self, PublicAPICommand.self, AllowListGrowthCommand.self, CatalogManifestCommand.self]
   )
 }
 
@@ -105,6 +105,19 @@ struct ServerLayerCommand: ParsableCommand {
 
   func run() throws {
     try ServerLayerCheck().runAsCommand(options)
+  }
+}
+
+struct CommandLayerCommand: ParsableCommand {
+  static let configuration = CommandConfiguration(
+    commandName: "command-layers",
+    abstract: "Checks that the insteon command imports and depends on no Insteon module but the three it may."
+  )
+
+  @OptionGroup var options: RootOptions
+
+  func run() throws {
+    try CommandLayerCheck().runAsCommand(options)
   }
 }
 
