@@ -91,6 +91,14 @@ as new and keeps the bundled copy's guards. Otherwise it uses the bundled copy, 
 if a cached copy was there and was passed over. The log says which copy is in use. The server never
 downloads a catalog itself, and a new copy takes effect when the server restarts.
 
+The cache directory comes from the server's environment, the same variables the command reads. A
+server run by launchd or systemd with a different `HOME` or `XDG_CACHE_HOME` reads another cache
+than the one `insteon catalog update` writes in your shell, and stays on the bundled copy.
+
+A cached catalog has not been run against hardware: no bench run has checked a device written by
+the server from a newer cached copy. A newer copy passes the same guard check as the bundled one,
+and until a run checks it, treat what the server writes from a cached copy as unverified.
+
 ## Browser controls
 
 With browser scripting enabled, Identify, Read status, On and Off update only their device

@@ -229,7 +229,9 @@ public enum ServerRunner {
     // The catalog `insteon catalog update` saved when it is newer and safe, else the bundled copy. The server downloads nothing.
     let catalogChoice = try CatalogCache.loadForServing(environment: environment, warn: { logger.warning("\($0)") })
     let catalog = catalogChoice.catalog
-    logger.info("Using the \(catalogChoice.source == .cached ? "cached" : "bundled") Insteon device catalog")
+    let catalogCopies = CachedCatalogFiles(environment: environment)
+    let catalogVersion = catalogChoice.source == .cached ? catalogCopies.cachedVersion() : catalogCopies.bundledVersion()
+    logger.info("Using the \(catalogChoice.source == .cached ? "cached" : "bundled") Insteon device catalog, version \(catalogVersion.map { "\($0)" } ?? "unknown")")
     let store = JSONFileDeviceRegistryStore(fileURL: URL(fileURLWithPath: options.statePath))
     let clientFile = FileClientPersistence.url(besideState: options.statePath)
     let clients = ClientStore(persistence: FileClientPersistence(url: clientFile))
