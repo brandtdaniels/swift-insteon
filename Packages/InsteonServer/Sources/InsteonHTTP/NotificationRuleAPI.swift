@@ -43,7 +43,7 @@ enum NotificationRuleRequestError: Error { case malformed }
 public struct NotificationRuleRecord: Codable, Sendable, Equatable {
   /// What makes the rule fire.
   public struct Trigger: Codable, Sendable, Equatable {
-    /// `event`, `groupCommand` or `silence`.
+    /// `event`, `groupCommand`, `silence` or `modemUnavailable`.
     public let kind: String
     /// The event's name, for an `event` trigger.
     public let event: String?
@@ -51,8 +51,19 @@ public struct NotificationRuleRecord: Codable, Sendable, Equatable {
     public let command1: Int?
     /// The group, for a `groupCommand` trigger.
     public let group: Int?
-    /// The device's address.
-    public let device: String
+    /// The device's address, for every trigger but `modemUnavailable`.
+    public let device: String?
+    /// How long the modem is away before the rule fires, in seconds, for a `modemUnavailable` trigger.
+    public let forSeconds: Int?
+
+    init(kind: String, event: String?, command1: Int?, group: Int?, device: String?, forSeconds: Int? = nil) {
+      self.kind = kind
+      self.event = event
+      self.command1 = command1
+      self.group = group
+      self.device = device
+      self.forSeconds = forSeconds
+    }
   }
 
   /// The rule's identifier.
@@ -79,6 +90,8 @@ public struct NotificationRuleRecord: Codable, Sendable, Equatable {
       trigger = Trigger(kind: NotificationTriggerKind.groupCommand.rawValue, event: nil, command1: Int(command1), group: group, device: device.description)
     case let .silence(device):
       trigger = Trigger(kind: NotificationTriggerKind.silence.rawValue, event: nil, command1: nil, group: nil, device: device.description)
+    case let .modemUnavailable(seconds):
+      trigger = Trigger(kind: NotificationTriggerKind.modemUnavailable.rawValue, event: nil, command1: nil, group: nil, device: nil, forSeconds: seconds)
     }
     cooldownSeconds = rule.cooldownSeconds
     enabled = rule.isEnabled
@@ -92,18 +105,21 @@ public struct NotificationRuleRecord: Codable, Sendable, Equatable {
   }
 
   static func rule(id: String, name: String, trigger: Trigger, cooldownSeconds: Int, enabled: Bool, includeDetail: Bool) throws -> ServiceNotificationRule {
-    guard let device = InsteonAddress(trigger.device) else { throw NotificationRuleRequestError.malformed }
+    let device = trigger.device.flatMap { InsteonAddress($0) }
     let converted: ServiceNotificationRule.Trigger
     switch NotificationTriggerKind(rawValue: trigger.kind) {
     case .event:
-      guard let event = trigger.event, trigger.command1 == nil, trigger.group == nil else { throw NotificationRuleRequestError.malformed }
+      guard let device, let event = trigger.event, trigger.command1 == nil, trigger.group == nil, trigger.forSeconds == nil else { throw NotificationRuleRequestError.malformed }
       converted = .event(event, device: device)
     case .groupCommand:
-      guard trigger.event == nil, let command1 = trigger.command1.flatMap({ UInt8(exactly: $0) }), let group = trigger.group else { throw NotificationRuleRequestError.malformed }
+      guard let device, trigger.event == nil, let command1 = trigger.command1.flatMap({ UInt8(exactly: $0) }), let group = trigger.group, trigger.forSeconds == nil else { throw NotificationRuleRequestError.malformed }
       converted = .groupCommand(command1: command1, group: group, device: device)
     case .silence:
-      guard trigger.event == nil, trigger.command1 == nil, trigger.group == nil else { throw NotificationRuleRequestError.malformed }
+      guard let device, trigger.event == nil, trigger.command1 == nil, trigger.group == nil, trigger.forSeconds == nil else { throw NotificationRuleRequestError.malformed }
       converted = .silence(device: device)
+    case .modemUnavailable:
+      guard trigger.device == nil, trigger.event == nil, trigger.command1 == nil, trigger.group == nil, let seconds = trigger.forSeconds else { throw NotificationRuleRequestError.malformed }
+      converted = .modemUnavailable(forSeconds: seconds)
     case nil:
       throw NotificationRuleRequestError.malformed
     }
@@ -146,7 +162,12 @@ struct NotificationRuleBody {
   }
 
   private static func trigger(_ object: [String: Any]) throws -> NotificationRuleRecord.Trigger {
-    guard let kind = object["kind"] as? String, let device = object["device"] as? String else { throw NotificationRuleRequestError.malformed }
+    guard let kind = object["kind"] as? String else { throw NotificationRuleRequestError.malformed }
+    if NotificationTriggerKind(rawValue: kind) == .modemUnavailable {
+      guard Set(object.keys) == ["kind", "forSeconds"] else { throw NotificationRuleRequestError.malformed }
+      return .init(kind: kind, event: nil, command1: nil, group: nil, device: nil, forSeconds: try integer(object["forSeconds"] as Any))
+    }
+    guard let device = object["device"] as? String else { throw NotificationRuleRequestError.malformed }
     switch NotificationTriggerKind(rawValue: kind) {
     case .event:
       guard Set(object.keys) == ["kind", "event", "device"], let event = object["event"] as? String else { throw NotificationRuleRequestError.malformed }
@@ -159,7 +180,7 @@ struct NotificationRuleBody {
     case .silence:
       guard Set(object.keys) == ["kind", "device"] else { throw NotificationRuleRequestError.malformed }
       return .init(kind: kind, event: nil, command1: nil, group: nil, device: device)
-    case nil:
+    case .modemUnavailable, nil:
       throw NotificationRuleRequestError.malformed
     }
   }
