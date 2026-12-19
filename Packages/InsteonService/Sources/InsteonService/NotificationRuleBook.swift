@@ -47,12 +47,20 @@ struct NotificationRuleBook: Sendable {
   /// Adds a rule or replaces the rule with its identifier. The rule set keeps a replaced rule's cooldown when
   /// its trigger is the same.
   mutating func put(_ rule: ServiceNotificationRule) {
-    if let index = rules.firstIndex(where: { $0.id == rule.id }) { rules[index] = rule } else { rules.append(rule) }
+    if let index = rules.firstIndex(where: { $0.id == rule.id }) {
+      // A changed outage time starts the rule's say in this outage over.
+      if rules[index].trigger != rule.trigger { firedInOutage.remove(rule.id) }
+      rules[index] = rule
+    } else {
+      rules.append(rule)
+    }
     if let converted = Self.rule(rule) { set.add(converted) } else { set.remove(NotificationRuleID(rawValue: rule.id)) }
   }
 
   mutating func remove(_ id: String) {
     rules.removeAll { $0.id == id }
+    firedInOutage.remove(id)
+    lastOutageFiring[id] = nil
     set.remove(NotificationRuleID(rawValue: id))
   }
 

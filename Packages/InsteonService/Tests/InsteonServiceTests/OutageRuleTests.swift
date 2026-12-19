@@ -51,6 +51,18 @@ struct OutageRuleTests {
     #expect(book.notificationsForOutage(at: start.addingTimeInterval(5_700)).count == 1)
   }
 
+  @Test func aRuleChangedOrReplacedDuringAnOutageIsJudgedAgainstItsNewTime() {
+    var book = NotificationRuleBook(rules: [outage(after: 600)])
+    book.noteModemUnavailable(at: start)
+    #expect(book.notificationsForOutage(at: start.addingTimeInterval(700)).count == 1)
+    book.put(outage(after: 3_600))
+    #expect(book.notificationsForOutage(at: start.addingTimeInterval(1_000)).isEmpty)
+    #expect(book.notificationsForOutage(at: start.addingTimeInterval(3_700)).count == 1)
+    book.remove("hub-down")
+    book.put(outage(after: 600))
+    #expect(book.notificationsForOutage(at: start.addingTimeInterval(3_800)).count == 1)
+  }
+
   @Test func aDisabledRuleAndAConnectedModemFireNothing() {
     var disabled = outage()
     disabled.isEnabled = false

@@ -186,7 +186,9 @@ enum ServiceEventFrame {
       case "modemUnavailable": return Self.unavailability(cause).map { .modemUnavailable($0) }
       case "reconnected": return .modemReconnected
       case "notification":
-        guard let device = try device(), let ruleId, let ruleName, let fired = firedAt.flatMap(Self.date) else { return nil }
+        // A rule about the modem names no device, so the address may be absent; one that is present must be valid.
+        let device = try device()
+        guard let ruleId, let ruleName, let fired = firedAt.flatMap(Self.date) else { return nil }
         return .notification(ServiceNotification(ruleID: ruleId, ruleName: ruleName, device: device, firedAt: fired, eventName: name))
       case "schedule": return try schedule()
       case "sceneMembership":

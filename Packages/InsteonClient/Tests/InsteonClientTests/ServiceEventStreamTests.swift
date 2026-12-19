@@ -141,6 +141,9 @@ struct ServiceEventStreamTests {
     Kind(name: "reconnected", json: #"{"version":1,"runId":"run1","sequence":1,"kind":"reconnected"}"#, event: .modemReconnected),
     Kind(name: "notification", json: #"{"version":1,"runId":"run1","sequence":1,"kind":"notification","address":"1A.2B.3C","name":"wet","ruleId":"rule-1","ruleName":"Basement","firedAt":"2026-11-25T10:00:00Z"}"#,
          event: .notification(ServiceNotification(ruleID: "rule-1", ruleName: "Basement", device: lampAddress, firedAt: Date(timeIntervalSince1970: 1_795_600_800), eventName: "wet"))),
+    // A rule about the modem, such as an outage, names no device.
+    Kind(name: "notification without a device", json: #"{"version":1,"runId":"run1","sequence":1,"kind":"notification","ruleId":"hub-down","ruleName":"Hub down","firedAt":"2026-11-25T10:00:00Z"}"#,
+         event: .notification(ServiceNotification(ruleID: "hub-down", ruleName: "Hub down", device: nil, firedAt: Date(timeIntervalSince1970: 1_795_600_800), eventName: nil))),
     Kind(name: "schedule", json: #"{"version":1,"runId":"run1","sequence":1,"kind":"schedule","address":"1A.2B.3C","name":"Evening","scheduleId":"sched-1","source":"schedule","outcome":"acknowledged","firedAt":"2026-11-25T10:00:00Z","nextRun":"2026-11-26T10:00:00Z"}"#,
          event: .schedule(ScheduleRun(source: .schedule, id: "sched-1", name: "Evening", device: lampAddress, outcome: .acknowledged, firedAt: Date(timeIntervalSince1970: 1_795_600_800), nextRun: Date(timeIntervalSince1970: 1_795_687_200)))),
     // The service's `sceneMembership` frame, as the server's event encoder writes it: no address, no action.
