@@ -9,10 +9,14 @@ private struct FixedCheck: RepoCheck {
   var status: CheckStatus = .passed
   var report: String = ""
   var failure: String?
+  var unreadable: String?
 
   func run(in root: URL, console: Console) throws -> CheckStatus {
     if let failure {
       throw CheckFailure(failure)
+    }
+    if let unreadable {
+      throw TextFileError(path: unreadable, reason: "isn't UTF-8")
     }
     if !report.isEmpty {
       console.write(report)
@@ -68,6 +72,18 @@ struct AllChecksTests {
     #expect(result.status == .failed)
     #expect(result.console.lines.contains("Second found nothing."))
     #expect(result.console.errorLines == ["The list can't be read.", "Failed: first."])
+  }
+
+  @Test("counts a check that stops on any other error as failed and goes on to the next")
+  func checkThrowsAnotherError() throws {
+    let result = try run([
+      .init(name: "first", check: FixedCheck(unreadable: "notes.md")),
+      .init(name: "second", check: FixedCheck(report: "Second found nothing.")),
+    ])
+
+    #expect(result.status == .failed)
+    #expect(result.console.lines.contains("Second found nothing."))
+    #expect(result.console.errorLines == [TextFileError(path: "notes.md", reason: "isn't UTF-8").description, "Failed: first."])
   }
 
   @Test("runs each check that reads the working tree, and not the ones that need a base or a file")

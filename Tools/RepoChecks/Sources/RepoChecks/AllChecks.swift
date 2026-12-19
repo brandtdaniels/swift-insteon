@@ -58,6 +58,10 @@ public struct AllChecks: RepoCheck {
       } catch let failure as CheckFailure {
         console.writeError(failure.message)
         failed.append(entry.name)
+      } catch {
+        // Any other error, such as a file that isn't UTF-8, stops only this check.
+        console.writeError(String(describing: error))
+        failed.append(entry.name)
       }
     }
     if failed.isEmpty {
