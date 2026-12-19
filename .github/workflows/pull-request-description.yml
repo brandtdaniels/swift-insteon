@@ -32,8 +32,8 @@ jobs:
           found = [title.strip() for title in parts[1::2]]
           sections = dict(zip(found, (text.strip() for text in parts[2::2])))
           problems = []
-          raw = os.environ.get("PR_BODY") or ""
-          if re.search(r"Generated with \[?Claude Code|claude\.ai/code/(session_|project/)|^_?Requested by\b", raw, flags=re.I | re.M):
+          prose = re.sub(r"`[^`\n]*`", "", body)
+          if re.search(r"^\W*Generated with \[?Claude Code|^\W*Requested by\b|claude\.ai/code/(session_|project/)", prose, flags=re.I | re.M):
               problems.append('The description carries a "Generated with Claude Code" line, a "Requested by" line or a claude.ai session or project link. Take them out: pull request text carries no attribution lines.')
           if found != order:
               problems.append("The description has the sections " + (", ".join(found) or "none") + ". It needs " + ", ".join(order) + ", in that order, as .github/pull_request_template.md has them, and no other \"## \" heading: put detail under \"### \" headings.")
@@ -43,13 +43,13 @@ jobs:
           if sections.get("Why") and not re.search(r"\bObjective [1-4]\b", sections["Why"], flags=re.I):
               problems.append('The Why section names no objective. Write "Objective N", N from 1 to 4, as CLAUDE.md lists them.')
           if sections.get("Hardware test"):
-              needed = re.match(r"Needed:[ \t]*(yes|no)\b(.*)", sections["Hardware test"], flags=re.I)
+              needed = re.match(r"Needed:[ \t]*[*_]*(yes|no)[*_]*(?=[\s,.;:)]|$)(.*)", sections["Hardware test"], flags=re.I)
               if not needed:
                   problems.append('The Hardware test section starts with "Needed: yes", or "Needed: no" and why not.')
               elif needed.group(1).lower() == "no" and not re.search(r"\w", needed.group(2)):
                   problems.append('"Needed: no" says why not on the same line.')
               elif needed.group(1).lower() == "yes" and not draft:
-                  tested = re.search(r"^- Head commit tested:[ \t]*`?([0-9a-f]{7,40})\b", sections["Hardware test"], flags=re.M | re.I)
+                  tested = re.search(r"^[-*][ \t]+Head commit tested:.*?\b([0-9a-f]{7,40})\b", sections["Hardware test"], flags=re.M | re.I)
                   if not tested or not head.startswith(tested.group(1).lower()):
                       problems.append("A pull request that needs a hardware test is ready only once the test ran on its head commit: \"- Head commit tested:\" names " + (head[:12] or "the head commit") + ".")
           if problems:
