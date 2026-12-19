@@ -90,8 +90,8 @@ then apply:
 - Verify a review claim against the current head before acting on it. A finding can be about a
   line already changed, or wrong.
 - Never force-push; add a commit. Commit messages and pull request text carry no attribution
-  lines: no "Generated with Claude Code" line and no claude.ai session link, which the Why job
-  fails.
+  lines: no "Generated with Claude Code" line, no "Requested by" line and no claude.ai session or
+  project link, which the Why job fails.
 - The `swift-insteon-change` skill (`.claude/skills`) is the checklist for a change.
 
 ## How a change goes
