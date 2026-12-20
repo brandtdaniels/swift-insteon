@@ -423,10 +423,10 @@ fields are refused:
   `{ "kind": "silence", "device": "1A.2B.3C" }` fires once when a device whose product sends a heartbeat
   has not been heard from (any message counts) for three of its product's heartbeat intervals, about 71
   hours for the usual sensor. A device the catalog has no profile for counts three intervals of 23.8 hours. It fires again only after the device is heard from and goes silent anew. The server checks
-  every five minutes while the modem is connected, and counts from when it started or the modem last
-  reconnected, so a Hub outage or a restart does not make every sensor look silent (a Hub that reconnects at
-  least every three heartbeat intervals therefore keeps giving a dead sensor a fresh allowance); it keeps no silence
-  across a restart. A rule for a device whose catalog profile does not list a heartbeat is refused as `invalidNotificationRule`.
+  every five minutes while the modem is connected, and counts from when it started. Time the modem was
+  away is not counted against a device, so a Hub outage does not make every sensor look silent, and a Hub that
+  reconnects often still lets a dead sensor be reported; a restart forgets what was heard, so each device is
+  counted from the start again. A rule for a device whose catalog profile does not list a heartbeat is refused as `invalidNotificationRule`.
   `{ "kind": "modemUnavailable", "forSeconds": 900 }` fires once when the modem (the Hub) has been unavailable
   for that long, 300 through 86400 seconds, so a reconnect that takes less is no notice. It has no device, so its
   notification carries no address. The server checks every five minutes, so it can come up to five minutes late,

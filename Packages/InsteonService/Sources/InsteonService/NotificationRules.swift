@@ -28,8 +28,8 @@ public struct ServiceNotificationRule: Hashable, Sendable {
     case groupCommand(command1: UInt8, group: Int, device: InsteonAddress)
     /// A device whose product sends a heartbeat is not heard from for three heartbeat intervals, such as a
     /// sensor whose battery has died. It fires once per silence, and again only after the device is heard from and
-    /// goes silent anew. The service counts from when it started, or when the modem last reconnected, so a Hub
-    /// outage does not make every sensor look silent.
+    /// goes silent anew. Time the modem was away is not counted against a device, so a Hub outage does not make
+    /// every sensor look silent.
     case silence(device: InsteonAddress)
     /// The modem has been unavailable, such as a Hub that lost power, for at least this many seconds, from
     /// ``ServiceNotificationRule/shortestOutageSeconds`` to ``ServiceNotificationRule/longestOutageSeconds``. It fires

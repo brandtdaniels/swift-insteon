@@ -58,12 +58,37 @@ struct SilenceRuleTests {
     #expect(book.notificationsForSilence(at: start.addingTimeInterval(160 * hour)).count == 1)
   }
 
-  @Test func restartingTheWatchesCountsEveryWatchedDeviceFromThatMoment() {
+  @Test func timeTheModemWasAwayIsNotCountedAgainstADevice() {
     var book = NotificationRuleBook(rules: [silence(device: sensor)])
     book.syncSilenceWatches(at: start)
-    book.restartSilenceWatches(at: start.addingTimeInterval(100 * hour))
-    #expect(book.notificationsForSilence(at: start.addingTimeInterval(110 * hour)).isEmpty)
-    #expect(book.notificationsForSilence(at: start.addingTimeInterval(172 * hour)).count == 1)
+    book.noteModemUnavailable(at: start.addingTimeInterval(50 * hour))
+    book.noteModemConnected(at: start.addingTimeInterval(100 * hour))
+    // Heard at the start, and away for 50 hours of the 71.4 it is allowed: silent 71.4 hours of listening after the start.
+    #expect(book.notificationsForSilence(at: start.addingTimeInterval(120 * hour)).isEmpty)
+    #expect(book.notificationsForSilence(at: start.addingTimeInterval(123 * hour)).count == 1)
+  }
+
+  @Test func aHubThatReconnectsEveryDayStillLetsADeadSensorBeReported() {
+    var book = NotificationRuleBook(rules: [silence(device: sensor)])
+    book.syncSilenceWatches(at: start)
+    for day in 1...3 {
+      let away = start.addingTimeInterval(Double(day) * 24 * hour)
+      book.noteModemUnavailable(at: away)
+      book.noteModemConnected(at: away.addingTimeInterval(hour))
+    }
+    // Three hours away in all, so 71.4 hours of listening ends at 74.4 hours.
+    #expect(book.notificationsForSilence(at: start.addingTimeInterval(74 * hour)).isEmpty)
+    #expect(book.notificationsForSilence(at: start.addingTimeInterval(75 * hour)).count == 1)
+  }
+
+  @Test func aDeviceHeardAfterTheOutageBeganIsNotMovedBackOrForwardPastWhenItWasHeard() {
+    var book = NotificationRuleBook(rules: [silence(device: sensor)])
+    book.syncSilenceWatches(at: start)
+    book.noteModemUnavailable(at: start.addingTimeInterval(10 * hour))
+    book.noteModemConnected(at: start.addingTimeInterval(20 * hour))
+    book.heard(from: sensor, at: start.addingTimeInterval(30 * hour))
+    #expect(book.notificationsForSilence(at: start.addingTimeInterval(100 * hour)).isEmpty)
+    #expect(book.notificationsForSilence(at: start.addingTimeInterval(102 * hour)).count == 1)
   }
 
   @Test func syncingKeepsAWatchedDevicesTimeAndDropsADeviceNoRuleNames() {

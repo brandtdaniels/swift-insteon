@@ -91,12 +91,6 @@ struct NotificationRuleBook: Sendable {
     }
   }
 
-  /// Counts every watched device as heard from at `date`, such as when the modem reconnects, because nothing could
-  /// be heard while it was away.
-  mutating func restartSilenceWatches(at date: Date) {
-    for device in heartbeats.keys { heartbeats[device]?.watch(device, since: ServiceInstant(date: date)) }
-  }
-
   /// The notifications the devices that have gone silent set off at `date`.
   mutating func notificationsForSilence(at date: Date) -> [ServiceNotification] {
     let instant = ServiceInstant(date: date)
@@ -117,8 +111,17 @@ struct NotificationRuleBook: Sendable {
     if outageStart == nil { outageStart = date }
   }
 
-  /// Notes that the modem is connected, which ends the outage.
-  mutating func noteModemConnected() {
+  /// Notes that the modem is connected, which ends the outage. Nothing could be heard while it was away, so each
+  /// watched device is given back the time it was away while watched: its silence is counted over the time the
+  /// service could listen.
+  mutating func noteModemConnected(at date: Date) {
+    if let start = outageStart {
+      for (device, monitor) in heartbeats {
+        guard let last = monitor.lastHeard(from: device) else { continue }
+        let away = date.timeIntervalSince(max(start, last.date))
+        if away > 0 { heartbeats[device]?.watch(device, since: last.advanced(by: .seconds(away))) }
+      }
+    }
     outageStart = nil
     firedInOutage = []
   }

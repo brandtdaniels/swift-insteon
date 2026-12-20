@@ -1157,8 +1157,7 @@ public actor InsteonService: InsteonServiceAPI {
     connection = .connected
     hasConnected = true
     attemptConnected = true
-    ruleBook?.restartSilenceWatches(at: now())
-    ruleBook?.noteModemConnected()
+    ruleBook?.noteModemConnected(at: now())
     lastExchange = now()
     informationUpdated = now()
     publish(.modemReconnected)
