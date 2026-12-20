@@ -1,6 +1,7 @@
 import Testing
 @testable import InsteonCore
 import InsteonDeviceCatalog
+import InsteonProtocol
 
 /// A setting says how sure the catalog is of it, so a page can warn before a person trusts or writes a value nobody
 /// has checked. The catalog here is invented.
