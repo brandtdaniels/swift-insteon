@@ -237,25 +237,33 @@ enum DiscoverCommand {
 
     }
 
-    // A Hub the server, or another command, drives is left out, so it isn't polled.
-    let claims = HubIdentificationClaims.take(hubs, address: { ($0.host, $0.port) }, environment: environment, note: Output.note)
-    defer { claims.release() }
+    // Each Hub's claim is taken after the person agrees and held only while it's asked, so a
+    // Hub the server, or another command, drives is left out and isn't polled.
+    let claim = HubIdentificationClaim(environment: environment, note: Output.note)
 
-    if !claims.hubs.isEmpty {
+    if !hubs.isEmpty {
 
       Output.note("Identifying a Hub sends it the Hub's user name and password, unencrypted. Answer y only for a Hub you trust.")
 
     }
 
     let results = try await search.identify(
-      claims.hubs,
+      hubs,
       user: credentials.user,
       password: credentials.password,
       sendsCredentials: { (hub: HubCandidate) async throws -> Bool in
 
         let address = "\(hub.host):\(hub.port)"
 
-        return try await Terminal.confirm("Send the Hub's credentials to \(address) to identify it? [y/N]")
+        await claim.release()
+
+        guard try await Terminal.confirm("Send the Hub's credentials to \(address) to identify it? [y/N]") else {
+
+          return false
+
+        }
+
+        return await claim.take(host: hub.host, port: hub.port)
 
       },
       onResult: { (hub: HubCandidate, outcome: HubIdentification) -> Void in
@@ -264,6 +272,8 @@ enum DiscoverCommand {
 
       }
     )
+
+    await claim.release()
 
     for (hub, outcome) in results {
 
