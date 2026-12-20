@@ -19883,7 +19883,14 @@
               "description": "The modem's firmware version.",
               "name": "firmware"
             }
-          ]
+          ],
+          "verification": {
+            "firmware": [
+              "0x9E"
+            ],
+            "note": "Seen on a device running modem firmware 0x9E: a USB Modem 2413U, driven over its USB serial port, answered Get IM Info with its Insteon ID, category 0x03, subcategory 0x15 and firmware 0x9E.",
+            "status": "observed"
+          }
         },
         {
           "description": "Sends a raw X10 address or X10 command.",
@@ -20041,14 +20048,28 @@
           "effect": "readOnly",
           "idempotent": true,
           "name": "getFirstAllLinkRecord",
-          "number": "0x69"
+          "number": "0x69",
+          "verification": {
+            "firmware": [
+              "0x9E"
+            ],
+            "note": "Seen on a device running modem firmware 0x9E: a USB Modem 2413U, driven over its USB serial port, answered Get First ALL-Link Record with its first ALL-Link record, as the start of a listing of its database.",
+            "status": "observed"
+          }
         },
         {
           "description": "Returns the next record in the modem's ALL-Link database. An ACK means an ALL-Link Record Response follows; a NAK means there are no more records.",
           "effect": "readOnly",
           "idempotent": true,
           "name": "getNextAllLinkRecord",
-          "number": "0x6A"
+          "number": "0x6A",
+          "verification": {
+            "firmware": [
+              "0x9E"
+            ],
+            "note": "Seen on a device running modem firmware 0x9E: a USB Modem 2413U, driven over its USB serial port, answered Get Next ALL-Link Record with its following ALL-Link records, to list its database, 146 records in all.",
+            "status": "observed"
+          }
         },
         {
           "description": "Sets all of the modem's configuration flags at once. Reading them with Get IM Configuration first lets a caller change one bit.",
@@ -20092,7 +20113,14 @@
           "effect": "readOnly",
           "idempotent": true,
           "name": "getAllLinkRecordForSender",
-          "number": "0x6C"
+          "number": "0x6C",
+          "verification": {
+            "firmware": [
+              "0x9E"
+            ],
+            "note": "Seen on a device running modem firmware 0x9E: a USB Modem 2413U, driven over its USB serial port, echoed Get ALL-Link Record for Sender as 02 6C 15, ending in a NAK, so it returned no record. Whether it had received an Insteon message since it was powered was not checked.",
+            "status": "observed"
+          }
         },
         {
           "description": "Turns the modem's LED on, when the configuration flags let the host control it; otherwise the modem NAKs.",
@@ -20595,7 +20623,14 @@
               "description": "Reserved; 0x00.",
               "name": "spare2"
             }
-          ]
+          ],
+          "verification": {
+            "firmware": [
+              "0x9E"
+            ],
+            "note": "This entry gives bytes 2 and 3 of the reply as reserved, 0x00. Seen on a device running modem firmware 0x9E: a USB Modem 2413U, driven over its USB serial port, answered Get IM Configuration, and the configuration flags byte read 0x40, byte 2 read 0x00 and byte 3 read 0x01. The catalog keeps the entry as it is.",
+            "status": "conflicting"
+          }
         }
       ],
       "sources": [
@@ -31277,12 +31312,17 @@
       "notes": [
         "Insteon Device Categories and Product Keys (October 2008) gives 0x03/0x0A to the 2412E PowerLinc Modem Ethernet."
       ],
+      "radio": "powerline",
       "sources": [
         "Insteon Device Categories (January 2014)",
         "Insteon Device Categories and Product Keys (October 2008)",
         "SeriaLinc 2410S Owner's Manual",
         "SeriaLinc 2410S Quick Start Guide"
-      ]
+      ],
+      "verification": {
+        "note": "Radio: no document states it in so many words. The SeriaLinc 2410S Owner's Manual says computers and their accessories can absorb SeriaLinc signals from the powerline and gives the product no RF radio, so the catalog reads it as powerline.",
+        "status": "inferred"
+      }
     },
     {
       "aliases": [
@@ -31702,12 +31742,17 @@
       },
       "model": "2411T",
       "name": "Infrared Transmitter",
+      "role": "responder",
       "sources": [
         "HouseLinc Device Definitions (version 2.9.87)",
         "Infrared Transmitter 2411T Owner's Manual",
         "Infrared Transmitter 2411T Quick Start Guide",
         "Insteon Device Categories and Product Keys (October 2008)"
-      ]
+      ],
+      "verification": {
+        "note": "Role: the Infrared Transmitter 2411T Owner's Manual describes linking it only to Insteon controllers, whose commands it turns into infrared; no document read says it can't control.",
+        "status": "inferred"
+      }
     },
     {
       "aliases": [
@@ -31884,12 +31929,17 @@
       },
       "model": "2412N",
       "name": "Central Controller",
+      "radio": "powerline",
       "sources": [
         "HouseLinc Device Definitions (version 2.9.87)",
         "Central Controller 2412N Owner's Manual",
         "Central Controller 2412N Quick Start Guide",
         "Insteon Device Categories and Product Keys (October 2008)"
-      ]
+      ],
+      "verification": {
+        "note": "Radio: the Central Controller 2412N Owner's Manual's specifications list only a powerline frequency, so the catalog reads it as powerline. The manual also advertises setting up a wireless Insteon network, without saying the controller has an RF radio.",
+        "status": "inferred"
+      }
     },
     {
       "aliases": [
@@ -32039,13 +32089,19 @@
       "notes": [
         "Insteon Device Categories (January 2014) lists 0x03/0x1E as a version without EEPROM and without RF."
       ],
+      "radio": "powerline",
       "sources": [
         "HouseLinc Device Definitions (version 2.9.87)",
         "Insteon Device Categories (January 2014)",
         "HouseLinc Owner's Manual",
         "Insteon Modem Developer's Guide",
-        "Insteon Device Categories and Product Keys (October 2008)"
-      ]
+        "Insteon Device Categories and Product Keys (October 2008)",
+        "Insteon Developer's Guide (2009)"
+      ],
+      "verification": {
+        "note": "Radio: the Insteon Developer's Guide (2009) lists this identity as the 2412S serial modem and describes the PowerLinc Modem, an RS232 module that plugs into a power outlet and uses a powerline modem chip that connects through the house wiring.",
+        "status": "documented"
+      }
     },
     {
       "aliases": [
@@ -32195,12 +32251,18 @@
       },
       "model": "2412SH",
       "name": "Serial Modem",
+      "radio": "powerline",
       "sources": [
         "HouseLinc Device Definitions (version 2.9.87)",
         "HouseLinc Owner's Manual",
         "Insteon Modem Developer's Guide",
-        "Insteon Device Categories and Product Keys (October 2008)"
-      ]
+        "Insteon Device Categories and Product Keys (October 2008)",
+        "Insteon Developer's Guide (2009)"
+      ],
+      "verification": {
+        "note": "Radio: no document read states it for this model. Read from the similar 2412S: the Insteon Developer's Guide (2009) describes the PowerLinc Modem as using a powerline modem chip.",
+        "status": "inferred"
+      }
     },
     {
       "aliases": [
@@ -32338,12 +32400,18 @@
       },
       "model": "2412U",
       "name": "USB Modem",
+      "radio": "powerline",
       "sources": [
         "HouseLinc Device Definitions (version 2.9.87)",
         "HouseLinc Owner's Manual",
         "Insteon Modem Developer's Guide",
-        "Insteon Device Categories and Product Keys (October 2008)"
-      ]
+        "Insteon Device Categories and Product Keys (October 2008)",
+        "Insteon Developer's Guide (2009)"
+      ],
+      "verification": {
+        "note": "Radio: no document read states it for this model. Read from the similar 2412S: the Insteon Developer's Guide (2009) describes the PowerLinc Modem as using a powerline modem chip.",
+        "status": "inferred"
+      }
     },
     {
       "aliases": [
@@ -32493,12 +32561,18 @@
       },
       "model": "2412UH",
       "name": "USB Modem",
+      "radio": "powerline",
       "sources": [
         "HouseLinc Device Definitions (version 2.9.87)",
         "HouseLinc Owner's Manual",
         "Insteon Modem Developer's Guide",
-        "Insteon Device Categories and Product Keys (October 2008)"
-      ]
+        "Insteon Device Categories and Product Keys (October 2008)",
+        "Insteon Developer's Guide (2009)"
+      ],
+      "verification": {
+        "note": "Radio: no document read states it for this model. Read from the similar 2412S: the Insteon Developer's Guide (2009) describes the PowerLinc Modem as using a powerline modem chip.",
+        "status": "inferred"
+      }
     },
     {
       "aliases": [
@@ -32902,7 +32976,14 @@
       "identities": [
         {
           "category": "0x03",
-          "subcategory": "0x15"
+          "subcategory": "0x15",
+          "verification": {
+            "firmware": [
+              "0x9E"
+            ],
+            "note": "Seen on a device running modem firmware 0x9E: a USB Modem 2413U, driven over its USB serial port, answered Get IM Info with category 0x03, subcategory 0x15 and firmware 0x9E. The engine could not be asked, so the i2CS engine entry still covers only firmware 0x9A and 0x9B.",
+            "status": "observed"
+          }
         }
       ],
       "lifecycle": {
@@ -33248,11 +33329,16 @@
       ],
       "model": "2414S",
       "name": "Serial Controller",
+      "radio": "powerline",
       "sources": [
         "HouseLinc Device Definitions (version 2.9.87)",
         "Insteon Device Categories and Product Keys (October 2008)",
         "Insteon Developer's Guide (2009)"
-      ]
+      ],
+      "verification": {
+        "note": "Radio: the Insteon Developer's Guide (2009) draws the PowerLinc V2 Controller, with a USB or RS232 interface, as a PL / Serial device, connected to the powerline and not to RF, and lists this identity as the 2414S.",
+        "status": "documented"
+      }
     },
     {
       "aliases": [
@@ -33268,11 +33354,16 @@
       ],
       "model": "2414U",
       "name": "USB Controller",
+      "radio": "powerline",
       "sources": [
         "HouseLinc Device Definitions (version 2.9.87)",
         "Insteon Device Categories and Product Keys (October 2008)",
         "Insteon Developer's Guide (2009)"
-      ]
+      ],
+      "verification": {
+        "note": "Radio: the Insteon Developer's Guide (2009) draws the PowerLinc V2 Controller, with a USB or RS232 interface, as a PL / Serial device, connected to the powerline and not to RF, and lists this identity as the 2414U.",
+        "status": "documented"
+      }
     },
     {
       "aliases": [
@@ -33857,12 +33948,17 @@
       },
       "model": "2430",
       "name": "Tabletop Controller",
+      "radio": "powerline",
       "sources": [
         "HouseLinc Device Definitions (version 2.9.87)",
         "Tabletop Controller 2430 Owner's Manual",
         "Insteon Device Categories and Product Keys (October 2008)",
         "Insteon Developer's Guide (2009)"
-      ]
+      ],
+      "verification": {
+        "note": "Radio: no document states it in so many words. The Tabletop Controller 2430 Owner's Manual's specifications list only a powerline frequency, and it asks for two RF Signal Enhancers in the home. The Insteon Developer's Guide (2009) says the RF Signal Enhancer is the only product using first-generation i1/RF.",
+        "status": "inferred"
+      }
     },
     {
       "aliases": [
@@ -35101,6 +35197,7 @@
         "It links to group 1 while cooling, group 2 while heating and group 3 while its fan runs; devices linked to group 239 (0xEF) get its status reports."
       ],
       "radio": "rf",
+      "role": "both",
       "sources": [
         "HouseLinc Device Definitions (version 2.9.87)",
         "Insteon Developer's Guide (2009)",
@@ -35998,11 +36095,17 @@
       ],
       "model": "2442",
       "name": "RF Signal Enhancer",
+      "radio": "dual",
       "sources": [
         "HouseLinc Device Definitions (version 2.9.87)",
         "Insteon Device Categories and Product Keys (October 2008)",
-        "Insteon Developer's Guide (2009)"
-      ]
+        "Insteon Developer's Guide (2009)",
+        "Tabletop Controller 2430 Owner's Manual"
+      ],
+      "verification": {
+        "note": "Radio: the Tabletop Controller 2430 Owner's Manual says this product retransmits Insteon signals across both radio frequency and the powerline. The Insteon Developer's Guide (2009) says it is the only product using first-generation i1/RF, at 904 MHz, which can't communicate with the i2/RF radios of other products.",
+        "status": "documented"
+      }
     },
     {
       "aliases": [
@@ -38432,12 +38535,18 @@
       },
       "model": "2446",
       "name": "Ballast Dimmer",
+      "radio": "dual",
       "sources": [
         "HouseLinc Device Definitions (version 2.9.87)",
         "Ballast Dimmer 2446 Owner's Manual",
         "Ballast Dimmer 2446 Quick Start Guide",
-        "In-Line 0-10VDC Dimmer Developer Notes"
-      ]
+        "In-Line 0-10VDC Dimmer Developer Notes",
+        "0-10V Ballast Dimmer 2475DA2 Owner's Manual"
+      ],
+      "verification": {
+        "note": "Radio: the 0-10V Ballast Dimmer 2475DA2 Owner's Manual (Rev: 10/19/2015) also covers this product, as the 2446-422 (869 MHz, subcategory 0x3D) and the 2446-522 (921 MHz, subcategory 0x3E).",
+        "status": "documented"
+      }
     },
     {
       "capabilities": [
@@ -39158,12 +39267,17 @@
       },
       "model": "2448A7H",
       "name": "USB Adapter",
+      "radio": "rf",
       "sources": [
         "HouseLinc Device Definitions (version 2.9.87)",
         "Portable USB Adapter 2448A7 Quick Start Guide",
         "USB Stick 2448A7 Quick Start Guide",
         "USB Wireless Adapter Developer Notes"
-      ]
+      ],
+      "verification": {
+        "note": "Radio: no document read names this model. Read from the similar 2448A7: the USB Wireless Adapter Developer Notes call that adapter an RF-only device.",
+        "status": "inferred"
+      }
     },
     {
       "aliases": [
@@ -39620,6 +39734,8 @@
         "0x07/0x0D is the version that detects 50 or 60 Hz power; Insteon Device Categories (January 2014) lists it as model 2450, and HouseLinc as 2450-50-60.",
         "Inferred: group 1 is both the sensor, which controls it, and the output relay, which responds to it. The I/O Module 2450 Owner's Manual says the output relay responds to Insteon ON and OFF commands, and the ioLinc command set's relay commands, Light ON (cmd1 0x11) and Light OFF (cmd1 0x13) sent to the device directly, are read from that and the Insteon Developer's Guide (2009); no document gives the I/O Linc's direct commands."
       ],
+      "radio": "powerline",
+      "role": "both",
       "sources": [
         "HouseLinc Device Definitions (version 2.9.87)",
         "insteon.com product catalog",
@@ -39627,7 +39743,11 @@
         "I/O Module 2450 Owner's Manual",
         "Insteon Device Categories and Product Keys (October 2008)",
         "Insteon Developer's Guide (2009)"
-      ]
+      ],
+      "verification": {
+        "note": "Radio: the I/O Module 2450 Owner's Manual's specifications list only a powerline frequency, so the catalog reads it as powerline.",
+        "status": "inferred"
+      }
     },
     {
       "aliases": [
@@ -42465,9 +42585,14 @@
       },
       "model": "2457D2EZ",
       "name": "LampLinc Dual-Band EZ",
+      "radio": "dual",
       "sources": [
         "Insteon Device Categories (January 2014)"
-      ]
+      ],
+      "verification": {
+        "note": "Radio: read from the product's name in Insteon Device Categories (January 2014), LampLinc Dual-Band EZ; no document describes the product.",
+        "status": "inferred"
+      }
     },
     {
       "aliases": [
@@ -43003,10 +43128,15 @@
       },
       "model": "2458A1",
       "name": "Morning Industry Lock Controller",
+      "role": "responder",
       "sources": [
         "HouseLinc Device Definitions (version 2.9.87)",
         "Morning Industry Lock Controller 2458A1 Owner's Manual"
-      ]
+      ],
+      "verification": {
+        "note": "Role: the Morning Industry Lock Controller 2458A1 Owner's Manual describes linking it only to Insteon controllers, which lock and unlock doors through it; no document read says it can't control. The product's name refers to the locks it controls.",
+        "status": "inferred"
+      }
     },
     {
       "aliases": [
@@ -47383,6 +47513,7 @@
       },
       "model": "2475S2",
       "name": "In-Line On/Off Module with Sense",
+      "radio": "powerline",
       "role": "both",
       "sources": [
         "HouseLinc Device Definitions (version 2.9.87)",
@@ -47390,7 +47521,11 @@
         "In-Line On/Off Module with Sense 2475S2 Quick Start Guide",
         "Insteon Device Categories and Product Keys (October 2008)",
         "Insteon Developer's Guide (2009)"
-      ]
+      ],
+      "verification": {
+        "note": "Radio: the In-Line On/Off Module with Sense 2475S2 Owner's Manual's specifications list only a powerline frequency, and its troubleshooting asks for two Access Points or other dual-band products to detect the two powerline phases, so the catalog reads it as powerline.",
+        "status": "inferred"
+      }
     },
     {
       "aliases": [
@@ -47757,13 +47892,18 @@
       },
       "model": "2475SDB-50",
       "name": "In-Line On/Off Module (Dual-Band)",
+      "radio": "dual",
       "sources": [
         "HouseLinc Device Definitions (version 2.9.87)",
         "In-LineLinc On/Off 2475SDB Owner's Manual",
         "In-LineLinc On/Off 2475SDB Quick Start Guide",
         "2475SDB Developer Notes",
         "Insteon Developer's Guide (2009)"
-      ]
+      ],
+      "verification": {
+        "note": "Radio: no document read gives this subcategory. Read from the similar 2475SDB: the In-LineLinc On/Off 2475SDB Owner's Manual, which gives subcategory 0x1F only, says it communicates over both RF and the powerline.",
+        "status": "inferred"
+      }
     },
     {
       "aliases": [
@@ -49245,13 +49385,18 @@
       },
       "model": "2476S",
       "name": "On/Off Switch",
+      "radio": "powerline",
       "sources": [
         "HouseLinc Device Definitions (version 2.9.87)",
         "On/Off Switch 2476S Owner's Manual",
         "On/Off Switch 2476S Quick Start Guide",
         "Insteon Device Categories and Product Keys (October 2008)",
         "Insteon Developer's Guide (2009)"
-      ]
+      ],
+      "verification": {
+        "note": "Radio: no document states it in so many words. The On/Off Switch 2476S Owner's Manual for revision 6.0 and later says the switch needs an Access Point 2443 or another dual-band device to communicate with RF-only devices, so the catalog reads it as powerline; no document says what earlier revisions have.",
+        "status": "inferred"
+      }
     },
     {
       "aliases": [
@@ -54930,11 +55075,16 @@
       "notes": [
         "A Venstar thermostat with the 2441V's board built in, so it uses the same commands."
       ],
+      "radio": "rf",
       "sources": [
         "HouseLinc Device Definitions (version 2.9.87)",
         "Insteon Developer's Guide (2009)",
         "Integrated Remote Control Thermostat 2491T1E Owner's Manual"
-      ]
+      ],
+      "verification": {
+        "note": "Radio: the Integrated Remote Control Thermostat 2491T1E Owner's Manual says the thermostat repeats RF Insteon commands via RF and doesn't say it communicates over the powerline, so the catalog reads it as RF.",
+        "status": "inferred"
+      }
     },
     {
       "aliases": [
@@ -58241,12 +58391,17 @@
       ],
       "model": "2814S",
       "name": "ICON PowerLinc Serial",
+      "radio": "powerline",
       "sources": [
         "HouseLinc Device Definitions (version 2.9.87)",
         "Insteon Device Categories (January 2014)",
         "Insteon Device Categories and Product Keys (October 2008)",
         "Insteon Developer's Guide (2009)"
-      ]
+      ],
+      "verification": {
+        "note": "Radio: no document read states it. Read from the similar PowerLinc V2 Controller: the Insteon Developer's Guide (2009) draws it, with a USB or RS232 interface, as connected to the powerline and not to RF, and lists this ICON model beside it.",
+        "status": "inferred"
+      }
     },
     {
       "aliases": [
@@ -58262,12 +58417,17 @@
       ],
       "model": "2814U",
       "name": "ICON PowerLinc USB",
+      "radio": "powerline",
       "sources": [
         "HouseLinc Device Definitions (version 2.9.87)",
         "Insteon Device Categories (January 2014)",
         "Insteon Device Categories and Product Keys (October 2008)",
         "Insteon Developer's Guide (2009)"
-      ]
+      ],
+      "verification": {
+        "note": "Radio: no document read states it. Read from the similar PowerLinc V2 Controller: the Insteon Developer's Guide (2009) draws it, with a USB or RS232 interface, as connected to the powerline and not to RF, and lists this ICON model beside it.",
+        "status": "inferred"
+      }
     },
     {
       "aliases": [
@@ -63188,6 +63348,7 @@
       },
       "model": "2993-222",
       "name": "Diagnostics Keypad",
+      "radio": "powerline",
       "sources": [
         "Insteon Device Categories (January 2014)",
         "Diagnostics Keypad 2993-222 Owner's Manual"
