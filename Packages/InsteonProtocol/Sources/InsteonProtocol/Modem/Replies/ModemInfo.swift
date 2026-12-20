@@ -29,6 +29,16 @@ public struct ModemInfo: Hashable, Sendable {
 
   }
 
+  /// Whether the answer is a modem's: every Insteon modem answers Get IM Info (`0x60`) with
+  /// category `DeviceCategory.networkBridges`, and the subcategory names the model.
+  ///
+  /// A serial device that answers with any other category isn't taken for a modem.
+  public var isModem: Bool {
+
+    category == .networkBridges
+
+  }
+
 }
 
 extension ModemInfo {

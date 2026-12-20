@@ -5,4 +5,3 @@
 Packages/InsteonDemo/Sources/InsteonDemo/DemoCatalog.swift	identity-literal	static let dimmerIdentity = ReportedIdentity(category: 0x01, subcategory: 0x7C, firmwareVersion: 0x45)
 Packages/InsteonDemo/Sources/InsteonDemo/DemoCatalog.swift	identity-literal	static let relayIdentity = ReportedIdentity(category: 0x02, subcategory: 0x7D, firmwareVersion: 0x45)
 Packages/InsteonDemo/Sources/InsteonDemo/DemoModem.swift	identity-literal	ModemInfo(address: address, category: 0x03, subcategory: 0x15, firmwareVersion: 0x9E)
-Packages/InsteonModem/Sources/InsteonModem/ModemDiscovery.swift	identity-comparison	guard let info, info.category == .networkBridges else {
