@@ -31,6 +31,10 @@ public struct SettingLine: Hashable, Sendable, Encodable {
   /// Whether the catalog keeps the setting out of sight unless asked.
   public var isAdvanced: Bool
 
+  /// How sure the catalog is of the setting: `"documented"`, `"inferred"`, `"conflicting"` or
+  /// `"observed"`.
+  public var verification: String
+
   /// Creates a line.
   ///
   /// - Parameters:
@@ -43,6 +47,7 @@ public struct SettingLine: Hashable, Sendable, Encodable {
   ///   - defaultValue: The value as the device leaves the factory.
   ///   - isWritable: Whether the setting can be changed.
   ///   - isAdvanced: Whether the setting is advanced.
+  ///   - verification: How sure the catalog is of the setting. Defaults to `"documented"`.
   public init(
     section: String,
     name: String,
@@ -52,7 +57,8 @@ public struct SettingLine: Hashable, Sendable, Encodable {
     raw: String?,
     defaultValue: String? = nil,
     isWritable: Bool,
-    isAdvanced: Bool = false
+    isAdvanced: Bool = false,
+    verification: String = "documented"
   ) {
 
     self.section = section
@@ -64,6 +70,7 @@ public struct SettingLine: Hashable, Sendable, Encodable {
     self.defaultValue = defaultValue
     self.isWritable = isWritable
     self.isAdvanced = isAdvanced
+    self.verification = verification
 
   }
 
@@ -82,11 +89,18 @@ public struct SettingLine: Hashable, Sendable, Encodable {
 
   }
 
-  /// The notes after the value: its default, and whether it can be changed, such as
-  /// `"default 0.5 s, writable"`.
+  /// Whether the catalog is unsure of the setting: it marks it `"inferred"` or `"conflicting"`.
+  public var isUnverified: Bool {
+
+    verification == "inferred" || verification == "conflicting"
+
+  }
+
+  /// The notes after the value: its default, whether it can be changed, and how sure the catalog
+  /// is when it isn't, such as `"default 0.5 s, writable, inferred"`.
   public var notes: String {
 
-    let access: String = isWritable ? "writable" : "read-only"
+    let access: String = (isWritable ? "writable" : "read-only") + (isUnverified ? ", " + verification : "")
 
     guard let defaultValue else {
 
@@ -135,7 +149,8 @@ public enum SettingsText {
         raw: entry.raw.map(Hex.byte),
         defaultValue: entry.defaultText,
         isWritable: entry.setting.isWritable,
-        isAdvanced: entry.setting.isAdvanced
+        isAdvanced: entry.setting.isAdvanced,
+        verification: entry.setting.verification
       )
 
     }

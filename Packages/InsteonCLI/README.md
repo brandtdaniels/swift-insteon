@@ -107,7 +107,7 @@ Control-C stops a command cleanly: `link`, `unlink` and `remove` take the modem 
 
 ### Settings
 
-`insteon device ADDRESS settings` reads what the Insteon device catalog describes for the device's command set: each Get Operating Flags query its flags and readings need, and extended Get for button 1, and for each of the device's other groups when some values are per button. It prints them under the catalog's sections, in the catalog's order, with each value shown through its value table, unit and scale, its default when the catalog gives one, and whether it's writable:
+`insteon device ADDRESS settings` reads what the Insteon device catalog describes for the device's command set: each Get Operating Flags query its flags and readings need, and extended Get for button 1, and for each of the device's other groups when some values are per button. It prints them under the catalog's sections, in the catalog's order, with each value shown through its value table, unit and scale, its default when the catalog gives one, and whether it's writable, with `inferred` or `conflicting` added when the catalog isn't sure of it:
 
 ```text
 $ insteon device 4D.5E.6F settings
@@ -123,7 +123,7 @@ LEDs
   LED brightness:          64     writable
 ```
 
-A setting the device didn't report reads "not reported". Settings the catalog marks advanced, such as the powerline's timing and X10, are shown only with `--advanced`. `--json` prints each setting with its section, name, label, button, value, byte, default and whether it's writable.
+A setting the device didn't report reads "not reported". Settings the catalog marks advanced, such as the powerline's timing and X10, are shown only with `--advanced`. `--json` prints each setting with its section, name, label, button, value, byte, default, whether it's writable and how sure the catalog is of it (`verification`).
 
 `insteon device ADDRESS set NAME VALUE` takes the catalog's name, such as `rampRate`, or its label in any case, such as `"ramp rate"`. A flag takes `on` or `off`; a value takes a label of its value table, such as `0.5s`, a number in its unit, such as `50%`, buttons such as `1,3`, or a byte such as `0x1C`. `--button N` picks the button or group of a per-button value. The command refuses a setting the catalog gives no way to write, and says why. It never writes a flag the catalog keeps, such as one that turns off a device's radio or powerline or requires a checksum in every message, which can cut the device off from the modem, so `settings` shows them as read-only; and a flag the catalog guards as never set, such as one that locks linking from the device itself, it only turns off, never on. A value whose byte holds those flags, such as a sensor's configuration byte, is refused when it would turn a never-set flag on or change a kept one. Set Operating Flags goes to an i2CS device as an extended message with a checksum.
 
