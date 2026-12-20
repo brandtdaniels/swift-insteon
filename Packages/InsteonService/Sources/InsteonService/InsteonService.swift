@@ -796,6 +796,8 @@ public actor InsteonService: InsteonServiceAPI {
     do { stored = try await notificationPersistence?.load() } catch { throw NotificationRuleError.notSaved }
     var book = NotificationRuleBook(rules: stored ?? [])
     book.syncSilenceWatches(at: now(), intervals: await heartbeatIntervals(for: book))
+    // An outage that began before the rules were read counts from now: the service can't say when it began.
+    if case .unavailable = connection { book.noteModemUnavailable(at: now()) }
     if ruleBook == nil { ruleBook = book }
   }
 
@@ -825,9 +827,11 @@ public actor InsteonService: InsteonServiceAPI {
       guard (1...255).contains(group) else { throw NotificationRuleError.invalidRule }
     case .silence:
       break
+    case let .modemUnavailable(seconds):
+      guard (ServiceNotificationRule.shortestOutageSeconds...ServiceNotificationRule.longestOutageSeconds).contains(seconds) else { throw NotificationRuleError.invalidRule }
     }
     let network = network
-    guard Self.addresses(in: await network.snapshot()).contains(rule.trigger.device) else { throw NotificationRuleError.unknownDevice }
+    if let device = rule.trigger.device, !Self.addresses(in: await network.snapshot()).contains(device) { throw NotificationRuleError.unknownDevice }
     if case let .silence(device) = rule.trigger, !(await sendsHeartbeat(device, in: network)) { throw NotificationRuleError.invalidRule }
     if case let .event(name, device) = rule.trigger, let names = await eventNames(of: device, in: network), !names.contains(name) { throw NotificationRuleError.invalidRule }
     return rule
@@ -877,6 +881,7 @@ public actor InsteonService: InsteonServiceAPI {
     while true {
       try await silenceClock.sleep(for: Self.silenceCheckInterval)
       checkForSilence()
+      checkForOutage()
     }
   }
 
@@ -884,6 +889,14 @@ public actor InsteonService: InsteonServiceAPI {
   private func checkForSilence() {
     guard case .connected = connection, var book = ruleBook, !book.rules.isEmpty else { return }
     let fired = book.notificationsForSilence(at: now())
+    ruleBook = book
+    for notification in fired { publish(.notification(notification)) }
+  }
+
+  /// Looks for an outage that has lasted as long as a rule says, while the modem is away.
+  private func checkForOutage() {
+    guard case .unavailable = connection, var book = ruleBook, !book.rules.isEmpty else { return }
+    let fired = book.notificationsForOutage(at: now())
     ruleBook = book
     for notification in fired { publish(.notification(notification)) }
   }
@@ -1057,6 +1070,8 @@ public actor InsteonService: InsteonServiceAPI {
     guard !running else { throw ServiceLifecycleError.alreadyRunning }
     running = true
     defer { running = false }
+    // Read the rules first, so an outage that starts the run is counted even if the modem never answers.
+    try? await loadNotificationRules()
     do {
       try await withThrowingTaskGroup(of: Void.self) { group in
         group.addTask { try await body() }
@@ -1143,6 +1158,7 @@ public actor InsteonService: InsteonServiceAPI {
     hasConnected = true
     attemptConnected = true
     ruleBook?.restartSilenceWatches(at: now())
+    ruleBook?.noteModemConnected()
     lastExchange = now()
     informationUpdated = now()
     publish(.modemReconnected)
@@ -1151,6 +1167,7 @@ public actor InsteonService: InsteonServiceAPI {
 
   private func noteUnavailable(_ cause: ModemUnavailability) {
     let state = ModemConnectionState.unavailable(cause)
+    ruleBook?.noteModemUnavailable(at: now())
     guard connection != state else { return }
     connection = state
     publish(.modemUnavailable(cause))

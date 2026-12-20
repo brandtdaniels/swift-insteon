@@ -427,6 +427,11 @@ fields are refused:
   reconnected, so a Hub outage or a restart does not make every sensor look silent (a Hub that reconnects at
   least every three heartbeat intervals therefore keeps giving a dead sensor a fresh allowance); it keeps no silence
   across a restart. A rule for a device whose catalog profile does not list a heartbeat is refused as `invalidNotificationRule`.
+  `{ "kind": "modemUnavailable", "forSeconds": 900 }` fires once when the modem (the Hub) has been unavailable
+  for that long, 300 through 86400 seconds, so a reconnect that takes less is no notice. It has no device, so its
+  notification carries no address. The server checks every five minutes, so it can come up to five minutes late,
+  and an outage that starts the run counts from the start, because the server cannot say when it began. It fires
+  again only in a later outage, and after the rule's cooldown.
 - `cooldownSeconds`: 0 (the default) through 604800. After a rule fires it stays quiet for this long.
 - `enabled`: `true` by default. A disabled rule never fires.
 - `includeDetail`: `false` by default (see Content-free by default).
