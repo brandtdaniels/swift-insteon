@@ -61,6 +61,12 @@ Before it connects, the command prints the Hub's address to standard error, as `
 
 The Hub's interface is plain HTTP, so the password is readable on the network: use it only on a network you trust.
 
+### One program at a time
+
+A Hub keeps one buffer of what its modem hears, and whoever reads it clears it, so two programs driving one Hub take each other's replies; two on one serial port read each other's bytes. Before it opens a Hub 2 or a serial modem, the command takes that modem's claim, a lock file in the per-user cache directory (`$XDG_CACHE_HOME/insteon/claims/`, or `~/.cache/insteon/claims/`), and holds it until the command ends. `insteon-server` holds the same claim for as long as it runs. While another program holds it, the command is refused before anything is sent, and says which: use the server's HTTP API, or stop the server, then try again. A Hub Pro takes no claim.
+
+The claim guards one computer and one user's cache directory. A command on another computer, or run with another `HOME` or `XDG_CACHE_HOME` than the server's, isn't refused, and the two still take each other's replies. A check across the local network is not built, and no bench run has checked what a Hub 2 does with two programs polling it.
+
 ## Commands
 
 | Command | What it does |

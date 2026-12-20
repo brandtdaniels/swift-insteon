@@ -94,6 +94,10 @@ enum CommandSession {
 
       }
 
+      // Refused before anything is sent while the server, or another command, drives this Hub.
+      let claim = try takeClaim(target, environment: environment)
+      defer { claim?.release() }
+
       // The address can come from the environment file, so say where the password is going.
       Output.note("Connecting to the Hub at \(host):\(hubPort)")
 
@@ -142,6 +146,9 @@ enum CommandSession {
       }
     case let .serial(path):
       #if os(macOS) || os(Linux)
+      let claim = try takeClaim(target, environment: environment)
+      defer { claim?.release() }
+
       try await ModemSession.withSerialPort(path: path, catalog: catalog) { (session: ModemSession) async throws -> Void in
 
         try await Interrupt.cancellingOnInterrupt {
@@ -157,6 +164,21 @@ enum CommandSession {
       throw ConfigurationError.serialUnavailable
       #endif
     }
+
+  }
+
+  /// Takes the modem's claim for the command, or notes that there's no place to keep one.
+  private static func takeClaim(_ target: ModemTarget, environment: [String: String]) throws -> ModemClaim? {
+
+    let claim = try ModemClaim.take(target, holder: .command, environment: environment)
+
+    if claim == nil {
+
+      Output.note(ModemClaim.noPlaceNote)
+
+    }
+
+    return claim
 
   }
 

@@ -66,6 +66,49 @@ struct ServerFailureTests {
 
 
 
+  @Test func aHubAnInsteonCommandHoldsStopsTheRunBeforeAnythingIsSent() async throws {
+    let directory = try scratch()
+    let command = try #require(try ModemClaim.take(.hub(host: "192.168.1.20", port: nil), holder: .command, environment: ["HOME": directory.path]))
+    defer { command.release() }
+    let result = await failure(arguments: arguments(in: directory, port: try ephemeralPort()), environment: environment(in: directory)) { _, _, _, _, _ in
+      Issue.record("no modem should open")
+    }
+    #expect(result?.code == .modemInUse)
+    #expect(result?.message == "An insteon command on this computer is using this modem. Start the server again once it's done; launchd or systemd does so on its own.")
+    #expect(result?.message.contains("192.168") == false)
+    #expect(result?.exitStatus == ServerFailure.unavailableStatus)
+  }
+
+  @Test func aSerialPortAnInsteonCommandHoldsStopsTheRun() async throws {
+    let directory = try scratch()
+    let command = try #require(try ModemClaim.take(.serial(path: "/dev/example-modem"), holder: .command, environment: ["HOME": directory.path]))
+    defer { command.release() }
+    let result = await failure(arguments: arguments(in: directory, port: try ephemeralPort(), extra: ["--serial", "/dev/example-modem"]), environment: environment(in: directory)) { _, _, _, _, _ in
+      Issue.record("no modem should open")
+    }
+    #expect(result?.code == .modemInUse)
+  }
+
+  @Test func aRunningServerHoldsItsHubSoACommandIsRefused() async throws {
+    let directory = try scratch()
+    let opened = AsyncStream<Void>.makeStream()
+    let run = Task {
+      try await ServerRunner.run(arguments: arguments(in: directory, port: try ephemeralPort()), environment: environment(in: directory), logger: Logger(label: "test") { _ in SwiftLogNoOpLogHandler() }, openModem: { _, catalog, snapshot, _, body in
+        opened.continuation.yield()
+        try await ScriptedModem.open(ScriptedModem.connection(), catalog: catalog, snapshot: snapshot, body: body)
+      })
+    }
+    var openings = opened.stream.makeAsyncIterator()
+    await openings.next()
+    #expect(throws: ModemClaimError.held(by: .server)) {
+      try ModemClaim.take(.hub(host: "192.168.1.20", port: nil), holder: .command, environment: ["HOME": directory.path])
+    }
+    run.cancel()
+    _ = await run.result
+    let after = try #require(try ModemClaim.take(.hub(host: "192.168.1.20", port: nil), holder: .command, environment: ["HOME": directory.path]))
+    after.release()
+  }
+
   @Test func aPortThatIsAlreadyInUseNamesTheListener() async throws {
     let directory = try scratch()
     let occupied = try FreePort.bind(listening: true)

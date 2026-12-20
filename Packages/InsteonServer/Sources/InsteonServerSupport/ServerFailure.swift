@@ -19,6 +19,8 @@ public struct ServerFailure: Error, Equatable, Sendable {
     case listenAddressInvalid = "listen_address_invalid"
     case portInvalid = "port_invalid"
     case portInUse = "port_in_use"
+    case modemInUse = "modem_in_use"
+    case modemClaimUnusable = "modem_claim_unusable"
     case gatewayPasswordMissing = "gateway_password_missing"
     case gatewayPasswordInvalid = "gateway_password_invalid"
     case environmentFileMissing = "environment_file_missing"
@@ -88,6 +90,7 @@ public struct ServerFailure: Error, Equatable, Sendable {
         self.init(.hubAnsweredWithError, message + " Check the Hub, then start the server again.", Self.unavailableStatus)
       }
     case let error as SerialPortError: self = Self.describe(error)
+    case let error as ModemClaimError: self = Self.describe(error)
     default:
       // Reuse InsteonCore's wording for an error from the modem, Hub or network libraries.
       if let message = InsteonErrorDescription.message(for: error) {
@@ -166,6 +169,19 @@ public struct ServerFailure: Error, Equatable, Sendable {
     case .invalidHubPollInterval: ServerFailure(.hubPollIntervalInvalid, "--hub-poll-interval-ms and INSTEON_HUB_POLL_INTERVAL_MS must be a whole number of milliseconds from 50 through 5000.", configurationStatus)
     case .invalidTimeZone: ServerFailure(.timeZoneInvalid, "--time-zone must be an IANA time zone's name, such as America/Los_Angeles.", configurationStatus)
     case .invalidNetworkName: ServerFailure(.networkNameInvalid, "--network-name must be 1 through 64 characters without control characters.", configurationStatus)
+    }
+  }
+
+  private static func describe(_ error: ModemClaimError) -> ServerFailure {
+    switch error {
+    case .held(by: .command):
+      ServerFailure(.modemInUse, "An insteon command on this computer is using this modem. Start the server again once it's done; launchd or systemd does so on its own.", unavailableStatus)
+    case .held(by: .server):
+      ServerFailure(.modemInUse, "Another insteon-server on this computer is using this modem. Stop it, or give this one another modem.", unavailableStatus)
+    case .held(by: nil):
+      ServerFailure(.modemInUse, "Another program on this computer is using this modem. Stop it, then start the server again.", unavailableStatus)
+    case .unusable:
+      ServerFailure(.modemClaimUnusable, error.description, configurationStatus)
     }
   }
 
