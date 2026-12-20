@@ -33,7 +33,7 @@ jobs:
           sections = dict(zip(found, (text.strip() for text in parts[2::2])))
           problems = []
           prose = re.sub(r"`[^`\n]*`", "", body)
-          if re.search(r"^\W*Generated with \[?Claude Code|^\W*Requested by\b|claude\.ai/code/(session_|project/)", prose, flags=re.I | re.M):
+          if re.search(r"^[\W_]*Generated with \[?Claude Code|^[\W_]*Requested by\b|claude\.ai/code/(session_|project/)", prose, flags=re.I | re.M):
               problems.append('The description carries a "Generated with Claude Code" line, a "Requested by" line or a claude.ai session or project link. Take them out: pull request text carries no attribution lines.')
           if found != order:
               problems.append("The description has the sections " + (", ".join(found) or "none") + ". It needs " + ", ".join(order) + ", in that order, as .github/pull_request_template.md has them, and no other \"## \" heading: put detail under \"### \" headings.")
