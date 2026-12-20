@@ -170,7 +170,7 @@ public struct ServiceSettings<Service: DeviceSettingsManaging>: DeviceSettingsEd
     return DeviceSettings.Entry(
       key: setting.key, label: setting.label, section: setting.section, summary: setting.summary, button: entry.button, kind: kind, choices: choices, minimum: minimum,
       maximum: maximum, unit: unit, isWritable: setting.isWritable, isAdvanced: setting.isAdvanced, isPerButton: setting.isPerButton, value: entry.text,
-      raw: entry.raw.map(Int.init), defaultValue: entry.defaultText)
+      raw: entry.raw.map(Int.init), defaultValue: entry.defaultText, verification: setting.verification)
   }
 
 }

@@ -348,8 +348,9 @@ enum OpenAPIDocument {
         "isPerButton": ["type": "boolean"],
         "value": Schema.nullable(Schema.string(description: "The value as a settings page shows it, such as `on`, `0.5 s` or `50%`, or null when the device did not report it.")),
         "raw": Schema.nullable(Schema.integer(minimum: 0, maximum: 255, description: "The byte the value was read from.")),
-        "defaultValue": Schema.nullable(Schema.string(description: "The value as the device leaves the factory, when the catalog gives it."))
-      ], required: ["key", "label", "section", "summary", "button", "kind", "choices", "minimum", "maximum", "unit", "isWritable", "isAdvanced", "isPerButton", "value", "raw", "defaultValue"]),
+        "defaultValue": Schema.nullable(Schema.string(description: "The value as the device leaves the factory, when the catalog gives it.")),
+        "verification": Schema.string(enum: ["documented", "inferred", "conflicting", "observed"], description: "How sure the Insteon device catalog is of the setting: `documented`, `observed`, `inferred` or `conflicting`. A page can warn before a person trusts or writes a setting that is `inferred` or `conflicting`.")
+      ], required: ["key", "label", "section", "summary", "button", "kind", "choices", "minimum", "maximum", "unit", "isWritable", "isAdvanced", "isPerButton", "value", "raw", "defaultValue", "verification"]),
       "DeviceSettingRequest": Schema.object([
         "value": Schema.string(description: "The value as the listing shows it, such as `on`, `0.5 s`, `50%` or `0x1C`, of 1 through \(SettingInput.longestValue) characters without control characters or surrounding spaces."),
         "button": Schema.integer(minimum: 1, maximum: 255, description: "The button or group, for a value that is per button. Without it the write is for button 1. A button for a setting of the whole device is `settingValueRefused`.")

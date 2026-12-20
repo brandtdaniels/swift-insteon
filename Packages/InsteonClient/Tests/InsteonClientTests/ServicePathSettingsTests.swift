@@ -94,6 +94,24 @@ struct ServicePathSettingsReadTests {
     #expect(settings.entries.map(\.button) == [nil, nil, nil, nil, nil, nil, 1, 2])
   }
 
+  @Test func aSettingCarriesHowSureTheCatalogIsAndOneTheServiceDidNotSayAboutIsNotCalledUnverified() async throws {
+    let withStatus = json(
+      #"""
+      {"address":"1A.2B.3C","productName":"Example Dimmer","settings":[\#
+      {"button":null,"choices":null,"defaultValue":null,"isAdvanced":false,"isPerButton":false,"isWritable":true,"key":"glow","kind":"byte","label":"Glow","maximum":null,"minimum":null,"raw":2,"section":null,"summary":"Glows.","unit":null,"value":"0x02","verification":"inferred"},\#
+      {"button":null,"choices":null,"defaultValue":null,"isAdvanced":false,"isPerButton":false,"isWritable":true,"key":"hum","kind":"byte","label":"Hum","maximum":null,"minimum":null,"raw":2,"section":null,"summary":"Hums.","unit":null,"value":"0x02","verification":"observed"}],\#
+      "version":1}
+      """#)
+    let (c, _) = try await calls(withStatus)
+    let entries = try await c.deviceSettings(of: lamp).entries
+    #expect(entries.map(\.verification) == ["inferred", "observed"])
+    #expect(entries.map(\.isUnverified) == [true, false])
+
+    let (older, _) = try await calls(listing)
+    let silent = try await older.deviceSettings(of: lamp).entries
+    #expect(silent.allSatisfy { $0.verification == nil && !$0.isUnverified })
+  }
+
   @Test func eachKindCarriesItsChoicesOrItsRangeAndUnit() async throws {
     let (c, _) = try await calls(listing)
 

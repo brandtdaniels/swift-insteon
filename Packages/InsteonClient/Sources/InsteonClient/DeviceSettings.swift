@@ -75,11 +75,17 @@ public struct DeviceSettings: Equatable, Sendable {
     public let raw: Int?
     /// The value the device has when it leaves the factory, as a settings page shows it, when the catalog gives it.
     public let defaultValue: String?
+    /// How sure the catalog is of the setting: `documented`, `observed`, `inferred` or `conflicting`, or `nil` when the
+    /// service did not say. A page warns before a person trusts or writes a setting that is `inferred` or `conflicting`.
+    public let verification: String?
+
+    /// Whether the catalog is unsure of the setting: its status is `inferred` or `conflicting`.
+    public var isUnverified: Bool { verification == "inferred" || verification == "conflicting" }
 
     /// Creates an entry.
     public init(
       key: String, label: String, section: String?, summary: String, button: Int?, kind: Kind, choices: [String]?, minimum: Double?, maximum: Double?, unit: String?,
-      isWritable: Bool, isAdvanced: Bool, isPerButton: Bool, value: String?, raw: Int?, defaultValue: String?
+      isWritable: Bool, isAdvanced: Bool, isPerButton: Bool, value: String?, raw: Int?, defaultValue: String?, verification: String? = nil
     ) {
       self.key = key
       self.label = label
@@ -97,6 +103,7 @@ public struct DeviceSettings: Equatable, Sendable {
       self.value = value
       self.raw = raw
       self.defaultValue = defaultValue
+      self.verification = verification
     }
   }
 
