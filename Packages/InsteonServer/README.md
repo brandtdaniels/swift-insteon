@@ -1128,9 +1128,10 @@ holds it for as long as it runs. The `insteon` command takes the same claim, so 
 runs, a command on the same computer and the same cache directory is refused before it sends
 anything, and is told to use the server's HTTP API. A server that finds the claim held, by a
 command or another server, stops at start with `modem_in_use` and exit status 69; launchd or
-systemd starts it again. A claim file that can't be made stops it with `modem_claim_unusable` and
-exit status 78. A Hub Pro takes no claim. With neither `HOME` nor `XDG_CACHE_HOME` set, there is
-no place for the claim, and the server logs a warning and runs unguarded.
+systemd starts it again. A Hub Pro takes no claim. With neither `HOME` nor `XDG_CACHE_HOME` set,
+or a claim file that can't be made or locked, such as in a read-only cache directory or on a file
+system without `flock`, the server logs a warning and runs unguarded; set `XDG_CACHE_HOME` to a
+local directory it can write to.
 
 The claim guards one computer and one cache directory: a command on another computer, or run with
 another `HOME` or `XDG_CACHE_HOME`, isn't refused. A check across the local network is not built,
@@ -1214,7 +1215,7 @@ message never contains the Hub's or the gateway's password.
 
 | Exit status | Meaning |
 | --- | --- |
-| 78 | A setting, option or file to change: options, the environment file, credentials the Hub rejects, a missing serial path, the state file, the client file, a modem claim file that can't be made. |
+| 78 | A setting, option or file to change: options, the environment file, credentials the Hub rejects, a missing serial path, the state file, the client file. |
 | 69 | A port that isn't available, a modem another program on this computer holds (`modem_in_use`), or a serial modem path that can't be opened for another reason. |
 | 1 | An error the server doesn't recognize. The message names its type only. |
 

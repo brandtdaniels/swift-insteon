@@ -20,7 +20,6 @@ public struct ServerFailure: Error, Equatable, Sendable {
     case portInvalid = "port_invalid"
     case portInUse = "port_in_use"
     case modemInUse = "modem_in_use"
-    case modemClaimUnusable = "modem_claim_unusable"
     case gatewayPasswordMissing = "gateway_password_missing"
     case gatewayPasswordInvalid = "gateway_password_invalid"
     case environmentFileMissing = "environment_file_missing"
@@ -181,7 +180,8 @@ public struct ServerFailure: Error, Equatable, Sendable {
     case .held(by: nil):
       ServerFailure(.modemInUse, "Another program on this computer is using this modem. Stop it, then start the server again.", unavailableStatus)
     case .unusable:
-      ServerFailure(.modemClaimUnusable, error.description, configurationStatus)
+      // ModemClaim.take(_:holder:environment:warn:) warns and goes on instead of throwing this.
+      unexpected(error)
     }
   }
 

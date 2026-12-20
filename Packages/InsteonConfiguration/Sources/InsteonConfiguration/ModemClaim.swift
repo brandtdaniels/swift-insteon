@@ -25,7 +25,7 @@ import Musl
 /// run with another `HOME` or `XDG_CACHE_HOME`, takes a claim of its own and isn't refused.
 ///
 /// ```swift
-/// let claim = try ModemClaim.take(.hub(host: "192.168.1.20", port: nil), holder: .command, environment: environment)
+/// let claim = try ModemClaim.take(.hub(host: "192.168.1.20", port: nil), holder: .command, environment: environment, warn: { print($0) })
 /// defer { claim?.release() }
 /// ```
 public final class ModemClaim: Sendable {
@@ -73,23 +73,53 @@ public final class ModemClaim: Sendable {
 
   /// Takes the claim on a modem in the per-user cache directory.
   ///
+  /// Only another program holding the claim stops the caller. When there's no place for a claim,
+  /// because neither `XDG_CACHE_HOME` nor `HOME` names a cache directory, or the claim's file
+  /// can't be made or locked, such as in a read-only cache directory or on a file system without
+  /// `flock`, the caller is warned and goes on unguarded, as it did before claims.
+  ///
   /// - Parameters:
   ///   - target: The modem.
   ///   - holder: The program taking it, which a refused program is told about.
   ///   - environment: The process's environment, for the cache directory.
-  /// - Returns: The claim, or `nil` when neither `XDG_CACHE_HOME` nor `HOME` names a cache
-  ///   directory, so there's no place to keep one.
-  /// - Throws: ``ModemClaimError/held(by:)`` if another program holds it, or
-  ///   ``ModemClaimError/unusable(errorNumber:)`` if the claim's file can't be made or locked.
-  public static func take(_ target: ModemTarget, holder: Holder, environment: [String: String]) throws(ModemClaimError) -> ModemClaim? {
+  ///   - warn: Takes a one-line warning when the caller goes on without a claim.
+  /// - Returns: The claim, or `nil` when there's no place for one.
+  /// - Throws: ``ModemClaimError/held(by:)`` if another program holds it.
+  public static func take(_ target: ModemTarget, holder: Holder, environment: [String: String], warn: (String) -> Void) throws(ModemClaimError) -> ModemClaim? {
 
     guard let directory = CachePaths.path(directoryPath, environment: environment) else {
+
+      warn(noPlaceNote)
 
       return nil
 
     }
 
-    return try take(target, holder: holder, directory: URL(fileURLWithPath: directory, isDirectory: true))
+    do {
+
+      return try take(target, holder: holder, directory: URL(fileURLWithPath: directory, isDirectory: true))
+
+    } catch .unusable(let number) {
+
+      warn(unusableNote(errorNumber: number))
+
+      return nil
+
+    } catch {
+
+      throw error
+
+    }
+
+  }
+
+  /// The warning when the claim's file can't be made or locked, naming the system's reason and
+  /// the way around it.
+  public static func unusableNote(errorNumber: Int32) -> String {
+
+    "The modem's claim couldn't be taken in the cache directory (" + String(cString: strerror(errorNumber))
+      + "), so nothing stops another program on this computer from using this modem at the same time."
+      + " Set XDG_CACHE_HOME to a local directory this account can write to."
 
   }
 
@@ -257,7 +287,7 @@ extension ModemClaimError: CustomStringConvertible {
     case .held(by: nil):
       "Another program on this computer is using this modem. Wait for it to finish or stop it, then try again."
     case let .unusable(number):
-      "The modem's claim in the cache directory couldn't be taken (" + String(cString: strerror(number)) + "). Check that this account may write to it."
+      ModemClaim.unusableNote(errorNumber: number)
     }
 
   }

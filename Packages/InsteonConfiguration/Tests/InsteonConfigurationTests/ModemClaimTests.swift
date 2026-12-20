@@ -130,7 +130,7 @@ struct ModemClaimTests {
     let home = directory()
     defer { try? FileManager.default.removeItem(at: home) }
 
-    let claim = try #require(try ModemClaim.take(hub, holder: .server, environment: ["XDG_CACHE_HOME": home.path]))
+    let claim = try #require(try ModemClaim.take(hub, holder: .server, environment: ["XDG_CACHE_HOME": home.path], warn: { Issue.record("no warning: \($0)") }))
     defer { claim.release() }
 
     let file = home.appending(path: ModemClaim.directoryPath).appending(path: ModemClaim.fileName(for: hub))
@@ -138,16 +138,38 @@ struct ModemClaimTests {
     #expect(FileManager.default.fileExists(atPath: file.path))
     #expect(throws: ModemClaimError.held(by: .server)) {
 
-      try ModemClaim.take(hub, holder: .command, environment: ["XDG_CACHE_HOME": home.path])
+      try ModemClaim.take(hub, holder: .command, environment: ["XDG_CACHE_HOME": home.path], warn: { _ in })
 
     }
 
   }
 
-  @Test("has no place for a claim when no cache directory is named")
+  @Test("goes on unguarded, with a warning, when no cache directory is named")
   func noCacheDirectory() throws {
 
-    #expect(try ModemClaim.take(hub, holder: .command, environment: [:]) == nil)
+    var warnings: [String] = []
+
+    #expect(try ModemClaim.take(hub, holder: .command, environment: [:], warn: { warnings.append($0) }) == nil)
+    #expect(warnings == [ModemClaim.noPlaceNote])
+
+  }
+
+  @Test("goes on unguarded, with a warning that says how around it, when the claim's file can't be made")
+  func unusableCacheDirectory() throws {
+
+    let home = directory()
+    defer { try? FileManager.default.removeItem(at: home) }
+
+    // A file where the cache directory's insteon directory would be, so the claims directory can't be made.
+    try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
+    try Data().write(to: home.appending(path: "insteon"))
+
+    var warnings: [String] = []
+
+    #expect(try ModemClaim.take(hub, holder: .command, environment: ["XDG_CACHE_HOME": home.path], warn: { warnings.append($0) }) == nil)
+    #expect(warnings.count == 1)
+    #expect(warnings.first?.contains("XDG_CACHE_HOME") == true)
+    #expect(warnings.first?.contains("192.168") == false)
 
   }
 

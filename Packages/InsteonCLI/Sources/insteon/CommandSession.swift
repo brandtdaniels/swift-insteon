@@ -168,17 +168,9 @@ enum CommandSession {
   }
 
   /// Takes the modem's claim for the command, or notes that there's no place to keep one.
-  private static func takeClaim(_ target: ModemTarget, environment: [String: String]) throws -> ModemClaim? {
+  static func takeClaim(_ target: ModemTarget, environment: [String: String]) throws -> ModemClaim? {
 
-    let claim = try ModemClaim.take(target, holder: .command, environment: environment)
-
-    if claim == nil {
-
-      Output.note(ModemClaim.noPlaceNote)
-
-    }
-
-    return claim
+    try ModemClaim.take(target, holder: .command, environment: environment, warn: Output.note)
 
   }
 

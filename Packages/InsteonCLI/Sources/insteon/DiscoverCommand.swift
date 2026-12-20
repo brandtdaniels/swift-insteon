@@ -47,9 +47,10 @@ enum DiscoverCommand {
   static func run(_ options: DiscoverOptions, envFilePath: String?, hubName: String? = nil, printsJSON: Bool) async throws {
 
     // Read before searching, so a missing user name or password stops the command at once.
-    let credentials: HubCredentials? = try options.identifiesHubs
-      ? Self.credentials(envFilePath: envFilePath, hubName: hubName)
+    let environment: [String: String]? = try options.identifiesHubs
+      ? CommandSession.loadEnvironment(explicitPath: envFilePath, hubName: hubName)
       : nil
+    let credentials: HubCredentials? = try environment.map { try HubCredentials(environment: $0) }
 
     // Without a person to ask before each Hub is sent the password, it's sent only to the one
     // Hub named.
@@ -69,9 +70,9 @@ enum DiscoverCommand {
       message: Names.message(for:)
     )
 
-    if let credentials {
+    if let credentials, let environment {
 
-      try await identifyHubs(&hubs, search: search, target: options.identifyTarget, credentials: credentials)
+      try await identifyHubs(&hubs, search: search, target: options.identifyTarget, credentials: credentials, environment: environment)
 
     }
 
@@ -203,7 +204,8 @@ enum DiscoverCommand {
     _ hubs: inout [HubCandidate],
     search: HubSearch,
     target: HubAddress?,
-    credentials: HubCredentials
+    credentials: HubCredentials,
+    environment: [String: String]
   ) async throws {
 
     if let target {
@@ -218,6 +220,10 @@ enum DiscoverCommand {
 
       }
 
+      // Refused before anything is sent while the server, or another command, drives this Hub.
+      let claim = try CommandSession.takeClaim(.hub(host: hubs[index].host, port: hubs[index].port), environment: environment)
+      defer { claim?.release() }
+
       let outcome = try await search.identify(hubs[index], user: credentials.user, password: credentials.password)
       report(outcome, for: hubs[index])
 
@@ -231,14 +237,18 @@ enum DiscoverCommand {
 
     }
 
-    if !hubs.isEmpty {
+    // A Hub the server, or another command, drives is left out, so it isn't polled.
+    let claims = HubIdentificationClaims.take(hubs, address: { ($0.host, $0.port) }, environment: environment, note: Output.note)
+    defer { claims.release() }
+
+    if !claims.hubs.isEmpty {
 
       Output.note("Identifying a Hub sends it the Hub's user name and password, unencrypted. Answer y only for a Hub you trust.")
 
     }
 
     let results = try await search.identify(
-      hubs,
+      claims.hubs,
       user: credentials.user,
       password: credentials.password,
       sendsCredentials: { (hub: HubCandidate) async throws -> Bool in
@@ -339,13 +349,6 @@ enum DiscoverCommand {
     case .insteonStage: .insteonStage
     case .bonjour: .bonjour
     }
-
-  }
-
-  /// Reads the Hub's user name and password from the environment, for identifying Hubs.
-  private static func credentials(envFilePath: String?, hubName: String?) throws -> HubCredentials {
-
-    try HubCredentials(environment: CommandSession.loadEnvironment(explicitPath: envFilePath, hubName: hubName))
 
   }
 

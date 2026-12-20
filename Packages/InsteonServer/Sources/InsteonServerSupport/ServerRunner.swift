@@ -301,9 +301,7 @@ public enum ServerRunner {
 
   /// Takes the modem's claim for the server, or warns that there's no place to keep one.
   static func takeClaim(_ target: ModemTarget, environment: [String: String], logger: Logger) throws -> ModemClaim? {
-    let claim = try ModemClaim.take(target, holder: .server, environment: environment)
-    if claim == nil { logger.warning("\(ModemClaim.noPlaceNote)") }
-    return claim
+    try ModemClaim.take(target, holder: .server, environment: environment, warn: { logger.warning("\($0)") })
   }
 
   /// The pairing document's network name and its local network route: the advertised address, or the one the server listens on.

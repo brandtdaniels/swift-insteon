@@ -68,7 +68,7 @@ struct ServerFailureTests {
 
   @Test func aHubAnInsteonCommandHoldsStopsTheRunBeforeAnythingIsSent() async throws {
     let directory = try scratch()
-    let command = try #require(try ModemClaim.take(.hub(host: "192.168.1.20", port: nil), holder: .command, environment: ["HOME": directory.path]))
+    let command = try #require(try ModemClaim.take(.hub(host: "192.168.1.20", port: nil), holder: .command, environment: ["HOME": directory.path], warn: { Issue.record("no warning: \($0)") }))
     defer { command.release() }
     let result = await failure(arguments: arguments(in: directory, port: try ephemeralPort()), environment: environment(in: directory)) { _, _, _, _, _ in
       Issue.record("no modem should open")
@@ -81,7 +81,7 @@ struct ServerFailureTests {
 
   @Test func aSerialPortAnInsteonCommandHoldsStopsTheRun() async throws {
     let directory = try scratch()
-    let command = try #require(try ModemClaim.take(.serial(path: "/dev/example-modem"), holder: .command, environment: ["HOME": directory.path]))
+    let command = try #require(try ModemClaim.take(.serial(path: "/dev/example-modem"), holder: .command, environment: ["HOME": directory.path], warn: { Issue.record("no warning: \($0)") }))
     defer { command.release() }
     let result = await failure(arguments: arguments(in: directory, port: try ephemeralPort(), extra: ["--serial", "/dev/example-modem"]), environment: environment(in: directory)) { _, _, _, _, _ in
       Issue.record("no modem should open")
@@ -101,11 +101,11 @@ struct ServerFailureTests {
     var openings = opened.stream.makeAsyncIterator()
     await openings.next()
     #expect(throws: ModemClaimError.held(by: .server)) {
-      try ModemClaim.take(.hub(host: "192.168.1.20", port: nil), holder: .command, environment: ["HOME": directory.path])
+      try ModemClaim.take(.hub(host: "192.168.1.20", port: nil), holder: .command, environment: ["HOME": directory.path], warn: { Issue.record("no warning: \($0)") })
     }
     run.cancel()
     _ = await run.result
-    let after = try #require(try ModemClaim.take(.hub(host: "192.168.1.20", port: nil), holder: .command, environment: ["HOME": directory.path]))
+    let after = try #require(try ModemClaim.take(.hub(host: "192.168.1.20", port: nil), holder: .command, environment: ["HOME": directory.path], warn: { Issue.record("no warning: \($0)") }))
     after.release()
   }
 
