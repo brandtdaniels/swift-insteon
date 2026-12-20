@@ -32,7 +32,7 @@ struct OutageRuleTests {
   @Test func aReconnectBeforeTheTimeIsNoNoticeAndStartsTheNextOutageFromZero() {
     var book = NotificationRuleBook(rules: [outage(after: 600)])
     book.noteModemUnavailable(at: start)
-    book.noteModemConnected()
+    book.noteModemConnected(at: start.addingTimeInterval(100))
     #expect(book.notificationsForOutage(at: start.addingTimeInterval(2_000)).isEmpty)
     book.noteModemUnavailable(at: start.addingTimeInterval(3_000))
     #expect(book.notificationsForOutage(at: start.addingTimeInterval(3_500)).isEmpty)
@@ -43,10 +43,10 @@ struct OutageRuleTests {
     var book = NotificationRuleBook(rules: [outage(after: 600, cooldown: 3_600)])
     book.noteModemUnavailable(at: start)
     #expect(book.notificationsForOutage(at: start.addingTimeInterval(700)).count == 1)
-    book.noteModemConnected()
+    book.noteModemConnected(at: start.addingTimeInterval(800))
     book.noteModemUnavailable(at: start.addingTimeInterval(1_000))
     #expect(book.notificationsForOutage(at: start.addingTimeInterval(1_700)).isEmpty)
-    book.noteModemConnected()
+    book.noteModemConnected(at: start.addingTimeInterval(1_800))
     book.noteModemUnavailable(at: start.addingTimeInterval(5_000))
     #expect(book.notificationsForOutage(at: start.addingTimeInterval(5_700)).count == 1)
   }
