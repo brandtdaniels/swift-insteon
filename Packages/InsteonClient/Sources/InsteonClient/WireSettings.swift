@@ -26,6 +26,7 @@ struct WireSettings: Decodable {
     let value: String?
     let raw: Int?
     let defaultValue: String?
+    let verification: String?
   }
 
   /// The listing, or a bad response for anything the service's contract doesn't allow. One entry that can't be read fails
@@ -38,7 +39,7 @@ struct WireSettings: Decodable {
         DeviceSettings.Entry(
           key: $0.key, label: $0.label, section: $0.section, summary: $0.summary, button: $0.button, kind: DeviceSettings.Kind($0.kind), choices: $0.choices, minimum: $0.minimum,
           maximum: $0.maximum, unit: $0.unit, isWritable: $0.isWritable, isAdvanced: $0.isAdvanced, isPerButton: $0.isPerButton, value: $0.value, raw: $0.raw,
-          defaultValue: $0.defaultValue)
+          defaultValue: $0.defaultValue, verification: $0.verification)
       })
   }
 }

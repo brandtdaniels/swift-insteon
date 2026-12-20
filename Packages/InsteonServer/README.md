@@ -82,6 +82,23 @@ On macOS, use the modem's actual `/dev/cu.*` path. Run one controlling service p
 don't run the CLI's `watch` or other controller processes against the same modem while the
 service is active.
 
+## The device catalog
+
+The server reads the Insteon device catalog when it starts. It uses the copy `insteon catalog update`
+saved in the per-user cache directory (`$XDG_CACHE_HOME/insteon/catalog.json`, or
+`~/.cache/insteon/catalog.json`) when that copy has the same format as the bundled one, is at least
+as new and keeps the bundled copy's guards. Otherwise it uses the bundled copy, and logs one warning
+if a cached copy was there and was passed over. The log says which copy is in use. The server never
+downloads a catalog itself, and a new copy takes effect when the server restarts.
+
+The cache directory comes from the server's environment, the same variables the command reads. A
+server run by launchd or systemd with a different `HOME` or `XDG_CACHE_HOME` reads another cache
+than the one `insteon catalog update` writes in your shell, and stays on the bundled copy.
+
+A cached catalog has not been run against hardware: no bench run has checked a device written by
+the server from a newer cached copy. A newer copy passes the same guard check as the bundled one,
+and until a run checks it, treat what the server writes from a cached copy as unverified.
+
 ## Browser controls
 
 With browser scripting enabled, Identify, Read status, On and Off update only their device
@@ -403,6 +420,18 @@ fields are refused:
   device, the event must be one it names. `{ "kind": "groupCommand", "command1": 19, "group": 5,
   "device": "1A.2B.3C" }` fires when the device sends that command to that group (1 through 255), for a
   product whose profile names no event for it. A heartbeat is not a group command here.
+  `{ "kind": "silence", "device": "1A.2B.3C" }` fires once when a device whose product sends a heartbeat
+  has not been heard from (any message counts) for three of its product's heartbeat intervals, about 71
+  hours for the usual sensor. A device the catalog has no profile for counts three intervals of 23.8 hours. It fires again only after the device is heard from and goes silent anew. The server checks
+  every five minutes while the modem is connected, and counts from when it started. Time the modem was
+  away is not counted against a device, so a Hub outage does not make every sensor look silent, and a Hub that
+  reconnects often still lets a dead sensor be reported; a restart forgets what was heard, so each device is
+  counted from the start again. A rule for a device whose catalog profile does not list a heartbeat is refused as `invalidNotificationRule`.
+  `{ "kind": "modemUnavailable", "forSeconds": 900 }` fires once when the modem (the Hub) has been unavailable
+  for that long, 300 through 86400 seconds, so a reconnect that takes less is no notice. It has no device, so its
+  notification carries no address. The server checks every five minutes, so it can come up to five minutes late,
+  and an outage that starts the run counts from the start, because the server cannot say when it began. It fires
+  again only in a later outage, and after the rule's cooldown.
 - `cooldownSeconds`: 0 (the default) through 604800. After a rule fires it stays quiet for this long.
 - `enabled`: `true` by default. A disabled rule never fires.
 - `includeDetail`: `false` by default (see Content-free by default).
@@ -1241,8 +1270,10 @@ swift test --package-path Packages/InsteonServer --skip-build
   API routing, browser form handling and a separate HTML renderer. Clients, scopes and
   pairing documents live here too: the route table gives each operation its scope. Both commands and event
   streams use the same injected service. Authentication can be replaced independently.
-- `InsteonServerSupport`: composition and configuration. Opens the hardware session, restores
-  state, creates the service and adapters, and hosts HTTP during the service runtime.
+- `InsteonServerSupport`: composition and configuration. Reads the environment file and picks
+  the modem with InsteonConfiguration, which the `insteon` command shares, opens the hardware
+  session, restores state, creates the service and adapters, and hosts HTTP during the service
+  runtime. It doesn't import the command's InsteonCLISupport.
 - `insteon-server`: executable entry point and safe error reporting.
 - `InsteonPluginKit`, `InsteonLoopbackTransport`, `insteon-reference-transport` and
   `insteon-reference-notifier`: the reference plugins. They speak the HTTP contract and depend on

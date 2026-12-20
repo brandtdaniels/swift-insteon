@@ -1,3 +1,5 @@
+import InsteonConfiguration
+
 /// Chooses the environment file a command reads, among the default file, the file `--env-file`
 /// names, and the Hub files in the `hubs` directory beside it.
 ///

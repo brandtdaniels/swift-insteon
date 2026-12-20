@@ -1,5 +1,6 @@
 import Foundation
 import InsteonCLISupport
+import InsteonConfiguration
 import InsteonCore
 
 /// The command's two copies of the Insteon device catalog: the one bundled next to the

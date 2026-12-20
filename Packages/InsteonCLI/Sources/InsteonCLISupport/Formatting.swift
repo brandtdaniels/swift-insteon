@@ -1,3 +1,5 @@
+import InsteonConfiguration
+
 /// Writes bytes and addresses as the docs do: `0x` and uppercase hexadecimal digits.
 public enum Hex {
 

@@ -21,6 +21,7 @@ Swift packages for working with [Insteon](https://www.insteon.com) devices, from
 | [InsteonService](Packages/InsteonService) | Serve one Insteon network: device queries and commands, monitoring, scenes, planning and applying device links and settings, schedules, notification rules, events and snapshots, behind one admission gate, with no HTTP in it |
 | [InsteonServer](Packages/InsteonServer) | An optional HTTP/JSON API and browser pages for one InsteonService, with paired clients, scopes, server-sent events and a generated OpenAPI description; its own package, so its HTTP dependencies stay out of the libraries |
 | [InsteonClient](Packages/InsteonClient) | One connection from an app to a service, over the local network or a remote route, with pairings, events that resume after a lost path, scenes, and device links planned then applied |
+| [InsteonConfiguration](Packages/InsteonConfiguration) | What the `insteon` command and the server read before they connect: the environment file, checked before it is read, and which modem or Hub to use |
 | [InsteonDemo](Packages/InsteonDemo) | A made-up Insteon network with invented devices and scenes, for an app to run on with no Hub |
 
 The package also has a command, [`insteon`](Packages/InsteonCLI), for driving a Hub or modem, and its devices, from a terminal: finding Hubs, reading ALL-Link databases, linking devices by their addresses or SET buttons, sending commands and watching events.
@@ -167,20 +168,24 @@ Each library lives in `Packages/<Name>`, with its sources, tests and DocC catalo
 
 [CONVENTIONS.md](CONVENTIONS.md) says how the docs name Insteon's products, commands and documents, and `repo-check terms` checks the forms it rules out.
 
-CI also runs these checks, each a subcommand of `repo-check`, the Swift package in `Tools/RepoChecks`, which has their tests. Run one with `swift run --package-path Tools/RepoChecks repo-check NAME`:
+CI also runs these checks, each a subcommand of `repo-check`, the Swift package in `Tools/RepoChecks`, which has their tests. `swift run --package-path Tools/RepoChecks repo-check all` runs every one of them but `allowlist-growth`, as CI does, and names the ones that failed; run one alone with `repo-check NAME`:
 
 - `repo-check time-limits`: every async test has a `.timeLimit`, on itself or its suite.
 - `repo-check concurrency`: the libraries add no unstructured task, `@unchecked Sendable`, `Task.sleep` or real clock outside a default argument; `Scripts/check-concurrency-allowlist.txt` lists the known ones, each with a reason, and only shrinks.
 - `repo-check cli-thin`: the `insteon` command leaves device behavior to the libraries.
 - `repo-check device-neutral`: the libraries, the service, server and client, the demo, the app, the command and the tools, with their tests, name no real product or operating flag; the words come from the bundled catalog, and `Scripts/check-device-neutral-allowlist.txt` lists the known ones and only shrinks.
 - `repo-check device-conditionals`: no code outside the catalog's reader and the protocol package branches on a device's category, subcategory, product key, model number or engine, holds one as a literal, or enumerates device kinds; `Scripts/check-device-conditionals-allowlist.txt` lists the known lines and only shrinks, and `// device-neutral: RULE: REASON` excuses a line that is a sentinel or a protocol fact, each listed in `Scripts/check-device-conditionals-exemptions.txt`, which only shrinks too. An engine is a protocol fact in InsteonCore, InsteonLinking, InsteonModem, InsteonHubClient and InsteonHubPro, so `engine-literal` reads only the other packages.
-- `repo-check workflows`: the workflows pin each action to a commit and each image to a digest, and give each job a time limit.
+- `repo-check workflows`: the workflows pin each action to a commit and each image to a digest, and give each job a time limit, apart from a job that calls a reusable workflow, which GitHub doesn't let set one; a local reusable workflow's jobs are checked like any other, and a remote one isn't read.
 - `repo-check credentials`: no string in the sources interpolates a name or string literal whose words say it's a credential, such as `hub.password`, `bearerToken` or `"INSTEON_PASSWORD"`, and every interpolation closes on its line so the check can read it; `Scripts/check-credentials-allowlist.txt` lists the known ones, each with a reason, and only shrinks.
 - `repo-check terms`: names, spelling and the domain language of CONVENTIONS.md, in code, docs and comments.
+- `repo-check server-layers`: the server's sources, tests and manifest don't use `InsteonCLISupport`.
+- `repo-check command-layers`: the `insteon` command imports and depends on no Insteon module but InsteonCore, InsteonConfiguration and InsteonCLISupport.
 - `repo-check app-thin`: the app's sources import only the libraries and the frameworks that host an interface.
 - `repo-check public-api`: the names of InsteonCore's public declarations, with their argument labels, match `Scripts/insteoncore-public-api.txt`, so adding, removing or renaming part of the API front ends build on shows in review. It reads names, not whole signatures or conformances, so a change to a type or a conformance doesn't show. After a deliberate change, run `repo-check public-api --update` and commit the list with it.
 
 - `repo-check allowlist-growth`: on a pull request, no allow-list gains an entry compared with its base; it replaces the shell steps that did this.
+
+CI lints the workflows with actionlint as well, which reads their syntax, expressions and the shell in their run steps.
 
 `swift test --package-path Tools/RepoChecks` runs the checks' tests.
 

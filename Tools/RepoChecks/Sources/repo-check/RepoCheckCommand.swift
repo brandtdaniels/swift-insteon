@@ -9,7 +9,7 @@ struct RepoCheckCommand: ParsableCommand {
     commandName: "repo-check",
     abstract: "Checks the repository against its rules.",
     discussion: "Each check exits with status 0 if it finds nothing and 1 if it finds a problem.",
-    subcommands: [WorkflowsCommand.self, TermsCommand.self, CLIThinCommand.self, AppThinCommand.self, ConcurrencyCommand.self, CredentialsCommand.self, DeviceNeutralCommand.self, DeviceConditionalsCommand.self, TimeLimitsCommand.self, PublicAPICommand.self, AllowListGrowthCommand.self, CatalogManifestCommand.self]
+    subcommands: [AllCommand.self, WorkflowsCommand.self, TermsCommand.self, CLIThinCommand.self, AppThinCommand.self, ServerLayerCommand.self, CommandLayerCommand.self, ConcurrencyCommand.self, CredentialsCommand.self, DeviceNeutralCommand.self, DeviceConditionalsCommand.self, TimeLimitsCommand.self, PublicAPICommand.self, AllowListGrowthCommand.self, CatalogManifestCommand.self]
   )
 }
 
@@ -37,6 +37,19 @@ extension RepoCheck {
     if status != .passed {
       throw ExitCode(status.rawValue)
     }
+  }
+}
+
+struct AllCommand: ParsableCommand {
+  static let configuration = CommandConfiguration(
+    commandName: "all",
+    abstract: "Runs every check that reads the working tree and fails if any fails."
+  )
+
+  @OptionGroup var options: RootOptions
+
+  func run() throws {
+    try AllChecks().runAsCommand(options)
   }
 }
 
@@ -92,6 +105,32 @@ struct CLIThinCommand: ParsableCommand {
     check.sources = sources.isEmpty ? nil : sources.map { URL(fileURLWithPath: $0, isDirectory: true) }
     check.allowlist = allowList.allowlist.map { URL(fileURLWithPath: $0) }
     try check.runAsCommand(options)
+  }
+}
+
+struct ServerLayerCommand: ParsableCommand {
+  static let configuration = CommandConfiguration(
+    commandName: "server-layers",
+    abstract: "Checks that the HTTP server doesn't import or depend on the command's libraries."
+  )
+
+  @OptionGroup var options: RootOptions
+
+  func run() throws {
+    try ServerLayerCheck().runAsCommand(options)
+  }
+}
+
+struct CommandLayerCommand: ParsableCommand {
+  static let configuration = CommandConfiguration(
+    commandName: "command-layers",
+    abstract: "Checks that the insteon command imports and depends on no Insteon module but the three it may."
+  )
+
+  @OptionGroup var options: RootOptions
+
+  func run() throws {
+    try CommandLayerCheck().runAsCommand(options)
   }
 }
 

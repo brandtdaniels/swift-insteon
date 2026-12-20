@@ -348,8 +348,9 @@ enum OpenAPIDocument {
         "isPerButton": ["type": "boolean"],
         "value": Schema.nullable(Schema.string(description: "The value as a settings page shows it, such as `on`, `0.5 s` or `50%`, or null when the device did not report it.")),
         "raw": Schema.nullable(Schema.integer(minimum: 0, maximum: 255, description: "The byte the value was read from.")),
-        "defaultValue": Schema.nullable(Schema.string(description: "The value as the device leaves the factory, when the catalog gives it."))
-      ], required: ["key", "label", "section", "summary", "button", "kind", "choices", "minimum", "maximum", "unit", "isWritable", "isAdvanced", "isPerButton", "value", "raw", "defaultValue"]),
+        "defaultValue": Schema.nullable(Schema.string(description: "The value as the device leaves the factory, when the catalog gives it.")),
+        "verification": Schema.string(enum: ["documented", "inferred", "conflicting", "observed"], description: "How sure the Insteon device catalog is of the setting: `documented`, `observed`, `inferred` or `conflicting`. A page can warn before a person trusts or writes a setting that is `inferred` or `conflicting`.")
+      ], required: ["key", "label", "section", "summary", "button", "kind", "choices", "minimum", "maximum", "unit", "isWritable", "isAdvanced", "isPerButton", "value", "raw", "defaultValue", "verification"]),
       "DeviceSettingRequest": Schema.object([
         "value": Schema.string(description: "The value as the listing shows it, such as `on`, `0.5 s`, `50%` or `0x1C`, of 1 through \(SettingInput.longestValue) characters without control characters or surrounding spaces."),
         "button": Schema.integer(minimum: 1, maximum: 255, description: "The button or group, for a value that is per button. Without it the write is for button 1. A button for a setting of the whole device is `settingValueRefused`.")
@@ -486,9 +487,11 @@ enum OpenAPIDocument {
       "NotificationTrigger": [
         "oneOf": [
           Schema.object(["kind": Schema.constant(NotificationTriggerKind.event.rawValue), "event": Schema.string(description: "An event the device's product reports, in lower camel case, such as `wet`."), "device": address], required: ["kind", "event", "device"]),
-          Schema.object(["kind": Schema.constant(NotificationTriggerKind.groupCommand.rawValue), "command1": Schema.integer(minimum: 0, maximum: 255), "group": Schema.integer(minimum: 1, maximum: 255), "device": address], required: ["kind", "command1", "group", "device"])
+          Schema.object(["kind": Schema.constant(NotificationTriggerKind.groupCommand.rawValue), "command1": Schema.integer(minimum: 0, maximum: 255), "group": Schema.integer(minimum: 1, maximum: 255), "device": address], required: ["kind", "command1", "group", "device"]),
+          Schema.object(["kind": Schema.constant(NotificationTriggerKind.silence.rawValue), "device": address], required: ["kind", "device"]),
+          Schema.object(["kind": Schema.constant(NotificationTriggerKind.modemUnavailable.rawValue), "forSeconds": Schema.integer(minimum: ServiceNotificationRule.shortestOutageSeconds, maximum: ServiceNotificationRule.longestOutageSeconds)], required: ["kind", "forSeconds"])
         ],
-        "description": "What makes a rule fire: a device reports an event its product's profile names, or sends a command to one of its groups. A heartbeat is not a group command here."
+        "description": "What makes a rule fire: a device reports an event its product's profile names, sends a command to one of its groups, or goes silent. A heartbeat is not a group command here. `silence` fires once when a device whose product sends a heartbeat has not been heard from for three heartbeat intervals, counted from when the server started and not while the modem is away, and again only after the device is heard from and goes silent anew. `modemUnavailable` fires once when the modem has been unavailable for `forSeconds` (300 through 86400, checked every five minutes), and its notification names no device."
       ],
       "NotificationRule": Schema.object([
         "id": Schema.string(description: "The rule's identifier: letters, digits, `-`, `_` and `.`, at most 64 characters."),

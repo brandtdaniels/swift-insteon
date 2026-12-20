@@ -92,3 +92,9 @@ public typealias HubProListedDevice = InsteonHubPro.HubProListedDevice
 
 /// The versions of a Hub Pro's two pieces of software, as it reports them.
 public typealias HubProVersions = InsteonHubPro.HubProSettings.Versions
+
+// MARK: - Errors
+
+/// An error the modem reports, such as `ModemError.deviceTimedOut` when a device doesn't
+/// answer, which InsteonCore's operations pass through.
+public typealias ModemError = InsteonModem.ModemError

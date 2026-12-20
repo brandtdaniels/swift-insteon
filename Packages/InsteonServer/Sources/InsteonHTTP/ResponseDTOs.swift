@@ -354,7 +354,7 @@ struct EventDTO: Encodable {
     case .modemReconnected:
       kind = EventKind.reconnected.rawValue; address = nil; group = nil; name = nil; productName = nil
     case let .notification(note):
-      kind = EventKind.notification.rawValue; address = note.device.description; group = nil; name = note.eventName; productName = nil
+      kind = EventKind.notification.rawValue; address = note.device?.description; group = nil; name = note.eventName; productName = nil
     case let .schedule(run):
       kind = EventKind.schedule.rawValue; address = run.device.description; group = nil; name = run.name; productName = nil
     case let .scene(run):

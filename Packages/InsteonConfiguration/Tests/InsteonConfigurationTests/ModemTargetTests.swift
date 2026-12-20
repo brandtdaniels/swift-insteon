@@ -1,5 +1,5 @@
 import Testing
-import InsteonCLISupport
+import InsteonConfiguration
 
 struct ModemTargetTests {
 

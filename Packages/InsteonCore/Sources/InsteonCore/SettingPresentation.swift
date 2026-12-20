@@ -16,18 +16,22 @@ enum SettingPresentation {
 
     let control: DeviceSettingControl
     var isPerButton: Bool = false
+    let status: Verification
 
     switch item.source {
-    case .flag:
+    case let .flag(flag):
       control = .toggle
-    case .reading:
+      status = flag.verification
+    case let .reading(reading):
       control = .reading
+      status = reading.verification
     case let .value(value):
       control = Self.control(for: value, in: commands)
       isPerButton = commands.extendedSettings?.isValuePerButton(value.name) ?? false
+      status = value.verification
     }
 
-    return DeviceSetting(
+    var setting = DeviceSetting(
       key: item.name.rawValue,
       label: item.label,
       section: item.section?.rawValue,
@@ -37,6 +41,9 @@ enum SettingPresentation {
       isPerButton: isPerButton,
       control: control
     )
+
+    setting.verification = status.status.rawValue
+    return setting
 
   }
 

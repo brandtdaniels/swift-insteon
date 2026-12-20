@@ -1,5 +1,6 @@
 import Testing
 import InsteonCLISupport
+import InsteonConfiguration
 
 /// What `insteon hubs` lists: the default file and each Hub file, with the address and the
 /// reason a file can't be used.

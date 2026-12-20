@@ -3,6 +3,16 @@
 Read [CONVENTIONS.md](CONVENTIONS.md) first. It sets the names, spelling and style that
 `repo-check terms` and the other `repo-check` checks, in `Tools/RepoChecks`, hold the repository to.
 
+## Objectives
+
+Every change serves one of these, and its pull request's Why section says which and what goes
+wrong without it. CI fails a description that names none.
+
+1. The most robust Insteon device catalog.
+2. Very thin interfaces: the app and the `insteon` command call libraries and present results.
+3. A core that knows the protocol and no device.
+4. Remote monitoring and notifications.
+
 ## What the packages know
 
 - **The catalog describes the protocol; the code reads it.** What a device is and does comes from
@@ -11,9 +21,11 @@ Read [CONVENTIONS.md](CONVENTIONS.md) first. It sets the names, spelling and sty
   in-memory modem and their tests name no real product or operating flag. A test builds its own
   catalog with invented names. If a behavior can't be expressed from the catalog, the catalog's
   schema grows a field in protocol terms; the code doesn't learn the device.
-- **The command stays thin.** `insteon` depends only on InsteonCore and InsteonCLISupport.
+- **The command stays thin.** `insteon` depends only on InsteonCore, InsteonConfiguration and
+  InsteonCLISupport. The server shares InsteonConfiguration and never imports InsteonCLISupport.
 - **Facts come from hardware observations or public documents cited by exact title.** A value
-  nobody has checked is marked unverified.
+  nobody has checked is marked unverified. A third-party page, such as a forum post, a hobbyist
+  site or another project's code, is a lead to confirm in one of those, never a source.
 
 ## Layers and what each may know
 
@@ -68,7 +80,8 @@ then apply:
 - **The hardware gate:** a change that writes to a device, changes what is written, or changes
   catalog data the code acts on needs a bench run (a bench Hub 2 and devices) on the pull
   request's head before it is ready. A Hub Pro is read only. A value no run has checked is
-  marked unverified in the code, the docs and the API.
+  marked unverified in the code, the docs and the API. The `bench-run` skill (`.claude/skills`)
+  is how to run one.
 
 ## Review
 
@@ -77,7 +90,8 @@ then apply:
 - Verify a review claim against the current head before acting on it. A finding can be about a
   line already changed, or wrong.
 - Never force-push; add a commit. Commit messages and pull request text carry no attribution
-  lines.
+  lines: no "Generated with Claude Code" line, no "Requested by" line and no claude.ai session or
+  project link, which the Why job fails.
 - The `swift-insteon-change` skill (`.claude/skills`) is the checklist for a change.
 
 ## How a change goes
@@ -88,21 +102,28 @@ then apply:
 3. Make them pass, then refactor with the tests green.
 4. One logical change per commit. The author is the person who owns the work; commit messages
    carry no attribution lines.
-5. Open a draft pull request. CI runs four jobs: Terms, macOS, Linux and iOS. All must pass on the
-   head commit.
+5. Open a draft pull request from `.github/pull_request_template.md`, keeping its five sections in order:
+   Why, What changes, Checks, Hardware test, Open decisions. Put detail under `###` headings. The
+   Why job fails a description that drops, renames, reorders or adds a section, whose Why names no
+   objective, or whose Hardware test doesn't open with "Needed: yes" or "Needed: no" and why not.
+   CI runs Terms, macOS, Linux, iOS and Why. All must pass on the head commit.
 6. A change that can alter what a device does needs a hardware test on the pull request's head
-   before it is marked ready (see the pull request template).
+   before it is marked ready. Its Hardware test section says "Needed: yes", and the Why job fails a
+   ready pull request until "Head commit tested" names its head commit.
 
 ## Before pushing
 
 - `swift build -Xswiftc -warnings-as-errors` and `swift test` in the packages you touched.
-- In `Tools/RepoChecks`: `swift build -Xswiftc -warnings-as-errors` and `swift test`, then each check as `swift run --package-path Tools/RepoChecks repo-check NAME`: `terms`, `workflows`, `time-limits`, `cli-thin`, `app-thin`, `concurrency`, `credentials`, `device-neutral`, `device-conditionals` and `public-api`.
+- In `Tools/RepoChecks`: `swift build -Xswiftc -warnings-as-errors` and `swift test`, then `swift run --package-path Tools/RepoChecks repo-check all`, which runs every check CI runs from the working tree and names the ones that failed.
 - In `Apps/InsteonApp`: `swift test`, and `xcodebuild build -scheme InsteonApp` for `-destination 'platform=macOS'` and `'generic/platform=iOS Simulator'`. The app is thin like the command: `repo-check cli-thin` and `repo-check app-thin` read its sources.
 - `repo-check public-api --update` when InsteonCore's public API changes.
+- `Scripts/build-docs.sh` with no warning when a DocC comment or article changes.
 - An allow-list file only shrinks; CI fails a pull request that adds a line.
 - No em dash or en dash anywhere, in code, comments, docs, commit messages or pull request text.
 - Check `git log -1 --format=%ae` against the identity the repository is configured with before
   every push.
+- Where a check can't run, such as a session with no Swift toolchain, say which checks didn't run
+  and let CI run them. Never report a check as passing that didn't run.
 
 ## Catalog updates
 

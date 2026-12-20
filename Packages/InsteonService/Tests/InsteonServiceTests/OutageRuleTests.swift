@@ -1,0 +1,111 @@
+import Foundation
+import InsteonCore
+import InsteonDeviceCatalog
+import InsteonHubClient
+import InsteonProtocol
+import InsteonTestSupport
+import Testing
+@testable import InsteonService
+
+/// A modem-unavailable rule fires once when the modem has been away for as long as the rule says, so a reconnect
+/// that takes seconds is no notice and an outage that lasts is. Nothing waits on time: the wall clock and the
+/// service's clocks are moved by hand.
+@Suite(.timeLimit(.minutes(1)))
+struct OutageRuleTests {
+  let start = Date(timeIntervalSince1970: 1_800_000_000)
+
+  private func outage(_ id: String = "hub-down", after seconds: Int = 600, cooldown: Int = 0) -> ServiceNotificationRule {
+    ServiceNotificationRule(id: id, name: "Hub down", trigger: .modemUnavailable(forSeconds: seconds), cooldownSeconds: cooldown)
+  }
+
+  // MARK: The book
+
+  @Test func anOutageFiresOnceAfterTheTimeTheRuleNames() {
+    var book = NotificationRuleBook(rules: [outage(after: 600)])
+    book.noteModemUnavailable(at: start)
+    #expect(book.notificationsForOutage(at: start.addingTimeInterval(599)).isEmpty)
+    let fired = book.notificationsForOutage(at: start.addingTimeInterval(601))
+    #expect(fired == [ServiceNotification(ruleID: "hub-down", ruleName: "Hub down", device: nil, firedAt: start.addingTimeInterval(601), eventName: nil)])
+    #expect(book.notificationsForOutage(at: start.addingTimeInterval(5_000)).isEmpty)
+  }
+
+  @Test func aReconnectBeforeTheTimeIsNoNoticeAndStartsTheNextOutageFromZero() {
+    var book = NotificationRuleBook(rules: [outage(after: 600)])
+    book.noteModemUnavailable(at: start)
+    book.noteModemConnected(at: start.addingTimeInterval(100))
+    #expect(book.notificationsForOutage(at: start.addingTimeInterval(2_000)).isEmpty)
+    book.noteModemUnavailable(at: start.addingTimeInterval(3_000))
+    #expect(book.notificationsForOutage(at: start.addingTimeInterval(3_500)).isEmpty)
+    #expect(book.notificationsForOutage(at: start.addingTimeInterval(3_700)).count == 1)
+  }
+
+  @Test func aSecondOutageFiresAgainAfterTheCooldown() {
+    var book = NotificationRuleBook(rules: [outage(after: 600, cooldown: 3_600)])
+    book.noteModemUnavailable(at: start)
+    #expect(book.notificationsForOutage(at: start.addingTimeInterval(700)).count == 1)
+    book.noteModemConnected(at: start.addingTimeInterval(800))
+    book.noteModemUnavailable(at: start.addingTimeInterval(1_000))
+    #expect(book.notificationsForOutage(at: start.addingTimeInterval(1_700)).isEmpty)
+    book.noteModemConnected(at: start.addingTimeInterval(1_800))
+    book.noteModemUnavailable(at: start.addingTimeInterval(5_000))
+    #expect(book.notificationsForOutage(at: start.addingTimeInterval(5_700)).count == 1)
+  }
+
+  @Test func aRuleChangedOrReplacedDuringAnOutageIsJudgedAgainstItsNewTime() {
+    var book = NotificationRuleBook(rules: [outage(after: 600)])
+    book.noteModemUnavailable(at: start)
+    #expect(book.notificationsForOutage(at: start.addingTimeInterval(700)).count == 1)
+    book.put(outage(after: 3_600))
+    #expect(book.notificationsForOutage(at: start.addingTimeInterval(1_000)).isEmpty)
+    #expect(book.notificationsForOutage(at: start.addingTimeInterval(3_700)).count == 1)
+    book.remove("hub-down")
+    book.put(outage(after: 600))
+    #expect(book.notificationsForOutage(at: start.addingTimeInterval(3_800)).count == 1)
+  }
+
+  @Test func aDisabledRuleAndAConnectedModemFireNothing() {
+    var disabled = outage()
+    disabled.isEnabled = false
+    var book = NotificationRuleBook(rules: [disabled, outage("other")])
+    #expect(book.notificationsForOutage(at: start.addingTimeInterval(9_000)).isEmpty)
+    book.noteModemUnavailable(at: start)
+    #expect(book.notificationsForOutage(at: start.addingTimeInterval(9_000)).map(\.ruleID) == ["other"])
+  }
+
+  // MARK: The service
+
+  @Test func aModemThatStaysAwayPublishesOneNotificationWithNoDevice() async throws {
+    let silenceClock = TestClock()
+    let now = ManualNow(start)
+    let away = HubStoppedAnswering(underlyingError: URLError(.timedOut))
+    let opener = ScriptedOpener([.fail(away)])
+    let network = DeviceNetwork.offline(catalog: nil, snapshot: NetworkSnapshot(registry: DeviceRegistrySnapshot(identities: [:])), hub: nil)
+    let service = InsteonService(network: network, opener: opener, clock: TestClock(), now: { now.now }, jitter: { 0 }, silenceClock: silenceClock)
+    let (hostStopped, stop) = AsyncStream<Void>.makeStream()
+    let finished = Task { _ = try await service.run { for await _ in hostStopped {} } }
+    var attempts = opener.started.makeAsyncIterator()
+    #expect(await attempts.next() == 1)
+    var iterator = await service.sequencedEvents(after: nil).makeAsyncIterator()
+    try await service.putNotificationRule(outage(after: 600))
+    await silenceClock.waitForSleeper(until: .seconds(300))
+    now.advance(by: 700)
+    silenceClock.advance(by: .seconds(300))
+    var fired: ServiceNotification?
+    while fired == nil, let item = try await iterator.next() {
+      if case let .event(.notification(notification), _) = item { fired = notification }
+    }
+    #expect(fired?.ruleID == "hub-down")
+    #expect(fired?.device == nil)
+    stop.finish()
+    _ = try? await finished.value
+  }
+
+  @Test(arguments: [0, 299, 86_401])
+  func aTimeOutsideTheAllowedRangeIsRefused(_ seconds: Int) async throws {
+    let network = DeviceNetwork.offline(catalog: nil, snapshot: NetworkSnapshot(registry: DeviceRegistrySnapshot(identities: [:])), hub: nil)
+    let service = InsteonService(network: network, opener: ScriptedOpener([]), now: { start })
+    await #expect(throws: NotificationRuleError.invalidRule) {
+      try await service.putNotificationRule(outage(after: seconds))
+    }
+  }
+}

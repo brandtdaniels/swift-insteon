@@ -1,7 +1,7 @@
 import Foundation
 import Hummingbird
 import HummingbirdCore
-import InsteonCLISupport
+import InsteonConfiguration
 import InsteonCore
 import InsteonHTTP
 import InsteonHubClient
@@ -226,7 +226,12 @@ public enum ServerRunner {
     let authentication: HTTPAuthentication
     do { authentication = try HTTPAuthentication(password: password) }
     catch { throw ServerRunError.invalidPassword }
-    let catalog = try ProductCatalog.load(contentsOf: ProductCatalog.bundledCatalogURL())
+    // The catalog `insteon catalog update` saved when it is newer and safe, else the bundled copy. The server downloads nothing.
+    let catalogChoice = try CatalogCache.loadForServing(environment: environment, warn: { logger.warning("\($0)") })
+    let catalog = catalogChoice.catalog
+    let catalogCopies = CachedCatalogFiles(environment: environment)
+    let catalogVersion = catalogChoice.source == .cached ? catalogCopies.cachedVersion() : catalogCopies.bundledVersion()
+    logger.info("Using the \(catalogChoice.source == .cached ? "cached" : "bundled") Insteon device catalog, version \(catalogVersion.map { "\($0)" } ?? "unknown")")
     let store = JSONFileDeviceRegistryStore(fileURL: URL(fileURLWithPath: options.statePath))
     let clientFile = FileClientPersistence.url(besideState: options.statePath)
     let clients = ClientStore(persistence: FileClientPersistence(url: clientFile))

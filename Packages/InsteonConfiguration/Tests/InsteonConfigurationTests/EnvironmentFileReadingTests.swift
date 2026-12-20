@@ -6,7 +6,7 @@ import Darwin
 import Glibc
 #endif
 import Testing
-import InsteonCLISupport
+import InsteonConfiguration
 
 /// Reading the environment file from a temporary directory, with the permissions each test
 /// gives it. The files hold made-up values, never a real Hub's.

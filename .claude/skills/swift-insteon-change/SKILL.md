@@ -10,17 +10,19 @@ Read CLAUDE.md and CONVENTIONS.md first. CLAUDE.md has the layers, the flow rule
 
 ## The loop
 
-1. Write the behavior as Given/When/Then. Name the layers it crosses.
+1. Name the objective the change serves and what goes wrong without it; it opens the pull
+   request's Why section. Write the behavior as Given/When/Then. Name the layers it crosses.
 2. Write failing tests from the outside in: the API route or client call, then the service,
    then core. No test waits on time; inject the clock. Invented devices and catalogs only.
 3. Make them pass, then refactor green.
 4. Update the docs, the OpenAPI description and the routes table in the same commit.
 5. One logical change per commit. No attribution lines, no dashes of any kind.
 6. Run the checks in CLAUDE.md "Before pushing", with real exit codes.
-7. Open a draft pull request, fill in the template, wait for Terms, macOS, Linux and iOS.
+7. Open a draft pull request from the template, its five sections in order and no others, and
+   wait for Terms, macOS, Linux, iOS and Why.
 8. Run `/code-review` (high for anything that writes). Check each claim against the current
    head, fix with a new commit, never a force push.
-9. Ready only after the hardware gate below.
+9. Ready only after the hardware gate below (the `bench-run` skill).
 
 ## Checklists
 
@@ -81,13 +83,24 @@ Read CLAUDE.md and CONVENTIONS.md first. CLAUDE.md has the layers, the flow rule
   wasn't. Don't overstate.
 - `repo-check terms` passes; no em dash or en dash.
 
+### (g) Monitoring and notifications
+- A trigger comes from what the catalog names: a profile's event, a group command, or a
+  heartbeat group going quiet. No rule, notifier or test names a real product.
+- A notice names the device by its name in the network and the rule that fired, never an
+  address.
+- A notifier is a plugin, a client of the event stream over the HTTP contract; the service holds
+  no delivery channel.
+- Silence and a modem going away are cases of their own, with tests: a device that stops
+  answering and a modem that does both reach the person.
+- Cooldowns and silence windows use an injected clock; no test waits on time.
+
 ## The hardware gate
 
 A change that writes to a device, changes what is written, or changes catalog data the code
 acts on needs a run on a bench (a Hub 2 and devices) at the pull request's head before it is
-ready. Fill in the template's Hardware test section: head commit, devices and firmware, plan
-and result, and the state the devices were left in. A Hub Pro is read only. Otherwise write
-"Not device-affecting" and say why.
+ready. Write "Needed: yes" in the template's Hardware test section and fill in head commit,
+devices and firmware, plan and result, and the state the devices were left in. A Hub Pro is read
+only. Otherwise write "Needed: no" and why not, on the same line.
 
 ## Pull request hygiene
 

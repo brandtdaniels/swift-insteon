@@ -1,7 +1,7 @@
 {
-  "built": "2026-11-20T02:39:00Z",
+  "built": "2026-12-19T22:11:05Z",
   "catalog": "catalog.json",
   "devices": 151,
-  "sha256": "dab7412cb61578dae0d865ca26805c024f6dbfcb930d06fa9cf9e084952c3f6c",
-  "version": "0.10.39"
+  "sha256": "55641f6ad3d8552706fe0b1bde5304e21e306234bba71e1b313f1d3310ece6d2",
+  "version": "0.10.53"
 }

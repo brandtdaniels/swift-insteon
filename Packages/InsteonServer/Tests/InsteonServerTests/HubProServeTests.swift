@@ -2,7 +2,7 @@ import Foundation
 #if canImport(FoundationNetworking)
 import FoundationNetworking
 #endif
-import InsteonCLISupport
+import InsteonConfiguration
 import InsteonCore
 import InsteonNetworking
 import InsteonProtocol
