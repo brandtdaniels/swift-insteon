@@ -135,6 +135,34 @@ struct DeviceSettingsTextTests {
 
   }
 
+  @Test func saysWhenTheCatalogIsUnsureOfASetting() throws {
+
+    let commands = CommandSet(
+      id: "unsure",
+      name: "Unsure",
+      summary: "A made-up device.",
+      operatingFlags: [
+        OperatingFlag(name: "glow", summary: "Glows.", query: 0x00, bit: 0x01, on: 0x04, off: 0x05, verification: Verification(status: .inferred), label: "Glow", section: .load),
+        OperatingFlag(name: "buzz", summary: "Buzzes.", query: 0x00, bit: 0x02, on: 0x06, off: 0x07, verification: Verification(status: .conflicting), label: "Buzz", section: .load),
+        OperatingFlag(name: "hum", summary: "Hums.", query: 0x00, bit: 0x04, on: 0x08, off: 0x09, label: "Hum", section: .load)
+      ]
+    )
+    let reading = DeviceSettingsReading(
+      productName: "Unsure 1",
+      commandSet: commands,
+      items: commands.settingItems,
+      operatingFlags: [0x00: 0x00],
+      values: [:],
+      buttons: [0x01]
+    )
+    let lines: [SettingLine] = SettingsText.lines(for: reading)
+
+    #expect(lines.map(\.notes) == ["writable, inferred", "writable, conflicting", "writable"])
+    #expect(lines.map(\.isUnverified) == [true, true, false])
+    #expect(lines.map(\.verification) == ["inferred", "conflicting", "documented"])
+
+  }
+
   @Test func listsAPerButtonValueForEachButton() {
 
     let reading = ExampleSettings.reading(
