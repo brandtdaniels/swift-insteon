@@ -27,6 +27,7 @@ struct DeviceSettingsDTO: Encodable {
     let value: String?
     let raw: Int?
     let defaultValue: String?
+    let verification: String
 
     init(_ entry: DeviceSettingsReading.Entry) {
       let setting = entry.setting
@@ -41,6 +42,7 @@ struct DeviceSettingsDTO: Encodable {
       value = entry.text
       raw = entry.raw.map(Int.init)
       defaultValue = entry.defaultText
+      verification = setting.verification
       switch setting.control {
       case .toggle:
         kind = SettingKindName.toggle.rawValue; choices = DeviceSettingsListing.toggleChoices; minimum = nil; maximum = nil; unit = nil
@@ -75,8 +77,9 @@ struct DeviceSettingsDTO: Encodable {
       try container.encode(value, forKey: .value)
       try container.encode(raw, forKey: .raw)
       try container.encode(defaultValue, forKey: .defaultValue)
+      try container.encode(verification, forKey: .verification)
     }
-    private enum CodingKeys: String, CodingKey { case key, label, section, summary, button, kind, choices, minimum, maximum, unit, isWritable, isAdvanced, isPerButton, value, raw, defaultValue }
+    private enum CodingKeys: String, CodingKey { case key, label, section, summary, button, kind, choices, minimum, maximum, unit, isWritable, isAdvanced, isPerButton, value, raw, defaultValue, verification }
   }
 
   init(_ listing: DeviceSettingsListing) {

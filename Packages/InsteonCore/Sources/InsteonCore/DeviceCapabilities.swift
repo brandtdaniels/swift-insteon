@@ -324,6 +324,11 @@ public struct DeviceSetting: Hashable, Sendable {
   /// The control a settings page shows for the setting.
   public var control: DeviceSettingControl
 
+  /// How sure the catalog is of the setting: `"documented"`, `"inferred"`, `"conflicting"` or `"observed"`, as the
+  /// catalog writes it. A page can warn before a person trusts or writes a value that is neither documented nor
+  /// observed. A setting made without one is documented.
+  public var verification: String = "documented"
+
   /// Creates a setting.
   ///
   /// - Parameters:

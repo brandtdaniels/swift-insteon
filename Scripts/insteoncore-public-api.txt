@@ -1226,6 +1226,7 @@ var DeviceSetting.key
 var DeviceSetting.label
 var DeviceSetting.section
 var DeviceSetting.summary
+var DeviceSetting.verification
 var DeviceSettingChange.OtherChange.after
 var DeviceSettingChange.OtherChange.before
 var DeviceSettingChange.OtherChange.button
