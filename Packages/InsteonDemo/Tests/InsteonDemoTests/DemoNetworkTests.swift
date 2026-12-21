@@ -1,4 +1,5 @@
 import InsteonCore
+import InsteonDeviceCatalog
 import InsteonProtocol
 import InsteonService
 import Testing
@@ -167,5 +168,21 @@ struct DemoNetworkMembershipTests {
     #expect(scenes.isWhole)
     #expect(Set(scenes.scenes.first { $0.number == 20 }?.members.map(\.address) ?? []) == [DemoNetwork.ceiling, DemoNetwork.lamp])
     #expect(scenes.scenes.first { $0.number == 21 }?.members.map(\.address).contains(DemoNetwork.lamp) == true)
+  }
+}
+
+/// The demo's identities are invented, so a check can treat them as fixture data.
+@Suite(.timeLimit(.minutes(1)))
+struct DemoIdentityTests {
+  @Test func noIdentityTheDemoReportsIsOneTheCatalogKnows() async throws {
+    let catalog = try DeviceCatalog.bundled()
+    let modem = try await DemoModem().modemInfo()
+    let reported = DemoNetwork.devices.map(\.identity)
+      + [ReportedIdentity(category: modem.category, subcategory: modem.subcategory, firmwareVersion: modem.firmwareVersion)]
+
+    for identity in reported {
+      #expect(catalog.profile(category: identity.category, subcategory: identity.subcategory, firmwareVersion: identity.firmwareVersion)?.model == nil)
+    }
+    #expect(modem.isModem)
   }
 }
