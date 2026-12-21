@@ -1,4 +1,5 @@
 import InsteonCore
+import InsteonDeviceCatalog
 import InsteonProtocol
 import InsteonService
 import Testing
@@ -167,5 +168,40 @@ struct DemoNetworkMembershipTests {
     #expect(scenes.isWhole)
     #expect(Set(scenes.scenes.first { $0.number == 20 }?.members.map(\.address) ?? []) == [DemoNetwork.ceiling, DemoNetwork.lamp])
     #expect(scenes.scenes.first { $0.number == 21 }?.members.map(\.address).contains(DemoNetwork.lamp) == true)
+  }
+}
+
+/// The demo's identities are invented, so a check can treat them as fixture data.
+@Suite(.timeLimit(.minutes(1)))
+struct DemoIdentityTests {
+  @Test func noIdentityTheDemoReportsIsOneTheCatalogKnows() async throws {
+    let catalog = try DeviceCatalog.bundled()
+    let modem = try await DemoModem().modemInfo()
+    let reported = DemoNetwork.devices.map(\.identity)
+      + [ReportedIdentity(category: modem.category, subcategory: modem.subcategory, firmwareVersion: modem.firmwareVersion)]
+
+    for identity in reported {
+      #expect(catalog.profile(category: identity.category, subcategory: identity.subcategory, firmwareVersion: identity.firmwareVersion)?.model == nil)
+    }
+    #expect(modem.isModem)
+  }
+
+  @Test func noIdentityOrProductKeyTheDemoCatalogDeclaresIsOneTheCatalogKnows() throws {
+    let real = try DeviceCatalog.bundled().profiles
+    let demo = DemoCatalog.catalog.profiles
+
+    #expect(Set(demo.flatMap(Self.identities)).isDisjoint(with: real.flatMap(Self.identities)))
+    #expect(Set(demo.flatMap(Self.productKeys)).isDisjoint(with: real.flatMap(Self.productKeys)))
+  }
+
+  /// Every category and subcategory a profile names: its identities, engines and command sets.
+  private static func identities(of profile: DeviceProfile) -> [String] {
+    profile.identities.map { "\($0.category) \($0.subcategory)" }
+      + profile.engines.map { "\($0.category) \($0.subcategory)" }
+      + profile.commandSets.map { "\($0.category) \($0.subcategory)" }
+  }
+
+  private static func productKeys(of profile: DeviceProfile) -> [ProductKey] {
+    profile.identities.compactMap { $0.productKey?.productKey }
   }
 }
