@@ -484,6 +484,57 @@ A notifier is an ordinary client of the stream (Writing a plugin has a reference
    the run's new position and decide whether to tell the person. Delivery that fails is the notifier's to
    retry; the service is not waiting for it.
 
+### Getting notifications on your phone
+
+`insteon-notifier` follows the stream like the reference notifier and delivers each notification to every
+channel you configure. Both channels are free and neither needs an account with this project:
+
+- **ntfy** publishes to a topic that the ntfy app on your phone subscribes to. The public server
+  `https://ntfy.sh` needs no account; there the topic's name is the only thing that keeps others from
+  reading it, so make it long and random (`openssl rand -hex 16`). A server you host yourself, or a
+  reserved topic, can take an access token.
+- **Email** goes through a mail server you have an account on, such as your provider's SMTP submission
+  server with an app password. It is sent with `curl`, which macOS and most Linux systems include. TLS is
+  required: `smtps://host:465`, or `smtp://host:587` with STARTTLS.
+
+Configure both if you can. A push can be delayed or dropped by the phone's operating system, and an email
+by a spam filter; two paths that fail differently make a missed alert less likely. Each channel keeps its
+own place in the stream (`ntfy.json`, `email.json` in `--state-directory`), so a channel that is down
+catches up when it is back, and the other doesn't wait for it.
+
+```dotenv
+INSTEON_PLUGIN_TOKEN=a-read-clients-token
+INSTEON_NTFY_TOPIC=a-long-random-topic-name
+# INSTEON_NTFY_SERVER=https://ntfy.sh
+# INSTEON_NTFY_TOKEN=an-access-token
+# INSTEON_NTFY_PRIORITY=4
+INSTEON_MAIL_SERVER=smtps://smtp.example.org:465
+INSTEON_MAIL_USERNAME=you@example.org
+INSTEON_MAIL_PASSWORD=an-app-password
+INSTEON_MAIL_FROM=you@example.org
+INSTEON_MAIL_TO=you@example.org
+# INSTEON_CURL=/usr/bin/curl
+```
+
+Keep these in a protected environment file that only your service manager reads (for example systemd's
+`EnvironmentFile=`, mode 600), never in the repository or on a command line. Then:
+
+```sh
+swift run --package-path Packages/InsteonServer insteon-notifier --state-directory ~/.local/state/insteon-notifier
+```
+
+A channel is on when its first variable (`INSTEON_NTFY_TOPIC`, `INSTEON_MAIL_SERVER`) is set, and the
+notifier refuses to start with none, or with a value a channel can't use, naming the variable and never
+its value. A message carries the rule's name as its title and the time it fired; `--include-detail` adds
+the device and the event. The mail password goes to `curl` on its standard input, never on its command
+line; the message goes in a temporary file readable only by you, removed after the send. A failed
+delivery is retried with backoff, as the reference notifier does.
+
+The tests check each request and message against fakes, and the mail settings were checked by hand with
+`curl` against a local mail server that required STARTTLS and a password. No test has published to a
+real ntfy server or sent through a real mail provider, so treat delivery as unverified until your phone
+shows a test notification: add a rule, make it fire, and check both channels.
+
 ### Versioning
 
 Everything here is additive inside `/api/v1`: three routes, four error codes and one event kind, with
@@ -584,10 +635,11 @@ routes and the same credentials a plugin in another language would.
 
 | Target | What it is |
 | --- | --- |
-| `InsteonPluginKit` | The HTTP client, route registration, event stream reader, `Notifier` and `Deliverer` the reference plugins share. Foundation only. |
+| `InsteonPluginKit` | The HTTP client, route registration, event stream reader, `Notifier`, `Deliverer` and the ntfy and email deliverers the plugins share. Foundation only. |
 | `InsteonLoopbackTransport` | The forwarder and the transport built on it. Depends on SwiftNIO and `InsteonPluginKit`. |
 | `insteon-reference-transport` | Forwards a loopback port to the service and registers it as the `loopback` route. |
 | `insteon-reference-notifier` | Follows the event stream and appends one line per notification to a file or standard output. |
+| `insteon-notifier` | Follows the event stream and delivers each notification to every configured channel: an ntfy push, an email, or both (see Getting notifications on your phone). |
 
 None of them depends on the service's own targets, and the service and the `insteon` command don't depend
 on them. The libraries are products, so a Swift plugin can depend on them.
