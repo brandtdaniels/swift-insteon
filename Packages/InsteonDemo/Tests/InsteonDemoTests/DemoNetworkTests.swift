@@ -185,4 +185,23 @@ struct DemoIdentityTests {
     }
     #expect(modem.isModem)
   }
+
+  @Test func noIdentityOrProductKeyTheDemoCatalogDeclaresIsOneTheCatalogKnows() throws {
+    let real = try DeviceCatalog.bundled().profiles
+    let demo = DemoCatalog.catalog.profiles
+
+    #expect(Set(demo.flatMap(Self.identities)).isDisjoint(with: real.flatMap(Self.identities)))
+    #expect(Set(demo.flatMap(Self.productKeys)).isDisjoint(with: real.flatMap(Self.productKeys)))
+  }
+
+  /// Every category and subcategory a profile names: its identities, engines and command sets.
+  private static func identities(of profile: DeviceProfile) -> [String] {
+    profile.identities.map { "\($0.category) \($0.subcategory)" }
+      + profile.engines.map { "\($0.category) \($0.subcategory)" }
+      + profile.commandSets.map { "\($0.category) \($0.subcategory)" }
+  }
+
+  private static func productKeys(of profile: DeviceProfile) -> [ProductKey] {
+    profile.identities.compactMap { $0.productKey?.productKey }
+  }
 }
