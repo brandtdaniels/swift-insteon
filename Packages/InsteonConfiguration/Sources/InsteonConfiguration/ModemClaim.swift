@@ -1,4 +1,5 @@
 import Foundation
+import InsteonCore
 
 #if canImport(Darwin)
 import Darwin
@@ -95,7 +96,7 @@ public final class ModemClaim: Sendable {
 
     }
 
-    do {
+    do throws(ModemClaimError) {
 
       return try take(target, holder: holder, directory: URL(fileURLWithPath: directory, isDirectory: true))
 
@@ -173,8 +174,9 @@ public final class ModemClaim: Sendable {
   /// The name of a modem's claim file: a hash of the modem's host and port, or of its serial
   /// port, so it names no address.
   ///
-  /// A Hub's port is the one ``ModemTarget/hubLocation(host:port:)`` resolves, so a host with and
-  /// without its default port share a claim. A serial port's path has its symbolic links
+  /// A Hub without a port takes the Hub's default port, so a host with and without it share a
+  /// claim, and an IPv4 address written with leading zeros
+  /// shares the claim of the same address without them. A serial port's path has its symbolic links
   /// resolved, and on macOS a port's call-out device (`/dev/cu.NAME`) shares the claim of its
   /// dial-in device (`/dev/tty.NAME`), since both reach one modem.
   ///
@@ -186,13 +188,29 @@ public final class ModemClaim: Sendable {
 
     switch target {
     case let .hub(host, port):
-      let resolved = (try? ModemTarget.hubLocation(host: host, port: port).port) ?? port
-      key = "hub " + host.lowercased() + ":" + (resolved.map(String.init) ?? "")
+      key = "hub " + hostKey(host) + ":" + String(port ?? HubLocation.defaultPort)
     case let .serial(path):
       key = "serial " + serialKey(path)
     }
 
     return hexadecimal(fnv1a(key)) + ".lock"
+
+  }
+
+  /// A Hub's host as one spelling: an IPv4 address's four numbers without leading zeros. A Hub
+  /// is reached only by its private IPv4 address, never a host name, so that is every spelling.
+  private static func hostKey(_ host: String) -> String {
+
+    let parts = host.split(separator: ".", omittingEmptySubsequences: false)
+    let numbers = parts.compactMap { UInt8($0) }
+
+    guard parts.count == 4, numbers.count == 4 else {
+
+      return host.lowercased()
+
+    }
+
+    return numbers.map(String.init).joined(separator: ".")
 
   }
 

@@ -51,7 +51,7 @@ public actor HubIdentificationClaim {
 
     }
 
-    do {
+    do throws(ModemClaimError) {
 
       held = try ModemClaim.take(.hub(host: host, port: port), holder: .command, environment: environment, warn: note)
       guarded = held != nil

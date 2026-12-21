@@ -106,6 +106,13 @@ struct ModemClaimTests {
 
   }
 
+  @Test("an address written with leading zeros shares the claim of the same address")
+  func leadingZerosShareAClaim() {
+
+    #expect(ModemClaim.fileName(for: hub) == ModemClaim.fileName(for: .hub(host: "192.168.001.020", port: nil)))
+
+  }
+
   @Test("a serial port's call-out and dial-in devices share one claim")
   func callOutSharesTheDialInClaim() {
 
