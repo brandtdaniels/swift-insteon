@@ -27,6 +27,11 @@ does what the code expects. CLAUDE.md, "Tests and hardware", says when one is ne
 - Plan, then apply. Stop at the first result that differs from the plan and report it; don't
   retry a write whose outcome is unknown. Read the state first.
 - Battery devices answer only when awake. A silent answer says nothing about the device.
+- Before unlinking a device, test everything on it that can be tested safely: every command and
+  setting its catalog entry lists, and the standard reads the entry doesn't list. Record its
+  settings first, then put them back and read them back. Leave out a factory reset and any flag
+  that could lock the device or cut it off, and say in the report what wasn't tested. Unlink last,
+  after checking with the owner that nothing else is wanted.
 
 ## After the run
 
