@@ -489,10 +489,11 @@ A notifier is an ordinary client of the stream (Writing a plugin has a reference
 A notification comes from the service, so it can't say that the service stopped, that the computer it
 runs on lost power or its network, or that the Hub stayed away while nothing was left to send it.
 `insteon-health-ping` is a dead man's switch for those cases. It reads `GET /api/v1/health` at once
-and then every interval, and pings an outside check-in monitor only when the service is `ready` and its
-modem is connected. The monitor alerts you when the pings stop. Anything else sends nothing: a service
+and then every interval, and pings an outside check-in monitor only when the service is `ready`, its
+modem is connected and, for a Hub, `lastPollAgeSeconds` is at most 120. The monitor alerts you when the pings stop. Anything else sends nothing: a service
 that is `starting` or `degraded`, a modem that is away, a service that doesn't answer. It never retries a
-ping between checks, and it stops with status 1 when the service refuses its token.
+ping between checks, never follows a redirect (the check-in address goes nowhere else), and it stops
+with status 1 when the service refuses its token.
 
 Any monitor that alerts when a check-in address goes quiet works, and none is required: a free
 Healthchecks project, or an Uptime Kuma push monitor you host yourself on another computer or network.

@@ -64,6 +64,7 @@ func note(_ report: HealthPingReport) {
   case .pinged: text = "the service is ready; pinged the monitor"
   case let .pingFailed(error): text = "the service is ready, but the ping failed: \(error) The next check tries again."
   case let .withheld(status, cause): text = "the service is \(status)" + (cause.map { " (\($0))" } ?? "") + "; no ping sent"
+  case let .pollStale(age): text = "the Hub hasn't answered a poll for \(age) seconds; no ping sent"
   case let .serviceUnavailable(error): text = "\(error) No ping sent."
   }
   FileHandle.standardError.write(Data((text + "\n").utf8))

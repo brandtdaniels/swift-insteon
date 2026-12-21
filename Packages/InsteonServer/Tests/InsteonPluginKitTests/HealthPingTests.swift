@@ -21,6 +21,14 @@ final class ScriptedHealth: HealthReading, @unchecked Sendable {
   }
 }
 
+/// Answers ready, after the task reading it was asked to stop.
+struct CancelingHealth: HealthReading {
+  func health() async throws -> HealthReport {
+    withUnsafeCurrentTask { $0?.cancel() }
+    return HealthReport(status: "ready", modemConnected: true)
+  }
+}
+
 /// Counts pings, and fails the ones it was told to.
 final class RecordingPinger: PingSending, @unchecked Sendable {
   private let lock = NSLock()
@@ -119,6 +127,26 @@ struct HealthPingTests {
     #expect(Set(clock.sleeps) == [.seconds(300)])
   }
 
+  @Test func aHubWhosePollsHaveGoneQuietIsNotVouchedForEvenWhileTheServiceCallsItConnected() async throws {
+    let source = ScriptedHealth([
+      .success(HealthReport(status: "ready", modemConnected: true, lastPollAgeSeconds: 900)),
+      .success(HealthReport(status: "ready", modemConnected: true, lastPollAgeSeconds: 120)),
+      .success(HealthReport(status: "ready", modemConnected: true, lastPollAgeSeconds: nil))
+    ])
+    let pinger = RecordingPinger()
+    let reports = HealthPingReports()
+    _ = await run(ping(source, pinger, reports: reports))
+    // At the limit still counts; a serial modem, which isn't polled, reports no age.
+    #expect(reports.all == [.pollStale(ageSeconds: 900), .pinged, .pinged])
+  }
+
+  @Test func aHealthPingToldToStopWhileItReadsSendsNoPing() async throws {
+    let pinger = RecordingPinger()
+    let ping = HealthPing(source: CancelingHealth(), pinger: pinger, interval: .seconds(300))
+    await #expect(throws: CancellationError.self) { try await ping.check() }
+    #expect(pinger.attempts == 0)
+  }
+
   // MARK: The monitor
 
   @Test func aPingTheMonitorDidNotTakeIsReportedAndNotRetriedBeforeTheNextCheck() async throws {
@@ -155,6 +183,7 @@ struct HealthPingTests {
     let body = Data(#"{"version":1,"status":"degraded","modem":{"connected":false,"cause":"credentialsRejected"},"lastExchangeAgeSeconds":null,"lastPollAgeSeconds":null,"snapshotAgeSeconds":3600,"persistence":"saved"}"#.utf8)
     #expect(HealthReport(json: body) == HealthReport(status: "degraded", modemConnected: false, cause: "credentialsRejected"))
     #expect(HealthReport(json: Data(#"{"version":1,"status":"ready","modem":{"connected":true}}"#.utf8))?.isHealthy == true)
+    #expect(HealthReport(json: Data(#"{"status":"ready","modem":{"connected":true},"lastPollAgeSeconds":7}"#.utf8))?.lastPollAgeSeconds == 7)
     #expect(HealthReport(json: Data(#"{"status":"ready"}"#.utf8)) == nil)
     #expect(HealthReport(json: Data("not json".utf8)) == nil)
   }

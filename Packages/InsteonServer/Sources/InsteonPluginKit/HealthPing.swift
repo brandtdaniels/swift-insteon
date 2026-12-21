@@ -11,15 +11,19 @@ public struct HealthReport: Sendable, Equatable {
   public let modemConnected: Bool
   /// Why the modem isn't connected, such as `hubUnreachable`, when the service says.
   public let cause: String?
+  /// The seconds since the Hub last answered a poll, `nil` before the first answer and always for a serial modem.
+  public let lastPollAgeSeconds: Int?
 
   /// Creates a report.
-  public init(status: String, modemConnected: Bool, cause: String? = nil) {
+  public init(status: String, modemConnected: Bool, cause: String? = nil, lastPollAgeSeconds: Int? = nil) {
     self.status = status
     self.modemConnected = modemConnected
     self.cause = cause
+    self.lastPollAgeSeconds = lastPollAgeSeconds
   }
 
-  /// Whether the service is up and connected to its modem: the only state a health ping vouches for.
+  /// Whether the service is up and connected to its modem: the state a health ping vouches for, as long as
+  /// the Hub's polls are recent too (see ``HealthPing``).
   public var isHealthy: Bool { status == "ready" && modemConnected }
 
   /// Reads the body of `GET /api/v1/health`, or returns `nil` when it isn't the contract's JSON.
@@ -28,7 +32,7 @@ public struct HealthReport: Sendable, Equatable {
           let status = body["status"] as? String,
           let modem = body["modem"] as? [String: Any],
           let connected = modem["connected"] as? Bool else { return nil }
-    self.init(status: status, modemConnected: connected, cause: modem["cause"] as? String)
+    self.init(status: status, modemConnected: connected, cause: modem["cause"] as? String, lastPollAgeSeconds: body["lastPollAgeSeconds"] as? Int)
   }
 }
 
@@ -79,7 +83,8 @@ public enum PingError: Error, Equatable, Sendable, CustomStringConvertible {
 }
 
 /// Pings a monitor's address with an empty `GET`, the form check-in monitors such as Healthchecks
-/// accept. The address is a secret of its own: it appears in no description, error or report.
+/// accept. The address is a secret of its own: it appears in no description, error or report. A redirect
+/// is never followed, so the address can't be sent on to another place, and is reported as rejected.
 public struct HTTPPinger: PingSending, CustomStringConvertible, CustomDebugStringConvertible {
   private let url: URL
   private let session: URLSession
@@ -95,7 +100,14 @@ public struct HTTPPinger: PingSending, CustomStringConvertible, CustomDebugStrin
     let seconds = Double(timeout.components.seconds) + Double(timeout.components.attoseconds) / 1e18
     configuration.timeoutIntervalForRequest = seconds
     configuration.timeoutIntervalForResource = seconds
-    session = URLSession(configuration: configuration)
+    session = URLSession(configuration: configuration, delegate: RefusingRedirects(), delegateQueue: nil)
+  }
+
+  /// Answers every redirect by not following it, so the redirect itself is the answer.
+  private final class RefusingRedirects: NSObject, URLSessionTaskDelegate, Sendable {
+    func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest, completionHandler: @escaping @Sendable (URLRequest?) -> Void) {
+      completionHandler(nil)
+    }
   }
 
   public var description: String { "HTTPPinger" }
@@ -126,6 +138,9 @@ public enum HealthPingReport: Sendable, Equatable {
   /// The service answered but isn't ready or isn't connected to its modem, so no ping was sent.
   /// `cause` is the modem's cause when the service gave one.
   case withheld(status: String, cause: String?)
+  /// The service says it is ready and connected, but the Hub hasn't answered a poll for this many seconds,
+  /// so no ping was sent.
+  case pollStale(ageSeconds: Int)
   /// The service couldn't be asked, so no ping was sent.
   case serviceUnavailable(PluginError)
 }
@@ -133,8 +148,10 @@ public enum HealthPingReport: Sendable, Equatable {
 /// A dead man's switch: pings an outside monitor while, and only while, the service is up and
 /// connected to its Hub or modem.
 ///
-/// Every `interval` it reads `GET /api/v1/health`. When the service is `ready` and its modem is
-/// connected it pings the monitor; otherwise it sends nothing. The monitor alerts the person when the
+/// Every `interval` it reads `GET /api/v1/health`. When the service is `ready`, its modem is
+/// connected and, for a Hub, the last answered poll is no older than `stalePollLimit`, it pings the
+/// monitor; otherwise it sends nothing. The service polls a Hub about twice a second, so an old poll
+/// means the link is dead even before the service says so. The monitor alerts the person when the
 /// pings stop, so the alert reaches them in the cases the service can't report itself: the service
 /// stopped, the computer lost power or its network, or the Hub stayed away. How long a silence the
 /// monitor allows is set on the monitor.
@@ -144,6 +161,7 @@ public struct HealthPing<Source: HealthReading>: Sendable {
   private let source: Source
   private let pinger: any PingSending
   private let interval: Duration
+  private let stalePollLimit: Int
   private let clock: any Clock<Duration>
   private let report: @Sendable (HealthPingReport) -> Void
 
@@ -157,18 +175,21 @@ public struct HealthPing<Source: HealthReading>: Sendable {
   ///   - source: The service's health.
   ///   - pinger: The monitor.
   ///   - interval: The time between checks, from ``shortestInterval`` through ``longestInterval``.
+  ///   - stalePollLimit: The most seconds since the Hub's last answered poll that still counts as connected; 120 by default.
   ///   - clock: What the interval is waited on.
   ///   - report: Receives what happens, for a log.
   public init(
     source: Source,
     pinger: any PingSending,
     interval: Duration,
+    stalePollLimit: Int = 120,
     clock: any Clock<Duration> = ContinuousClock(),
     report: @escaping @Sendable (HealthPingReport) -> Void = { _ in }
   ) {
     self.source = source
     self.pinger = pinger
     self.interval = min(max(interval, Self.shortestInterval), Self.longestInterval)
+    self.stalePollLimit = stalePollLimit
     self.clock = clock
     self.report = report
   }
@@ -205,6 +226,12 @@ public struct HealthPing<Source: HealthReading>: Sendable {
       report(.withheld(status: health.status, cause: health.modemConnected ? nil : health.cause))
       return
     }
+    if let age = health.lastPollAgeSeconds, age > stalePollLimit {
+      report(.pollStale(ageSeconds: age))
+      return
+    }
+    // The read can outlast a request to stop; a ping sent after it would vouch for a service going down.
+    try Task.checkCancellation()
     do {
       try await pinger.ping()
       report(.pinged)
