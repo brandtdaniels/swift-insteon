@@ -5,7 +5,7 @@ import InsteonHTTP
 public enum PairCommand {
   /// Command-line help for `pair`.
   public static let help = """
-  Usage: insteon-server pair --name NAME [--scope read|control|admin] [OPTIONS]
+  Usage: insteon-server pair --name NAME [--scope read|control|routes|admin] [OPTIONS]
 
   Creates a client and prints its pairing document, which holds the client's token.
   The token is shown once: the server keeps only a salted hash of it. On a terminal the

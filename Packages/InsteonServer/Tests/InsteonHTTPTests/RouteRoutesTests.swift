@@ -149,7 +149,7 @@ struct RouteRoutesTests {
 
   // MARK: Scope
 
-  @Test func onlyAnAdminChangesRoutes() async throws {
+  @Test func onlyARoutesOrAdminCredentialChangesRoutes() async throws {
     let setup = try Setup(password: password)
     _ = try await setup.routes.put(kind: "kept", ticket: "t")
     try await setup.app.test(.router) { client in
@@ -165,8 +165,31 @@ struct RouteRoutesTests {
       }
       let admin = "Bearer " + (try await setup.clients.issue(name: "Console", scope: .admin)).token
       #expect(try await put(client, as: admin).status == .ok)
+      let transport = "Bearer " + (try await setup.clients.issue(name: "Transport", scope: .routes)).token
+      #expect(try await put(client, as: transport).status == .ok)
+      #expect(try await client.execute(uri: "/api/v1/routes", method: .get, headers: [.authorization: transport]).status == .ok)
+      let removed = try await client.execute(uri: "/api/v1/routes/loopback", method: .delete, headers: headers(transport, json: false))
+      #expect(removed.status == .noContent)
     }
-    #expect(try await setup.routes.routes().map(\.kind) == ["kept", "loopback"])
+    #expect(try await setup.routes.routes().map(\.kind) == ["kept"])
+  }
+
+  @Test func aRoutesCredentialDoesNothingElse() {
+    for scope in ClientScope.allCases {
+      for operation in APIOperation.allCases where operation.isAPI {
+        let expected: Bool = switch scope {
+        case .admin: true
+        case .control: operation.requiredScope == .read || operation.requiredScope == .control
+        case .routes: operation.requiredScope == .read || operation.requiredScope == .routes
+        case .read: operation.requiredScope == .read
+        }
+        #expect(scope.allows(operation.requiredScope) == expected, "\(scope) \(operation)")
+      }
+    }
+    #expect(APIOperation.putRoute.requiredScope == .routes)
+    #expect(APIOperation.deleteRoute.requiredScope == .routes)
+    #expect(!ClientScope.control.allows(.routes))
+    #expect(!ClientScope.routes.allows(.control))
   }
 
   @Test func aRequestWithoutCredentialsIsRefused() async throws {

@@ -659,7 +659,7 @@ enum OpenAPIDocument {
       "RouteRequest": Schema.object([
         "ticket": Schema.string(pattern: RouteStore.ticketPattern, description: "1 through \(RouteStore.longestTicket) printable ASCII characters, without spaces.")
       ], required: ["ticket"], description: "A route without its kind, which the path gives."),
-      "ClientScope": Schema.string(enum: ClientScope.allCases.map(\.rawValue), description: "What a credential may do. `read` reads devices and health and follows events. `control` also sends commands. `admin` also manages clients. The gateway password is `admin`."),
+      "ClientScope": Schema.string(enum: ClientScope.allCases.map(\.rawValue), description: "What a credential may do. `read` reads devices and health and follows events. `control` also sends commands. `routes` also registers and removes routes, for a remote-access plugin, and sends no commands. `admin` allows everything and also manages clients. The gateway password is `admin`."),
       "Client": Schema.object([
         "id": Schema.string(description: "The identifier in the client's token and in `/api/v1/clients/{id}`."),
         "name": Schema.string(description: "A name a person chose."),
