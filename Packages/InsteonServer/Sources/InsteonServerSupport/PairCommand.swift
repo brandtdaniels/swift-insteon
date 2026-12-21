@@ -13,7 +13,8 @@ public enum PairCommand {
 
   --name NAME          The client's name, 1 through 64 characters, such as Phone.
   --scope SCOPE        What the client may do (default: control). read reads and follows
-                       events; control also sends commands; admin also manages clients.
+                       events; control also sends commands; routes registers transport
+                       routes and sends no commands; admin also manages clients.
   --no-qr              Print the document only.
   --listen IPV4        The address the server listens on, for the document's local route.
   --port PORT          The server's port (default: 8080).

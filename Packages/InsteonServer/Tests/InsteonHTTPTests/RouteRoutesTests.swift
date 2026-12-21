@@ -174,22 +174,22 @@ struct RouteRoutesTests {
     #expect(try await setup.routes.routes().map(\.kind) == ["kept"])
   }
 
-  @Test func aRoutesCredentialDoesNothingElse() {
-    for scope in ClientScope.allCases {
-      for operation in APIOperation.allCases where operation.isAPI {
-        let expected: Bool = switch scope {
-        case .admin: true
-        case .control: operation.requiredScope == .read || operation.requiredScope == .control
-        case .routes: operation.requiredScope == .read || operation.requiredScope == .routes
-        case .read: operation.requiredScope == .read
-        }
-        #expect(scope.allows(operation.requiredScope) == expected, "\(scope) \(operation)")
+  @Test func aRoutesCredentialDoesNothingElse() async throws {
+    let setup = try Setup(password: password)
+    let transport = "Bearer " + (try await setup.clients.issue(name: "Transport", scope: .routes)).token
+    try await setup.app.test(.router) { client in
+      for uri in ["/api/v1/clients", "/api/v1/backup"] {
+        let refused = try await client.execute(uri: uri, method: .get, headers: [.authorization: transport])
+        #expect(refused.status == .forbidden, "\(uri)")
+        #expect(try object(refused)["code"] as? String == "forbidden")
+        #expect(try object(refused)["sent"] as? Bool == false)
       }
     }
+    #expect(APIOperation.executeCommand.requiredScope == .control)
+    #expect(!ClientScope.routes.allows(APIOperation.executeCommand.requiredScope))
+    #expect(!ClientScope.routes.allows(APIOperation.putDeviceSetting.requiredScope))
     #expect(APIOperation.putRoute.requiredScope == .routes)
     #expect(APIOperation.deleteRoute.requiredScope == .routes)
-    #expect(!ClientScope.control.allows(.routes))
-    #expect(!ClientScope.routes.allows(.control))
   }
 
   @Test func aRequestWithoutCredentialsIsRefused() async throws {

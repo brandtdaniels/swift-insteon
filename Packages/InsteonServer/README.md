@@ -247,6 +247,8 @@ token that the service can revoke alone.
 | `routes` | Everything `read` allows, and register and remove routes. It sends no commands. A remote-access plugin's scope. |
 | `admin` | Everything the others allow, and create, list, revoke and re-pair clients. |
 
+A `routes` token can still replace any route, so it can point every later pairing document at a transport it runs: keep it as secret as an `admin` token. It sends no commands and manages no clients, which is what it narrows. The scopes are not one ladder, because `control` and `routes` don't allow each other. A server older than this scope can't read a client list that holds a `routes` client, so roll the server and the clients forward together and don't create one before then.
+
 The gateway password acts as `admin`, so nothing that works with it changes. A client token goes
 in `Authorization: Bearer <token>`, on the API routes only. The browser routes (`/`,
 `/controls.js`, `/devices/{address}`) take the gateway password only and keep their form key

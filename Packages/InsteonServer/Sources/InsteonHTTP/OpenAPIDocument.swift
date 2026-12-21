@@ -25,7 +25,7 @@ enum OpenAPIDocument {
       "components": [
         "securitySchemes": [
           "basicAuth": ["type": "http", "scheme": "basic", "description": "The gateway password, with any user name. It has the `admin` scope."],
-          "bearerAuth": ["type": "http", "scheme": "bearer", "description": "A client token. The scopes listed in an operation's security requirement are the least one the client needs: `read` reads and follows events, `control` also sends commands, `admin` also manages clients."]
+          "bearerAuth": ["type": "http", "scheme": "bearer", "description": "A client token. The scopes listed in an operation's security requirement are not one ladder: `admin` allows everything and `read` is allowed by every scope, but `control` and `routes` don't allow each other. `read` reads and follows events, `control` also sends commands, `routes` also registers routes and sends no commands, `admin` also manages clients."]
         ],
         "headers": ["IdempotentReplay": [
           "description": "`true` when the response repeats an earlier answer to the same Idempotency-Key and the command wasn't sent again.",

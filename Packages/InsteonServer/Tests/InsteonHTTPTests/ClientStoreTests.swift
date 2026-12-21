@@ -202,6 +202,13 @@ struct ClientStoreTests {
     #expect(ClientScope.read.allows(.read) && !ClientScope.read.allows(.control) && !ClientScope.read.allows(.admin))
   }
 
+  @Test func theRoutesScopeSitsBesideControl() {
+    #expect(ClientScope.routes.allows(.read) && ClientScope.routes.allows(.routes))
+    #expect(!ClientScope.routes.allows(.control) && !ClientScope.routes.allows(.admin))
+    #expect(!ClientScope.control.allows(.routes) && !ClientScope.read.allows(.routes))
+    #expect(ClientScope.admin.allows(.routes))
+  }
+
   @Test func theComparisonOfTwoDigestsReadsEveryByte() {
     #expect(SecureDigest.matches([1, 2, 3], [1, 2, 3]))
     #expect(!SecureDigest.matches([1, 2, 3], [1, 2, 4]))
