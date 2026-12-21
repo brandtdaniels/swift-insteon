@@ -87,6 +87,8 @@ public enum Names {
       return error.description
     case let error as EnvironmentFileError:
       return error.description
+    case let error as ModemClaimError:
+      return error.description
     case is CancellationError:
       return "Interrupted."
     case let error as CommandFailure:

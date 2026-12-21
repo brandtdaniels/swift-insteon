@@ -1120,6 +1120,23 @@ find out: the server returns the recorded answer and sends nothing.
   per-client scope changes the scope, not the rule.
 - The server never repeats a command on its own, and browser form posts don't use keys.
 
+## One program at a time
+
+Before it opens a Hub 2 or a serial modem, the server takes that modem's claim, a lock file in the
+per-user cache directory (`$XDG_CACHE_HOME/insteon/claims/`, or `~/.cache/insteon/claims/`), and
+holds it for as long as it runs. The `insteon` command takes the same claim, so while the server
+runs, a command on the same computer and the same cache directory is refused before it sends
+anything, and is told to use the server's HTTP API. A server that finds the claim held, by a
+command or another server, stops at start with `modem_in_use` and exit status 69; launchd or
+systemd starts it again. A Hub Pro takes no claim. With neither `HOME` nor `XDG_CACHE_HOME` set,
+or a claim file that can't be made or locked, such as in a read-only cache directory or on a file
+system without `flock`, the server logs a warning and runs unguarded; set `XDG_CACHE_HOME` to a
+local directory it can write to.
+
+The claim guards one computer and one cache directory: a command on another computer, or run with
+another `HOME` or `XDG_CACHE_HOME`, isn't refused. A check across the local network is not built,
+and no bench run has checked what a Hub 2 does with two programs polling it.
+
 ## Serving a Hub Pro
 
 `insteon-server --hub ADDRESS` serves a Hub Pro the same way, when no `INSTEON_HUB_USERNAME` and `INSTEON_HUB_PASSWORD` are set: a Hub Pro has no user name or password, and a host that answers as one is served through its local HTTP interface. The API, the website and the errors are the same.
@@ -1199,7 +1216,7 @@ message never contains the Hub's or the gateway's password.
 | Exit status | Meaning |
 | --- | --- |
 | 78 | A setting, option or file to change: options, the environment file, credentials the Hub rejects, a missing serial path, the state file, the client file. |
-| 69 | A port that isn't available, or a serial modem path that can't be opened for another reason. |
+| 69 | A port that isn't available, a modem another program on this computer holds (`modem_in_use`), or a serial modem path that can't be opened for another reason. |
 | 1 | An error the server doesn't recognize. The message names its type only. |
 
 A Hub or modem that doesn't answer never stops the server, so it never has an exit status. The

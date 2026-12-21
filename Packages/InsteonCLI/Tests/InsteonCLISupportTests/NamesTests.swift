@@ -1,5 +1,6 @@
 import Testing
 import InsteonCLISupport
+import InsteonConfiguration
 import InsteonCore
 import InsteonHubClient
 
@@ -16,6 +17,15 @@ struct NamesTests {
   @Test func callsCancellationAnInterruption() {
 
     #expect(Names.message(for: CancellationError()) == "Interrupted.")
+
+  }
+
+  @Test func saysTheServerHoldsTheModemWhenItsClaimIsTaken() {
+
+    let held: any Error = ModemClaimError.held(by: .server)
+
+    #expect(Names.message(for: held) == ModemClaimError.held(by: .server).description)
+    #expect(Names.message(for: held).contains("insteon-server"))
 
   }
 
