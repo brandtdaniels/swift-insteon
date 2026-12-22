@@ -22,6 +22,7 @@ enum InterfaceSources {
     "Packages/InsteonModem/Sources/InsteonModem",
     "Packages/InsteonNetworking/Sources/InsteonNetworking",
     "Packages/InsteonNotifications/Sources/InsteonNotifications",
+    "Packages/InsteonPluginKit/Sources/InsteonPluginKit",
     "Packages/InsteonProtocol/Sources/InsteonProtocol",
     "Packages/InsteonScheduling/Sources/InsteonScheduling",
     "Packages/InsteonService/Sources/InsteonService",

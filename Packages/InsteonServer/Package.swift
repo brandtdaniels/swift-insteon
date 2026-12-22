@@ -3,15 +3,14 @@
 import PackageDescription
 
 // The server is optional: its framework is outside the libraries' dependency graph.
-// The plugin libraries and the reference plugins depend on neither the service nor its HTTP layer:
-// a plugin speaks the public HTTP contract, so a plugin author builds against these two small
-// libraries (or against no Swift at all) and the service builds without them.
+// The reference plugins depend on neither the service nor its HTTP layer: a plugin speaks the public
+// HTTP contract, so a plugin author builds against InsteonPluginKit, a library of the root package
+// (or against no Swift at all), and the service builds without them.
 let package = Package(
   name: "InsteonServer",
   platforms: [.macOS(.v14)],
   products: [
     .executable(name: "insteon-server", targets: ["insteon-server"]),
-    .library(name: "InsteonPluginKit", targets: ["InsteonPluginKit"]),
     .library(name: "InsteonLoopbackTransport", targets: ["InsteonLoopbackTransport"]),
     .executable(name: "insteon-reference-transport", targets: ["insteon-reference-transport"]),
     .executable(name: "insteon-reference-notifier", targets: ["insteon-reference-notifier"]),
@@ -67,27 +66,25 @@ let package = Package(
         .product(name: "ServiceLifecycle", package: "swift-service-lifecycle")
       ]
     ),
-    .target(name: "InsteonPluginKit"),
     .target(
       name: "InsteonLoopbackTransport",
       dependencies: [
-        "InsteonPluginKit",
+        .product(name: "InsteonPluginKit", package: "swift-insteon"),
         .product(name: "NIOCore", package: "swift-nio"),
         .product(name: "NIOPosix", package: "swift-nio")
       ]
     ),
-    .executableTarget(name: "insteon-reference-transport", dependencies: ["InsteonLoopbackTransport", "InsteonPluginKit"]),
-    .executableTarget(name: "insteon-reference-notifier", dependencies: ["InsteonPluginKit"]),
-    .executableTarget(name: "insteon-health-ping", dependencies: ["InsteonPluginKit"]),
-    .executableTarget(name: "insteon-notifier", dependencies: ["InsteonPluginKit"]),
-    .testTarget(name: "InsteonPluginKitTests", dependencies: ["InsteonPluginKit"]),
+    .executableTarget(name: "insteon-reference-transport", dependencies: ["InsteonLoopbackTransport", .product(name: "InsteonPluginKit", package: "swift-insteon")]),
+    .executableTarget(name: "insteon-reference-notifier", dependencies: [.product(name: "InsteonPluginKit", package: "swift-insteon")]),
+    .executableTarget(name: "insteon-health-ping", dependencies: [.product(name: "InsteonPluginKit", package: "swift-insteon")]),
+    .executableTarget(name: "insteon-notifier", dependencies: [.product(name: "InsteonPluginKit", package: "swift-insteon")]),
     .executableTarget(name: "insteon-server", dependencies: ["InsteonServerSupport", .product(name: "Logging", package: "swift-log")]),
     .testTarget(
       name: "InsteonServerTests",
       dependencies: [
         "InsteonServerSupport",
         "InsteonHTTP",
-        "InsteonPluginKit",
+        .product(name: "InsteonPluginKit", package: "swift-insteon"),
         "InsteonLoopbackTransport",
         .product(name: "InsteonDeviceCatalog", package: "swift-insteon"),
         .product(name: "InsteonScheduling", package: "swift-insteon"),

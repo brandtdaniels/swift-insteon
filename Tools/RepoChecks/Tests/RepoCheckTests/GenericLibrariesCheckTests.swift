@@ -6,7 +6,7 @@ import Testing
 
 @Suite("check-generic-libraries")
 struct GenericLibrariesCheckTests {
-  /// Runs the check on a repository with both libraries, with these files as well.
+  /// Runs the check on a repository with every library the check holds, with these files as well.
   private func run(_ files: [String: String] = [:]) throws -> (status: CheckStatus, output: String) {
     let directory = try ScratchDirectory()
     let standard = Dictionary(uniqueKeysWithValues: GenericLibrariesCheck.libraries.map { ("Packages/\($0)/Sources/\($0)/Library.swift", "import Foundation\n") })
@@ -26,13 +26,13 @@ struct GenericLibrariesCheckTests {
     #expect(result.status == .passed, "\(result.output)")
   }
 
-  @Test("refuses an Insteon module in either library", arguments: ["InsteonNetworking", "InsteonScheduling"], ["InsteonProtocol", "InsteonUnheardOf"])
+  @Test("refuses an Insteon module in any of the libraries", arguments: ["InsteonNetworking", "InsteonPluginKit", "InsteonScheduling"], ["InsteonHTTP", "InsteonProtocol", "InsteonUnheardOf"])
   func insteonModule(library: String, module: String) throws {
     let path = "Packages/\(library)/Sources/\(library)/Extra.swift"
     let result = try run([path: "import Foundation\npublic import struct \(module).Thing\n"])
 
     #expect(result.status == .failed)
-    #expect(result.output.contains("\(path):2: imports \(module), which a generic library may not"))
+    #expect(result.output.contains("\(path):2: imports \(module), which a library that stands alone may not"))
   }
 
   @Test("lets the libraries' tests and the other libraries import Insteon modules")
