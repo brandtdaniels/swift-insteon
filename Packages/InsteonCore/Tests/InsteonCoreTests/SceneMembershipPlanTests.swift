@@ -377,6 +377,19 @@ struct SceneMembershipPlanTests {
 
   }
 
+  @Test func warnsThatAnI2CSMemberRejectsTheModemOnceOnlyAControllerRecordOfItIsLeft() async throws {
+
+    let plan = await plan(
+      change(remove: [lamp]),
+      modemRecords: [record(.controller, group: 3, lamp), record(.responder, group: 1, lamp)],
+      lampRecords: slots([record(.responder, group: 3, modem), record(.controller, group: 1, modem)])
+    )
+
+    #expect(plan.steps.map(\.kind) == [.removeModemRecord, .removeDeviceRecord])
+    #expect(plan.steps.last?.risks == [.rejectsModemOnceUnlinked])
+
+  }
+
   @Test func saysAMemberThatIsNotInTheSceneIsNotAndPlansNothingForIt() async throws {
 
     let plan = await plan(change(remove: [lamp]), lampRecords: slots([record(.responder, group: 9, modem)]))

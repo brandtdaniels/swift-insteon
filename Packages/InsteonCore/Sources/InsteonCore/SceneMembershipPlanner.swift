@@ -821,14 +821,16 @@ private struct Planning {
 
     }
 
-    let otherLinks: Int = eligible.records.filter { (record: BackupRecord) -> Bool in
-      record.isInUse && record.address == modem && !doomed.contains(record)
-    }.count
+    // An i2CS device rejects a modem it holds no responder record of, even one it controls, so a
+    // controller record that stays doesn't count.
+    let keepsResponderRecord: Bool = eligible.records.contains { (record: BackupRecord) -> Bool in
+      record.isInUse && record.role == .responder && record.address == modem && !doomed.contains(record)
+    }
 
     for (index, deviceHalf) in doomed.enumerated() {
 
       let isLast: Bool = index == doomed.count - 1
-      let risks: [SceneMembershipStep.Risk] = isLast && eligible.engine == .i2cs && otherLinks == 0 ? [.rejectsModemOnceUnlinked] : []
+      let risks: [SceneMembershipStep.Risk] = isLast && eligible.engine == .i2cs && !keepsResponderRecord ? [.rejectsModemOnceUnlinked] : []
 
       steps.append(SceneMembershipStep(kind: .removeDeviceRecord, endpoint: .device(address), record: LinkRecord(isController: false, isInUse: false, group: group, address: modem, data: deviceHalf.data, memoryAddress: deviceHalf.memoryAddress), risks: risks))
 

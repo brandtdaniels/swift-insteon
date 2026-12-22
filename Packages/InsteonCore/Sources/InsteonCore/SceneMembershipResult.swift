@@ -132,7 +132,7 @@ public struct SceneMembershipResult: Hashable, Sendable {
   public var cacheReload: SceneMembershipCacheReload?
 
   /// The steps made: those whose record read back as written, or that can't be read back only
-  /// because they removed a device's last record of the modem.
+  /// because they removed a device's last responder record of the modem.
   public var madeSteps: [SceneMembershipStep] {
 
     steps.filter(\.outcome.isDone).map(\.step)
@@ -238,7 +238,7 @@ public struct SceneMembershipCacheReload: Hashable, Sendable {
   /// The devices whose databases couldn't be read again, though they were expected to be readable.
   public var unreadDevices: [InsteonAddress]
 
-  /// The devices that reject the modem once their last record of it is gone, so their databases aren't read again.
+  /// The devices that reject the modem once their last responder record of it is gone, so their databases aren't read again.
   /// Expected after a removal that drops it (``SceneMembershipStep/Risk/rejectsModemOnceUnlinked``).
   public var expectedUnreadable: [InsteonAddress]
 

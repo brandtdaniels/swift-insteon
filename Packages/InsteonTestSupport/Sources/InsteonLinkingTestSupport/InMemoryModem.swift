@@ -122,7 +122,7 @@ public actor InMemoryModem: LinkingModem {
   public var forgottenWrites: [InsteonAddress: Int] = [:]
 
   /// How many more writes each device stores before it rejects every request, as an i2CS
-  /// device does once its last record of the modem is gone.
+  /// device does once its last responder record of the modem is gone.
   public var writesBeforeUnlinking: [InsteonAddress: Int] = [:]
 
   /// Devices that reject every request once a write leaves them no responder record in use of the
@@ -669,7 +669,7 @@ public actor InMemoryModem: LinkingModem {
   }
 
   /// Makes a device reject every request once it has stored `count` more writes, as an i2CS
-  /// device does once its last record of the modem is gone.
+  /// device does once its last responder record of the modem is gone.
   public func setUnlinked(_ device: InsteonAddress, afterWrites count: Int) {
 
     writesBeforeUnlinking[device] = count

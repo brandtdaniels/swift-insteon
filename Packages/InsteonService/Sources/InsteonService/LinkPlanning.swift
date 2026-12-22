@@ -95,7 +95,7 @@ public struct LinkPlanStep: Hashable, Sendable {
     case movesEndOfDatabase
     /// The step removes a record of a link between the device and the modem.
     case removesLink
-    /// The step removes the device's last record of the modem. An i2CS device rejects the modem from
+    /// The step removes the device's last responder record of the modem. An i2CS device rejects the modem from
     /// then on, so the write can't be read back.
     case rejectsModemOnceUnlinked
   }

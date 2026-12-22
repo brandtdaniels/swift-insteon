@@ -83,7 +83,7 @@ public struct DeviceLinkOutcome: Equatable, Sendable {
   public let interruption: Interruption?
   /// Whether the service's cache shows what was written.
   public let cacheReload: CacheReload
-  /// The devices that reject the modem once their last record of it is gone, so the service holds no copy of their
+  /// The devices that reject the modem once their last responder record of it is gone, so the service holds no copy of their
   /// databases. Expected after such a removal.
   public let expectedUnreadable: [InsteonAddress]
   /// Whether the service saved what it learned, or `nil` for an answer this library has no case for.
