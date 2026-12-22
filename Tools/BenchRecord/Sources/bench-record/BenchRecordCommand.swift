@@ -40,7 +40,7 @@ private func git(_ arguments: [String], in directory: String) throws -> String {
 /// The repository's head commit, refused when the working tree isn't that commit: an untracked
 /// file counts, since the Swift Package Manager builds it.
 private func cleanHead(of repository: String) throws -> String {
-  guard try git(["status", "--porcelain"], in: repository).isEmpty else {
+  guard try git(["status", "--porcelain", "--untracked-files=normal"], in: repository).isEmpty else {
     throw BenchFailure.refused("The working tree has changes or untracked files, so a build of it isn't the head commit.")
   }
   return try git(["rev-parse", "HEAD"], in: repository)
@@ -91,13 +91,12 @@ struct Add: ParsableCommand {
   var undescribed = false
 
   func run() throws {
-    var record = try options.file.read()
     let added = BenchDevice(name: device, category: category, subcategory: subcategory, firmware: firmware)
-    let catalog = try record.loadCatalog()
-    try record.add(added, undescribed: undescribed, in: catalog)
-    let items = added.items(in: catalog)
-    try options.file.write(record)
-    print("Added \(device): \(items.filter { $0.kind != .offLimits }.count) items to mark.")
+    try options.file.update { record in
+      let catalog = try record.loadCatalog()
+      try record.add(added, undescribed: undescribed, in: catalog)
+      print("Adding \(device): \(record.unresolved(of: [added], in: catalog).count) items to mark.")
+    }
   }
 }
 
@@ -145,7 +144,7 @@ struct Mark: ParsableCommand {
   @Option(help: "The device's name in the record.")
   var device: String
 
-  @Option(help: "What the run did with the items.")
+  @Option(help: "What the run did. Use skipped or untestable only when nothing was sent; one sent and not confirmed is differed.")
   var outcome: BenchMark.Outcome
 
   @Option(help: "Why, for every outcome but passed. It goes in the pull request.")
@@ -161,11 +160,11 @@ struct Mark: ParsableCommand {
   var items: [String]
 
   func run() throws {
-    var record = try options.file.read()
-    let catalog = try record.loadCatalog()
-    try record.mark(items, of: device, as: BenchMark(outcome: outcome, note: note, putBack: putBack), replacing: replace, in: catalog)
-    try options.file.write(record)
-    print("Marked \(items.count) \(outcome.rawValue). \(record.unresolved(of: [try record.device(named: device)], in: catalog).count) open on \(device).")
+    try options.file.update { record in
+      let catalog = try record.loadCatalog()
+      try record.mark(items, of: device, as: BenchMark(outcome: outcome, note: note, putBack: putBack), replacing: replace, in: catalog)
+      print("Marking \(items.count) \(outcome.rawValue). \(record.unresolved(of: [try record.device(named: device)], in: catalog).count) open on \(device).")
+    }
   }
 }
 

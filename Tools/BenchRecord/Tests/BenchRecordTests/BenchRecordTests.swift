@@ -117,7 +117,7 @@ struct BenchRecordTests {
   }
 
   @Test("text that would put an address, a host or a path in the pull request is refused", arguments: [
-    "1A.2B.3C", "left 1a:2b:3c alone", "1A2B3C", "at 192.168.1.20", "http://hub", "hub.local", "/Users/someone/x", "see ~/bench/out", "`/Users/someone/x`", "log:/tmp", "example.com", "hub:25105", "fe80::1", "0x1A2B3C", "ABCDEF", "1A 2B 3C", "two\nlines"
+    "1A.2B.3C", "left 1a:2b:3c alone", "1A2B3C", "at 192.168.1.20", "http://hub", "hub.local", "/Users/someone/x", "see ~/bench/out", "`/Users/someone/x`", "log:/tmp", "example.com", "hub:25105", "fe80::1", "0x1A2B3C", "ABCDEF", "1A 2B 3C", "0x1A 0x2B 0x3C", "1A, 2B, 3C", "1A/2B/3C", "1A_2B_3C", "bench/kitchen/out", #"C:\Users\x"#, "2hub.local", "two\nlines"
   ])
   func privateText(text: String) throws {
     var record = try BenchCatalog.record()
@@ -147,7 +147,7 @@ struct BenchReportTests {
   @Test("it has the template's lines, the counts, and each item that didn't pass with its reason")
   func report() throws {
     var record = try BenchCatalog.finishedRecord()
-    try record.mark(["write/fuse"], of: "sparkler", as: BenchMark(outcome: .untestable, note: "Can't be read back"), replacing: true, in: BenchCatalog.catalog())
+    try record.mark(["write/fuse"], of: "sparkler", as: BenchMark(outcome: .untestable, note: "Needs a second device"), replacing: true, in: BenchCatalog.catalog())
 
     let report = try record.report(head: BenchCatalog.commit, result: "The write read back.", left: "As found.", in: BenchCatalog.catalog())
 
@@ -158,7 +158,7 @@ struct BenchReportTests {
       - Devices and firmware: sparkler (category 0x01, subcategory 0x7B, firmware 0x41)
       - Plan and result: The write read back.
         - sparkler: 16 passed, 0 differed, 0 skipped, 1 untestable, 3 off limits
-          - `write/fuse` untestable: Can't be read back
+          - `write/fuse` untestable: Needs a second device
           - Off limits, never sent: `flagCommand/sealOn`, `command/eraseAll`, `extended/newerThing`
       - State the devices were left in: As found.
       """)

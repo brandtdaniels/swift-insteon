@@ -20,7 +20,7 @@ extension BenchRecord {
 }
 
 /// The file a bench record is kept in: outside any git repository and readable only by its owner.
-public struct RecordFile {
+public struct RecordFile: Sendable {
   public let url: URL
 
   public init(url: URL) {
@@ -43,7 +43,21 @@ public struct RecordFile {
     }
   }
 
-  public func write(_ record: BenchRecord) throws {
+  /// Changes the record. A lock on its directory is held from the read to the write, so two
+  /// commands run at once don't lose each other's marks.
+  public func update(_ change: (inout BenchRecord) throws -> Void) throws {
+    let lock = open(url.deletingLastPathComponent().path, O_RDONLY)
+    guard lock >= 0, flock(lock, LOCK_EX) == 0 else {
+      throw BenchFailure.refused("The directory of \(url.path) can't be locked.")
+    }
+    defer { close(lock) }
+
+    var record = try read()
+    try change(&record)
+    try write(record)
+  }
+
+  func write(_ record: BenchRecord) throws {
     var directory = url.deletingLastPathComponent().resolvingSymlinksInPath()
     while directory.path != "/" {
       guard !FileManager.default.fileExists(atPath: directory.appendingPathComponent(".git").path) else {

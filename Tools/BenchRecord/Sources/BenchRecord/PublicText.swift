@@ -6,14 +6,14 @@ enum PublicText {
   // Strict on purpose: a note that is refused can be reworded, and an address in a pull request
   // can't be taken back.
   private static let refused: [(pattern: String, what: String)] = [
-    (#"\b[0-9A-Fa-f]{2}[.: -][0-9A-Fa-f]{2}[.: -][0-9A-Fa-f]{2}\b"#, "an Insteon address"),
+    (#"\b(0x)?[0-9A-Fa-f]{2}([\s.,:/_-]+(0x)?[0-9A-Fa-f]{2}){2}(?![0-9A-Za-z])"#, "an Insteon address"),
     // Six hexadecimal digits run together. In lowercase, with a digit among them, so that a word
     // such as facade isn't one.
     (#"\b(0x)?([0-9A-F]{6}|(?=[A-Fa-f]*[0-9])[0-9A-Fa-f]{6})\b"#, "an Insteon address"),
     (#"\b\d{1,3}(\.\d{1,3}){3}\b"#, "an IP address"),
     (#"::|\b[0-9A-Fa-f]{1,4}(:[0-9A-Fa-f]{1,4}){2,}\b"#, "an IP address"),
-    (#"://|\b[A-Za-z][\w-]*\.[A-Za-z]{2,}\b|\b[A-Za-z][\w-]*:\d{2,5}\b"#, "a host"),
-    (#"(^|[^\w])~?/\w|~/"#, "a path"),
+    (#"://|\b[\w-]*[A-Za-z][\w-]*\.[A-Za-z]{2,}\b|\b[A-Za-z][\w-]*:\d{2,5}\b"#, "a host"),
+    (#"(^|[^\w])~?/\w|~/|\w/[\w.-]+/|\\"#, "a path"),
     (#"[\r\n]"#, "a line break")
   ]
 

@@ -7,13 +7,13 @@ public struct BenchMark: Codable, Equatable {
     /// Tested, and the device did what the catalog says.
     case passed
 
-    /// Tested, and the device did something else.
+    /// Tested, and the device did something else, or what it did couldn't be confirmed.
     case differed
 
-    /// Could be tested and wasn't.
+    /// Could be tested and wasn't: nothing was sent.
     case skipped
 
-    /// Can't be tested on this bench.
+    /// Can't be tested on this bench: nothing was sent.
     case untestable
   }
 

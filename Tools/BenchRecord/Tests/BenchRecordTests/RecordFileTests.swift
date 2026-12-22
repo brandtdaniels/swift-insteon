@@ -52,6 +52,20 @@ final class RecordFileTests {
     }
   }
 
+  @Test("marks made at the same time are all kept")
+  func concurrentUpdates() throws {
+    let file = RecordFile(url: directory.appendingPathComponent("record.json"))
+    try file.create(BenchCatalog.record())
+    let catalog = try BenchCatalog.catalog()
+    let names = ["read/engineVersion", "read/idRequest", "read/productData", "read/status", "command/sparkNow"]
+
+    DispatchQueue.concurrentPerform(iterations: names.count) { index in
+      try? file.update { try $0.mark([names[index]], of: "sparkler", as: BenchMark(outcome: .passed), in: catalog) }
+    }
+
+    #expect(try Set(file.read().devices[0].marks.keys) == Set(names))
+  }
+
   @Test("a catalog that changed after the run started is refused")
   func changedCatalog() throws {
     let url = directory.appendingPathComponent("catalog.json")
