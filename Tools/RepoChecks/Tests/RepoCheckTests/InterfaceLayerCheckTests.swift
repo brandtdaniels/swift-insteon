@@ -87,7 +87,7 @@ struct InterfaceLayerCheckTests {
     #expect(result.output.contains("InsteonCore/Screen.swift:1: imports \(module), which a library may not"))
   }
 
-  @Test("refuses a source file in a language no check reads", arguments: ["js", "tsx", "html", "kt", "storyboard"])
+  @Test("refuses a source file in a language no check reads", arguments: ["js", "tsx", "html", "kt", "storyboard", "rs", "go"])
   func otherLanguage(language: String) throws {
     let result = try run(["Web/panel.\(language)": "anything\n"])
 
