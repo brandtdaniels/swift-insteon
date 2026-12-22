@@ -13,11 +13,21 @@ import InsteonProtocol
 /// - The old modem's matching record for that device is added to the new modem, so the new
 ///   modem holds both halves of the link.
 ///
-/// A device is rewritten from afar only when it runs i2, its ALL-Link database is in the backup
-/// whole, and the backup holds the old modem's database. Any other device is re-linked by hand,
-/// with the links to restore listed. A link the old modem or the device holds without the other
+/// A device is rewritten from afar only when it accepts the new modem's writes, its ALL-Link
+/// database is in the backup whole, and the backup holds the old modem's database. A device that
+/// runs i2 accepts them from any modem; one that runs i2CS only while it holds a responder record
+/// of the new modem, which no step changes. Any other device is re-linked by hand, with the links to restore
+/// listed. A link the old modem or the device holds without the other
 /// half is dead, so the plan leaves it as it is and says so. Links between devices, which name
 /// neither modem, are never touched.
+///
+/// A device can hold one link more than once. Every record of it that names the old modem is
+/// rewritten, each keeping its own slot and data bytes, since the backup can't tell which of
+/// them a link was made with. A link the device already holds with the new modem, with the same
+/// role and group, isn't made a second time: its record naming the old modem is left as it is,
+/// and the old modem's half is still added to the new modem. So a move to a modem and back
+/// leaves the device's records as they were, unless the device held a link with that modem
+/// alone: a move back takes every link of the modem it leaves, that one included.
 ///
 /// ```swift
 /// let target = TransferTarget(address: newModemAddress, records: newModemRecords)
@@ -96,9 +106,18 @@ public enum TransferPlanner {
 
       let naming: [BackupRecord] = database.records.filter { (record: BackupRecord) -> Bool in record.isInUse && record.address == old }
 
+      // The links the device already holds with the new modem.
+      let withNew: [BackupRecord] = database.records.filter { (record: BackupRecord) -> Bool in record.isInUse && record.address == target.address }
+
+      let engine: BackupEngine
+
       switch device.engine {
       case .i2?:
-        break
+        engine = .i2
+      case .i2cs? where withNew.contains(where: { (record: BackupRecord) -> Bool in record.role == .responder }):
+        // It accepts the new modem already, and no step changes a record that names it. A
+        // controller record isn't enough: the device rejects a modem it only controls.
+        engine = .i2cs
       case .i1?, .i2cs?, nil:
         if naming.isEmpty, held.isEmpty {
 
@@ -115,20 +134,12 @@ public enum TransferPlanner {
 
       var rewrites: [(replaces: BackupRecord, record: BackupRecord)] = []
       var findings: [TransferFinding] = []
-      var seen: Set<Key> = []
       var paired: Set<Key> = []
 
+      // Every record naming the old modem is a link to move, a repeat of a link included: the
+      // device does toward the new modem what it did toward the old one, and which of the
+      // repeats a link "is" can't be told from the backup.
       for record in naming {
-
-        let key: Key = Key(record)
-
-        guard seen.insert(key).inserted else {
-
-          findings.append(TransferFinding(kind: .duplicateRecord, record: record, summary: "The record at \(BackupText.memory(record.memoryAddress ?? 0)) repeats an earlier record of the same link, so it's left as it is."))
-
-          continue
-
-        }
 
         // The old modem's half of the link: the opposite role, the same group, this device.
         let partner: BackupRecord? = held.first { (modemRecord: BackupRecord) -> Bool in
@@ -143,12 +154,30 @@ public enum TransferPlanner {
 
         }
 
+        // The new modem gets its half of the link either way, so the link the device already
+        // names it in works.
         paired.insert(Key(partner))
-        rewrites.append((record, BackupRecord(state: .inUse, role: record.role, group: record.group, address: target.address, data: record.data, memoryAddress: record.memoryAddress)))
 
         let added: BackupRecord = BackupRecord(state: .inUse, role: partner.role, group: partner.group, address: device.address, data: partner.data)
 
         modemAdds[Key(added)] = added
+
+        // A link the device already holds with the new modem isn't made twice. The record
+        // naming the old modem is left, so a move back finds it and rewrites only the record
+        // this move would have.
+        let sameLink: [BackupRecord] = withNew.filter { (other: BackupRecord) -> Bool in other.role == record.role && other.group == record.group }
+
+        if let other = sameLink.first(where: { (other: BackupRecord) -> Bool in other.data == record.data }) ?? sameLink.first {
+
+          let difference: String = other.data == record.data ? "" : ", with data \(BackupText.pairs(other.data)) rather than \(BackupText.pairs(record.data)), which it keeps"
+
+          findings.append(TransferFinding(kind: .linkHeldWithNewModem, record: record, heldRecord: other, summary: "The device already holds this link with the new modem\(difference), so the record at \(BackupText.memory(record.memoryAddress ?? 0)) naming the old modem is left as it is."))
+
+          continue
+
+        }
+
+        rewrites.append((record, BackupRecord(state: .inUse, role: record.role, group: record.group, address: target.address, data: record.data, memoryAddress: record.memoryAddress)))
 
       }
 
@@ -174,6 +203,9 @@ public enum TransferPlanner {
 
       }
 
+      let reliesOnHeldLinks: Bool = findings.contains { (finding: TransferFinding) -> Bool in finding.heldRecord != nil }
+      let check: TransferStep = TransferStep(number: 0, effect: .readOnly, action: .readDatabase, target: device.address, record: nil, replaces: nil, summary: "Read the records of \(device.address) the plan rewrites or relies on and check they are as in the backup.")
+
       guard !rewrites.isEmpty else {
 
         if findings.isEmpty {
@@ -182,7 +214,7 @@ public enum TransferPlanner {
 
         } else {
 
-          devices.append(DeviceTransfer(address: device.address, name: device.name, type: device.type, engine: .i2, steps: [], findings: findings))
+          devices.append(DeviceTransfer(address: device.address, name: device.name, type: device.type, engine: engine, steps: reliesOnHeldLinks ? [check] : [], findings: findings))
 
         }
 
@@ -191,9 +223,7 @@ public enum TransferPlanner {
       }
 
       let ordered = rewrites.sorted { (first: (replaces: BackupRecord, record: BackupRecord), second: (replaces: BackupRecord, record: BackupRecord)) -> Bool in (first.record.memoryAddress ?? 0) < (second.record.memoryAddress ?? 0) }
-      var steps: [TransferStep] = [
-        TransferStep(number: 0, effect: .readOnly, action: .readDatabase, target: device.address, record: nil, replaces: nil, summary: "Read the ALL-Link database of \(device.address) and check its delta is still \(BackupText.byte(database.delta)).")
-      ]
+      var steps: [TransferStep] = [check]
 
       for rewrite in ordered {
 
@@ -203,7 +233,7 @@ public enum TransferPlanner {
 
       steps.append(TransferStep(number: 0, effect: .readOnly, action: .readBack, target: device.address, record: nil, replaces: nil, summary: "Read the \(ordered.count == 1 ? "record" : "\(ordered.count) records") of \(device.address) back and check \(ordered.count == 1 ? "it" : "they") read as written."))
 
-      devices.append(DeviceTransfer(address: device.address, name: device.name, type: device.type, engine: .i2, steps: steps, findings: findings))
+      devices.append(DeviceTransfer(address: device.address, name: device.name, type: device.type, engine: engine, steps: steps, findings: findings))
 
     }
 
@@ -423,9 +453,15 @@ public enum TransferPlanner {
 
     init(_ record: BackupRecord) {
 
-      self.role = record.role
-      self.group = record.group
-      self.address = record.address
+      self.init(role: record.role, group: record.group, address: record.address)
+
+    }
+
+    init(role: BackupRecordRole, group: UInt8, address: InsteonAddress) {
+
+      self.role = role
+      self.group = group
+      self.address = address
 
     }
 

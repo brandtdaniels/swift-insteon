@@ -8,3 +8,5 @@ xcuserdata/
 .env
 /Tools/RepoChecks/.build
 /Tools/RepoChecks/.swiftpm
+/Tools/BenchRecord/.build
+/Tools/BenchRecord/.swiftpm

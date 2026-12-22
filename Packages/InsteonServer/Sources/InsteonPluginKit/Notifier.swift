@@ -32,7 +32,12 @@ public enum NotifierReport: Sendable, Equatable {
   /// The notification with this id reached the deliverer.
   case delivered(id: String)
   /// The deliverer failed for the notification with this id. The notifier waits, then tries again.
-  case deliveryFailed(id: String, attempt: Int)
+  /// `reason` is a ``DeliveryError``'s description, which carries no secret, or a general phrase for any other error.
+  case deliveryFailed(id: String, attempt: Int, reason: String)
+  /// The deliverer refused the notification with this id in a way retrying can't fix, such as a refused
+  /// credential or a message the channel won't take. The notifier moves on to the next notification, so one
+  /// refusal never holds back later alerts. `reason` is the ``DeliveryError``'s description.
+  case undeliverable(id: String, reason: String)
   /// The stream ended with an error. The notifier waits, then reconnects from its place.
   case disconnected
   /// The service can't replay what the notifier missed, so notifications may have been lost. They can't be
@@ -45,7 +50,8 @@ public enum NotifierReport: Sendable, Equatable {
 /// The notifier is an ordinary client with a `read` token. It records the id of the last event it acted
 /// on, and reconnects with it as `Last-Event-ID`, so a restart delivers nothing twice. A notification it
 /// has already delivered is skipped even if the service sends it again. A delivery that fails is retried
-/// with backoff on the injected clock; the service never waits for it. A `gap` means notifications may
+/// with backoff on the injected clock; the service never waits for it. A ``DeliveryError`` that retrying
+/// can't fix (``DeliveryError/isPermanent``) is reported as undeliverable and the notifier moves on. A `gap` means notifications may
 /// have been lost and can't be replayed: the notifier re-lists the rules, reports it and continues from
 /// the stream's current position.
 ///
@@ -150,9 +156,14 @@ public struct Notifier<Source: NotificationStreaming>: Sendable {
         return
       } catch is CancellationError {
         throw CancellationError()
+      } catch let error as DeliveryError where error.isPermanent {
+        // Retrying can't succeed, and would hold back every later notification on this channel.
+        report(.undeliverable(id: notification.id, reason: error.description))
+        return
       } catch {
         attempt += 1
-        report(.deliveryFailed(id: notification.id, attempt: attempt))
+        let reason = (error as? DeliveryError)?.description ?? "The deliverer failed."
+        report(.deliveryFailed(id: notification.id, attempt: attempt, reason: reason))
         try await clock.sleep(for: retry.delay(afterFailures: attempt))
       }
     }

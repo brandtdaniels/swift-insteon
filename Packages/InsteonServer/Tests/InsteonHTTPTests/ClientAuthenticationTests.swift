@@ -168,7 +168,7 @@ struct ClientAuthenticationTests {
 
   @Test func anOperationAboveReadListsForbiddenAsAFailure() {
     for operation in APIOperation.allCases where operation.isAPI {
-      #expect(operation.errorCodes.contains(.forbidden) == (operation.requiredScope > .read), "\(operation)")
+      #expect(operation.errorCodes.contains(.forbidden) == (operation.requiredScope != .read), "\(operation)")
     }
     #expect(APIErrorCode.forbidden.status == .forbidden)
     #expect(!APIErrorCode.forbidden.sent)

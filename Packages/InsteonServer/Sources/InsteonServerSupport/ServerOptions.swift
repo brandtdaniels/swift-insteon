@@ -194,7 +194,7 @@ public enum ServerOptionError: Error, CustomStringConvertible {
   case invalidSceneCleanupCap
   /// `--hub-poll-interval-ms` or its variable isn't a whole number of milliseconds from 50 through 5000.
   case invalidHubPollInterval
-  /// A `pair` command needs a client name of 1 through 64 characters and a scope of read, control or admin.
+  /// A `pair` command needs a client name of 1 through 64 characters and a scope of read, control, routes or admin.
   case invalidClient
 
   /// A safe explanation suitable for standard error.

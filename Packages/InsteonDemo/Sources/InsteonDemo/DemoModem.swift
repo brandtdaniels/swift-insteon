@@ -105,7 +105,7 @@ actor DemoModem: LinkingModem {
 
   func modemInfo() async throws -> ModemInfo {
 
-    ModemInfo(address: address, category: 0x03, subcategory: 0x15, firmwareVersion: 0x9E)
+    ModemInfo(address: address, category: .networkBridges, subcategory: 0x7E, firmwareVersion: 0x9E)
 
   }
 

@@ -1,27 +1,28 @@
 import Crypto
 import Foundation
 
-/// What a client credential may do. Each scope allows everything the scopes below it allow.
-public enum ClientScope: String, Codable, CaseIterable, Sendable, Comparable {
+/// What a client credential may do. `read`, `control` and `admin` each allow everything the one before
+/// allows. `routes` sits beside `control`: it allows `read` and registering routes, and nothing else,
+/// so a transport plugin holds no more than its job needs, and `control` can't redirect other clients.
+public enum ClientScope: String, Codable, CaseIterable, Sendable {
   /// Read devices and health, and follow events.
   case read
   /// Everything `read` allows, and send commands to devices.
   case control
-  /// Everything `control` allows, and manage clients.
+  /// Everything `read` allows, and register and remove routes. A remote-access plugin's scope.
+  case routes
+  /// Everything above, and manage clients.
   case admin
 
-  private var rank: Int {
+  /// Whether a credential with this scope may do what `required` guards.
+  public func allows(_ required: ClientScope) -> Bool {
     switch self {
-    case .read: 0
-    case .control: 1
-    case .admin: 2
+    case .admin: true
+    case .control: required == .read || required == .control
+    case .routes: required == .read || required == .routes
+    case .read: required == .read
     }
   }
-
-  public static func < (left: ClientScope, right: ClientScope) -> Bool { left.rank < right.rank }
-
-  /// Whether a credential with this scope may do what `required` guards.
-  public func allows(_ required: ClientScope) -> Bool { self >= required }
 }
 
 /// A client the service knows: a name and a scope, never its token.

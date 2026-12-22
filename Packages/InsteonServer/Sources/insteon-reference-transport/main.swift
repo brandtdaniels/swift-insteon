@@ -14,9 +14,9 @@ issued afterward list it, and removes the route when it is stopped with Control-
 --listen-port PORT  The loopback port to accept on (default: 0, a port the system chooses).
 --kind KIND         The route kind to register (default: loopback).
 
-The token is read from the INSTEON_PLUGIN_TOKEN environment variable. It needs the admin
+The token is read from the INSTEON_PLUGIN_TOKEN environment variable. It needs the routes
 scope, because the transport registers a route. Create it with `insteon-server pair
---scope admin`, or POST /api/v1/clients.
+--scope routes`, or POST /api/v1/clients.
 """
 
 func fail(_ message: String) -> Never {
@@ -53,7 +53,7 @@ guard let url = URL(string: service), let upstreamPort = url.port, url.host == "
   fail("--service must be an http://127.0.0.1:PORT address: the transport forwards to the service's loopback port.")
 }
 guard let token = ProcessInfo.processInfo.environment["INSTEON_PLUGIN_TOKEN"], !token.isEmpty else {
-  fail("Set INSTEON_PLUGIN_TOKEN to an admin client's token.")
+  fail("Set INSTEON_PLUGIN_TOKEN to a routes client's token.")
 }
 
 let transport = LoopbackTransport(service: ServiceClient(baseURL: url, token: token), upstreamPort: upstreamPort, listenPort: listenPort, kind: routeKind)

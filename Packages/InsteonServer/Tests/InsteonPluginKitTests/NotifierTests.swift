@@ -212,7 +212,7 @@ struct NotifierTests {
     #expect(deliverer.attemptCount == 4 && deliverer.delivered.count == 1)
     #expect(state.records == ["r-1"])
     #expect(deliverer.stateRecordsAtEachAttempt == Array(repeating: [], count: 4))
-    #expect(reports.all.prefix(4) == [.deliveryFailed(id: "r-1", attempt: 1), .deliveryFailed(id: "r-1", attempt: 2), .deliveryFailed(id: "r-1", attempt: 3), .delivered(id: "r-1")])
+    #expect(reports.all.prefix(4) == [.deliveryFailed(id: "r-1", attempt: 1, reason: "The deliverer failed."), .deliveryFailed(id: "r-1", attempt: 2, reason: "The deliverer failed."), .deliveryFailed(id: "r-1", attempt: 3, reason: "The deliverer failed."), .delivered(id: "r-1")])
   }
 
   @Test func backoffStopsGrowingAtTheMaximum() {

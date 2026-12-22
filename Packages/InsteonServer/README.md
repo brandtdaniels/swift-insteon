@@ -175,7 +175,7 @@ scope, command all devices known by this service. Per-device permissions aren't 
 | GET | `/api/v1/timers` | List the timers that haven't fired (`read`) |
 | PUT, DELETE | `/api/v1/timers/{id}` | Start, restart or cancel a timer (`admin`) |
 | GET | `/api/v1/routes` | List the routes transport plugins registered (`read`; see Writing a plugin) |
-| PUT, DELETE | `/api/v1/routes/{kind}` | Register or remove a transport's route (`admin`) |
+| PUT, DELETE | `/api/v1/routes/{kind}` | Register or remove a transport's route (`routes` or `admin`) |
 | GET | `/api/v1/backup` | A backup of the cached network, the format `insteon backup` writes (`admin`; see Backups) |
 | GET | `/api/v1/scenes` | The scenes of the network from the cached ALL-Link databases (`read`; see Scenes) |
 | POST | `/api/v1/scenes/{number}/commands` | Turn a scene the modem controls on or off (`control`; see Scenes) |
@@ -244,7 +244,10 @@ token that the service can revoke alone.
 | --- | --- |
 | `read` | List devices, read health, follow events, read the API description. |
 | `control` | Everything `read` allows, and send commands to devices. |
-| `admin` | Everything `control` allows, and create, list, revoke and re-pair clients. |
+| `routes` | Everything `read` allows, and register and remove routes. It sends no commands. A remote-access plugin's scope. |
+| `admin` | Everything the others allow, and create, list, revoke and re-pair clients. |
+
+A `routes` token can still replace any route, so it can point every later pairing document at a transport it runs: keep it as secret as an `admin` token. It sends no commands and manages no clients, which is what it narrows. The scopes are not one ladder, because `control` and `routes` don't allow each other. A server older than this scope can't read a client list that holds a `routes` client, so roll the server and the clients forward together and don't create one before then.
 
 The gateway password acts as `admin`, so nothing that works with it changes. A client token goes
 in `Authorization: Bearer <token>`, on the API routes only. The browser routes (`/`,
@@ -297,7 +300,7 @@ service, and each document issued after a registration lists it after the `lan` 
 swift run --package-path Packages/InsteonServer insteon-server pair --name Phone --advertise-url http://insteon.local:8080
 ```
 
-`pair` creates a `control` client (`--scope read|control|admin` chooses another), prints the
+`pair` creates a `control` client (`--scope read|control|routes|admin` chooses another), prints the
 document, and on a terminal follows it with a QR code. `--no-qr` prints the document only, and
 output that isn't a terminal never has the code. Run it with the same `--state` as the server: it
 writes the client file, and a running server recognizes the client at once. It needs neither the
@@ -519,6 +522,60 @@ The tests run the health ping against the real server's health route with a scri
 pinged a real monitor, so treat the monitor side as unverified until you see your monitor record a
 ping and alert on a stopped service.
 
+### Getting notifications on your phone
+
+`insteon-notifier` follows the stream like the reference notifier and delivers each notification to every
+channel you configure. Both channels are free and neither needs an account with this project:
+
+- **ntfy** publishes to a topic that the ntfy app on your phone subscribes to. The public server
+  `https://ntfy.sh` needs no account; there the topic's name is the only thing that keeps others from
+  reading it, so make it long and random (`openssl rand -hex 16`). A server you host yourself, or a
+  reserved topic, can take an access token.
+- **Email** goes through a mail server you have an account on, such as your provider's SMTP submission
+  server with an app password. It is sent with `curl`, which macOS and most Linux systems include. TLS is
+  required: `smtps://host:465`, or `smtp://host:587` with STARTTLS.
+
+Configure both if you can. A push can be delayed or dropped by the phone's operating system, and an email
+by a spam filter; two paths that fail differently make a missed alert less likely. Each channel keeps its
+own place in the stream (`ntfy.json`, `email.json` in `--state-directory`), so a channel that is down
+catches up when it is back, and the other doesn't wait for it.
+
+```dotenv
+INSTEON_PLUGIN_TOKEN=a-read-clients-token
+INSTEON_NTFY_TOPIC=a-long-random-topic-name
+# INSTEON_NTFY_SERVER=https://ntfy.sh
+# INSTEON_NTFY_TOKEN=an-access-token
+# INSTEON_NTFY_PRIORITY=4
+INSTEON_MAIL_SERVER=smtps://smtp.example.org:465
+INSTEON_MAIL_USERNAME=you@example.org
+INSTEON_MAIL_PASSWORD=an-app-password
+INSTEON_MAIL_FROM=you@example.org
+INSTEON_MAIL_TO=you@example.org
+# INSTEON_CURL=/usr/bin/curl
+```
+
+Keep these in a protected environment file that only your service manager reads (for example systemd's
+`EnvironmentFile=`, mode 600), never in the repository or on a command line. Then:
+
+```sh
+swift run --package-path Packages/InsteonServer insteon-notifier --state-directory ~/.local/state/insteon-notifier
+```
+
+A channel is on when its first variable (`INSTEON_NTFY_TOPIC`, `INSTEON_MAIL_SERVER`) is set, and the
+notifier refuses to start with none, or with a value a channel can't use, naming the variable and never
+its value. A message carries the rule's name as its title and the time it fired; `--include-detail` adds
+the device and the event. The mail password goes to `curl` on its standard input, never on its command
+line; the message goes in a temporary file readable only by you, removed after the send. A failed
+delivery is retried with backoff, as the reference notifier does, and the log says why it failed. A
+refusal retrying can't fix (an ntfy 4xx other than 408 and 429, such as a refused token or a message too
+large, or `curl` unable to start or to log in) is logged as undeliverable and skipped, so one refusal
+never holds back a later alert on that channel. Watch the log for those lines: they mean a setting is wrong.
+
+The tests check each request and message against fakes, and the mail settings were checked by hand with
+`curl` against a local mail server that required STARTTLS and a password. No test has published to a
+real ntfy server or sent through a real mail provider, so treat delivery as unverified until your phone
+shows a test notification: add a rule, make it fire, and check both channels.
+
 ### Versioning
 
 Everything here is additive inside `/api/v1`: three routes, four error codes and one event kind, with
@@ -619,10 +676,11 @@ routes and the same credentials a plugin in another language would.
 
 | Target | What it is |
 | --- | --- |
-| `InsteonPluginKit` | The HTTP client, route registration, event stream reader, `Notifier`, `Deliverer` and `HealthPing` the plugins share. Foundation only. |
+| `InsteonPluginKit` | The HTTP client, route registration, event stream reader, `Notifier`, `Deliverer`, the ntfy and email deliverers and `HealthPing` the plugins share. Foundation only. |
 | `InsteonLoopbackTransport` | The forwarder and the transport built on it. Depends on SwiftNIO and `InsteonPluginKit`. |
 | `insteon-reference-transport` | Forwards a loopback port to the service and registers it as the `loopback` route. |
 | `insteon-reference-notifier` | Follows the event stream and appends one line per notification to a file or standard output. |
+| `insteon-notifier` | Follows the event stream and delivers each notification to every configured channel: an ntfy push, an email, or both (see Getting notifications on your phone). |
 | `insteon-health-ping` | Pings an outside check-in monitor while the service is ready and connected to its modem (see When the service itself is down). |
 
 None of them depends on the service's own targets, and the service and the `insteon` command don't depend
@@ -633,8 +691,10 @@ on them. The libraries are products, so a Swift plugin can depend on them.
 A transport accepts connections from where the client is, carries them to the service, and tells the
 service how a client reaches it. The service lists that in the pairing documents it issues.
 
-1. Create an `admin` client for the transport (`POST /api/v1/clients`, or `insteon-server pair --scope admin`).
-   Registering a route changes what every later pairing document says, so it needs `admin`.
+1. Create a `routes` client for the transport (`POST /api/v1/clients`, or `insteon-server pair --scope routes`).
+   Registering a route changes what every later pairing document says, so it needs `routes` or `admin`. A
+   `control` client can't do it, because it could point every client at a route it runs. A `routes` client
+   sends no commands and manages no clients.
 2. Carry each connection to the service's loopback port. Forward bytes, don't read HTTP: then
    authentication and scopes, `Idempotency-Key` replay, and event streams that stay open and resume with
    `Last-Event-ID` behave exactly as on the LAN, and a connection that drops resumes with the last id.
@@ -645,8 +705,8 @@ service how a client reaches it. The service lists that in the pairing documents
 | Method | Path | Behavior |
 | --- | --- | --- |
 | GET | `/api/v1/routes` | `{ "version": 1, "routes": [ { "kind": "...", "ticket": "..." } ] }`, in the order they were registered (`read`) |
-| PUT | `/api/v1/routes/{kind}` | Registers the route, or replaces the ticket of the route with that kind and keeps its place (`admin`) |
-| DELETE | `/api/v1/routes/{kind}` | Removes the route (`admin`) |
+| PUT | `/api/v1/routes/{kind}` | Registers the route, or replaces the ticket of the route with that kind and keeps its place (`routes` or `admin`) |
+| DELETE | `/api/v1/routes/{kind}` | Removes the route (`routes` or `admin`) |
 
 A write needs `Content-Type: application/json` and `X-Insteon-Request: 1`. The `kind` is the transport's
 identifier: 1 through 32 lowercase letters, digits and `-`, starting with a letter, and not `lan`, which is
@@ -697,7 +757,7 @@ create() { curl -s -u "insteon:$INSTEON_GATEWAY_PASSWORD" -H 'X-Insteon-Request:
   -H 'Content-Type: application/json' -d "{\"name\":\"$1\",\"scope\":\"$2\"}" $BASE/api/v1/clients; }
 
 # One client per plugin, each with the least scope it needs. Keep the tokens out of your shell history.
-create Transport admin | jq -r .pairing.credential > transport.token
+create Transport routes | jq -r .pairing.credential > transport.token
 create Notifier read   | jq -r .pairing.credential > notifier.token
 create Phone control   | jq -r .pairing.credential > phone.token
 
@@ -1071,7 +1131,7 @@ same status for the same failure.
 | `authenticationRequired` | 401 | false | No Authorization header. `WWW-Authenticate` is set. |
 | `authenticationFailed` | 401 | false | The password or token is wrong, altered or revoked. |
 | `forbidden` | 403 | false | The credential's scope doesn't allow the operation. Nothing was sent. |
-| `invalidClient` | 400 | false | A client needs a name of 1 through 64 characters and a scope of `read`, `control` or `admin`, and no other field. |
+| `invalidClient` | 400 | false | A client needs a name of 1 through 64 characters and a scope of `read`, `control`, `routes` or `admin`, and no other field. |
 | `unknownClient` | 404 | false | No client has that id. |
 | `clientLimitReached` | 409 | false | The service keeps at most 64 clients. |
 | `clientsNotSaved` | 500 | false | The client file couldn't be read or written, so nothing changed. |

@@ -90,6 +90,10 @@ jobs:
         run: swift build --package-path Packages/InsteonServer --build-tests --explicit-target-dependency-import-check error -Xswiftc -warnings-as-errors
       - name: Test optional server
         run: swift test --package-path Packages/InsteonServer --skip-build
+      - name: Build the bench record
+        run: swift build --package-path Tools/BenchRecord --build-tests --explicit-target-dependency-import-check error -Xswiftc -warnings-as-errors
+      - name: Test the bench record
+        run: swift test --package-path Tools/BenchRecord --skip-build
       - name: Build documentation
         run: Scripts/build-docs.sh
 
@@ -137,5 +141,9 @@ jobs:
         run: swift build --package-path Packages/InsteonServer --build-tests --explicit-target-dependency-import-check error -Xswiftc -warnings-as-errors
       - name: Test optional server
         run: swift test --package-path Packages/InsteonServer --skip-build
+      - name: Build the bench record
+        run: swift build --package-path Tools/BenchRecord --build-tests --explicit-target-dependency-import-check error -Xswiftc -warnings-as-errors
+      - name: Test the bench record
+        run: swift test --package-path Tools/BenchRecord --skip-build
       - name: Build documentation
         run: Scripts/build-docs.sh
