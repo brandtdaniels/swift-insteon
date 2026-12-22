@@ -660,6 +660,34 @@ struct DatabaseLinkingTests {
 
   }
 
+  @Test func clearsAnI2CSDevicesResponderRecordAfterItsControllerRecordWhicheverSlotComesFirst() async throws {
+
+    let modem: InMemoryModem = await linked()
+
+    // The responder record is in the first slot, as linking by the device's address leaves it.
+    await modem.setDatabase([
+      0x0FFF: responder(0x00, naming: modemAddress, data: [0xFF, 0x1C, 0x01]),
+      0x0FF7: controller(0x01, naming: modemAddress)
+    ], of: device)
+
+    // The device rejects the modem once it holds no responder record of it, even with a controller record left.
+    await modem.setNeedsResponderRecord(device)
+
+    let linking: DeviceLinkingCoordinator = network(modem).linking
+    let plan: DatabaseLinkPlan = try await linking.planDatabaseUnlink(device)
+
+    #expect(plan.deviceSteps.map { $0.record.memoryAddress } == [0x0FF7, 0x0FFF])
+
+    let result: DatabaseLinkResult = try await linking.apply(plan)
+
+    #expect(result.steps.map { $0.outcome } == [.written, .written, .written, .unverifiable])
+    #expect(result.deviceCheck == .rejectsModemAfterUnlinking)
+    #expect(result.isComplete)
+    #expect(await modem.record(of: device, at: 0x0FF7) == deleted(controller(0x01, naming: modemAddress)))
+    #expect(await modem.record(of: device, at: 0x0FFF) == deleted(responder(0x00, naming: modemAddress, data: [0xFF, 0x1C, 0x01])))
+
+  }
+
   @Test func doesntCountAWriteTheDeviceRejectsAsDone() async throws {
 
     let modem: InMemoryModem = await linked()

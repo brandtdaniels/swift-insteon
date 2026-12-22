@@ -74,14 +74,16 @@ including those that were there before, and the device's place in each of the mo
 ``DatabaseLinkPlan/orphans`` lists the device's records that name a device the modem has no
 record of. Such a record can be a working link between the device and another device that was
 never linked to the modem, such as a 3-way switch or a keypad button, so it's cleared only with
-`removingOrphans`, first, and clearing it breaks that link. No database is compacted. The modem's records go first and the device's last, so an i2CS device
-keeps a record of the modem, which it needs to accept a write, until its last one; it rejects
-the modem from then on, so that write can't be read back.
+`removingOrphans`, first, and clearing it breaks that link. No database is compacted.
+The modem's records go first, then the device's controller records of the modem, and its
+responder records last, so an i2CS device keeps a responder record of the modem, which it needs
+to accept a write, until its last one; it rejects the modem from then on, so that write can't be
+read back.
 
 ### Which devices
 
-A device that runs i2CS and accepts the modem, as it does once it holds any record of the
-modem, takes database writes, and so does one the catalog says runs i2. Nothing is written to
+A device that runs i2CS and accepts the modem, as it does once it holds a responder record
+of the modem, takes database writes, and so does one the catalog says runs i2. Nothing is written to
 an i1 device, an i2CS device that rejects the modem, or a device whose database fails a
 checksum, ends without its end record, or has no room for the records.
 
