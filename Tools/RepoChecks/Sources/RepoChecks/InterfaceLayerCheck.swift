@@ -33,7 +33,7 @@ public struct InterfaceLayerCheck: RepoCheck {
 
   /// The extensions of languages an interface could be written in and the checks can't read.
   static let unreadLanguages: Set<String> = [
-    "cjs", "cs", "css", "dart", "htm", "html", "java", "js", "jsx", "kt", "m", "mjs", "mm", "py", "rb", "storyboard",
+    "cjs", "cs", "css", "dart", "go", "htm", "html", "java", "js", "jsx", "kt", "m", "mjs", "mm", "py", "rb", "rs", "storyboard",
     "svelte", "ts", "tsx", "vue", "xib"
   ]
 
