@@ -15,8 +15,8 @@ import InsteonProtocol
 ///
 /// A device is rewritten from afar only when it accepts the new modem's writes, its ALL-Link
 /// database is in the backup whole, and the backup holds the old modem's database. A device that
-/// runs i2 accepts them from any modem; one that runs i2CS only once it holds a record of the new
-/// modem, which no step changes. Any other device is re-linked by hand, with the links to restore
+/// runs i2 accepts them from any modem; one that runs i2CS only while it holds a responder record
+/// of the new modem, which no step changes. Any other device is re-linked by hand, with the links to restore
 /// listed. A link the old modem or the device holds without the other
 /// half is dead, so the plan leaves it as it is and says so. Links between devices, which name
 /// neither modem, are never touched.
@@ -114,8 +114,9 @@ public enum TransferPlanner {
       switch device.engine {
       case .i2?:
         engine = .i2
-      case .i2cs? where !withNew.isEmpty:
-        // It accepts the new modem already, and no step changes a record that names it.
+      case .i2cs? where withNew.contains(where: { (record: BackupRecord) -> Bool in record.role == .responder }):
+        // It accepts the new modem already, and no step changes a record that names it. A
+        // controller record isn't enough: the device rejects a modem it only controls.
         engine = .i2cs
       case .i1?, .i2cs?, nil:
         if naming.isEmpty, held.isEmpty {

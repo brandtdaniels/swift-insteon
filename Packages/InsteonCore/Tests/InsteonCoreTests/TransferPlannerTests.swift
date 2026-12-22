@@ -525,6 +525,18 @@ struct TransferPlannerTests {
 
   }
 
+  // An i2CS device takes a modem's writes only while it holds a responder record of it.
+  @Test func relinksAnI2CSDeviceByHandWhenItOnlyControlsTheNewModem() throws {
+
+    let records: [BackupRecord] = HeldByBoth.records.filter { !($0.role == .responder && $0.address == Self.new) }
+    let plan = try TransferPlanner.plan(from: HeldByBoth.backup(modem: Self.old, modemRecords: HeldByBoth.held, records: records), to: TransferTarget(address: Self.new, records: []))
+
+    #expect(records.contains { $0.isInUse && $0.role == .controller && $0.address == Self.new })
+    #expect(plan.devices.isEmpty)
+    #expect(plan.manual.map(\.reason) == [.rejectsUntilLinked])
+
+  }
+
   @Test func relinksAnI2CSDeviceByHandWhenItsOnlyRecordNamingTheNewModemIsFree() throws {
 
     let records: [BackupRecord] = [

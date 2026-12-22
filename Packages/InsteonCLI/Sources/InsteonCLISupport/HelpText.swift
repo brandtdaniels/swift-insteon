@@ -486,8 +486,8 @@ public enum HelpText {
     each marked readOnly, configuration, link or destructive, with the exact record it would
     write. It writes nothing, and every request it sends is a read.
 
-    A device is rewritten from afar only when it runs i2, or runs i2CS and already holds a
-    link with the new modem, and the backup holds its whole database. The others, such as a
+    A device is rewritten from afar only when it runs i2, or runs i2CS and is already
+    controlled by the new modem, and the backup holds its whole database. The others, such as a
     device that runs i1, or i2CS without that link, or that didn't answer, are listed with
     the links to restore and the steps by hand, in the order to do them. Links between two
     devices are left as they are.
