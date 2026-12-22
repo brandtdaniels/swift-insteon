@@ -1,3 +1,4 @@
+#if os(macOS) || os(Linux)
 import Foundation
 #if canImport(Darwin)
 import Darwin
@@ -196,3 +197,4 @@ public struct EmailDeliverer: Deliverer, CustomStringConvertible, CustomDebugStr
     guard status == 0 else { throw DeliveryError.mailFailed(status: status) }
   }
 }
+#endif

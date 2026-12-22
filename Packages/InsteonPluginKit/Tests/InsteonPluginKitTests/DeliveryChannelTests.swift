@@ -25,6 +25,7 @@ final class RecordingSender: HTTPSending, @unchecked Sendable {
   }
 }
 
+#if os(macOS) || os(Linux)
 /// Records each run and the input it was given, and what the message file held while it ran.
 final class RecordingRunner: ProgramRunning, @unchecked Sendable {
   struct Run { let path: String; let arguments: [String]; let input: String; let message: String? }
@@ -61,6 +62,7 @@ final class PermissionRecordingRunner: ProgramRunning, @unchecked Sendable {
     return 0
   }
 }
+#endif
 
 private let payload = DeliveryPayload(ruleName: "Basement leak", firedAt: "2027-01-15T08:00:00Z")
 private let detailed = DeliveryPayload(ruleName: "Basement leak", firedAt: "2027-01-15T08:00:00Z", address: "1A.2B.3C", event: "wet")
@@ -153,6 +155,7 @@ struct NtfyDelivererTests {
   }
 }
 
+#if os(macOS) || os(Linux)
 @Suite(.timeLimit(.minutes(1)))
 struct EmailDelivererTests {
   private func settings(password: String = "app pass \"word\\") throws -> MailSettings {
@@ -322,6 +325,7 @@ struct ProcessRunnerTests {
     await #expect(throws: DeliveryError.mailFailed(status: 127)) { try await ProcessRunner().run("/nonexistent/curl", arguments: [], input: Data()) }
   }
 }
+#endif
 
 @Suite(.timeLimit(.minutes(1)))
 struct PermanentFailureTests {

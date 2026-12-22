@@ -712,7 +712,7 @@ routes and the same credentials a plugin in another language would.
 
 | Target | What it is |
 | --- | --- |
-| `InsteonPluginKit` | The HTTP client, route registration, event stream reader, `Notifier`, `Deliverer`, the ntfy and email deliverers and `HealthPing` the plugins share. Foundation only. |
+| [`InsteonPluginKit`](../InsteonPluginKit) | The HTTP client, route registration, event stream reader, `Notifier`, `Deliverer`, the ntfy and email deliverers and `HealthPing` the plugins share. Foundation only, and a library of the root package. |
 | `InsteonLoopbackTransport` | The forwarder and the transport built on it. Depends on SwiftNIO and `InsteonPluginKit`. |
 | `insteon-reference-transport` | Forwards a loopback port to the service and registers it as the `loopback` route. |
 | `insteon-reference-notifier` | Follows the event stream and appends one line per notification to a file or standard output. |
@@ -720,7 +720,9 @@ routes and the same credentials a plugin in another language would.
 | `insteon-health-ping` | Pings an outside check-in monitor while the service is ready and connected to its modem (see When the service itself is down). |
 
 None of them depends on the service's own targets, and the service and the `insteon` command don't depend
-on them. The libraries are products, so a Swift plugin can depend on them.
+on them. `InsteonPluginKit` is a product of the root package, so a Swift plugin in a repository of its own
+can depend on it by the repository's URL. The others are in the server's package, which SwiftPM can't reach
+by URL: read them as examples.
 
 ### Writing a transport
 
@@ -1425,9 +1427,9 @@ swift test --package-path Packages/InsteonServer --skip-build
   session, restores state, creates the service and adapters, and hosts HTTP during the service
   runtime. It doesn't import the command's InsteonCLISupport.
 - `insteon-server`: executable entry point and safe error reporting.
-- `InsteonPluginKit`, `InsteonLoopbackTransport`, `insteon-reference-transport` and
-  `insteon-reference-notifier`: the reference plugins. They speak the HTTP contract and depend on
-  nothing above, and nothing above depends on them, so the service builds and ships without them.
+- `InsteonPluginKit` (root library), `InsteonLoopbackTransport`, `insteon-reference-transport` and
+  `insteon-reference-notifier`: the plugin library and the reference plugins. They speak the HTTP
+  contract and depend on nothing above, and nothing above depends on them, so the service builds and ships without them.
 
 Transport models are separate from domain models. The query, command and event protocols let
 adapters depend on the roles they use. A different host can use the service without the HTTP

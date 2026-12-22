@@ -150,7 +150,7 @@ struct InterfaceLayerCommand: ParsableCommand {
 struct GenericLibrariesCommand: ParsableCommand {
   static let configuration = CommandConfiguration(
     commandName: "generic-libraries",
-    abstract: "Checks that InsteonNetworking and InsteonScheduling import no Insteon module."
+    abstract: "Checks that the libraries that stand alone, such as InsteonPluginKit, import no other Insteon module."
   )
 
   @OptionGroup var options: RootOptions
