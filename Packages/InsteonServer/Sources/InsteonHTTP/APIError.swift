@@ -112,7 +112,7 @@ enum APIErrorCode: String, CaseIterable, Sendable {
     switch self {
     case .authenticationRequired: "Authentication required."
     case .authenticationFailed: "The credentials were not accepted."
-    case .invalidClient: "A client needs a name of 1 through 64 characters without control characters, and a scope of read, control or admin."
+    case .invalidClient: "A client needs a name of 1 through 64 characters without control characters, and a scope of read, control, routes or admin."
     case .unknownClient: "Unknown client."
     case .clientLimitReached: "The service keeps at most \(ClientStore.maximumClients) clients. Revoke one first."
     case .clientsNotSaved: "The clients could not be read or saved. Nothing changed."

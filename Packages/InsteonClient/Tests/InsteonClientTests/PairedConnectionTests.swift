@@ -68,7 +68,7 @@ struct PairedConnectionTests {
     #expect(throws: ClientPairing.Failure.invalid("scope")) { try ClientPairing(decoding: document(scope: #""root""#)) }
     #expect(throws: ClientPairing.Failure.invalid("credential")) { try ClientPairing(decoding: document(credential: #""""#)) }
     #expect(throws: ClientPairing.Failure.invalid("routes[0].kind")) { try ClientPairing(decoding: document(kind: #""""#)) }
-    for scope in ["read", "control", "admin"] {
+    for scope in ["read", "control", "routes", "admin"] {
       #expect(throws: Never.self) { try ClientPairing(decoding: document(scope: "\"\(scope)\"")) }
     }
   }

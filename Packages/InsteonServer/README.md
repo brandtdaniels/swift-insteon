@@ -175,7 +175,7 @@ scope, command all devices known by this service. Per-device permissions aren't 
 | GET | `/api/v1/timers` | List the timers that haven't fired (`read`) |
 | PUT, DELETE | `/api/v1/timers/{id}` | Start, restart or cancel a timer (`admin`) |
 | GET | `/api/v1/routes` | List the routes transport plugins registered (`read`; see Writing a plugin) |
-| PUT, DELETE | `/api/v1/routes/{kind}` | Register or remove a transport's route (`admin`) |
+| PUT, DELETE | `/api/v1/routes/{kind}` | Register or remove a transport's route (`routes` or `admin`) |
 | GET | `/api/v1/backup` | A backup of the cached network, the format `insteon backup` writes (`admin`; see Backups) |
 | GET | `/api/v1/scenes` | The scenes of the network from the cached ALL-Link databases (`read`; see Scenes) |
 | POST | `/api/v1/scenes/{number}/commands` | Turn a scene the modem controls on or off (`control`; see Scenes) |
@@ -244,7 +244,10 @@ token that the service can revoke alone.
 | --- | --- |
 | `read` | List devices, read health, follow events, read the API description. |
 | `control` | Everything `read` allows, and send commands to devices. |
-| `admin` | Everything `control` allows, and create, list, revoke and re-pair clients. |
+| `routes` | Everything `read` allows, and register and remove routes. It sends no commands. A remote-access plugin's scope. |
+| `admin` | Everything the others allow, and create, list, revoke and re-pair clients. |
+
+A `routes` token can still replace any route, so it can point every later pairing document at a transport it runs: keep it as secret as an `admin` token. It sends no commands and manages no clients, which is what it narrows. The scopes are not one ladder, because `control` and `routes` don't allow each other. A server older than this scope can't read a client list that holds a `routes` client, so roll the server and the clients forward together and don't create one before then.
 
 The gateway password acts as `admin`, so nothing that works with it changes. A client token goes
 in `Authorization: Bearer <token>`, on the API routes only. The browser routes (`/`,
@@ -297,7 +300,7 @@ service, and each document issued after a registration lists it after the `lan` 
 swift run --package-path Packages/InsteonServer insteon-server pair --name Phone --advertise-url http://insteon.local:8080
 ```
 
-`pair` creates a `control` client (`--scope read|control|admin` chooses another), prints the
+`pair` creates a `control` client (`--scope read|control|routes|admin` chooses another), prints the
 document, and on a terminal follows it with a QR code. `--no-qr` prints the document only, and
 output that isn't a terminal never has the code. Run it with the same `--state` as the server: it
 writes the client file, and a running server recognizes the client at once. It needs neither the
@@ -597,8 +600,10 @@ on them. The libraries are products, so a Swift plugin can depend on them.
 A transport accepts connections from where the client is, carries them to the service, and tells the
 service how a client reaches it. The service lists that in the pairing documents it issues.
 
-1. Create an `admin` client for the transport (`POST /api/v1/clients`, or `insteon-server pair --scope admin`).
-   Registering a route changes what every later pairing document says, so it needs `admin`.
+1. Create a `routes` client for the transport (`POST /api/v1/clients`, or `insteon-server pair --scope routes`).
+   Registering a route changes what every later pairing document says, so it needs `routes` or `admin`. A
+   `control` client can't do it, because it could point every client at a route it runs. A `routes` client
+   sends no commands and manages no clients.
 2. Carry each connection to the service's loopback port. Forward bytes, don't read HTTP: then
    authentication and scopes, `Idempotency-Key` replay, and event streams that stay open and resume with
    `Last-Event-ID` behave exactly as on the LAN, and a connection that drops resumes with the last id.
@@ -609,8 +614,8 @@ service how a client reaches it. The service lists that in the pairing documents
 | Method | Path | Behavior |
 | --- | --- | --- |
 | GET | `/api/v1/routes` | `{ "version": 1, "routes": [ { "kind": "...", "ticket": "..." } ] }`, in the order they were registered (`read`) |
-| PUT | `/api/v1/routes/{kind}` | Registers the route, or replaces the ticket of the route with that kind and keeps its place (`admin`) |
-| DELETE | `/api/v1/routes/{kind}` | Removes the route (`admin`) |
+| PUT | `/api/v1/routes/{kind}` | Registers the route, or replaces the ticket of the route with that kind and keeps its place (`routes` or `admin`) |
+| DELETE | `/api/v1/routes/{kind}` | Removes the route (`routes` or `admin`) |
 
 A write needs `Content-Type: application/json` and `X-Insteon-Request: 1`. The `kind` is the transport's
 identifier: 1 through 32 lowercase letters, digits and `-`, starting with a letter, and not `lan`, which is
@@ -661,7 +666,7 @@ create() { curl -s -u "insteon:$INSTEON_GATEWAY_PASSWORD" -H 'X-Insteon-Request:
   -H 'Content-Type: application/json' -d "{\"name\":\"$1\",\"scope\":\"$2\"}" $BASE/api/v1/clients; }
 
 # One client per plugin, each with the least scope it needs. Keep the tokens out of your shell history.
-create Transport admin | jq -r .pairing.credential > transport.token
+create Transport routes | jq -r .pairing.credential > transport.token
 create Notifier read   | jq -r .pairing.credential > notifier.token
 create Phone control   | jq -r .pairing.credential > phone.token
 
@@ -1035,7 +1040,7 @@ same status for the same failure.
 | `authenticationRequired` | 401 | false | No Authorization header. `WWW-Authenticate` is set. |
 | `authenticationFailed` | 401 | false | The password or token is wrong, altered or revoked. |
 | `forbidden` | 403 | false | The credential's scope doesn't allow the operation. Nothing was sent. |
-| `invalidClient` | 400 | false | A client needs a name of 1 through 64 characters and a scope of `read`, `control` or `admin`, and no other field. |
+| `invalidClient` | 400 | false | A client needs a name of 1 through 64 characters and a scope of `read`, `control`, `routes` or `admin`, and no other field. |
 | `unknownClient` | 404 | false | No client has that id. |
 | `clientLimitReached` | 409 | false | The service keeps at most 64 clients. |
 | `clientsNotSaved` | 500 | false | The client file couldn't be read or written, so nothing changed. |

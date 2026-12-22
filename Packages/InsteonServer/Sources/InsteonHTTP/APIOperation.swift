@@ -152,8 +152,8 @@ enum APIOperation: String, CaseIterable, Sendable {
     case .putNotificationRule: "Adds the rule, or replaces the rule with that identifier. A replacement with the same trigger keeps the rule's cooldown running. The change applies to the next device report. A rule that fires publishes a `notification` event on `/api/v1/events`, which carries the rule, the device and the time, and names the event only when `includeDetail` is true. Needs the `admin` scope."
     case .deleteNotificationRule: "Removes the rule, which stops firing at once. Needs the `admin` scope."
     case .listRoutes: "The routes that separate transport processes registered, in the order they were registered. A pairing document lists them after the `lan` route. A ticket is a locator that only its transport reads, never a secret. Needs the `read` scope."
-    case .putRoute: "Registers the route, or replaces the ticket of the route with that kind, which keeps its place. Every pairing document issued afterward lists it; a document issued earlier is unchanged and keeps working, because routes are only hints. Needs the `admin` scope."
-    case .deleteRoute: "Removes the route from the pairing documents issued afterward. Needs the `admin` scope."
+    case .putRoute: "Registers the route, or replaces the ticket of the route with that kind, which keeps its place. Every pairing document issued afterward lists it; a document issued earlier is unchanged and keeps working, because routes are only hints. Needs the `routes` or `admin` scope."
+    case .deleteRoute: "Removes the route from the pairing documents issued afterward. Needs the `routes` or `admin` scope."
     case .getBackup: "The same document format `insteon backup` writes: the modem's address and ALL-Link database, each device's ALL-Link database, names and identities, the notification rules, the routes and the schedules (timers are left out). It answers from the cache and sends nothing to hardware, so a device the service holds no copy of is listed with the reason `notCached`. It holds no password, client token or Hub address. Needs the `admin` scope."
     case .listScenes: "A scene is a group of the modem or of a device with the devices that respond to it; the modem's are `writable`, a device's are read only. Each member has its three link data bytes. It answers from the ALL-Link databases the service has cached and sends nothing to hardware. `whole` is false while a device's database is not held (`unreadable`, each with its `reason`), a record names a device with no database (`unlisted`), the modem's database is not held (`modemUnread`) or a record has no other half (`halfLinks`, `looseHalfLinks`). Needs the `read` scope."
     case .runScene: "Sends the scene's ALL-Link group one Light On at full level or one Light Off through the modem, then waits for the modem's ALL-Link cleanups, so each member recalls the on-level or off its own link data holds. The scene is a group from 1 through 254 that the listing from `GET /api/v1/scenes` shows as `writable`; a group a device controls is `unknownScene`, as is a number the service has not read (`POST /api/v1/scenes/refresh` reads them), and a scene with no members is `sceneEmpty`. Nothing is sent in those cases. The receipt's `outcome` is `acknowledged` when the modem acknowledged sending the group command. `acknowledged` lists the members that acknowledged their cleanup and `unacknowledged` those that did not, who may still have acted; a modem that passes no per-member acknowledgment up, as a Hub 2 does not, leaves `acknowledged` empty, and `isComplete` is the modem's own report that it reached every member. Empty never means that no member acted. The command is sent at most once and never repeated by the service. The service does not read the members afterward, so `GET /api/v1/devices` keeps the levels it held until a device is read or reports. With an `Idempotency-Key`, a repeat of the same run returns the recorded answer with `Idempotent-Replay: true` and sends nothing. `sent` in an error says whether the command may have reached the members. It takes the service's one admission gate, so another operation is refused as `busy` and nothing is queued. A `scene` event follows on the event stream. Needs the `control` scope."
@@ -258,13 +258,14 @@ enum APIOperation: String, CaseIterable, Sendable {
     }
   }
 
-  /// The weakest scope a credential needs for the operation. The gateway password is `admin`, and a
+  /// The scope a credential needs for the operation. The gateway password is `admin`, and a
   /// browser route takes only the password.
   var requiredScope: ClientScope {
     switch self {
     case .listDevices, .health, .streamEvents, .openAPI, .listNotificationRules, .listRoutes, .listSchedules, .listTimers, .listScenes: .read
     case .executeCommand, .getDeviceSettings, .refreshScenes, .runScene: .control
-    case .listClients, .createClient, .revokeClient, .createPairing, .putNotificationRule, .deleteNotificationRule, .putRoute, .deleteRoute, .putSchedule, .deleteSchedule, .putTimer, .deleteTimer, .getBackup, .planSceneMembership, .applySceneMembership, .planLink, .applyLink, .putDeviceSetting: .admin
+    case .listClients, .createClient, .revokeClient, .createPairing, .putNotificationRule, .deleteNotificationRule, .putSchedule, .deleteSchedule, .putTimer, .deleteTimer, .getBackup, .planSceneMembership, .applySceneMembership, .planLink, .applyLink, .putDeviceSetting: .admin
+    case .putRoute, .deleteRoute: .routes
     case .browserIndex, .browserControls, .browserCard, .browserCommand: .admin
     }
   }
@@ -275,7 +276,7 @@ enum APIOperation: String, CaseIterable, Sendable {
   /// The failures the operation can answer with, besides the ones every authenticated route has.
   var errorCodes: [APIErrorCode] {
     var codes: [APIErrorCode] = [.authenticationRequired, .authenticationFailed]
-    if isAPI, requiredScope > .read { codes.append(.forbidden) }
+    if isAPI, requiredScope != .read { codes.append(.forbidden) }
     switch self {
     case .executeCommand:
       codes += [.invalidAddress, .invalidCommand, .invalidLevel, .invalidIdempotencyKey, .apiMarkerMissing, .unsupportedMediaType, .bodyTooLarge, .requestRejected, .unknownDevice, .idempotencyKeyReused, .busy, .notIdentified, .notLinked, .unsupportedControl, .deviceRejected, .modemRejected, .modemUnavailable, .canceled, .deviceNotAnswering, .outcomeUnknown]

@@ -69,7 +69,7 @@ public enum ServerRunner {
   separate INSTEON_GATEWAY_PASSWORD of 32 through 1024 bytes.
 
   Clients: the gateway password acts as an admin. A client has its own token and a scope
-  (read, control or admin), is created with `insteon-server pair --name NAME` or the API,
+  (read, control, routes or admin), is created with `insteon-server pair --name NAME` or the API,
   and is revoked with the API. Tokens are kept only as salted hashes.
 
   Use an encrypted VPN for remote HTTP access. The server supplies no VPN and
