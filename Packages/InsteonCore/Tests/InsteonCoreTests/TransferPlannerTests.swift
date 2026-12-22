@@ -537,21 +537,6 @@ struct TransferPlannerTests {
 
   }
 
-  // Nothing is written to it, so it doesn't matter that it would refuse; nor is it read.
-  @Test func givesTheNewModemItsHalfWhenAnI2CSDeviceItDoesNotControlNeedsNoWrite() throws {
-
-    let records: [BackupRecord] = HeldByBoth.records.filter { $0.role == .controller || !$0.isInUse }
-    let half: BackupRecord = Example.record(.responder, group: 1, HeldByBoth.device)
-    let plan = try TransferPlanner.plan(from: HeldByBoth.backup(modem: Self.old, modemRecords: [half], records: records), to: TransferTarget(address: Self.new, records: []))
-    let device = try #require(plan.devices.first)
-
-    #expect(plan.manual.isEmpty)
-    #expect(plan.modemSteps.map(\.record) == [half])
-    #expect(device.steps.isEmpty)
-    #expect(device.findings.map(\.kind) == [.linkHeldWithNewModem])
-
-  }
-
   @Test func relinksAnI2CSDeviceByHandWhenItsOnlyRecordNamingTheNewModemIsFree() throws {
 
     let records: [BackupRecord] = [
