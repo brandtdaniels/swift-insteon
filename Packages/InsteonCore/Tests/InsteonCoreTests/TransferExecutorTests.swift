@@ -234,6 +234,45 @@ struct TransferExecutorTests {
 
   }
 
+  /// A lamp that holds group 1 with both modems and group 2 with the old one alone.
+  static func heldLinkHome() throws -> (plan: TransferPlan, writer: ScriptedTransferWriter) {
+
+    let held: BackupRecord = after()
+    let records: [BackupRecord] = [held, before(0x0FF7), before(0x0FEF, group: 2), Example.end(0x0FE7)]
+    let backup: NetworkBackup = Example.backup([Example.device(Example.lamp, records: records)], modemRecords: [controls(Example.lamp), controls(Example.lamp, group: 2)])
+    let plan: TransferPlan = try TransferPlanner.plan(from: backup, to: TransferTarget(address: new, records: []))
+
+    return (plan, ScriptedTransferWriter(slots: [Example.lamp: [0x0FFF: held, 0x0FF7: before(0x0FF7), 0x0FEF: before(0x0FEF, group: 2)]]))
+
+  }
+
+  @Test func rewritesOnlyTheLinkTheDeviceDoesNotHoldWithTheNewModem() async throws {
+
+    let (plan, writer) = try Self.heldLinkHome()
+    let report = await TransferExecutor(writer: writer).run(plan)
+
+    #expect(report.isComplete)
+    #expect(writer.deviceWrites[Example.lamp] == 1)
+    #expect(writer.slot(0x0FF7, of: Example.lamp) == Self.before(0x0FF7))
+    #expect(writer.slot(0x0FEF, of: Example.lamp) == Self.after(0x0FEF, group: 2))
+
+  }
+
+  @Test func writesNothingToADeviceThatNoLongerHoldsALinkThePlanReliesOn() async throws {
+
+    let (plan, writer) = try Self.heldLinkHome()
+
+    writer.hold(Example.record(.responder, group: 1, Self.new, state: .free, memory: 0x0FFF), at: 0x0FFF, of: Example.lamp)
+
+    let report = await TransferExecutor(writer: writer).run(plan)
+
+    #expect(!report.isComplete)
+    #expect(report.failedDevices == [Example.lamp])
+    #expect(report.results.contains { $0.step.action == .readDatabase && $0.outcome == .changedSincePlanned })
+    #expect(writer.deviceWrites[Example.lamp] == nil)
+
+  }
+
   @Test func aSecondRunWritesNothingAndSaysEverythingWasAlreadyDone() async throws {
 
     let (plan, writer) = try Self.home()

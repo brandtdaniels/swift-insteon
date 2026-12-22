@@ -1573,6 +1573,7 @@ var TransferDeviceCheck.address
 var TransferDeviceCheck.answered
 var TransferDeviceCheck.name
 var TransferDeviceCheck.problem
+var TransferFinding.heldRecord
 var TransferFinding.kind
 var TransferFinding.record
 var TransferFinding.summary

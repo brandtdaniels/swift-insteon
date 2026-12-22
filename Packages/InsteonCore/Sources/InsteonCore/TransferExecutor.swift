@@ -201,7 +201,7 @@ public struct TransferExecutor: Sendable {
 
       }
 
-      let outcome: TransferOutcome = await carryOut(step, rewrites: [])
+      let outcome: TransferOutcome = await carryOut(step, rewrites: [], heldRecords: [])
 
       await record(step, outcome)
 
@@ -213,6 +213,7 @@ public struct TransferExecutor: Sendable {
 
       var isDeviceStopped: Bool = isStopped
       let rewrites: [TransferStep] = device.steps.filter { $0.action == .rewriteRecord }
+      let heldRecords: [BackupRecord] = device.findings.compactMap(\.heldRecord)
 
       for step in device.steps {
 
@@ -224,7 +225,7 @@ public struct TransferExecutor: Sendable {
 
         }
 
-        let outcome: TransferOutcome = await carryOut(step, rewrites: rewrites)
+        let outcome: TransferOutcome = await carryOut(step, rewrites: rewrites, heldRecords: heldRecords)
 
         await record(step, outcome)
 
@@ -246,7 +247,7 @@ public struct TransferExecutor: Sendable {
 
   // MARK: - Steps
 
-  private func carryOut(_ step: TransferStep, rewrites: [TransferStep]) async -> TransferOutcome {
+  private func carryOut(_ step: TransferStep, rewrites: [TransferStep], heldRecords: [BackupRecord]) async -> TransferOutcome {
 
     do {
 
@@ -277,6 +278,15 @@ public struct TransferExecutor: Sendable {
           let held: BackupRecord? = try await writer.deviceRecord(of: step.target, at: memoryAddress)
 
           guard let held, held == rewrite.replaces || held == record else { return .changedSincePlanned }
+
+        }
+
+        // The links the plan didn't make because the device already holds them with the new modem.
+        for heldRecord in heldRecords {
+
+          guard let memoryAddress = heldRecord.memoryAddress else { return .notWritten }
+
+          guard try await writer.deviceRecord(of: step.target, at: memoryAddress) == heldRecord else { return .changedSincePlanned }
 
         }
 

@@ -106,7 +106,7 @@ public enum TransferPlanner {
       let naming: [BackupRecord] = database.records.filter { (record: BackupRecord) -> Bool in record.isInUse && record.address == old }
 
       // The links the device already holds with the new modem.
-      let withNew: Set<Key> = Set(database.records.filter { (record: BackupRecord) -> Bool in record.isInUse && record.address == target.address }.map { (record: BackupRecord) -> Key in Key(record) })
+      let withNew: [BackupRecord] = database.records.filter { (record: BackupRecord) -> Bool in record.isInUse && record.address == target.address }
 
       let engine: BackupEngine
 
@@ -163,9 +163,13 @@ public enum TransferPlanner {
         // A link the device already holds with the new modem isn't made twice. The record
         // naming the old modem is left, so a move back finds it and rewrites only the record
         // this move would have.
-        guard !withNew.contains(Key(role: record.role, group: record.group, address: target.address)) else {
+        let sameLink: [BackupRecord] = withNew.filter { (other: BackupRecord) -> Bool in other.role == record.role && other.group == record.group }
 
-          findings.append(TransferFinding(kind: .linkHeldWithNewModem, record: record, summary: "The device already holds this link with the new modem, so the record at \(BackupText.memory(record.memoryAddress ?? 0)) naming the old modem is left as it is."))
+        if let other = sameLink.first(where: { (other: BackupRecord) -> Bool in other.data == record.data }) ?? sameLink.first {
+
+          let difference: String = other.data == record.data ? "" : ", with data \(BackupText.pairs(other.data)) rather than \(BackupText.pairs(record.data)), which it keeps"
+
+          findings.append(TransferFinding(kind: .linkHeldWithNewModem, record: record, heldRecord: other, summary: "The device already holds this link with the new modem\(difference), so the record at \(BackupText.memory(record.memoryAddress ?? 0)) naming the old modem is left as it is."))
 
           continue
 
@@ -197,6 +201,9 @@ public enum TransferPlanner {
 
       }
 
+      let reliesOnHeldLinks: Bool = findings.contains { (finding: TransferFinding) -> Bool in finding.heldRecord != nil }
+      let check: TransferStep = TransferStep(number: 0, effect: .readOnly, action: .readDatabase, target: device.address, record: nil, replaces: nil, summary: "Read the records of \(device.address) the plan rewrites or relies on and check they are as in the backup.")
+
       guard !rewrites.isEmpty else {
 
         if findings.isEmpty {
@@ -205,7 +212,7 @@ public enum TransferPlanner {
 
         } else {
 
-          devices.append(DeviceTransfer(address: device.address, name: device.name, type: device.type, engine: engine, steps: [], findings: findings))
+          devices.append(DeviceTransfer(address: device.address, name: device.name, type: device.type, engine: engine, steps: reliesOnHeldLinks ? [check] : [], findings: findings))
 
         }
 
@@ -214,9 +221,7 @@ public enum TransferPlanner {
       }
 
       let ordered = rewrites.sorted { (first: (replaces: BackupRecord, record: BackupRecord), second: (replaces: BackupRecord, record: BackupRecord)) -> Bool in (first.record.memoryAddress ?? 0) < (second.record.memoryAddress ?? 0) }
-      var steps: [TransferStep] = [
-        TransferStep(number: 0, effect: .readOnly, action: .readDatabase, target: device.address, record: nil, replaces: nil, summary: "Read the ALL-Link database of \(device.address) and check its delta is still \(BackupText.byte(database.delta)).")
-      ]
+      var steps: [TransferStep] = [check]
 
       for rewrite in ordered {
 

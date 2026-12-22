@@ -309,7 +309,7 @@ struct TransferPlannerTests {
 
   }
 
-  @Test func countsADeviceWhoseOnlyRecordsNamingTheOldModemAreHeldWithTheNewModemAsHavingFindingsOnly() throws {
+  @Test func onlyChecksADeviceWhoseEveryLinkIsHeldWithTheNewModem() throws {
 
     let records: [BackupRecord] = [
       Example.record(.responder, group: 1, Self.new, memory: 0x0FFF),
@@ -319,9 +319,24 @@ struct TransferPlannerTests {
     let plan = try Self.plan(Example.backup([Example.device(Example.lamp, records: records)]))
     let device = try #require(plan.devices.first)
 
-    #expect(device.steps.isEmpty)
+    #expect(device.steps.map(\.action) == [.readDatabase])
     #expect(device.findings.map(\.kind) == [.linkHeldWithNewModem])
+    #expect(device.findings.map(\.heldRecord) == [records[0]])
     #expect(plan.unchangedDevices.isEmpty)
+
+  }
+
+  @Test func saysWhenALinkHeldWithTheNewModemHasOtherData() throws {
+
+    let records: [BackupRecord] = [
+      Example.record(.responder, group: 1, Self.new, data: [0xFF, 0x1C, 0x01], memory: 0x0FFF),
+      Example.record(.responder, group: 1, Self.old, data: [0x80, 0x1C, 0x01], memory: 0x0FF7),
+      Example.end(0x0FEF)
+    ]
+    let finding = try #require(try Self.plan(Example.backup([Example.device(Example.lamp, records: records)])).devices.first?.findings.first)
+
+    #expect(finding.kind == .linkHeldWithNewModem)
+    #expect(finding.summary.contains("with data FF 1C 01 rather than 80 1C 01"))
 
   }
 
@@ -556,7 +571,7 @@ struct TransferPlannerTests {
 
     #expect(steps.map(\.action) == [.readDatabase, .rewriteRecord, .readBack])
     #expect(steps.map(\.effect) == [.readOnly, .link, .readOnly])
-    #expect(steps.first?.summary.contains("0x07") == true)
+    #expect(steps.first?.summary.contains("rewrites or relies on") == true)
 
   }
 
