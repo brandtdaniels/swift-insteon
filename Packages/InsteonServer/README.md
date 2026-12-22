@@ -1331,7 +1331,24 @@ install -m 755 Packages/InsteonServer/.build/release/insteon-server ~/.local/bin
 
 For launchd, copy the plist to `~/Library/LaunchAgents/`, replace `YOU`, then
 `launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/insteon-server.plist`. For systemd, follow
-the steps at the top of the unit file.
+the steps at the top of the unit file. The server reads its device catalog from the resource bundle
+the build puts beside the binary, so copy that directory (`*InsteonDeviceCatalog.bundle` on macOS,
+`*InsteonDeviceCatalog.resources` on Linux) into `~/.local/bin` too.
+
+### The notifier and the health ping
+
+`Deployment` also has a launchd plist and a systemd unit for `insteon-notifier` and
+`insteon-health-ping`. Install their binaries the same way. Each reads its settings, described in
+Getting notifications on your phone and When the service itself is down, from a file of its own,
+`~/.config/insteon/notifier.env` or `health-ping.env`, mode 600. A launchd job reads that file with
+`sh`, so quote a value that holds a space or a character the shell treats specially. A launchd user
+agent runs only while you are logged in: after a restart, nothing runs until someone logs in.
+
+### Keep the computer awake
+
+A sleeping computer runs no schedule, sends no alert or ping, and no client can reach it. On a Mac,
+run `sudo pmset -a sleep 0`, and `sudo pmset -a autorestart 1` to start again after a power cut. On
+Linux, `sudo systemctl mask sleep.target suspend.target hibernate.target`.
 
 ## Failures and logs
 
