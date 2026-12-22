@@ -124,14 +124,23 @@ struct OutageRuleTests {
     #expect(book.notificationsForOutage(at: start.addingTimeInterval(90_000)).isEmpty)
   }
 
-  @Test func aNoticeHeldBackByTheCooldownSendsNoRemindersEither() {
-    var book = NotificationRuleBook(rules: [outage(after: 600, cooldown: 7_200, repeating: 1_800)])
+  @Test func aRepeatingRulesNoticeHeldBackByTheCooldownGoesOutWhenTheCooldownEndsAndThenReminds() {
+    var book = NotificationRuleBook(rules: [outage(after: 600, cooldown: 3_600, repeating: 1_800)])
     book.noteModemUnavailable(at: start)
     #expect(book.notificationsForOutage(at: start.addingTimeInterval(700)).count == 1)
     book.noteModemConnected(at: start.addingTimeInterval(800))
     book.noteModemUnavailable(at: start.addingTimeInterval(1_000))
     #expect(book.notificationsForOutage(at: start.addingTimeInterval(1_700)).isEmpty)
-    #expect(book.notificationsForOutage(at: start.addingTimeInterval(6_000)).isEmpty)
+    #expect(book.notificationsForOutage(at: start.addingTimeInterval(4_300)).map(\.reminder) == [0])
+    #expect(book.notificationsForOutage(at: start.addingTimeInterval(6_100)).map(\.reminder) == [1])
+  }
+
+  @Test func aReminderAFewSecondsShortOfItsIntervalStillGoesOutSoItIsNeverAWholeCheckLate() {
+    var book = NotificationRuleBook(rules: [outage(after: 600, repeating: 300)])
+    book.noteModemUnavailable(at: start)
+    #expect(book.notificationsForOutage(at: start.addingTimeInterval(600)).count == 1)
+    #expect(book.notificationsForOutage(at: start.addingTimeInterval(899.85)).map(\.reminder) == [1])
+    #expect(book.notificationsForOutage(at: start.addingTimeInterval(1_100)).isEmpty)
   }
 
   @Test func changingTheRulesTriggerStartsItsRemindersOver() {

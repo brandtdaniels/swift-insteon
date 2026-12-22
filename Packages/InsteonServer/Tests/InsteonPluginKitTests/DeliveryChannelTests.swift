@@ -349,10 +349,20 @@ struct ReminderDeliveryTests {
       .notification(NotificationEvent(id: "r-2", ruleID: "hub-down", ruleName: "Hub down", address: nil, firedAt: "t2", event: nil, reminder: 1))
     ])])
     let deliverer = ScriptedDeliverer()
-    _ = try? await Notifier(source: source, deliverer: deliverer, state: RecordingState(), clock: RecordingClock()).run()
+    _ = try? await Notifier(source: source, deliverer: deliverer, state: RecordingState(), clock: RecordingClock(), includesDetail: true).run()
     #expect(deliverer.delivered == [
       DeliveryPayload(ruleName: "Hub down", firedAt: "t1"),
       DeliveryPayload(ruleName: "Hub down", firedAt: "t2", reminder: 1, ruleID: "hub-down")
     ])
+  }
+
+  @Test func withoutDetailAReminderCarriesItsNumberButNotTheRulesIdentifier() async throws {
+    let source = ScriptedSource([.init(items: [
+      .notification(NotificationEvent(id: "r-2", ruleID: "hub-down", ruleName: "Hub down", address: nil, firedAt: "t2", event: nil, reminder: 1))
+    ])])
+    let deliverer = ScriptedDeliverer()
+    _ = try? await Notifier(source: source, deliverer: deliverer, state: RecordingState(), clock: RecordingClock()).run()
+    #expect(deliverer.delivered == [DeliveryPayload(ruleName: "Hub down", firedAt: "t2", reminder: 1)])
+    #expect(NotificationText(deliverer.delivered[0]).body == "Fired at t2.\nReminder 1: still going on. Acknowledge it to stop the reminders.")
   }
 }

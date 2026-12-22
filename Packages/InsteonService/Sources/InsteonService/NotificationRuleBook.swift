@@ -37,6 +37,8 @@ struct NotificationRuleBook: Sendable {
 
   /// How long a device is given when its product's heartbeat interval isn't known: the sensors' 23.8 hours.
   static let defaultHeartbeatInterval: Duration = .seconds(85_680)
+  /// How much earlier than its interval a reminder may go out, since the five-minute checks and the wall clock drift apart.
+  static let reminderSlackSeconds: TimeInterval = 30
   /// How many heartbeat intervals a device may go unheard before it is silent, so one lost heartbeat is forgiven.
   static let allowedIntervals = 3
 
@@ -155,15 +157,22 @@ struct NotificationRuleBook: Sendable {
     for rule in rules where rule.isEnabled {
       guard case let .modemUnavailable(seconds) = rule.trigger else { continue }
       if let notified = notifiedInOutage[rule.id] {
+        // The checks run every five minutes on another clock than the wall's, so a reminder is due a little early
+        // rather than a whole check late.
         guard rule.repeatSeconds > 0, !acknowledgedInOutage.contains(rule.id),
-              date.timeIntervalSince(notified.last) >= TimeInterval(rule.repeatSeconds) else { continue }
+              date.timeIntervalSince(notified.last) >= TimeInterval(rule.repeatSeconds) - Self.reminderSlackSeconds else { continue }
         notifiedInOutage[rule.id] = (date, notified.reminders + 1)
         fired.append(ServiceNotification(ruleID: rule.id, ruleName: rule.name, device: nil, firedAt: date, eventName: nil, reminder: notified.reminders + 1))
         continue
       }
       guard !firedInOutage.contains(rule.id), date.timeIntervalSince(start) >= TimeInterval(seconds) else { continue }
+      if let last = lastOutageFiring[rule.id], date.timeIntervalSince(last) < TimeInterval(rule.cooldownSeconds) {
+        // A rule that repeats keeps its notice of this outage due until the cooldown ends, so an outage that lasts is
+        // never left unannounced; one that doesn't repeat has had its say.
+        if rule.repeatSeconds == 0 { firedInOutage.insert(rule.id) }
+        continue
+      }
       firedInOutage.insert(rule.id)
-      if let last = lastOutageFiring[rule.id], date.timeIntervalSince(last) < TimeInterval(rule.cooldownSeconds) { continue }
       lastOutageFiring[rule.id] = date
       notifiedInOutage[rule.id] = (date, 0)
       fired.append(ServiceNotification(ruleID: rule.id, ruleName: rule.name, device: nil, firedAt: date, eventName: nil))

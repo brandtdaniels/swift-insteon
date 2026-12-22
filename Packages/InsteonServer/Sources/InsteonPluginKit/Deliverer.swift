@@ -16,7 +16,8 @@ public struct DeliveryPayload: Sendable, Equatable {
   public let event: String?
   /// 0 for a first notice; 1, 2 and so on for each reminder of a rule that repeats until acknowledged.
   public let reminder: Int
-  /// The rule's identifier, which a reminder names so the person knows what to acknowledge.
+  /// The rule's identifier, which a reminder names so the person knows what to acknowledge; only when the notifier
+  /// includes detail.
   public let ruleID: String?
 
   /// Creates a payload.

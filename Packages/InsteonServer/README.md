@@ -440,7 +440,10 @@ fields are refused:
 - `repeatSeconds`: only for a `modemUnavailable` trigger, 0 (the default) or 300 through 86400. With it, the rule
   reminds every `repeatSeconds` while the outage lasts, until someone acknowledges it or the modem is back, so a
   notice that was missed or slept through comes again. Each reminder is a `notification` event with `reminder` 1,
-  2 and so on. A value on any other trigger is refused as `invalidNotificationRule`.
+  2 and so on. A value on any other trigger is refused as `invalidNotificationRule`. The cooldown spaces the
+  notices of separate outages; reminders within one outage follow `repeatSeconds` alone. A repeating rule whose
+  notice of a new outage falls in its cooldown gives it when the cooldown ends, if the outage still lasts. Since
+  the service checks every five minutes, a reminder can come up to five minutes late or 30 seconds early.
 - `cooldownSeconds`: 0 (the default) through 604800. After a rule fires it stays quiet for this long.
 - `enabled`: `true` by default. A disabled rule never fires.
 - `includeDetail`: `false` by default (see Content-free by default).
@@ -475,7 +478,8 @@ curl -s -X POST -H "Authorization: Bearer $(cat phone.token)" -H 'X-Insteon-Requ
   http://127.0.0.1:8080/api/v1/notification-rules/hub-down/acknowledgment
 ```
 
-A reminder sent by `insteon-notifier` says which reminder it is and names this route for the rule. Reaching the
+A reminder sent by `insteon-notifier` says which reminder it is and that acknowledging stops it; with
+`--include-detail` it also names this route for the rule, since the rule's identifier is detail. Reaching the
 route from a phone takes the same private VPN as any other client. The tests drive the reminders and the
 acknowledgment with an injected clock and a scripted Hub; no run has checked them against a Hub that was
 unplugged for real, so treat the timing as unverified until you see a reminder arrive.
