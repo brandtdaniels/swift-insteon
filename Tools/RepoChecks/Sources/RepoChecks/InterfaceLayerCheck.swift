@@ -20,9 +20,10 @@ public struct InterfaceLayerCheck: RepoCheck {
   static let allowlistPath = "Scripts/check-interface-layers-allowlist.txt"
 
   /// The libraries any interface may import. None makes an interface handle the protocol:
-  /// InsteonScheduling holds times and days, and InsteonConfiguration which modem to use.
+  /// InsteonScheduling holds times and days, InsteonConfiguration which modem to use, and
+  /// InsteonPluginKit the service's HTTP contract as a plugin sees it.
   static let interfaceLibraries: Set<String> = [
-    "InsteonClient", "InsteonConfiguration", "InsteonCore", "InsteonDemo", "InsteonScheduling", "InsteonService"
+    "InsteonClient", "InsteonConfiguration", "InsteonCore", "InsteonDemo", "InsteonPluginKit", "InsteonScheduling", "InsteonService"
   ]
 
   /// The frameworks only an interface imports.

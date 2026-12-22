@@ -1,3 +1,4 @@
+#if os(macOS) || os(Linux)
 import Foundation
 
 /// One configured delivery channel: its name, which names its state file, and its deliverer.
@@ -96,3 +97,4 @@ public enum DeliveryChannels {
     return value
   }
 }
+#endif
