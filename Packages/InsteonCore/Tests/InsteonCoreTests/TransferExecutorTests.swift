@@ -273,6 +273,26 @@ struct TransferExecutorTests {
 
   }
 
+  @Test func goesOnToTheNextDeviceWhenOneItOnlyChecksDoesNotAnswer() async throws {
+
+    let backup: NetworkBackup = Example.backup([
+      Example.device(Example.lamp, records: [Self.after(), Self.before(0x0FF7), Example.end(0x0FEF)]),
+      Example.device(Example.plug, records: [Self.before(), Example.end(0x0FF7)])
+    ], modemRecords: [Self.controls(Example.lamp), Self.controls(Example.plug)])
+    let plan: TransferPlan = try TransferPlanner.plan(from: backup, to: TransferTarget(address: Self.new, records: []))
+    let writer: ScriptedTransferWriter = ScriptedTransferWriter(slots: [Example.lamp: [0x0FFF: Self.after()], Example.plug: [0x0FFF: Self.before()]])
+
+    writer.silence(Example.lamp)
+
+    let report = await TransferExecutor(writer: writer).run(plan)
+
+    #expect(plan.devices.map(\.address) == [Example.lamp, Example.plug])
+    #expect(!report.isComplete)
+    #expect(report.failedDevices == [Example.lamp])
+    #expect(writer.slot(0x0FFF, of: Example.plug) == Self.after())
+
+  }
+
   @Test func aSecondRunWritesNothingAndSaysEverythingWasAlreadyDone() async throws {
 
     let (plan, writer) = try Self.home()

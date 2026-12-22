@@ -26,7 +26,8 @@ import InsteonProtocol
 /// them a link was made with. A link the device already holds with the new modem, with the same
 /// role and group, isn't made a second time: its record naming the old modem is left as it is,
 /// and the old modem's half is still added to the new modem. So a move to a modem and back
-/// leaves the device's records as they were.
+/// leaves the device's records as they were, unless the device held a link with that modem
+/// alone: a move back takes every link of the modem it leaves, that one included.
 ///
 /// ```swift
 /// let target = TransferTarget(address: newModemAddress, records: newModemRecords)

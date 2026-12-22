@@ -162,7 +162,8 @@ public struct TransferExecutor: Sendable {
   /// - Parameters:
   ///   - writer: What it reads and writes through.
   ///   - keepGoing: Whether to go on to the next device after one fails. Defaults to `false`,
-  ///     which stops at the first device that fails. A failed step on the new modem always stops.
+  ///     which stops at the first device with a record to rewrite that fails. A device the plan
+  ///     only checks never stops the others. A failed step on the new modem always stops.
   public init(writer: any TransferWriting, keepGoing: Bool = false) {
 
     self.writer = writer
@@ -233,7 +234,8 @@ public struct TransferExecutor: Sendable {
 
       }
 
-      if isDeviceStopped, !isStopped, !keepGoing {
+      // A device the plan only checks has nothing half written, so it doesn't stop the others.
+      if isDeviceStopped, !isStopped, !keepGoing, !rewrites.isEmpty {
 
         isStopped = true
 
