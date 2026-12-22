@@ -14,13 +14,20 @@ public struct DeliveryPayload: Sendable, Equatable {
   public let address: String?
   /// What fired the rule, only when the notifier includes detail and the rule does.
   public let event: String?
+  /// 0 for a first notice; 1, 2 and so on for each reminder of a rule that repeats until acknowledged.
+  public let reminder: Int
+  /// The rule's identifier, which a reminder names so the person knows what to acknowledge; only when the notifier
+  /// includes detail.
+  public let ruleID: String?
 
   /// Creates a payload.
-  public init(ruleName: String, firedAt: String, address: String? = nil, event: String? = nil) {
+  public init(ruleName: String, firedAt: String, address: String? = nil, event: String? = nil, reminder: Int = 0, ruleID: String? = nil) {
     self.ruleName = ruleName
     self.firedAt = firedAt
     self.address = address
     self.event = event
+    self.reminder = reminder
+    self.ruleID = ruleID
   }
 
   /// The payload as one line of text: the time, the name, and the detail when there is any, separated by tabs.

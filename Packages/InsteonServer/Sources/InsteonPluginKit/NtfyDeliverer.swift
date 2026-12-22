@@ -79,6 +79,9 @@ public struct NotificationText: Sendable, Equatable {
     var lines = ["Fired at " + Self.flattened(payload.firedAt) + "."]
     if let address = payload.address { lines.append("Device: " + Self.flattened(address)) }
     if let event = payload.event { lines.append("Event: " + Self.flattened(event)) }
+    if payload.reminder > 0 {
+      lines.append("Reminder " + String(payload.reminder) + ": still going on. Acknowledge it to stop the reminders" + (payload.ruleID.map { " (POST /api/v1/notification-rules/" + Self.flattened($0) + "/acknowledgment)" } ?? "") + ".")
+    }
     body = lines.joined(separator: "\n")
   }
 

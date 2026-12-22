@@ -170,6 +170,7 @@ scope, command all devices known by this service. Per-device permissions aren't 
 | POST | `/api/v1/clients/{id}/pairing` | Replace a client's credential and return its pairing document (`admin`) |
 | GET | `/api/v1/notification-rules` | List the notification rules (`read`; see Notifications) |
 | PUT, DELETE | `/api/v1/notification-rules/{id}` | Store or remove a rule (`admin`) |
+| POST | `/api/v1/notification-rules/{id}/acknowledgment` | Acknowledge a rule's current notice, which stops its reminders (`control`; see Notifications) |
 | GET | `/api/v1/schedules` | List the schedules with their next runs (`read`; see Schedules and timers) |
 | PUT, DELETE | `/api/v1/schedules/{id}` | Store or remove a schedule (`admin`) |
 | GET | `/api/v1/timers` | List the timers that haven't fired (`read`) |
@@ -402,6 +403,7 @@ push credential or opens a connection out of the house.
 | GET | `/api/v1/notification-rules` | `{ "version": 1, "rules": [...] }`, in the order they were added (`read`) |
 | PUT | `/api/v1/notification-rules/{id}` | Adds the rule, or replaces the rule with that identifier (`admin`) |
 | DELETE | `/api/v1/notification-rules/{id}` | Removes the rule, which stops firing at once (`admin`) |
+| POST | `/api/v1/notification-rules/{id}/acknowledgment` | Acknowledges the rule's notice of the outage under way, which stops its reminders (`control`) |
 
 A write needs `Content-Type: application/json` and `X-Insteon-Request: 1`. The identifier is in the path:
 letters, digits, `-`, `_` and `.`, at most 64 characters. The body is the rule without it, and unknown
@@ -435,6 +437,13 @@ fields are refused:
   notification carries no address. The server checks every five minutes, so it can come up to five minutes late,
   and an outage that starts the run counts from the start, because the server cannot say when it began. It fires
   again only in a later outage, and after the rule's cooldown.
+- `repeatSeconds`: only for a `modemUnavailable` trigger, 0 (the default) or 300 through 86400. With it, the rule
+  reminds every `repeatSeconds` while the outage lasts, until someone acknowledges it or the modem is back, so a
+  notice that was missed or slept through comes again. Each reminder is a `notification` event with `reminder` 1,
+  2 and so on. A value on any other trigger is refused as `invalidNotificationRule`. The cooldown spaces the
+  notices of separate outages; reminders within one outage follow `repeatSeconds` alone. A repeating rule whose
+  notice of a new outage falls in its cooldown gives it when the cooldown ends, if the outage still lasts. Since
+  the service checks every five minutes, a reminder can come up to five minutes late or 30 seconds early.
 - `cooldownSeconds`: 0 (the default) through 604800. After a rule fires it stays quiet for this long.
 - `enabled`: `true` by default. A disabled rule never fires.
 - `includeDetail`: `false` by default (see Content-free by default).
@@ -455,6 +464,26 @@ Four error codes are added: `invalidNotificationRule` (400), `unknownNotificatio
 `notificationRuleLimitReached` (409) and `notificationRulesNotSaved` (500). A rule for a device the service
 doesn't know is `unknownDevice`. See Errors.
 
+### Acknowledging a notice
+
+`POST /api/v1/notification-rules/{id}/acknowledgment` (`control`, with `X-Insteon-Request: 1` and no body) stops
+the reminders of a rule that repeats, until the next outage. It answers `{"version":1,"acknowledged":true}` when the
+rule had notified of the outage under way, and `false` when there is nothing to acknowledge (the modem is
+connected, or the rule hasn't notified yet), which changes nothing: the notice still goes out when it is due.
+Acknowledging again is harmless, and a rule the service doesn't have is `unknownNotificationRule`. The
+acknowledgment is kept in memory, so a server restart during an outage starts that rule's notices over.
+
+```sh
+curl -s -X POST -H "Authorization: Bearer $(cat phone.token)" -H 'X-Insteon-Request: 1' \
+  http://127.0.0.1:8080/api/v1/notification-rules/hub-down/acknowledgment
+```
+
+A reminder sent by `insteon-notifier` says which reminder it is and that acknowledging stops it; with
+`--include-detail` it also names this route for the rule, since the rule's identifier is detail. Reaching the
+route from a phone takes the same private VPN as any other client. The tests drive the reminders and the
+acknowledgment with an injected clock and a scripted Hub; no run has checked them against a Hub that was
+unplugged for real, so treat the timing as unverified until you see a reminder arrive.
+
 ### The event
 
 ```
@@ -469,7 +498,8 @@ ignores it.
 #### Content-free by default
 
 A notification carries the rule's identifier and name, the device's address and the time, and nothing
-else. A rule with `includeDetail: true` adds `name`, the event that fired it, such as `wet`. A notifier
+else. A rule with `includeDetail: true` adds `name`, the event that fired it, such as `wet`. A reminder of a rule that
+repeats adds `reminder`, 1 for the first reminder and so on; a first notice has none. A notifier
 that sends a message out of the house puts no more in it than the rule's name and the time unless the
 person turned detail on.
 
@@ -543,8 +573,9 @@ shows a test notification: add a rule, make it fire, and check both channels.
 
 ### Versioning
 
-Everything here is additive inside `/api/v1`: three routes, four error codes and one event kind, with
-optional response fields on events. A client that doesn't know `notification` ignores it, as the browser
+Everything here is additive inside `/api/v1`: four routes, four error codes and one event kind, with
+optional fields on rules (`repeatSeconds`) and events (`reminder`). A rules file written before `repeatSeconds`
+reads the same. A client that doesn't know `notification` ignores it, as the browser
 page does. Changing a field's meaning, the content-free default or the event id needs `/api/v2`.
 
 ## Schedules and timers

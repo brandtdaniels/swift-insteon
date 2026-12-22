@@ -58,6 +58,7 @@ func makeRegisteredRouter<Service: InsteonServiceAPI>(service: Service, authenti
     case .listNotificationRules: { _, _ in try await ruleAPI.list() }
     case .putNotificationRule: { request, context in try await ruleAPI.put(request, id: context.parameters.get("id")) }
     case .deleteNotificationRule: { request, context in try await ruleAPI.remove(request, id: context.parameters.get("id")) }
+    case .acknowledgeNotificationRule: { request, context in try await ruleAPI.acknowledge(request, id: context.parameters.get("id")) }
     case .listSchedules: { _, _ in try await scheduleAPI.listSchedules() }
     case .putSchedule: { request, context in try await scheduleAPI.putSchedule(request, id: context.parameters.get("id")) }
     case .deleteSchedule: { request, context in try await scheduleAPI.removeSchedule(request, id: context.parameters.get("id")) }

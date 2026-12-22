@@ -16,6 +16,10 @@ public struct ServiceNotificationRule: Hashable, Sendable {
   public static let shortestOutageSeconds = 300
   /// The longest outage a ``Trigger/modemUnavailable(forSeconds:)`` rule can wait for: one day.
   public static let longestOutageSeconds = 86_400
+  /// The shortest time between reminders of a ``Trigger/modemUnavailable(forSeconds:)`` rule: the service checks every five minutes.
+  public static let shortestRepeatSeconds = 300
+  /// The longest time between reminders: one day.
+  public static let longestRepeatSeconds = 86_400
   /// The longest a rule's identifier or name is, in characters.
   public static let longestTextLength = 64
 
@@ -61,15 +65,20 @@ public struct ServiceNotificationRule: Hashable, Sendable {
   /// Whether a notification names the event that fired it. Off, a notification carries only the rule, the
   /// device and the time.
   public var includesDetail: Bool
+  /// For a ``Trigger/modemUnavailable(forSeconds:)`` rule, how often it reminds while the outage lasts and no one has
+  /// acknowledged it, from ``shortestRepeatSeconds`` through ``longestRepeatSeconds``. 0, the default, notifies once
+  /// per outage. Any other trigger takes only 0.
+  public var repeatSeconds: Int
 
   /// Creates a rule. The service validates it when it is stored.
-  public init(id: String, name: String, trigger: Trigger, cooldownSeconds: Int = 0, isEnabled: Bool = true, includesDetail: Bool = false) {
+  public init(id: String, name: String, trigger: Trigger, cooldownSeconds: Int = 0, isEnabled: Bool = true, includesDetail: Bool = false, repeatSeconds: Int = 0) {
     self.id = id
     self.name = name
     self.trigger = trigger
     self.cooldownSeconds = cooldownSeconds
     self.isEnabled = isEnabled
     self.includesDetail = includesDetail
+    self.repeatSeconds = repeatSeconds
   }
 }
 
@@ -88,14 +97,18 @@ public struct ServiceNotification: Equatable, Sendable {
   public let firedAt: Date
   /// The event's name, such as `wet`, when the rule includes detail and its trigger names an event.
   public let eventName: String?
+  /// 0 for the first notification of an occurrence; 1, 2 and so on for each reminder of a rule that repeats
+  /// until acknowledged.
+  public let reminder: Int
 
   /// Creates a notification.
-  public init(ruleID: String, ruleName: String, device: InsteonAddress?, firedAt: Date, eventName: String?) {
+  public init(ruleID: String, ruleName: String, device: InsteonAddress?, firedAt: Date, eventName: String?, reminder: Int = 0) {
     self.ruleID = ruleID
     self.ruleName = ruleName
     self.device = device
     self.firedAt = firedAt
     self.eventName = eventName
+    self.reminder = reminder
   }
 }
 
@@ -130,4 +143,9 @@ public protocol NotificationRuleManaging: Sendable {
   func putNotificationRule(_ rule: ServiceNotificationRule) async throws
   /// Removes a rule. It stops firing at once.
   func removeNotificationRule(id: String) async throws
+  /// Acknowledges a rule that repeats until acknowledged, which stops its reminders until the next occurrence.
+  /// - Returns: Whether the rule had notified of an occurrence that is still going on, which this acknowledges.
+  ///   `false` when there is nothing to acknowledge, which changes nothing: a later occurrence still notifies.
+  /// - Throws: ``NotificationRuleError/unknownRule`` when no rule has the identifier.
+  func acknowledgeNotificationRule(id: String) async throws -> Bool
 }

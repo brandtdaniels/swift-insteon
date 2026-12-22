@@ -195,6 +195,64 @@ struct NotificationRoutesTests {
     }
   }
 
+  // MARK: Repeating until acknowledged
+
+  static let outage = #"{"name":"Hub down","trigger":{"kind":"modemUnavailable","forSeconds":600},"repeatSeconds":1800}"#
+
+  @Test func aRepeatingOutageRuleRoundTripsAndARuleThatDoesNotRepeatHasNoRepeat() async throws {
+    let setup = try Setup(password: password)
+    try await setup.app.test(.router) { client in
+      let stored = try await put(client, "hub-down", body: Self.outage, as: basic)
+      #expect(stored.status == .ok)
+      #expect((try object(stored)["rule"] as? [String: Any])?["repeatSeconds"] as? Int == 1_800)
+      let once = try await put(client, as: basic)
+      #expect((try object(once)["rule"] as? [String: Any])?.keys.contains("repeatSeconds") == false)
+    }
+    #expect(await setup.service.rules.first?.repeatSeconds == 1_800)
+  }
+
+  @Test(arguments: [#""1800""#, "true", "18.5"])
+  func aRepeatThatIsNotAWholeNumberIsRefused(_ value: String) async throws {
+    let setup = try Setup(password: password)
+    try await setup.app.test(.router) { client in
+      let body = #"{"name":"Hub down","trigger":{"kind":"modemUnavailable","forSeconds":600},"repeatSeconds":"# + value + "}"
+      let refused = try await put(client, "hub-down", body: body, as: basic)
+      #expect(refused.status == .badRequest)
+      #expect(try object(refused)["code"] as? String == "invalidNotificationRule")
+    }
+    #expect(await setup.service.rules.isEmpty)
+  }
+
+  @Test func aControllerAcknowledgesANoticeAndLearnsWhetherThereWasOne() async throws {
+    let setup = try Setup(password: password)
+    let controller = try await token(setup, scope: .control)
+    try await setup.app.test(.router) { client in
+      _ = try await put(client, "hub-down", body: Self.outage, as: basic)
+      let nothing = try await client.execute(uri: "/api/v1/notification-rules/hub-down/acknowledgment", method: .post, headers: headers(controller, json: false))
+      #expect(nothing.status == .ok)
+      #expect(try object(nothing)["acknowledged"] as? Bool == false)
+      #expect(try object(nothing)["version"] as? Int == 1)
+      await setup.service.setNotifying(["hub-down"])
+      let acknowledged = try await client.execute(uri: "/api/v1/notification-rules/hub-down/acknowledgment", method: .post, headers: headers(controller, json: false))
+      #expect(try object(acknowledged)["acknowledged"] as? Bool == true)
+    }
+  }
+
+  @Test func acknowledgingNeedsControlTheMarkerAndAKnownRule() async throws {
+    let setup = try Setup(password: password)
+    let reader = try await token(setup, scope: .read)
+    try await setup.app.test(.router) { client in
+      _ = try await put(client, "hub-down", body: Self.outage, as: basic)
+      let read = try await client.execute(uri: "/api/v1/notification-rules/hub-down/acknowledgment", method: .post, headers: headers(reader, json: false))
+      #expect(read.status == .forbidden)
+      let unmarked = try await client.execute(uri: "/api/v1/notification-rules/hub-down/acknowledgment", method: .post, headers: headers(basic, json: false, marker: false))
+      #expect(try object(unmarked)["code"] as? String == "apiMarkerMissing")
+      let unknown = try await client.execute(uri: "/api/v1/notification-rules/nope/acknowledgment", method: .post, headers: headers(basic, json: false))
+      #expect(unknown.status == .notFound)
+      #expect(try object(unknown)["code"] as? String == "unknownNotificationRule")
+    }
+  }
+
   // MARK: The event
 
   @Test func aNotificationFrameCarriesTheRuleTheDeviceAndTheTimeAndNothingElse() async throws {
@@ -234,6 +292,13 @@ struct NotificationRoutesTests {
     #expect(frame.contains(#""kind":"notification""#))
     task.cancel()
     _ = await task.result
+  }
+
+  @Test func aReminderFrameSaysWhichReminderItIsAndAFirstNoticeDoesNot() async throws {
+    let reminder = ServiceNotification(ruleID: "hub-down", ruleName: "Hub down", device: nil, firedAt: Date(timeIntervalSince1970: 1_800_000_000), eventName: nil, reminder: 2)
+    #expect(try object(EventDTO(.notification(reminder), at: EventCursor(runID: "run1", sequence: 8)))["reminder"] as? Int == 2)
+    let first = ServiceNotification(ruleID: "hub-down", ruleName: "Hub down", device: nil, firedAt: Date(timeIntervalSince1970: 1_800_000_000), eventName: nil)
+    #expect(try object(EventDTO(.notification(first), at: EventCursor(runID: "run1", sequence: 9))).keys.contains("reminder") == false)
   }
 
   private func object(_ dto: some Encodable) throws -> [String: Any] {

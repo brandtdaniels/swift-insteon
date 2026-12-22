@@ -230,6 +230,8 @@ struct EventDTO: Encodable {
   let cause: String?
   let ruleId: String?
   let ruleName: String?
+  /// On a `notification` that reminds of an outage already notified: 1, 2 and so on. Absent on the first notice.
+  let reminder: Int?
   let firedAt: String?
   let message: String?
   let scheduleId: String?
@@ -248,6 +250,7 @@ struct EventDTO: Encodable {
   init(_ event: ServiceEvent, at position: EventCursor) {
     runId = position.runID
     sequence = position.sequence
+    if case let .notification(note) = event, note.reminder > 0 { reminder = note.reminder } else { reminder = nil }
     switch event {
     case let .notification(note):
       ruleId = note.ruleID; ruleName = note.ruleName

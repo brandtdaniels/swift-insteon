@@ -6,7 +6,7 @@ import HTTPTypes
 enum APIOperation: String, CaseIterable, Sendable {
   case listDevices, health, executeCommand, getDeviceSettings, putDeviceSetting, streamEvents, openAPI
   case listClients, createClient, revokeClient, createPairing
-  case listNotificationRules, putNotificationRule, deleteNotificationRule
+  case listNotificationRules, putNotificationRule, deleteNotificationRule, acknowledgeNotificationRule
   case listRoutes, putRoute, deleteRoute
   case getBackup
   case listScenes, refreshScenes, runScene, planSceneMembership, applySceneMembership
@@ -46,14 +46,14 @@ enum APIOperation: String, CaseIterable, Sendable {
   /// A browser route answers HTML and plain text for a person; the rest answer machines.
   var isAPI: Bool {
     switch self {
-    case .listDevices, .health, .executeCommand, .getDeviceSettings, .putDeviceSetting, .streamEvents, .openAPI, .listClients, .createClient, .revokeClient, .createPairing, .listNotificationRules, .putNotificationRule, .deleteNotificationRule, .listRoutes, .putRoute, .deleteRoute, .listSchedules, .putSchedule, .deleteSchedule, .listTimers, .putTimer, .deleteTimer, .getBackup, .listScenes, .refreshScenes, .runScene, .planSceneMembership, .applySceneMembership, .planLink, .applyLink: true
+    case .listDevices, .health, .executeCommand, .getDeviceSettings, .putDeviceSetting, .streamEvents, .openAPI, .listClients, .createClient, .revokeClient, .createPairing, .listNotificationRules, .putNotificationRule, .deleteNotificationRule, .acknowledgeNotificationRule, .listRoutes, .putRoute, .deleteRoute, .listSchedules, .putSchedule, .deleteSchedule, .listTimers, .putTimer, .deleteTimer, .getBackup, .listScenes, .refreshScenes, .runScene, .planSceneMembership, .applySceneMembership, .planLink, .applyLink: true
     case .browserIndex, .browserControls, .browserCard, .browserCommand: false
     }
   }
 
   var method: HTTPRequest.Method {
     switch self {
-    case .executeCommand, .browserCommand, .createClient, .createPairing, .refreshScenes, .runScene, .planSceneMembership, .applySceneMembership, .planLink, .applyLink: .post
+    case .executeCommand, .browserCommand, .createClient, .createPairing, .acknowledgeNotificationRule, .refreshScenes, .runScene, .planSceneMembership, .applySceneMembership, .planLink, .applyLink: .post
     case .revokeClient, .deleteNotificationRule, .deleteRoute, .deleteSchedule, .deleteTimer: .delete
     case .putNotificationRule, .putRoute, .putSchedule, .putTimer, .putDeviceSetting: .put
     default: .get
@@ -75,6 +75,7 @@ enum APIOperation: String, CaseIterable, Sendable {
     case .createPairing: "/api/v1/clients/{id}/pairing"
     case .listNotificationRules: "/api/v1/notification-rules"
     case .putNotificationRule, .deleteNotificationRule: "/api/v1/notification-rules/{id}"
+    case .acknowledgeNotificationRule: "/api/v1/notification-rules/{id}/acknowledgment"
     case .listRoutes: "/api/v1/routes"
     case .putRoute, .deleteRoute: "/api/v1/routes/{kind}"
     case .getBackup: "/api/v1/backup"
@@ -111,6 +112,7 @@ enum APIOperation: String, CaseIterable, Sendable {
     case .listNotificationRules: "List the notification rules"
     case .putNotificationRule: "Store a notification rule"
     case .deleteNotificationRule: "Remove a notification rule"
+    case .acknowledgeNotificationRule: "Acknowledge a notification rule's current notice, which stops its reminders"
     case .listRoutes: "List the routes transports registered"
     case .putRoute: "Register a transport's route"
     case .deleteRoute: "Remove a transport's route"
@@ -151,6 +153,7 @@ enum APIOperation: String, CaseIterable, Sendable {
     case .listNotificationRules: "The rules the service evaluates against what devices report, in the order they were added. Needs the `read` scope."
     case .putNotificationRule: "Adds the rule, or replaces the rule with that identifier. A replacement with the same trigger keeps the rule's cooldown running. The change applies to the next device report. A rule that fires publishes a `notification` event on `/api/v1/events`, which carries the rule, the device and the time, and names the event only when `includeDetail` is true. Needs the `admin` scope."
     case .deleteNotificationRule: "Removes the rule, which stops firing at once. Needs the `admin` scope."
+    case .acknowledgeNotificationRule: "Stops the reminders of a rule that repeats until acknowledged (`repeatSeconds`), until the next outage. It takes no body. `acknowledged` is true when the rule had notified of the outage under way, which this acknowledges, and false when there is nothing to acknowledge (the modem is connected or the rule has not notified yet), which changes nothing: a later notice still goes out. Acknowledging again is harmless. The acknowledgment is kept in memory, so a restart during an outage starts the rule's notices over. Needs the `control` scope."
     case .listRoutes: "The routes that separate transport processes registered, in the order they were registered. A pairing document lists them after the `lan` route. A ticket is a locator that only its transport reads, never a secret. Needs the `read` scope."
     case .putRoute: "Registers the route, or replaces the ticket of the route with that kind, which keeps its place. Every pairing document issued afterward lists it; a document issued earlier is unchanged and keeps working, because routes are only hints. Needs the `routes` or `admin` scope."
     case .deleteRoute: "Removes the route from the pairing documents issued afterward. Needs the `routes` or `admin` scope."
@@ -228,7 +231,7 @@ enum APIOperation: String, CaseIterable, Sendable {
       ]
     case .createClient, .refreshScenes: [Self.markerParameter]
     case .revokeClient, .createPairing: [Self.clientParameter, Self.markerParameter]
-    case .putNotificationRule, .deleteNotificationRule: [Self.ruleParameter, Self.markerParameter]
+    case .putNotificationRule, .deleteNotificationRule, .acknowledgeNotificationRule: [Self.ruleParameter, Self.markerParameter]
     case .putRoute, .deleteRoute: [Self.routeParameter, Self.markerParameter]
     case .putSchedule, .deleteSchedule: [Self.scheduleParameter, Self.markerParameter]
     case .putTimer, .deleteTimer: [Self.timerParameter, Self.markerParameter]
@@ -263,7 +266,7 @@ enum APIOperation: String, CaseIterable, Sendable {
   var requiredScope: ClientScope {
     switch self {
     case .listDevices, .health, .streamEvents, .openAPI, .listNotificationRules, .listRoutes, .listSchedules, .listTimers, .listScenes: .read
-    case .executeCommand, .getDeviceSettings, .refreshScenes, .runScene: .control
+    case .executeCommand, .getDeviceSettings, .refreshScenes, .runScene, .acknowledgeNotificationRule: .control
     case .listClients, .createClient, .revokeClient, .createPairing, .putNotificationRule, .deleteNotificationRule, .putSchedule, .deleteSchedule, .putTimer, .deleteTimer, .getBackup, .planSceneMembership, .applySceneMembership, .planLink, .applyLink, .putDeviceSetting: .admin
     case .putRoute, .deleteRoute: .routes
     case .browserIndex, .browserControls, .browserCard, .browserCommand: .admin
@@ -289,6 +292,7 @@ enum APIOperation: String, CaseIterable, Sendable {
     case .listNotificationRules: codes += [.notificationRulesNotSaved]
     case .putNotificationRule: codes += [.invalidNotificationRule, .unknownDevice, .notificationRuleLimitReached, .notificationRulesNotSaved, .apiMarkerMissing, .unsupportedMediaType, .bodyTooLarge, .requestRejected]
     case .deleteNotificationRule: codes += [.unknownNotificationRule, .notificationRulesNotSaved, .apiMarkerMissing]
+    case .acknowledgeNotificationRule: codes += [.unknownNotificationRule, .notificationRulesNotSaved, .apiMarkerMissing]
     case .listSchedules, .listTimers: codes += [.schedulesNotSaved]
     case .putSchedule: codes += [.invalidSchedule, .unknownDevice, .unsupportedControl, .locationNotConfigured, .timeZoneUnavailable, .scheduleLimitReached, .schedulesNotSaved, .apiMarkerMissing, .unsupportedMediaType, .bodyTooLarge, .requestRejected]
     case .putTimer: codes += [.invalidTimer, .unknownDevice, .unsupportedControl, .timerLimitReached, .schedulesNotSaved, .apiMarkerMissing, .unsupportedMediaType, .bodyTooLarge, .requestRejected]
@@ -347,6 +351,7 @@ enum APIOperation: String, CaseIterable, Sendable {
     case .applySceneMembership: [Reply(status: 200, description: "Every step was made, and both databases read back as planned (`applied`) or reading them again did not finish (`appliedUnverified`).", contentType: "application/json", schema: Schema.ref("SceneMembershipApplication"), headers: ["Idempotent-Replay": ["$ref": "#/components/headers/IdempotentReplay"]])]
     case .getBackup: [Reply(status: 200, description: "The backup, as `insteon backup` writes it.", contentType: "application/json", schema: Schema.ref("NetworkBackup"), headers: [:])]
     case .deleteNotificationRule: [Reply(status: 204, description: "The rule is removed.", contentType: nil, schema: nil, headers: [:])]
+    case .acknowledgeNotificationRule: [Reply(status: 200, description: "Whether a notice was acknowledged.", contentType: "application/json", schema: Schema.ref("NotificationAcknowledgment"), headers: [:])]
     case .browserIndex: [Reply(status: 200, description: "The page.", contentType: "text/html", schema: nil, headers: [:])]
     case .browserControls: [Reply(status: 200, description: "The script.", contentType: "text/javascript", schema: nil, headers: [:])]
     case .browserCard: [Reply(status: 200, description: "The device's card.", contentType: "text/html", schema: nil, headers: [:])]

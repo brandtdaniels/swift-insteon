@@ -30,6 +30,12 @@ struct NotificationRuleAPI<Service: NotificationRuleManaging>: Sendable {
     return Response(status: .noContent)
   }
 
+  func acknowledge(_ request: Request, id: String?) async throws -> Response {
+    try HTTPBody.requireMarker(request)
+    guard let id else { throw NotificationRuleError.unknownRule }
+    return try json(NotificationAcknowledgmentDTO(acknowledged: try await service.acknowledgeNotificationRule(id: id)))
+  }
+
   private func json(_ value: some Encodable) throws -> Response {
     let encoder = JSONEncoder()
     return Response(status: .ok, headers: [.contentType: "application/json"], body: .init(byteBuffer: ByteBuffer(bytes: try encoder.encode(value))))
@@ -78,6 +84,9 @@ public struct NotificationRuleRecord: Codable, Sendable, Equatable {
   public let enabled: Bool
   /// Whether a notification names the event.
   public let includeDetail: Bool
+  /// For a `modemUnavailable` rule that reminds until acknowledged, the seconds between reminders. Absent for a
+  /// rule that notifies once, so a rule written before it existed reads the same.
+  public let repeatSeconds: Int?
 
   /// Writes a rule.
   public init(_ rule: ServiceNotificationRule) {
@@ -96,15 +105,16 @@ public struct NotificationRuleRecord: Codable, Sendable, Equatable {
     cooldownSeconds = rule.cooldownSeconds
     enabled = rule.isEnabled
     includeDetail = rule.includesDetail
+    repeatSeconds = rule.repeatSeconds == 0 ? nil : rule.repeatSeconds
   }
 
   /// The rule this record describes.
   /// - Throws: ``NotificationRuleRequestError`` when the record isn't a rule.
   public func rule() throws -> ServiceNotificationRule {
-    try Self.rule(id: id, name: name, trigger: trigger, cooldownSeconds: cooldownSeconds, enabled: enabled, includeDetail: includeDetail)
+    try Self.rule(id: id, name: name, trigger: trigger, cooldownSeconds: cooldownSeconds, enabled: enabled, includeDetail: includeDetail, repeatSeconds: repeatSeconds ?? 0)
   }
 
-  static func rule(id: String, name: String, trigger: Trigger, cooldownSeconds: Int, enabled: Bool, includeDetail: Bool) throws -> ServiceNotificationRule {
+  static func rule(id: String, name: String, trigger: Trigger, cooldownSeconds: Int, enabled: Bool, includeDetail: Bool, repeatSeconds: Int) throws -> ServiceNotificationRule {
     let device = trigger.device.flatMap { InsteonAddress($0) }
     let converted: ServiceNotificationRule.Trigger
     switch NotificationTriggerKind(rawValue: trigger.kind) {
@@ -123,7 +133,7 @@ public struct NotificationRuleRecord: Codable, Sendable, Equatable {
     case nil:
       throw NotificationRuleRequestError.malformed
     }
-    return ServiceNotificationRule(id: id, name: name, trigger: converted, cooldownSeconds: cooldownSeconds, isEnabled: enabled, includesDetail: includeDetail)
+    return ServiceNotificationRule(id: id, name: name, trigger: converted, cooldownSeconds: cooldownSeconds, isEnabled: enabled, includesDetail: includeDetail, repeatSeconds: repeatSeconds)
   }
 }
 
@@ -145,20 +155,22 @@ struct NotificationRuleBody {
   private let cooldownSeconds: Int
   private let enabled: Bool
   private let includeDetail: Bool
+  private let repeatSeconds: Int
 
   init(_ data: Data) throws {
     guard let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
-          Set(object.keys).isSubset(of: ["name", "trigger", "cooldownSeconds", "enabled", "includeDetail"]),
+          Set(object.keys).isSubset(of: ["name", "trigger", "cooldownSeconds", "enabled", "includeDetail", "repeatSeconds"]),
           let name = object["name"] as? String, let triggerObject = object["trigger"] as? [String: Any] else { throw NotificationRuleRequestError.malformed }
     self.name = name
     trigger = try Self.trigger(triggerObject)
     cooldownSeconds = try object["cooldownSeconds"].map { try Self.integer($0) } ?? 0
     enabled = try object["enabled"].map { try Self.boolean($0) } ?? true
     includeDetail = try object["includeDetail"].map { try Self.boolean($0) } ?? false
+    repeatSeconds = try object["repeatSeconds"].map { try Self.integer($0) } ?? 0
   }
 
   func rule(id: String) throws -> ServiceNotificationRule {
-    try NotificationRuleRecord.rule(id: id, name: name, trigger: trigger, cooldownSeconds: cooldownSeconds, enabled: enabled, includeDetail: includeDetail)
+    try NotificationRuleRecord.rule(id: id, name: name, trigger: trigger, cooldownSeconds: cooldownSeconds, enabled: enabled, includeDetail: includeDetail, repeatSeconds: repeatSeconds)
   }
 
   private static func trigger(_ object: [String: Any]) throws -> NotificationRuleRecord.Trigger {
@@ -206,4 +218,9 @@ struct NotificationRuleListDTO: Encodable {
 struct NotificationRuleStoredDTO: Encodable {
   let version = 1
   let rule: NotificationRuleRecord
+}
+
+struct NotificationAcknowledgmentDTO: Encodable {
+  let version = 1
+  let acknowledged: Bool
 }

@@ -83,6 +83,12 @@ struct NotificationTextTests {
     #expect(NotificationText(detailed).body == "Fired at 2027-01-15T08:00:00Z.\nDevice: 1A.2B.3C\nEvent: wet")
   }
 
+  @Test func aReminderSaysWhichOneItIsAndHowToStopIt() {
+    let text = NotificationText(DeliveryPayload(ruleName: "Hub down", firedAt: "2027-01-15T08:30:00Z", reminder: 2, ruleID: "hub-down"))
+    #expect(text.title == "Hub down")
+    #expect(text.body == "Fired at 2027-01-15T08:30:00Z.\nReminder 2: still going on. Acknowledge it to stop the reminders (POST /api/v1/notification-rules/hub-down/acknowledgment).")
+  }
+
   @Test func aControlCharacterInAFieldCannotStartAnotherLine() {
     let text = NotificationText(DeliveryPayload(ruleName: "Leak\r\nBcc: someone@example.org", firedAt: "now"))
     #expect(!text.title.contains("\n") && !text.title.contains("\r"))
@@ -332,5 +338,31 @@ struct PermanentFailureTests {
     #expect(reports.all.prefix(2) == [.undeliverable(id: "r-1", reason: "The channel answered 413."), .delivered(id: "r-2")])
     #expect(state.records == ["r-1", "r-2"])
     #expect(clock.sleeps.isEmpty)
+  }
+}
+
+@Suite(.timeLimit(.minutes(1)))
+struct ReminderDeliveryTests {
+  @Test func aReminderReachesTheDelivererWithItsNumberAndRuleAndAFirstNoticeWithNeither() async throws {
+    let source = ScriptedSource([.init(items: [
+      .notification(NotificationEvent(id: "r-1", ruleID: "hub-down", ruleName: "Hub down", address: nil, firedAt: "t1", event: nil)),
+      .notification(NotificationEvent(id: "r-2", ruleID: "hub-down", ruleName: "Hub down", address: nil, firedAt: "t2", event: nil, reminder: 1))
+    ])])
+    let deliverer = ScriptedDeliverer()
+    _ = try? await Notifier(source: source, deliverer: deliverer, state: RecordingState(), clock: RecordingClock(), includesDetail: true).run()
+    #expect(deliverer.delivered == [
+      DeliveryPayload(ruleName: "Hub down", firedAt: "t1"),
+      DeliveryPayload(ruleName: "Hub down", firedAt: "t2", reminder: 1, ruleID: "hub-down")
+    ])
+  }
+
+  @Test func withoutDetailAReminderCarriesItsNumberButNotTheRulesIdentifier() async throws {
+    let source = ScriptedSource([.init(items: [
+      .notification(NotificationEvent(id: "r-2", ruleID: "hub-down", ruleName: "Hub down", address: nil, firedAt: "t2", event: nil, reminder: 1))
+    ])])
+    let deliverer = ScriptedDeliverer()
+    _ = try? await Notifier(source: source, deliverer: deliverer, state: RecordingState(), clock: RecordingClock()).run()
+    #expect(deliverer.delivered == [DeliveryPayload(ruleName: "Hub down", firedAt: "t2", reminder: 1)])
+    #expect(NotificationText(deliverer.delivered[0]).body == "Fired at t2.\nReminder 1: still going on. Acknowledge it to stop the reminders.")
   }
 }

@@ -789,6 +789,17 @@ public actor InsteonService: InsteonServiceAPI {
     }
   }
 
+  /// Acknowledges a rule that repeats until acknowledged, which stops its reminders until the next outage.
+  ///
+  /// - Returns: Whether the rule had notified of the current outage. `false`, when the modem is connected or the
+  ///   rule hasn't notified yet, changes nothing.
+  /// - Throws: ``NotificationRuleError/unknownRule`` when no rule has the identifier.
+  public func acknowledgeNotificationRule(id: String) async throws -> Bool {
+    try await loadNotificationRules()
+    guard ruleBook?.contains(id) == true else { throw NotificationRuleError.unknownRule }
+    return ruleBook?.acknowledge(id) ?? false
+  }
+
   /// Reads the stored rules once. Until it succeeds, the service has no rules and refuses to change them.
   public func loadNotificationRules() async throws {
     guard ruleBook == nil else { return }
@@ -820,6 +831,10 @@ public actor InsteonService: InsteonServiceAPI {
     rule.name = rule.name.trimmingCharacters(in: .whitespacesAndNewlines)
     guard (1...limit).contains(rule.name.count), !rule.name.unicodeScalars.contains(where: { CharacterSet.controlCharacters.contains($0) }) else { throw NotificationRuleError.invalidRule }
     guard (0...ServiceNotificationRule.longestCooldownSeconds).contains(rule.cooldownSeconds) else { throw NotificationRuleError.invalidRule }
+    if rule.repeatSeconds != 0 {
+      guard case .modemUnavailable = rule.trigger,
+            (ServiceNotificationRule.shortestRepeatSeconds...ServiceNotificationRule.longestRepeatSeconds).contains(rule.repeatSeconds) else { throw NotificationRuleError.invalidRule }
+    }
     switch rule.trigger {
     case let .event(name, _):
       guard (1...limit).contains(name.count), name.first?.isLowercase == true, name.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber) }) else { throw NotificationRuleError.invalidRule }

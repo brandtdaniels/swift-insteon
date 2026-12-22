@@ -14,15 +14,18 @@ public struct NotificationEvent: Sendable, Equatable {
   public let firedAt: String
   /// What fired the rule, such as `wet`, present only when the rule includes detail.
   public let event: String?
+  /// 0 for a first notice; 1, 2 and so on for each reminder of a rule that repeats until acknowledged.
+  public let reminder: Int
 
   /// Creates an event.
-  public init(id: String, ruleID: String, ruleName: String, address: String?, firedAt: String, event: String?) {
+  public init(id: String, ruleID: String, ruleName: String, address: String?, firedAt: String, event: String?, reminder: Int = 0) {
     self.id = id
     self.ruleID = ruleID
     self.ruleName = ruleName
     self.address = address
     self.firedAt = firedAt
     self.event = event
+    self.reminder = reminder
   }
 }
 
@@ -61,7 +64,7 @@ public enum StreamItem: Sendable, Equatable {
         self = .other(id: event.id)
         return
       }
-      self = .notification(NotificationEvent(id: id, ruleID: ruleID, ruleName: name, address: frame.address, firedAt: firedAt, event: frame.name))
+      self = .notification(NotificationEvent(id: id, ruleID: ruleID, ruleName: name, address: frame.address, firedAt: firedAt, event: frame.name, reminder: max(frame.reminder ?? 0, 0)))
     default:
       self = .other(id: event.id)
     }
@@ -74,6 +77,7 @@ public enum StreamItem: Sendable, Equatable {
     let address: String?
     let firedAt: String?
     let name: String?
+    let reminder: Int?
   }
 }
 
