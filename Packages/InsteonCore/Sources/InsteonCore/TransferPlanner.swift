@@ -16,8 +16,9 @@ import InsteonProtocol
 /// A device is rewritten from afar only when it accepts the new modem's writes, its ALL-Link
 /// database is in the backup whole, and the backup holds the old modem's database. A device that
 /// runs i2 accepts them from any modem; one that runs i2CS only while it holds a responder record
-/// of the new modem, which no step changes. Any other device is re-linked by hand, with the links to restore
-/// listed. A link the old modem or the device holds without the other
+/// of the new modem, which no step changes. One without it is left as it is when it holds all its
+/// links with the new modem already, so nothing is written to it. Any other device is re-linked
+/// by hand, with the links to restore listed. A link the old modem or the device holds without the other
 /// half is dead, so the plan leaves it as it is and says so. Links between devices, which name
 /// neither modem, are never touched.
 ///
@@ -109,14 +110,22 @@ public enum TransferPlanner {
       // The links the device already holds with the new modem.
       let withNew: [BackupRecord] = database.records.filter { (record: BackupRecord) -> Bool in record.isInUse && record.address == target.address }
 
+      // No step changes a record that names the new modem, so an i2CS device that accepts it
+      // before the plan still does after. A controller record isn't enough: it rejects a modem it only controls.
+      let acceptsNewModem: Bool = device.engine == .i2 || withNew.contains { (record: BackupRecord) -> Bool in record.role == .responder }
+
+      // Whether a live link with the old modem is one the device doesn't hold with the new one.
+      let needsRewrite: Bool = naming.contains { (record: BackupRecord) -> Bool in
+        held.contains { (other: BackupRecord) -> Bool in other.role != record.role && other.group == record.group }
+          && !withNew.contains { (other: BackupRecord) -> Bool in other.role == record.role && other.group == record.group }
+      }
+
       let engine: BackupEngine
 
       switch device.engine {
       case .i2?:
         engine = .i2
-      case .i2cs? where withNew.contains(where: { (record: BackupRecord) -> Bool in record.role == .responder }):
-        // It accepts the new modem already, and no step changes a record that names it. A
-        // controller record isn't enough: the device rejects a modem it only controls.
+      case .i2cs? where acceptsNewModem || (!withNew.isEmpty && !needsRewrite):
         engine = .i2cs
       case .i1?, .i2cs?, nil:
         if naming.isEmpty, held.isEmpty {
@@ -203,7 +212,8 @@ public enum TransferPlanner {
 
       }
 
-      let reliesOnHeldLinks: Bool = findings.contains { (finding: TransferFinding) -> Bool in finding.heldRecord != nil }
+      // A device that rejects the new modem can't be read from it, and has nothing to rewrite.
+      let checksHeldLinks: Bool = acceptsNewModem && findings.contains { (finding: TransferFinding) -> Bool in finding.heldRecord != nil }
       let check: TransferStep = TransferStep(number: 0, effect: .readOnly, action: .readDatabase, target: device.address, record: nil, replaces: nil, summary: "Read the records of \(device.address) the plan rewrites or relies on and check they are as in the backup.")
 
       guard !rewrites.isEmpty else {
@@ -214,7 +224,7 @@ public enum TransferPlanner {
 
         } else {
 
-          devices.append(DeviceTransfer(address: device.address, name: device.name, type: device.type, engine: engine, steps: reliesOnHeldLinks ? [check] : [], findings: findings))
+          devices.append(DeviceTransfer(address: device.address, name: device.name, type: device.type, engine: engine, steps: checksHeldLinks ? [check] : [], findings: findings))
 
         }
 
