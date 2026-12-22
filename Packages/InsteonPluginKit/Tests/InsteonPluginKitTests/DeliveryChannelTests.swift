@@ -181,7 +181,7 @@ struct EmailDelivererTests {
     let run = try #require(runner.runs.first)
     #expect(run.path == "/opt/bin/curl")
     // The password is on no command line.
-    #expect(run.arguments == ["-K", "-"])
+    #expect(run.arguments == ["-q", "-K", "-"])
     let lines = run.input.split(separator: "\n").map(String.init)
     #expect(lines.prefix(5) == [
       #"url = "smtps://mail.example:465""#,

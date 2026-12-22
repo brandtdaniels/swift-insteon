@@ -7,7 +7,8 @@ import FoundationNetworking
 ///
 /// A plugin is an ordinary client: it holds a token the service issued, with the least scope its
 /// work needs, and sends it as `Authorization: Bearer`. The token never appears in a description,
-/// an error or a log line this library writes.
+/// an error or a log line this library writes, and no redirect is followed, so it reaches only the
+/// service's address.
 public struct ServiceClient: Sendable, CustomStringConvertible, CustomDebugStringConvertible {
   /// The service's loopback or LAN address, such as `http://127.0.0.1:8080`.
   public let baseURL: URL
@@ -45,7 +46,7 @@ public struct ServiceClient: Sendable, CustomStringConvertible, CustomDebugStrin
     self.token = token
     let configuration = URLSessionConfiguration.ephemeral
     configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
-    session = URLSession(configuration: configuration)
+    session = URLSession(configuration: configuration, delegate: RefusingRedirects(), delegateQueue: nil)
   }
 
   public var description: String { "ServiceClient(\(baseURL.absoluteString))" }
