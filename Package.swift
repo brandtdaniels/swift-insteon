@@ -232,7 +232,7 @@ let package = Package(
     ),
     .testTarget(
       name: "InsteonDemoTests",
-      dependencies: ["InsteonDemo", "InsteonCore", "InsteonLinking", "InsteonModem", "InsteonProtocol", "InsteonService"],
+      dependencies: ["InsteonDemo", "InsteonCore", "InsteonDeviceCatalog", "InsteonLinking", "InsteonModem", "InsteonProtocol", "InsteonService"],
       path: "Packages/InsteonDemo/Tests/InsteonDemoTests",
       swiftSettings: memberImportVisibility
     ),

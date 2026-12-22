@@ -26,7 +26,7 @@ struct TransportPluginServeTests: ServingTests {
     let link = HubLink()
     let server = try await start(try scratch(), openModem: opener(ScriptedHubOpener([.connect(link)])))
     _ = await server.code("modem_connected")
-    return (server, link, try await server.token(named: "Transport", scope: "admin", password: gatewayPassword))
+    return (server, link, try await server.token(named: "Transport", scope: "routes", password: gatewayPassword))
   }
 
   private func stream(port: Int, bearer: String, lastEventID: String? = nil) async -> EventStreamReader {
@@ -62,9 +62,9 @@ struct TransportPluginServeTests: ServingTests {
     await server.stop()
   }
 
-  @Test func aTokenWithoutTheAdminScopeCannotRegisterAndLeavesNothingListening() async throws {
+  @Test func aTokenWithoutTheRoutesScopeCannotRegisterAndLeavesNothingListening() async throws {
     let (server, _, _) = try await connected()
-    let control = try await server.token(named: "Not admin", scope: "control", password: gatewayPassword)
+    let control = try await server.token(named: "Not routes", scope: "control", password: gatewayPassword)
     do {
       _ = try await RunningTransport.start(for: server, token: control)
       Issue.record("the transport should not start")

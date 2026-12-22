@@ -29,11 +29,11 @@ public struct DiscoveredModem: Hashable, Sendable {
 /// Finds Insteon modems on the computer's USB-to-serial adapters.
 ///
 /// Discovery opens each device at 19200 baud and asks it for its modem information with
-/// ``Modem/modemInfo()``. A device that answers with a modem's category,
-/// `DeviceCategory.networkBridges`, is reported along with what it said about itself. A NAK
-/// means a modem that's busy, so it's asked once more. Many modems connect through a common
-/// USB-to-serial chip rather than one with Insteon's USB vendor ID, so the answer, rather
-/// than the device's vendor, is what identifies a modem.
+/// ``Modem/modemInfo()``. A device whose answer is a modem's, as `ModemInfo.isModem` tells, is
+/// reported along with what it said about itself. A NAK means a modem that's busy, so it's
+/// asked once more. Many modems connect through a common USB-to-serial chip rather than one
+/// with Insteon's USB vendor ID, so the answer, rather than the device's vendor, is what
+/// identifies a modem.
 ///
 /// ```swift
 /// for modem in try await ModemDiscovery().discover() {
@@ -185,7 +185,7 @@ public struct ModemDiscovery: Sendable {
 
     }
 
-    guard let info, info.category == .networkBridges else {
+    guard let info, info.isModem else {
 
       return nil
 

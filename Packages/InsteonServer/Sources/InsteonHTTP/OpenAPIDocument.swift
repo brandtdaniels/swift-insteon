@@ -25,7 +25,7 @@ enum OpenAPIDocument {
       "components": [
         "securitySchemes": [
           "basicAuth": ["type": "http", "scheme": "basic", "description": "The gateway password, with any user name. It has the `admin` scope."],
-          "bearerAuth": ["type": "http", "scheme": "bearer", "description": "A client token. The scopes listed in an operation's security requirement are the least one the client needs: `read` reads and follows events, `control` also sends commands, `admin` also manages clients."]
+          "bearerAuth": ["type": "http", "scheme": "bearer", "description": "A client token. The scopes listed in an operation's security requirement are not one ladder: `admin` allows everything and `read` is allowed by every scope, but `control` and `routes` don't allow each other. `read` reads and follows events, `control` also sends commands, `routes` also registers routes and sends no commands, `admin` also manages clients."]
         ],
         "headers": ["IdempotentReplay": [
           "description": "`true` when the response repeats an earlier answer to the same Idempotency-Key and the command wasn't sent again.",
@@ -659,7 +659,7 @@ enum OpenAPIDocument {
       "RouteRequest": Schema.object([
         "ticket": Schema.string(pattern: RouteStore.ticketPattern, description: "1 through \(RouteStore.longestTicket) printable ASCII characters, without spaces.")
       ], required: ["ticket"], description: "A route without its kind, which the path gives."),
-      "ClientScope": Schema.string(enum: ClientScope.allCases.map(\.rawValue), description: "What a credential may do. `read` reads devices and health and follows events. `control` also sends commands. `admin` also manages clients. The gateway password is `admin`."),
+      "ClientScope": Schema.string(enum: ClientScope.allCases.map(\.rawValue), description: "What a credential may do. `read` reads devices and health and follows events. `control` also sends commands. `routes` also registers and removes routes, for a remote-access plugin, and sends no commands. `admin` allows everything and also manages clients. The gateway password is `admin`."),
       "Client": Schema.object([
         "id": Schema.string(description: "The identifier in the client's token and in `/api/v1/clients/{id}`."),
         "name": Schema.string(description: "A name a person chose."),

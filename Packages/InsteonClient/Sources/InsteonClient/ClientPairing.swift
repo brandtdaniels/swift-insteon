@@ -42,7 +42,7 @@ public struct ClientPairing: Sendable, Equatable, CustomStringConvertible, Custo
     case missing(String)
 
     /// A field has a value the document's format doesn't allow, such as a version that isn't the
-    /// integer 1, a scope other than `read`, `control` or `admin`, an empty credential or an empty
+    /// integer 1, a scope other than `read`, `control`, `routes` or `admin`, an empty credential or an empty
     /// route kind. It names the field.
     case invalid(String)
 
@@ -57,7 +57,7 @@ public struct ClientPairing: Sendable, Equatable, CustomStringConvertible, Custo
   /// The service's name, for a client to show.
   public let name: String
 
-  /// What the credential may do: `read`, `control` or `admin`.
+  /// What the credential may do: `read`, `control`, `routes` or `admin`.
   public let scope: String
 
   /// The routes, most preferred first.
@@ -85,7 +85,7 @@ public struct ClientPairing: Sendable, Equatable, CustomStringConvertible, Custo
     name = try text("name")
     credential = try text("credential")
     scope = try text("scope")
-    guard ["read", "control", "admin"].contains(scope) else { throw Failure.invalid("scope") }
+    guard ["read", "control", "routes", "admin"].contains(scope) else { throw Failure.invalid("scope") }
     guard !credential.isEmpty else { throw Failure.invalid("credential") }
     guard let listed = object["routes"] as? [[String: Any]] else { throw Failure.missing("routes") }
     guard !listed.isEmpty else { throw Failure.noRoutes }

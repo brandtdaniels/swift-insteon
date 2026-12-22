@@ -16,7 +16,7 @@ public struct LoopbackTransport: Sendable {
 
   /// Creates a transport.
   /// - Parameters:
-  ///   - service: The service, with an `admin` token, for registering the route.
+  ///   - service: The service, with a `routes` token, for registering the route.
   ///   - upstreamPort: The service's loopback port.
   ///   - listenPort: The loopback port to accept on. 0 lets the system choose.
   ///   - kind: The route kind to register.
@@ -33,7 +33,7 @@ public struct LoopbackTransport: Sendable {
   /// registration.
   ///
   /// - Parameter onRegistered: Called once with the port the transport accepts on, after the route is registered.
-  /// - Throws: A ``PluginError`` when the route can't be registered, for example a token without the `admin` scope.
+  /// - Throws: A ``PluginError`` when the route can't be registered, for example a token without the `routes` or `admin` scope.
   public func run(onRegistered: @Sendable (Int) -> Void = { _ in }) async throws {
     let (ports, announce) = AsyncStream<Int>.makeStream()
     let forwarder = forwarder, registrar = registrar, kind = kind

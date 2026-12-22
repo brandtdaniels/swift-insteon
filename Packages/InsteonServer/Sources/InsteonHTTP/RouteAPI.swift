@@ -3,7 +3,7 @@ import Hummingbird
 import HTTPTypes
 
 /// Listing, registering and removing transport routes. Reading needs the `read` scope and writing the
-/// `admin` scope, which the authentication middleware has already enforced.
+/// `routes` or `admin` scope, which the authentication middleware has already enforced.
 struct RouteAPI: Sendable {
   let routes: any RouteStoring
 

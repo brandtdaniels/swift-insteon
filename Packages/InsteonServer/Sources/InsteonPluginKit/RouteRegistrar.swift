@@ -4,18 +4,18 @@ import Foundation
 ///
 /// A route is a `kind` and a `ticket`. The kind names the transport; the ticket is the opaque
 /// locator only that transport reads. The service lists each registered route in the pairing
-/// documents it issues afterward, after the `lan` route. Registering needs an `admin` token.
+/// documents it issues afterward, after the `lan` route. Registering needs a `routes` or `admin` token.
 public struct RouteRegistrar: Sendable {
   private let service: ServiceClient
 
   /// Creates a registrar.
-  /// - Parameter service: The service, with an `admin` token.
+  /// - Parameter service: The service, with a `routes` token.
   public init(service: ServiceClient) {
     self.service = service
   }
 
   /// Registers the route, or replaces the ticket of the route with that kind.
-  /// - Throws: A ``PluginError``: ``PluginError/unauthorized(status:code:)`` for a token without the `admin` scope.
+  /// - Throws: A ``PluginError``: ``PluginError/unauthorized(status:code:)`` for a token without the `routes` or `admin` scope.
   public func register(kind: String, ticket: String) async throws {
     let body = try JSONSerialization.data(withJSONObject: ["ticket": ticket])
     let response = try await service.send("PUT", "/api/v1/routes/" + kind, body: body)

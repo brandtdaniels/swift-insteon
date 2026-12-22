@@ -69,7 +69,7 @@ public enum ServerRunner {
   separate INSTEON_GATEWAY_PASSWORD of 32 through 1024 bytes.
 
   Clients: the gateway password acts as an admin. A client has its own token and a scope
-  (read, control or admin), is created with `insteon-server pair --name NAME` or the API,
+  (read, control, routes or admin), is created with `insteon-server pair --name NAME` or the API,
   and is revoked with the API. Tokens are kept only as salted hashes.
 
   Use an encrypted VPN for remote HTTP access. The server supplies no VPN and
@@ -256,11 +256,16 @@ public enum ServerRunner {
     let savedAt = (try? FileManager.default.attributesOfItem(atPath: options.statePath))?[.modificationDate] as? Date
     let opener: any ServedNetworkOpening
     let hub: HubLocation?
+    // The modem's claim, held for as long as the server runs, so an insteon command on this
+    // computer is refused rather than polling the same Hub or port. A Hub Pro takes none.
+    var claim: ModemClaim?
+    defer { claim?.release() }
     switch target {
     case let .hub(host, port):
       let location = try ModemTarget.hubLocation(host: host, port: port)
       hub = location
       if let credentials = try? HubCredentials(environment: environment) {
+        claim = try takeClaim(target, environment: environment, logger: logger)
         opener = EndpointOpener(endpoint: .hub(location, credentials), catalog: catalog, openModem: openModem)
         logger.info("Starting: opening the Hub at \(location.host):\(location.port)")
       } else if let hubProPort = try await hubPro.recognize(host, catalog) {
@@ -271,6 +276,7 @@ public enum ServerRunner {
         opener = EndpointOpener(endpoint: .hub(location, try HubCredentials(environment: environment)), catalog: catalog, openModem: openModem)
       }
     case let .serial(path):
+      claim = try takeClaim(target, environment: environment, logger: logger)
       opener = EndpointOpener(endpoint: .serial(path: path), catalog: catalog, openModem: openModem)
       hub = nil
       logger.info("Starting: opening the serial port")
@@ -291,6 +297,11 @@ public enum ServerRunner {
       logger: logger,
       timing: timing
     )
+  }
+
+  /// Takes the modem's claim for the server, or warns that there's no place to keep one.
+  static func takeClaim(_ target: ModemTarget, environment: [String: String], logger: Logger) throws -> ModemClaim? {
+    try ModemClaim.take(target, holder: .server, environment: environment, warn: { logger.warning("\($0)") })
   }
 
   /// The pairing document's network name and its local network route: the advertised address, or the one the server listens on.

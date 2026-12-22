@@ -149,7 +149,7 @@ struct RouteRoutesTests {
 
   // MARK: Scope
 
-  @Test func onlyAnAdminChangesRoutes() async throws {
+  @Test func onlyARoutesOrAdminCredentialChangesRoutes() async throws {
     let setup = try Setup(password: password)
     _ = try await setup.routes.put(kind: "kept", ticket: "t")
     try await setup.app.test(.router) { client in
@@ -165,8 +165,31 @@ struct RouteRoutesTests {
       }
       let admin = "Bearer " + (try await setup.clients.issue(name: "Console", scope: .admin)).token
       #expect(try await put(client, as: admin).status == .ok)
+      let transport = "Bearer " + (try await setup.clients.issue(name: "Transport", scope: .routes)).token
+      #expect(try await put(client, as: transport).status == .ok)
+      #expect(try await client.execute(uri: "/api/v1/routes", method: .get, headers: [.authorization: transport]).status == .ok)
+      let removed = try await client.execute(uri: "/api/v1/routes/loopback", method: .delete, headers: headers(transport, json: false))
+      #expect(removed.status == .noContent)
     }
-    #expect(try await setup.routes.routes().map(\.kind) == ["kept", "loopback"])
+    #expect(try await setup.routes.routes().map(\.kind) == ["kept"])
+  }
+
+  @Test func aRoutesCredentialDoesNothingElse() async throws {
+    let setup = try Setup(password: password)
+    let transport = "Bearer " + (try await setup.clients.issue(name: "Transport", scope: .routes)).token
+    try await setup.app.test(.router) { client in
+      for uri in ["/api/v1/clients", "/api/v1/backup"] {
+        let refused = try await client.execute(uri: uri, method: .get, headers: [.authorization: transport])
+        #expect(refused.status == .forbidden, "\(uri)")
+        #expect(try object(refused)["code"] as? String == "forbidden")
+        #expect(try object(refused)["sent"] as? Bool == false)
+      }
+    }
+    #expect(APIOperation.executeCommand.requiredScope == .control)
+    #expect(!ClientScope.routes.allows(APIOperation.executeCommand.requiredScope))
+    #expect(!ClientScope.routes.allows(APIOperation.putDeviceSetting.requiredScope))
+    #expect(APIOperation.putRoute.requiredScope == .routes)
+    #expect(APIOperation.deleteRoute.requiredScope == .routes)
   }
 
   @Test func aRequestWithoutCredentialsIsRefused() async throws {
