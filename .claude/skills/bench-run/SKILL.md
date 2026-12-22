@@ -12,8 +12,10 @@ does what the code expects. CLAUDE.md, "Tests and hardware", says when one is ne
 
 1. Confirm with the owner which devices are on the bench and may be written. Use no other
    device, and don't assume one is available because the catalog or a backup names it.
-2. Build the pull request's head commit, and record its SHA. A run on any other commit doesn't
-   count.
+2. Build the pull request's head commit, then start the run's record beside the backups, outside
+   the repository, and add each device by the identity it reported:
+   `swift run --package-path Tools/BenchRecord bench-record start --record FILE`, then `add`.
+   `bench-record --help` lists the steps.
 3. Write the plan first: the commands, the devices by structure (not address), what each step
    should do and what result passes. Share it before any write.
 4. Back up each device's ALL-Link database and the modem's before the first write. Keep the
@@ -27,11 +29,14 @@ does what the code expects. CLAUDE.md, "Tests and hardware", says when one is ne
 - Plan, then apply. Stop at the first result that differs from the plan and report it; don't
   retry a write whose outcome is unknown. Read the state first.
 - Battery devices answer only when awake. A silent answer says nothing about the device.
+- `bench-record list` gives what to test on each device; `bench-record mark` each item as it's done.
+- Unlink or remove a device only after `bench-record unlink` gives the step. It refuses while an
+  item is open.
 
 ## After the run
 
-- Fill in the pull request template's Hardware test section: head commit, devices and firmware,
-  plan and result, and the state the devices were left in. Paste no address, host or path.
+- Paste what `bench-record report` prints as the pull request's Hardware test section. It refuses
+  while an item is open or the head isn't the commit tested.
 - Restore each device from its backup if the run left it other than it was, and say so.
 - A value the run confirmed or contradicted goes to the catalog as an observation (its
   `catalog-change` skill), with the firmware it was seen on. A value no run checked stays
