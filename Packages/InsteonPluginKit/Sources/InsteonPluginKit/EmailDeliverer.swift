@@ -113,6 +113,7 @@ public struct EmailDeliverer: Deliverer, CustomStringConvertible, CustomDebugStr
   private let settings: MailSettings
   private let curl: String
   private let runner: any ProgramRunning
+  private let timeZone: TimeZone
   private let now: @Sendable () -> Date
 
   /// Creates a deliverer.
@@ -120,11 +121,13 @@ public struct EmailDeliverer: Deliverer, CustomStringConvertible, CustomDebugStr
   ///   - settings: The mail server, account and addresses.
   ///   - curl: The `curl` program; `/usr/bin/curl` by default.
   ///   - runner: What runs it.
+  ///   - timeZone: The time zone the message's time is shown in; the computer's own by default.
   ///   - now: The time a message's `Date` header carries.
-  public init(settings: MailSettings, curl: String = "/usr/bin/curl", runner: any ProgramRunning = ProcessRunner(), now: @escaping @Sendable () -> Date = Date.init) {
+  public init(settings: MailSettings, curl: String = "/usr/bin/curl", runner: any ProgramRunning = ProcessRunner(), timeZone: TimeZone = .current, now: @escaping @Sendable () -> Date = Date.init) {
     self.settings = settings
     self.curl = curl
     self.runner = runner
+    self.timeZone = timeZone
     self.now = now
   }
 
@@ -133,7 +136,7 @@ public struct EmailDeliverer: Deliverer, CustomStringConvertible, CustomDebugStr
 
   /// The message for one payload, with CRLF line endings.
   func message(for payload: DeliveryPayload) -> String {
-    let text = NotificationText(payload)
+    let text = NotificationText(payload, timeZone: timeZone)
     let date = DateFormatter()
     date.locale = Locale(identifier: "en_US_POSIX")
     date.timeZone = TimeZone(identifier: "UTC")

@@ -481,8 +481,11 @@ curl -s -X POST -H "Authorization: Bearer $(cat phone.token)" -H 'X-Insteon-Requ
 A reminder sent by `insteon-notifier` says which reminder it is and that acknowledging stops it; with
 `--include-detail` it also names this route for the rule, since the rule's identifier is detail. Reaching the
 route from a phone takes the same private VPN as any other client. The tests drive the reminders and the
-acknowledgment with an injected clock and a scripted Hub; no run has checked them against a Hub that was
-unplugged for real, so treat the timing as unverified until you see a reminder arrive.
+acknowledgment with an injected clock and a scripted Hub. One run (December 2026, main at 25aa5f4) checked
+them with a real Hub 2 whose connection to the server was cut: with `forSeconds` and `repeatSeconds` at 300 the
+notice came 8 minutes 37 seconds into the outage and the reminders 5 minutes apart. After the acknowledgment
+nothing more came in the 13 minutes the outage went on. A Hub that loses power, and an acknowledgment sent
+from a phone, are unverified.
 
 ### The event
 
@@ -593,21 +596,23 @@ swift run --package-path Packages/InsteonServer insteon-notifier --state-directo
 
 A channel is on when its first variable (`INSTEON_NTFY_TOPIC`, `INSTEON_MAIL_SERVER`) is set, and the
 notifier refuses to start with none, or with a value a channel can't use, naming the variable and never
-its value. A message carries the rule's name as its title and the time it fired; `--include-detail` adds
-the device and the event. No request follows a redirect, so an answer can't send a token on to another
-address: set the final address of the service, of your ntfy server and of the check-in monitor. The mail
-password goes to `curl` on its standard input, never on its command line, and `curl` ignores your
-`.curlrc`, so name a private mail server's certificate authority in `CURL_CA_BUNDLE`; the message goes in
-a temporary file readable only by you, removed after the send. A failed delivery is retried with backoff,
-as the reference notifier does, and the log says why it failed. A refusal retrying can't fix (an ntfy 4xx
-other than 408 and 429, such as a refused token or a message too large, or `curl` unable to start or to
-log in) is logged as undeliverable and skipped, so one refusal never holds back a later alert on that
-channel. Watch the log for those lines: they mean a setting is wrong.
+its value. A message carries the rule's name as its title and the time it fired, in the time zone of the
+computer the notifier runs on, with its offset from UTC; `--include-detail` adds the device and the
+event. No request follows a redirect, so an answer can't send a token on to another address: set the
+final address of the service, of your ntfy server and of the check-in monitor. The mail password goes to
+`curl` on its standard input, never on its command line, and `curl` ignores your `.curlrc`, so name a
+private mail server's certificate authority in `CURL_CA_BUNDLE`; the message goes in a temporary file
+readable only by you, removed after the send. A failed delivery is retried with backoff, as the reference
+notifier does, and the log says why it failed. A refusal retrying can't fix (an ntfy 4xx other than 408
+and 429, such as a refused token or a message too large, or `curl` unable to start or to log in) is
+logged as undeliverable and skipped, so one refusal never holds back a later alert on that channel. Watch
+the log for those lines: they mean a setting is wrong.
 
 The tests check each request and message against fakes, and the mail settings were checked by hand with
-`curl` against a local mail server that required STARTTLS and a password. No test has published to a
-real ntfy server or sent through a real mail provider, so treat delivery as unverified until your phone
-shows a test notification: add a rule, make it fire, and check both channels.
+`curl` against a local mail server that required STARTTLS and a password. One run
+(December 2026) published a notice and two reminders to a topic on `https://ntfy.sh`, and the ntfy app on an
+iPhone listed all three. Nothing has been sent through a real mail provider, so email is unverified. Check your
+own setup the same way: add a rule, make it fire, and look for it on each channel.
 
 ### Versioning
 
@@ -1266,7 +1271,8 @@ system without `flock`, the server logs a warning and runs unguarded; set `XDG_C
 local directory it can write to.
 
 The claim guards one computer and one cache directory: a command on another computer, or run with
-another `HOME` or `XDG_CACHE_HOME`, isn't refused. A check across the local network is not built,
+another `HOME` or `XDG_CACHE_HOME`, isn't refused. The claim names the address and port the server was
+given, so a server that reaches a Hub through a forwarder claims the forwarder and leaves the Hub unguarded. A check across the local network is not built,
 and no bench run has checked what a Hub 2 does with two programs polling it.
 
 ## Serving a Hub Pro

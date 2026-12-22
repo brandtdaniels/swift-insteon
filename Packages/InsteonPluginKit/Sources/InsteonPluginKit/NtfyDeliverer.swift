@@ -72,19 +72,33 @@ public enum DeliveryError: Error, Equatable, Sendable, CustomStringConvertible {
 public struct NotificationText: Sendable, Equatable {
   /// The rule's name.
   public let title: String
-  /// When the rule fired, and the device and event when the notifier includes detail.
+  /// When the rule fired, in the reader's time zone, and the device and event when the notifier includes detail.
   public let body: String
 
   /// The text for a payload. Control characters become spaces, so no field starts another line.
-  public init(_ payload: DeliveryPayload) {
+  /// - Parameters:
+  ///   - payload: What the notifier passes on.
+  ///   - timeZone: The time zone the time is shown in; the computer's own by default.
+  public init(_ payload: DeliveryPayload, timeZone: TimeZone = .current) {
     title = Self.flattened(payload.ruleName)
-    var lines = ["Fired at " + Self.flattened(payload.firedAt) + "."]
+    var lines = ["Fired at " + Self.flattened(Self.localTime(payload.firedAt, in: timeZone)) + "."]
     if let address = payload.address { lines.append("Device: " + Self.flattened(address)) }
     if let event = payload.event { lines.append("Event: " + Self.flattened(event)) }
     if payload.reminder > 0 {
       lines.append("Reminder " + String(payload.reminder) + ": still going on. Acknowledge it to stop the reminders" + (payload.ruleID.map { " (POST /api/v1/notification-rules/" + Self.flattened($0) + "/acknowledgment)" } ?? "") + ".")
     }
     body = lines.joined(separator: "\n")
+  }
+
+  /// An ISO 8601 time as a person reads it, with its offset from UTC, such as `2027-01-15 00:00:00 -08:00`. Text that
+  /// isn't such a time is returned as it is, so a message never loses it.
+  static func localTime(_ text: String, in timeZone: TimeZone) -> String {
+    guard let date = try? Date(text, strategy: .iso8601) else { return text }
+    let formatter = DateFormatter()
+    formatter.locale = Locale(identifier: "en_US_POSIX")
+    formatter.timeZone = timeZone
+    formatter.dateFormat = "yyyy-MM-dd HH:mm:ss xxx"
+    return formatter.string(from: date)
   }
 
   static func flattened(_ text: String) -> String {
@@ -107,6 +121,7 @@ public struct NtfyDeliverer: Deliverer, CustomStringConvertible, CustomDebugStri
   private let topic: String
   private let accessToken: String?
   private let priority: Int
+  private let timeZone: TimeZone
   private let sender: any HTTPSending
 
   /// Creates a deliverer.
@@ -115,12 +130,14 @@ public struct NtfyDeliverer: Deliverer, CustomStringConvertible, CustomDebugStri
   ///   - topic: The topic the phone subscribes to.
   ///   - accessToken: A token for a server or topic that needs one.
   ///   - priority: 1 through 5; 4 (high) by default, which ntfy shows as a heads-up notification.
+  ///   - timeZone: The time zone a message's time is shown in; the computer's own by default.
   ///   - sender: What sends the request.
-  public init(server: URL, topic: String, accessToken: String? = nil, priority: Int = 4, sender: any HTTPSending = URLSessionSender()) {
+  public init(server: URL, topic: String, accessToken: String? = nil, priority: Int = 4, timeZone: TimeZone = .current, sender: any HTTPSending = URLSessionSender()) {
     self.server = server
     self.topic = topic
     self.accessToken = accessToken
     self.priority = min(max(priority, Self.priorities.lowerBound), Self.priorities.upperBound)
+    self.timeZone = timeZone
     self.sender = sender
   }
 
@@ -134,7 +151,7 @@ public struct NtfyDeliverer: Deliverer, CustomStringConvertible, CustomDebugStri
 
   /// The request for one payload.
   func request(for payload: DeliveryPayload) throws -> URLRequest {
-    let text = NotificationText(payload)
+    let text = NotificationText(payload, timeZone: timeZone)
     let message: [String: Any] = ["topic": topic, "title": text.title, "message": text.body, "priority": priority, "tags": ["bell"]]
     var request = URLRequest(url: server)
     request.httpMethod = "POST"
