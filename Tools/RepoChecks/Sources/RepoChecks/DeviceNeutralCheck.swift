@@ -31,6 +31,10 @@ public struct DeviceNeutralViolation: Equatable {
 ///
 /// A file and word in the allow-list are known, and wait to be made neutral; any other is a
 /// failure, and so is an entry that matches nothing.
+///
+/// InsteonProtocol, InsteonModem and InsteonHubClient aren't read, since their docs say which
+/// modems they speak to and what hardware a fact was seen on; `repo-check device-vocabulary` holds
+/// products out of their code.
 public struct DeviceNeutralCheck: RepoCheck {
   /// The catalog the words come from; the bundled one under the root by default.
   public var catalog: URL?
@@ -164,7 +168,11 @@ public struct DeviceNeutralCheck: RepoCheck {
   /// Each word is keyed by its first spelling found, and gives whether it matches in any case
   /// and every spelling the catalog has that differs from it only in case, sorted. A word matched
   /// in its own case matches each of its spellings.
-  public static func forbiddenWords(catalog url: URL) throws -> [String: (anyCase: Bool, spellings: [String])] {
+  ///
+  /// - Parameters:
+  ///   - url: The catalog.
+  ///   - settings: Whether to give the operating flags and extended settings too, not only the products.
+  public static func forbiddenWords(catalog url: URL, settings: Bool = true) throws -> [String: (anyCase: Bool, spellings: [String])] {
     let data = try Data(contentsOf: url)
     try StrictJSON.validate(Array(data), named: url.path)
     guard let catalog = (try? JSONSerialization.jsonObject(with: data, options: .fragmentsAllowed)) as? [String: Any] else {
@@ -223,13 +231,17 @@ public struct DeviceNeutralCheck: RepoCheck {
         add(commandSet["id"], anyCase: true)
       }
 
+      guard settings else {
+        continue
+      }
+
       for flag in commandSet["operatingFlags"] as? [[String: Any]] ?? [] {
         add(flag["name"], anyCase: true)
         add(flag["label"], anyCase: true)
       }
 
-      let settings = commandSet["extendedSettings"] as? [String: Any]
-      for value in settings?["values"] as? [[String: Any]] ?? [] {
+      let extended = commandSet["extendedSettings"] as? [String: Any]
+      for value in extended?["values"] as? [[String: Any]] ?? [] {
         add(value["name"], anyCase: true)
       }
     }

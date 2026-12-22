@@ -17,6 +17,10 @@ public struct CodeLine: Equatable, Sendable {
   /// The line comment that ends the line, from its `//`, or empty if the line has none. A `//`
   /// inside a string literal doesn't start one.
   public let lineComment: String
+
+  /// The insides of each string literal that ends on the line, innermost first, as written, with
+  /// any interpolations. Each line of a multiline string is one, without its indentation.
+  public let strings: [String]
 }
 
 /// Reads Swift source line by line, leaving out comments (nested ones too) and the insides of
@@ -65,6 +69,8 @@ public enum SwiftCodeScanner {
         if let hashes = multilineHashes {
           let (after, interpolations, closed) = reader.scanString(
             from: index, closing: "\"\"\"", hashes: hashes)
+          let end = closed ? after - 3 - hashes : after
+          reader.strings.append(PythonText.strip(String(String.UnicodeScalarView(line[index..<max(index, min(end, line.count))]))))
           index = after
           code.append(contentsOf: interpolations.unicodeScalars)
           if closed {
@@ -110,7 +116,8 @@ public enum SwiftCodeScanner {
         code: String(code),
         interpolations: reader.interpolations,
         hasUnclosedInterpolation: reader.hasUnclosed,
-        lineComment: lineComment
+        lineComment: lineComment,
+        strings: reader.strings
       )
     }
   }
@@ -120,6 +127,7 @@ public enum SwiftCodeScanner {
     let line: Scalars
     var interpolations: [String] = []
     var hasUnclosed = false
+    var strings: [String] = []
 
     init(line: Scalars) {
       self.line = line
@@ -150,6 +158,9 @@ public enum SwiftCodeScanner {
         }
 
         if starts(line, end, at: index) {
+          if closing.count == 1 {
+            strings.append(String(String.UnicodeScalarView(line[start..<index])))
+          }
           return (index + end.unicodeScalars.count, String(found), true)
         }
 

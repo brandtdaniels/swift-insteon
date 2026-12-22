@@ -91,7 +91,8 @@ struct AllChecksTests {
     #expect(
       AllChecks.standard.map(\.name) == [
         "terms", "agent-instructions", "workflows", "time-limits", "cli-thin", "app-thin", "server-layers", "command-layers",
-        "interface-layers", "generic-libraries", "dependencies", "concurrency", "credentials", "device-neutral", "device-conditionals", "public-api",
+        "interface-layers", "generic-libraries", "dependencies", "concurrency", "credentials", "device-neutral", "device-conditionals",
+        "device-vocabulary", "public-api",
       ])
   }
 }

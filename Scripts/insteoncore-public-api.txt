@@ -869,14 +869,6 @@ static func TransferTarget.read(from:)
 static func TransferTarget.read(hubPro:)
 static func TransferVerifier.isDeviceFailure(_:)
 static func TransferVerifier.verify(_:isDeviceFailure:describing:ping:)
-static let DeviceGroupKind.alarm
-static let DeviceGroupKind.arming
-static let DeviceGroupKind.button
-static let DeviceGroupKind.dimmer
-static let DeviceGroupKind.fan
-static let DeviceGroupKind.relay
-static let DeviceGroupKind.sensor
-static let DeviceGroupKind.windowCovering
 static let DeviceLinkingCoordinator.defaultModemGroup
 static let DeviceLinkingCoordinator.defaultRemoteTimeout
 static let DeviceLinkingCoordinator.defaultSETButtonTimeout

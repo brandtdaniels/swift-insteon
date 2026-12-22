@@ -111,10 +111,17 @@ tabs. The list only shrinks, so CI fails a pull request that adds one.
 
 They don't branch on a kind of device either. `repo-check device-conditionals` finds a comparison
 or `switch` on a category, subcategory, product key, model number or engine, such a value written
-as a literal, and an enumeration of device kinds, in every package but the catalog's reader and
-the protocol package, where those are protocol facts, and for engines also InsteonCore, InsteonLinking, InsteonModem, InsteonHubClient and InsteonHubPro, which speak the protocol. The demo network's invented devices are fixture data, like a test's, so a
+as a literal, and an enumeration of device kinds, in every package but the catalog's reader, and
+for engines also InsteonProtocol, InsteonCore, InsteonLinking, InsteonModem, InsteonHubClient and InsteonHubPro, which speak the protocol. The demo network's invented devices are fixture data, like a test's, so a
 category or subcategory written as a literal is read everywhere but there and in tests. The finding says to read it from the
 catalog. A line that is itself a protocol fact or a sentinel is excused by `// device-neutral: RULE: REASON`, with
 the reason, and listed in `Scripts/check-device-conditionals-exemptions.txt`; any other exception is
 a line in `Scripts/check-device-conditionals-allowlist.txt`. Both lists only shrink, so an
 exemption can be removed but not added. Say an engine in the wire form with `InsteonEngine.wireName`.
+
+They don't name what only the catalog defines. `repo-check device-vocabulary` refuses a command,
+action, event, group type or group kind of the catalog written as a string, a group kind or a
+category written as a member, and a product in the code of the packages that speak the protocol,
+whose comments may still say what hardware a fact was seen on. It has no allow-list. A name that is
+the protocol's own, such as `beep`, is in the check's `protocolNames`, where a change shows in
+review. In the catalog's reader, only `CategoryFallback.swift` goes from a category to a behavior.

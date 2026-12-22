@@ -380,14 +380,30 @@ struct DeviceConditionalsCheckTests {
 
   // where it applies
 
-  @Test("leaves the catalog package and the protocol package alone")
-  func leavesCatalogAndProtocol() throws {
+  @Test("leaves the catalog package alone")
+  func leavesCatalog() throws {
     let fixture = Fixture()
     try fixture.write("Packages/InsteonDeviceCatalog/Sources/InsteonDeviceCatalog/Profile.swift", sample)
-    try fixture.write("Packages/InsteonProtocol/Sources/InsteonProtocol/Products/Identity.swift", sample)
 
     let (status, output) = try fixture.run()
     #expect(status == .passed, "\(output)")
+  }
+
+  @Test("reads the protocol package, but not its engines, its numbers for the categories or the modem's category")
+  func readsProtocol() throws {
+    let folder = "Packages/InsteonProtocol/Sources/InsteonProtocol/Products"
+    #expect(try Fixture().rules(of: "case .i2cs: 1", in: folder) == [])
+    #expect(try Fixture().rules(of: "category == .networkBridges", in: folder) == [])
+    #expect(try Fixture().rules(of: "category == .networkBridges", in: source) == ["identity-comparison"])
+    #expect(try Fixture().rules(of: "category == .networkBridges || category == .lighting", in: folder) == ["identity-comparison"])
+    #expect(try Fixture().rules(of: "category == .networkBridges && subcategory == 0x15", in: folder) == ["identity-comparison"])
+    #expect(try Fixture().rules(of: "enum Kind { case dimmer, relay }", in: folder) == ["device-kind-enum"])
+
+    let fixture = Fixture()
+    let numbered = "static let lighting = DeviceCategory(rawValue: 0x01)\n"
+    try fixture.write(DeviceConditionalsCheck.categoryFile, numbered)
+    #expect(try fixture.found().isEmpty)
+    #expect(try fixture.rules(of: numbered, in: folder) == ["identity-literal"])
   }
 
   @Test("reads the other packages, the apps, the tools and test support")

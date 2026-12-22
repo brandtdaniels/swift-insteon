@@ -67,7 +67,8 @@ Read AGENTS.md and CONVENTIONS.md first. AGENTS.md has the layers, the flow rule
   terms; don't teach core a product.
 - Core, the command, the in-memory modem and their tests name no real product or operating
   flag; the test builds a catalog with invented names. `repo-check device-neutral` checks it,
-  and `repo-check device-conditionals` rules out branching on a kind of device. AGENTS.md and
+  `repo-check device-conditionals` rules out branching on a kind of device, and
+  `repo-check device-vocabulary` rules out naming a catalog command, event or group kind. AGENTS.md and
   CONVENTIONS.md say how each list of exceptions works.
 - Refresh the bundled catalog with `Scripts/update-device-catalog.sh`.
 - A value the catalog doesn't confirm is unverified, and a write that depends on it is refused
