@@ -1,6 +1,5 @@
 import Foundation
 import InsteonCore
-import InsteonHubPro
 
 /// What `insteon` says when the unit it's pointed at is a Hub Pro.
 ///

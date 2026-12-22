@@ -1,5 +1,4 @@
 import InsteonCore
-import InsteonProtocol
 
 /// What `insteon transfer plan` prints: every step, grouped per device, each marked with its
 /// effect and the exact record it would write.

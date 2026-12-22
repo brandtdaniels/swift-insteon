@@ -2,7 +2,6 @@ import Foundation
 import Hummingbird
 import HTTPTypes
 import InsteonCore
-import InsteonProtocol
 import InsteonService
 import Logging
 
@@ -107,9 +106,9 @@ enum SettingInput {
   static let firstButton = 1
 
   /// The bytes a key starts with, and the ones it goes on with besides these, as ASCII ranges.
-  private static let letters: [ClosedRange<UInt8>] = [0x41...0x5A, 0x61...0x7A]
-  private static let digits: ClosedRange<UInt8> = 0x30...0x39
-  private static let punctuation: [UInt8] = [0x2E, 0x5F, 0x2D]
+  private static let letters: [ClosedRange<UInt8>] = [UInt8(ascii: "A")...UInt8(ascii: "Z"), UInt8(ascii: "a")...UInt8(ascii: "z")]
+  private static let digits: ClosedRange<UInt8> = UInt8(ascii: "0")...UInt8(ascii: "9")
+  private static let punctuation: [UInt8] = [UInt8(ascii: "."), UInt8(ascii: "_"), UInt8(ascii: "-")]
 
   /// A setting's key as the catalog writes it: a letter, then letters, digits, `.`, `_` and `-`, up to ``longestKey``
   /// bytes in all. The description's pattern is made from the same ranges the check below walks, and means the whole
@@ -118,7 +117,7 @@ enum SettingInput {
   static let keyPattern: String = {
     func text(_ ranges: [ClosedRange<UInt8>]) -> String { ranges.map { "\(Character(Unicode.Scalar($0.lowerBound)))-\(Character(Unicode.Scalar($0.upperBound)))" }.joined() }
     let first = text(letters)
-    let rest = first + text([digits]) + String(punctuation.map { Character(Unicode.Scalar($0)) }.filter { $0 != "-" }) + (punctuation.contains(0x2D) ? "-" : "")
+    let rest = first + text([digits]) + String(punctuation.map { Character(Unicode.Scalar($0)) }.filter { $0 != "-" }) + (punctuation.contains(UInt8(ascii: "-")) ? "-" : "")
     return "^[\(first)][\(rest)]{0,\(longestKey - 1)}$"
   }()
 

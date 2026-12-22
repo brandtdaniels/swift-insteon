@@ -1,6 +1,5 @@
 import Foundation
 import InsteonCore
-import InsteonProtocol
 
 /// What `insteon backup` and `insteon backup --check` print.
 public enum NetworkBackupText {

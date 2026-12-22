@@ -3,7 +3,6 @@ import Hummingbird
 import HTTPTypes
 import InsteonCore
 import InsteonHubClient
-import InsteonModem
 import InsteonService
 import Logging
 

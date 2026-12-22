@@ -3,7 +3,6 @@ import Hummingbird
 import HTTPTypes
 import InsteonCore
 import InsteonLinking
-import InsteonProtocol
 import InsteonService
 import Logging
 
@@ -134,7 +133,7 @@ struct SceneAPI<Service: SceneProviding>: Sendable {
 
   /// One to three ASCII digits with no sign and no leading zero, so each scene has one path.
   private static func isCanonicalDecimal(_ text: String) -> Bool {
-    (1...3).contains(text.utf8.count) && text.utf8.allSatisfy { (0x30...0x39).contains($0) } && text.utf8.first != 0x30
+    (1...3).contains(text.utf8.count) && text.utf8.allSatisfy { (UInt8(ascii: "0")...UInt8(ascii: "9")).contains($0) } && text.utf8.first != UInt8(ascii: "0")
   }
 
   private func perform(_ command: SceneCommand) async -> IdempotentOutcome {
@@ -413,7 +412,7 @@ struct SceneMembershipApplyBody {
 
   /// A plan's identifier: `sha256:` and 64 lowercase hexadecimal digits.
   static func isPlanID(_ text: String) -> Bool {
-    text.utf8.count == 71 && text.hasPrefix("sha256:") && text.dropFirst(7).utf8.allSatisfy { (0x30...0x39).contains($0) || (0x61...0x66).contains($0) }
+    text.utf8.count == 71 && text.hasPrefix("sha256:") && text.dropFirst(7).utf8.allSatisfy { (UInt8(ascii: "0")...UInt8(ascii: "9")).contains($0) || (UInt8(ascii: "a")...UInt8(ascii: "f")).contains($0) }
   }
 }
 

@@ -2,8 +2,6 @@ import Foundation
 import Hummingbird
 import HTTPTypes
 import InsteonCore
-import InsteonLinking
-import InsteonProtocol
 import InsteonService
 import Logging
 
