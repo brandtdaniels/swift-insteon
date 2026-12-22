@@ -51,8 +51,8 @@ public struct DeviceVocabularyCheck: RepoCheck {
   ]
 
   /// The group kinds and capabilities that are also members of other types: what the libraries talk
-  /// through, the messages the protocol has, and a button on a screen. A `kind` compared with
-  /// `.button` is refused all the same.
+  /// through, the messages the protocol has, and a button on a screen. A library shows
+  /// no screen, so `.button` is refused there all the same.
   static let protocolMembers: Set<String> = ["button", "groupEvents", "heartbeat", "hub", "hubPro", "modem", "onOff"]
 
   /// The category of the modems the libraries talk through.
@@ -124,7 +124,7 @@ public struct DeviceVocabularyCheck: RepoCheck {
   func problems(in root: URL, words: Words) throws -> [String] {
     let kind = Self.member(words.kinds)
     let category = Self.member(words.categories)
-    let button = PythonPattern(python: #"\bkind\s*(?:==|!=)\s*\.(button)\b"#)
+    let button = Self.member(["button"])
     let products = words.products.sorted { PythonText.isOrdered($0.key, before: $1.key) }
       .map { (word: $0.key, pattern: DeviceNeutralCheck.pattern(spellings: $0.value.spellings, anyCase: $0.value.anyCase)) }
     var found: [String] = []
@@ -168,8 +168,12 @@ public struct DeviceVocabularyCheck: RepoCheck {
             continue
           }
 
-          if let name = (kind?.search(code) ?? button.search(code))?.group(1) {
+          if let name = (kind?.search(code) ?? (isLibrary ? button?.search(code) : nil))?.group(1) {
             report("group-kind", ".\(name)", "ask what the group's type does, such as its actions and state, not what kind it is")
+          }
+
+          if line.strings.contains("button"), Self.kindFromName.search(line.code) != nil {
+            report("catalog-name", "\"button\"", "ask what the group's type does, such as its actions and state, not what kind it is")
           }
 
           for name in line.strings where words.names.contains(name) && (isLibrary || name != name.lowercased()) {
@@ -192,16 +196,19 @@ public struct DeviceVocabularyCheck: RepoCheck {
   /// The end of a line whose next line gives a value, such as an array's element.
   private static let awaitsValue = PythonPattern(python: #"^$|(?:[\[({,:=?|&<>]|\b(?:return|case|in|else))$"#)
 
+  /// A kind made from its name.
+  private static let kindFromName = PythonPattern(python: #"Kind\(\s*rawValue:|\bkind\b\S*\s*(?:==|!=)"#)
+
   /// A category compared or matched with a number, made from one, searched for or switched on.
   private static let numberedCategory: PythonPattern = {
-    let category = #"\b(?:\w+\??\.)*(?:\w*C|c)ategory(?:\.rawValue)?\b"#
+    let category = #"\b(?:\w+\??\.)*(?:\w*C|c)ategory\b(?:\??\.rawValue\b)?"#
     let number = #"(?:0[xX][0-9A-Fa-f]+|\d+)\b"#
     let comparison = #"\s*(?:==|!=|~=|<=|>=|<|>)\s*"#
     return PythonPattern(
       python: category + comparison + number + "|" + number + comparison + category
         + #"|\bswitch\s+\(?(?:[^{]*,\s*)?"# + category
         + #"|\bcase\s+\(?"# + number + #"[^=]*=\s*\(?"# + category
-        + #"|\]\.contains\(\s*"# + category
+        + #"|\.contains\(\s*"# + category
         + #"|\bDeviceCategory\??\s*=\s*"# + number + #"|\bDeviceCategory>?\]?\s*=\s*\["#
         + #"|\bDeviceCategory\(\s*(?:rawValue:\s*)?"# + number)
   }()

@@ -96,8 +96,18 @@ struct DeviceVocabularyCheckTests {
 
   @Test("leaves a screen's button alone, but not a group's kind")
   func buttons() throws {
-    #expect(try Fixture().rules(of: ".toggleStyle(.button)") == [])
-    #expect(try Fixture().rules(of: "if group.kind == .button {}") == ["group-kind"])
+    #expect(try Fixture().rules(of: ".toggleStyle(.button)", at: "Apps/InsteonApp/Sources/InsteonAppUI/S.swift") == [])
+    #expect(try Fixture().rules(of: "self.button = other.button") == [])
+    #expect(try Fixture().rules(of: #"case "button": number"#) == [])
+    for code in [
+      "if group.kind == .button {}", "case .button: 1", "[.button].contains(group.kind)", "if .button == group.kind {}",
+      "if kind == GroupType.Kind.button {}",
+    ] {
+      #expect(try Fixture().rules(of: code) == ["group-kind"], "\(code)")
+    }
+    for code in [#"DeviceGroupKind(rawValue: "button")"#, #"if group.kind.rawValue == "button" {}"#] {
+      #expect(try Fixture().rules(of: code) == ["catalog-name"], "\(code)")
+    }
   }
 
   @Test("lets an interface show a plain word the catalog also uses, but not a compound name")
@@ -157,7 +167,7 @@ struct DeviceVocabularyCheckTests {
     for code in [
       "return category == 0x01 || category == 0x02", "if 4 == identity.category {}", "if category.rawValue != 4 {}",
       "switch description.category {", "let pumps = DeviceCategory(rawValue: 0x04)", "let pumps = DeviceCategory(4)",
-      "return [0x01, 0x02].contains(category)", "switch (category, subcategory) {", "switch (engine, identity.category) {",
+      "return [0x01, 0x02].contains(category)", "if (0x01...0x02).contains(category.rawValue) {}", "if category?.rawValue == 0x01 {}", "switch (category, subcategory) {", "switch (engine, identity.category) {",
       "let pumps: DeviceCategory = 0x04", "let pumps: Set<DeviceCategory> = [0x04, 0x05]", "if case 0x04 = category {}",
     ] {
       #expect(try Fixture().rules(of: code, at: "\(reader)/DeviceDescription.swift") == ["category"], "\(code)")
