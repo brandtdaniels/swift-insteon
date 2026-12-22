@@ -159,7 +159,7 @@ public struct DatabaseLinkPlan: Hashable, Sendable {
 
   }
 
-  /// Whether the device rejects the modem once the plan removes its last record of the modem,
+  /// Whether the device rejects the modem once the plan removes its last responder record of the modem,
   /// as an i2CS device does, so that write can't be read back.
   public var rejectsModemOnceUnlinked: Bool {
 
@@ -329,7 +329,7 @@ public enum DatabaseLinkStepOutcome: String, Hashable, Sendable, CaseIterable {
   /// weren't made.
   case rejected
 
-  /// The step removed the device's last record of the modem, and the device, which runs
+  /// The step removed the device's last responder record of the modem, and the device, which runs
   /// i2CS, rejects the modem from then on, so the record can't be read back.
   case unverifiable
 
@@ -423,7 +423,7 @@ public struct DatabaseLinkResult: Hashable, Sendable {
     /// The database was read and compared.
     case checked
 
-    /// The device runs i2CS and rejects the modem once its last record of the modem is
+    /// The device runs i2CS and rejects the modem once its last responder record of the modem is
     /// removed, as unlinking does, so its database can't be read again.
     case rejectsModemAfterUnlinking
 
@@ -469,7 +469,7 @@ public struct DatabaseLinkResult: Hashable, Sendable {
   }
 
   /// The steps made, in order: those whose record read back as written, or that can't be read back
-  /// only because they removed the device's last record of the modem.
+  /// only because they removed the device's last responder record of the modem.
   public var madeSteps: [DatabaseLinkStep] {
 
     steps.filter(\.outcome.isDone).map(\.step)
@@ -502,7 +502,7 @@ public struct DatabaseLinkCacheReload: Hashable, Sendable {
   /// The devices whose databases couldn't be read again, though they were expected to be readable.
   public var unreadDevices: [InsteonAddress]
 
-  /// The devices that reject the modem once their last record of it is gone, so their databases aren't read
+  /// The devices that reject the modem once their last responder record of it is gone, so their databases aren't read
   /// again. Expected after a removal that drops it.
   public var expectedUnreadable: [InsteonAddress]
 

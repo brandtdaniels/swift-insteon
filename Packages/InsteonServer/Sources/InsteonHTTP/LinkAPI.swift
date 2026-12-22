@@ -334,7 +334,7 @@ struct LinkApplicationDTO: Encodable {
   let interruptionDetail: String?
   /// `reloaded` when the service read the databases the steps touched into its cache, else `failed`.
   let cacheReload: String
-  /// Devices that reject the modem once their last record of it is removed, as an i2CS device does.
+  /// Devices that reject the modem once their last responder record of it is removed, as an i2CS device does.
   let expectedUnreadable: [String]
   let persistence: String
   let code: String?

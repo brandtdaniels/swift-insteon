@@ -154,7 +154,7 @@ extension DeviceLinkingCoordinator {
 
     }
 
-    // A device that rejects the modem once its last record of it is gone is expected not to be read again.
+    // A device that rejects the modem once its last responder record of it is gone is expected not to be read again.
     let expected: [InsteonAddress] = changed.filter { (device: InsteonAddress) -> Bool in
 
       result.deviceChecks[device] == .rejectsModemAfterUnlinking || result.steps.contains { (step: SceneMembershipResult.StepResult) -> Bool in
@@ -512,7 +512,7 @@ extension DeviceLinkingCoordinator {
 
           }
 
-          // An i2CS device rejects the modem once its last record of the modem is gone.
+          // An i2CS device rejects the modem once its last responder record of the modem is gone.
           outcome = try await writeDeviceRecord(linkStep, of: device, engine: engine, mayBecomeUnreadable: step.risks.contains(.rejectsModemOnceUnlinked))
 
           if outcome.isDone {

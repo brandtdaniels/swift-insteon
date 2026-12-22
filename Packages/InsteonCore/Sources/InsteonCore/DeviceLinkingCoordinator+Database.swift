@@ -897,7 +897,7 @@ extension DeviceLinkingCoordinator {
 
         if step.isDeviceStep, let address = step.record.memoryAddress {
 
-          // An i2CS device rejects the modem once its last record of the modem is gone.
+          // An i2CS device rejects the modem once its last responder record of the modem is gone.
           let mayBecomeUnreadable: Bool = plan.engine == .i2cs && index == lastDeviceLinkIndex
 
           outcome = try await writeDeviceRecord(step, of: device, engine: plan.engine, mayBecomeUnreadable: mayBecomeUnreadable)
@@ -1017,7 +1017,7 @@ extension DeviceLinkingCoordinator {
 
     }
 
-    // A device that rejects the modem once its last record of it is gone is expected not to be read again.
+    // A device that rejects the modem once its last responder record of it is gone is expected not to be read again.
     let expected: [InsteonAddress] = result.deviceCheck == .rejectsModemAfterUnlinking || result.steps.contains { (step: DatabaseLinkResult.StepResult) -> Bool in
       step.step.isDeviceStep && step.outcome == .unverifiable
     } ? changed : []
@@ -1196,7 +1196,7 @@ extension DeviceLinkingCoordinator {
 
       } catch ModemError.deviceRejected(_, .notLinked) where mayBecomeUnreadable && isAcknowledged {
 
-        // The device acknowledged removing its last record of the modem, and rejects the modem
+        // The device acknowledged removing its last responder record of the modem, and rejects the modem
         // from then on.
         return .unverifiable
 

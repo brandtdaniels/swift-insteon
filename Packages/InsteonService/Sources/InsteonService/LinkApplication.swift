@@ -45,7 +45,7 @@ public struct LinkApplication: Equatable, Sendable {
   /// doesn't show what was written until the databases are refreshed.
   public let isCacheReloaded: Bool
 
-  /// The devices that reject the modem once their last record of it is removed, as an i2CS device does, so the service
+  /// The devices that reject the modem once their last responder record of it is removed, as an i2CS device does, so the service
   /// holds no copy of their databases. Expected after such a removal: it doesn't make ``isCacheReloaded`` false.
   public let expectedUnreadable: [InsteonAddress]
 

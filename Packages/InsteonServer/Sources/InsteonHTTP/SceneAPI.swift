@@ -693,7 +693,7 @@ struct SceneMembershipApplicationDTO: Encodable {
   /// `reloaded` when the service read the databases the steps touched into its cache, else `failed`: the listing
   /// holds the records as they were until the scenes are refreshed.
   let cacheReload: String
-  /// Devices that reject the modem once their last record of it is removed, as an i2CS device does, so the service
+  /// Devices that reject the modem once their last responder record of it is removed, as an i2CS device does, so the service
   /// holds no copy of their databases. Expected, and not a failure of `cacheReload`.
   let expectedUnreadable: [String]
   let persistence: String

@@ -181,7 +181,7 @@ public struct SceneMembershipPlan: Equatable, Sendable {
   public enum Risk: Equatable, Sendable {
     /// The step moves the end of the device's database down one slot.
     case movesEndOfDatabase
-    /// The step removes the device's last record of the modem, so the device rejects the modem from then on and the
+    /// The step removes the device's last responder record of the modem, so the device rejects the modem from then on and the
     /// write can't be read back.
     case rejectsModemOnceUnlinked
     /// A risk the service names that this library has no case for, kept as the service wrote it.
@@ -447,7 +447,7 @@ public struct SceneMembershipOutcome: Equatable, Sendable {
     case written
     /// The record read back differently once and was written again, then read back as written.
     case writtenOnRetry
-    /// The step removed an i2CS device's last record of the modem, so the device rejects the modem and the record can't
+    /// The step removed an i2CS device's last responder record of the modem, so the device rejects the modem and the record can't
     /// be read back.
     case unverifiable
     /// The record read back differently after it was written twice.
@@ -533,7 +533,7 @@ public struct SceneMembershipOutcome: Equatable, Sendable {
   public enum Check: Equatable, Sendable {
     /// The database was read and compared.
     case checked
-    /// The device rejects the modem once its last record of it is removed, so its database can't be read again.
+    /// The device rejects the modem once its last responder record of it is removed, so its database can't be read again.
     case rejectsModemAfterUnlinking
     /// The device didn't answer, so its database wasn't compared.
     case unanswered
@@ -612,7 +612,7 @@ public struct SceneMembershipOutcome: Equatable, Sendable {
   public let interruption: Interruption?
   /// Whether the service's cache shows what was written.
   public let cacheReload: CacheReload
-  /// The devices that reject the modem once their last record of it is gone, so the service holds no copy of their
+  /// The devices that reject the modem once their last responder record of it is gone, so the service holds no copy of their
   /// databases. Expected after such a removal.
   public let expectedUnreadable: [InsteonAddress]
   /// Whether the service saved what it learned, or `nil` for an answer this library has no case for.

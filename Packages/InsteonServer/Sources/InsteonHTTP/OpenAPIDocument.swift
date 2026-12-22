@@ -222,7 +222,7 @@ enum OpenAPIDocument {
         "target": Schema.string(description: "`modem`, or the address of the device whose database the step writes."),
         "effect": Schema.string(enum: ["write", "delete"]),
         "record": Schema.ref("SceneMembershipRecord"),
-        "risks": Schema.array(of: Schema.string(enum: LinkPlanStep.Risk.allCases.map(\.rawValue), description: "What can go wrong with the step beyond a write that does not read back. `removesLink` is every step of a removal. `rejectsModemOnceUnlinked` is the last step of a removal for an i2CS device, which rejects the modem once its last record of it is gone, so that write cannot be read back."))
+        "risks": Schema.array(of: Schema.string(enum: LinkPlanStep.Risk.allCases.map(\.rawValue), description: "What can go wrong with the step beyond a write that does not read back. `removesLink` is every step of a removal. `rejectsModemOnceUnlinked` is the last step of a removal for an i2CS device, which rejects the modem once its last responder record of it is gone, so that write cannot be read back."))
       ], required: ["order", "kind", "target", "effect", "record", "risks"]),
       "LinkPlanScene": Schema.object([
         "number": Schema.integer(minimum: 1, maximum: 254),
@@ -261,11 +261,11 @@ enum OpenAPIDocument {
         "modemChecked": ["type": "boolean", "description": "Whether the modem's database was read again and compared with what the steps made should have left."],
         "deviceChecks": Schema.array(of: Schema.object([
           "device": address,
-          "check": Schema.string(enum: DatabaseLinkResult.DeviceCheck.allCases.map(\.rawValue), description: "`checked` when the device's database was read again and compared, `rejectsModemAfterUnlinking` when an i2CS device rejects the modem once its last record of the modem is gone, `unanswered` when it did not answer, `notRead` when a read failed for a reason that is not the device's, such as the connection closing, so its database was not compared.")
+          "check": Schema.string(enum: DatabaseLinkResult.DeviceCheck.allCases.map(\.rawValue), description: "`checked` when the device's database was read again and compared, `rejectsModemAfterUnlinking` when an i2CS device rejects the modem once its last responder record of the modem is gone, `unanswered` when it did not answer, `notRead` when a read failed for a reason that is not the device's, such as the connection closing, so its database was not compared.")
         ], required: ["device", "check"])),
         "interruption": Schema.nullable(Schema.string(enum: ["canceled", "failed"], description: "Why the steps stopped for a reason other than a step's own failure.")),
         "interruptionDetail": Schema.nullable(Schema.string(description: "For `failed`: what stopped the steps, naming steps by their number and carrying no address or credential. For a slot that changed after some steps were written, it says how many were made.")),
-        "cacheReload": Schema.string(enum: ["reloaded", "failed"], description: "`reloaded` when the service read the modem's database and the device's into its cache afterward, so the cached databases show the change. `failed` when it could not read the modem or the device when it should be readable, and the cache holds the records as they were until a client refreshes the databases. A device that rejects the modem once its last record of it is removed is expected unreadable: it is listed in `expectedUnreadable` and does not make this `failed`."),
+        "cacheReload": Schema.string(enum: ["reloaded", "failed"], description: "`reloaded` when the service read the modem's database and the device's into its cache afterward, so the cached databases show the change. `failed` when it could not read the modem or the device when it should be readable, and the cache holds the records as they were until a client refreshes the databases. A device that rejects the modem once its last responder record of it is removed is expected unreadable: it is listed in `expectedUnreadable` and does not make this `failed`."),
         "expectedUnreadable": Schema.array(of: address),
         "persistence": Schema.ref("Persistence"),
         "code": Schema.ref("ErrorCode"),
@@ -279,7 +279,7 @@ enum OpenAPIDocument {
         "target": Schema.string(description: "`modem`, or the address of the device whose database the step writes."),
         "effect": Schema.string(enum: ["write", "delete"]),
         "record": Schema.ref("SceneMembershipRecord"),
-        "outcome": Schema.string(enum: DatabaseLinkStepOutcome.allCases.map(\.rawValue), description: "`written` and `writtenOnRetry` read back as written; `unverifiable` removed an i2CS device's last record of the modem, which then rejects the modem; `notWritten` read back differently twice; `rejected` was rejected each time; `unanswered` got no answer, so whether it took is not known; `notReached` was not made because an earlier step failed or a slot changed.")
+        "outcome": Schema.string(enum: DatabaseLinkStepOutcome.allCases.map(\.rawValue), description: "`written` and `writtenOnRetry` read back as written; `unverifiable` removed an i2CS device's last responder record of the modem, which then rejects the modem; `notWritten` read back differently twice; `rejected` was rejected each time; `unanswered` got no answer, so whether it took is not known; `notReached` was not made because an earlier step failed or a slot changed.")
       ], required: ["order", "kind", "target", "effect", "record", "outcome"]),
       "SceneMembershipApplyRequest": Schema.object([
         "consent": Schema.object([
@@ -300,11 +300,11 @@ enum OpenAPIDocument {
         "modemChecked": ["type": "boolean", "description": "Whether the modem's database was read again and compared with what the steps made should have left."],
         "deviceChecks": Schema.array(of: Schema.object([
           "device": address,
-          "check": Schema.string(enum: DatabaseLinkResult.DeviceCheck.allCases.map(\.rawValue), description: "`checked` when the device's database was read again and compared, `rejectsModemAfterUnlinking` when an i2CS device rejects the modem once its last record of the modem is gone, `unanswered` when it did not answer, `notRead` when a read failed for a reason that is not the device's, such as the connection closing, so its database was not compared. Every device the plan writes has an entry.")
+          "check": Schema.string(enum: DatabaseLinkResult.DeviceCheck.allCases.map(\.rawValue), description: "`checked` when the device's database was read again and compared, `rejectsModemAfterUnlinking` when an i2CS device rejects the modem once its last responder record of the modem is gone, `unanswered` when it did not answer, `notRead` when a read failed for a reason that is not the device's, such as the connection closing, so its database was not compared. Every device the plan writes has an entry.")
         ], required: ["device", "check"])),
         "interruption": Schema.nullable(Schema.string(enum: ["canceled", "failed"], description: "Why the steps stopped for a reason other than a step's own failure.")),
         "interruptionDetail": Schema.nullable(Schema.string(description: "For `failed`: the modem's error without an address or credential.")),
-        "cacheReload": Schema.string(enum: ["reloaded", "failed"], description: "`reloaded` when the service read the modem's database and the databases of the devices the steps touched into its cache afterward, so `GET /api/v1/scenes` shows the change. `failed` when it could not read the modem or a device that should be readable, and the listing holds the records as they were until a client refreshes the scenes. A device that rejects the modem once its last record of it is removed is expected unreadable: it is listed in `expectedUnreadable` and does not make this `failed`."),
+        "cacheReload": Schema.string(enum: ["reloaded", "failed"], description: "`reloaded` when the service read the modem's database and the databases of the devices the steps touched into its cache afterward, so `GET /api/v1/scenes` shows the change. `failed` when it could not read the modem or a device that should be readable, and the listing holds the records as they were until a client refreshes the scenes. A device that rejects the modem once its last responder record of it is removed is expected unreadable: it is listed in `expectedUnreadable` and does not make this `failed`."),
         "expectedUnreadable": Schema.array(of: address),
         "persistence": Schema.ref("Persistence"),
         "code": Schema.ref("ErrorCode"),
@@ -318,7 +318,7 @@ enum OpenAPIDocument {
         "target": Schema.string(description: "`modem`, or the address of the device whose database the step writes."),
         "effect": Schema.string(enum: ["write", "delete"]),
         "record": Schema.ref("SceneMembershipRecord"),
-        "outcome": Schema.string(enum: DatabaseLinkStepOutcome.allCases.map(\.rawValue), description: "`written` and `writtenOnRetry` read back as written; `unverifiable` removed an i2CS device's last record of the modem, which then rejects the modem; `notWritten` read back differently twice; `rejected` was rejected each time; `unanswered` got no answer, so whether it took is not known; `notReached` was not made because an earlier step failed.")
+        "outcome": Schema.string(enum: DatabaseLinkStepOutcome.allCases.map(\.rawValue), description: "`written` and `writtenOnRetry` read back as written; `unverifiable` removed an i2CS device's last responder record of the modem, which then rejects the modem; `notWritten` read back differently twice; `rejected` was rejected each time; `unanswered` got no answer, so whether it took is not known; `notReached` was not made because an earlier step failed.")
       ], required: ["order", "kind", "target", "effect", "record", "outcome"]),
       "SceneMembershipMismatch": Schema.object([
         "target": Schema.string(description: "`modem`, or the address of the device whose database holds the record."),

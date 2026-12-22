@@ -69,7 +69,7 @@ public enum DatabaseLinkText {
 
     if plan.rejectsModemOnceUnlinked {
 
-      lines.append("Once its last record of the modem is removed, the device rejects the modem until it's linked again, so that write can't be read back.")
+      lines.append("Once its last responder record of the modem is removed, the device rejects the modem until it's linked again, so that write can't be read back.")
 
     }
 
