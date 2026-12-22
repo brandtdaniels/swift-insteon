@@ -1,0 +1,236 @@
+{
+  "": {
+    "swift-dependencies": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonDeviceCatalog.build/primary.swiftdeps"
+  },
+  "/src/Packages/InsteonDeviceCatalog/Sources/InsteonDeviceCatalog/CategoryFallback.swift": {
+    "dependencies": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonDeviceCatalog.build/CategoryFallback.d",
+    "object": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonDeviceCatalog.build/CategoryFallback.swift.o",
+    "swiftmodule": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonDeviceCatalog.build/CategoryFallback~partial.swiftmodule",
+    "swift-dependencies": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonDeviceCatalog.build/CategoryFallback.swiftdeps",
+    "diagnostics": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonDeviceCatalog.build/CategoryFallback.dia"
+  },
+  "/src/Packages/InsteonDeviceCatalog/Sources/InsteonDeviceCatalog/CommandEffect.swift": {
+    "dependencies": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonDeviceCatalog.build/CommandEffect.d",
+    "object": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonDeviceCatalog.build/CommandEffect.swift.o",
+    "swiftmodule": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonDeviceCatalog.build/CommandEffect~partial.swiftmodule",
+    "swift-dependencies": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonDeviceCatalog.build/CommandEffect.swiftdeps",
+    "diagnostics": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonDeviceCatalog.build/CommandEffect.dia"
+  },
+  "/src/Packages/InsteonDeviceCatalog/Sources/InsteonDeviceCatalog/CommandSet+Decoding.swift": {
+    "dependencies": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonDeviceCatalog.build/CommandSet+Decoding.d",
+    "object": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonDeviceCatalog.build/CommandSet+Decoding.swift.o",
+    "swiftmodule": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonDeviceCatalog.build/CommandSet+Decoding~partial.swiftmodule",
+    "swift-dependencies": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonDeviceCatalog.build/CommandSet+Decoding.swiftdeps",
+    "diagnostics": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonDeviceCatalog.build/CommandSet+Decoding.dia"
+  },
+  "/src/Packages/InsteonDeviceCatalog/Sources/InsteonDeviceCatalog/CommandSet.swift": {
+    "dependencies": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonDeviceCatalog.build/CommandSet.d",
+    "object": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonDeviceCatalog.build/CommandSet.swift.o",
+    "swiftmodule": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonDeviceCatalog.build/CommandSet~partial.swiftmodule",
+    "swift-dependencies": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonDeviceCatalog.build/CommandSet.swiftdeps",
+    "diagnostics": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonDeviceCatalog.build/CommandSet.dia"
+  },
+  "/src/Packages/InsteonDeviceCatalog/Sources/InsteonDeviceCatalog/CommandSetEntry.swift": {
+    "dependencies": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonDeviceCatalog.build/CommandSetEntry.d",
+    "object": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonDeviceCatalog.build/CommandSetEntry.swift.o",
+    "swiftmodule": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonDeviceCatalog.build/CommandSetEntry~partial.swiftmodule",
+    "swift-dependencies": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonDeviceCatalog.build/CommandSetEntry.swiftdeps",
+    "diagnostics": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonDeviceCatalog.build/CommandSetEntry.dia"
+  },
+  "/src/Packages/InsteonDeviceCatalog/Sources/InsteonDeviceCatalog/CommandSetSafety.swift": {
+    "dependencies": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonDeviceCatalog.build/CommandSetSafety.d",
+    "object": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonDeviceCatalog.build/CommandSetSafety.swift.o",
+    "swiftmodule": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonDeviceCatalog.build/CommandSetSafety~partial.swiftmodule",
+    "swift-dependencies": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonDeviceCatalog.build/CommandSetSafety.swiftdeps",
+    "diagnostics": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonDeviceCatalog.build/CommandSetSafety.dia"
+  },
+  "/src/Packages/InsteonDeviceCatalog/Sources/InsteonDeviceCatalog/DeviceCapability.swift": {
+    "dependencies": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonDeviceCatalog.build/DeviceCapability.d",
+    "object": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonDeviceCatalog.build/DeviceCapability.swift.o",
+    "swiftmodule": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonDeviceCatalog.build/DeviceCapability~partial.swiftmodule",
+    "swift-dependencies": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonDeviceCatalog.build/DeviceCapability.swiftdeps",
+    "diagnostics": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonDeviceCatalog.build/DeviceCapability.dia"
+  },
+  "/src/Packages/InsteonDeviceCatalog/Sources/InsteonDeviceCatalog/DeviceCatalog+Bundled.swift": {
+    "dependencies": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonDeviceCatalog.build/DeviceCatalog+Bundled.d",
+    "object": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonDeviceCatalog.build/DeviceCatalog+Bundled.swift.o",
+    "swiftmodule": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonDeviceCatalog.build/DeviceCatalog+Bundled~partial.swiftmodule",
+    "swift-dependencies": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonDeviceCatalog.build/DeviceCatalog+Bundled.swiftdeps",
+    "diagnostics": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonDeviceCatalog.build/DeviceCatalog+Bundled.dia"
+  },
+  "/src/Packages/InsteonDeviceCatalog/Sources/InsteonDeviceCatalog/DeviceCatalog.swift": {
+    "dependencies": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonDeviceCatalog.build/DeviceCatalog.d",
+    "object": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonDeviceCatalog.build/DeviceCatalog.swift.o",
+    "swiftmodule": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonDeviceCatalog.build/DeviceCatalog~partial.swiftmodule",
+    "swift-dependencies": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonDeviceCatalog.build/DeviceCatalog.swiftdeps",
+    "diagnostics": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonDeviceCatalog.build/DeviceCatalog.dia"
+  },
+  "/src/Packages/InsteonDeviceCatalog/Sources/InsteonDeviceCatalog/DeviceCatalogUpdater.swift": {
+    "dependencies": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonDeviceCatalog.build/DeviceCatalogUpdater.d",
+    "object": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonDeviceCatalog.build/DeviceCatalogUpdater.swift.o",
+    "swiftmodule": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonDeviceCatalog.build/DeviceCatalogUpdater~partial.swiftmodule",
+    "swift-dependencies": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonDeviceCatalog.build/DeviceCatalogUpdater.swiftdeps",
+    "diagnostics": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonDeviceCatalog.build/DeviceCatalogUpdater.dia"
+  },
+  "/src/Packages/InsteonDeviceCatalog/Sources/InsteonDeviceCatalog/DeviceCatalogVersion.swift": {
+    "dependencies": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonDeviceCatalog.build/DeviceCatalogVersion.d",
+    "object": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonDeviceCatalog.build/DeviceCatalogVersion.swift.o",
+    "swiftmodule": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonDeviceCatalog.build/DeviceCatalogVersion~partial.swiftmodule",
+    "swift-dependencies": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonDeviceCatalog.build/DeviceCatalogVersion.swiftdeps",
+    "diagnostics": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonDeviceCatalog.build/DeviceCatalogVersion.dia"
+  },
+  "/src/Packages/InsteonDeviceCatalog/Sources/InsteonDeviceCatalog/DeviceDescription.swift": {
+    "dependencies": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonDeviceCatalog.build/DeviceDescription.d",
+    "object": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonDeviceCatalog.build/DeviceDescription.swift.o",
+    "swiftmodule": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonDeviceCatalog.build/DeviceDescription~partial.swiftmodule",
+    "swift-dependencies": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonDeviceCatalog.build/DeviceDescription.swiftdeps",
+    "diagnostics": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonDeviceCatalog.build/DeviceDescription.dia"
+  },
+  "/src/Packages/InsteonDeviceCatalog/Sources/InsteonDeviceCatalog/DeviceEngine.swift": {
+    "dependencies": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonDeviceCatalog.build/DeviceEngine.d",
+    "object": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonDeviceCatalog.build/DeviceEngine.swift.o",
+    "swiftmodule": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonDeviceCatalog.build/DeviceEngine~partial.swiftmodule",
+    "swift-dependencies": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonDeviceCatalog.build/DeviceEngine.swiftdeps",
+    "diagnostics": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonDeviceCatalog.build/DeviceEngine.dia"
+  },
+  "/src/Packages/InsteonDeviceCatalog/Sources/InsteonDeviceCatalog/DeviceEvent.swift": {
+    "dependencies": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonDeviceCatalog.build/DeviceEvent.d",
+    "object": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonDeviceCatalog.build/DeviceEvent.swift.o",
+    "swiftmodule": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonDeviceCatalog.build/DeviceEvent~partial.swiftmodule",
+    "swift-dependencies": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonDeviceCatalog.build/DeviceEvent.swiftdeps",
+    "diagnostics": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonDeviceCatalog.build/DeviceEvent.dia"
+  },
+  "/src/Packages/InsteonDeviceCatalog/Sources/InsteonDeviceCatalog/DeviceEventInterpreter.swift": {
+    "dependencies": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonDeviceCatalog.build/DeviceEventInterpreter.d",
+    "object": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonDeviceCatalog.build/DeviceEventInterpreter.swift.o",
+    "swiftmodule": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonDeviceCatalog.build/DeviceEventInterpreter~partial.swiftmodule",
+    "swift-dependencies": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonDeviceCatalog.build/DeviceEventInterpreter.swiftdeps",
+    "diagnostics": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonDeviceCatalog.build/DeviceEventInterpreter.dia"
+  },
+  "/src/Packages/InsteonDeviceCatalog/Sources/InsteonDeviceCatalog/DeviceEventName.swift": {
+    "dependencies": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonDeviceCatalog.build/DeviceEventName.d",
+    "object": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonDeviceCatalog.build/DeviceEventName.swift.o",
+    "swiftmodule": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonDeviceCatalog.build/DeviceEventName~partial.swiftmodule",
+    "swift-dependencies": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonDeviceCatalog.build/DeviceEventName.swiftdeps",
+    "diagnostics": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonDeviceCatalog.build/DeviceEventName.dia"
+  },
+  "/src/Packages/InsteonDeviceCatalog/Sources/InsteonDeviceCatalog/DeviceIdentity.swift": {
+    "dependencies": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonDeviceCatalog.build/DeviceIdentity.d",
+    "object": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonDeviceCatalog.build/DeviceIdentity.swift.o",
+    "swiftmodule": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonDeviceCatalog.build/DeviceIdentity~partial.swiftmodule",
+    "swift-dependencies": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonDeviceCatalog.build/DeviceIdentity.swiftdeps",
+    "diagnostics": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonDeviceCatalog.build/DeviceIdentity.dia"
+  },
+  "/src/Packages/InsteonDeviceCatalog/Sources/InsteonDeviceCatalog/DeviceLifecycle.swift": {
+    "dependencies": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonDeviceCatalog.build/DeviceLifecycle.d",
+    "object": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonDeviceCatalog.build/DeviceLifecycle.swift.o",
+    "swiftmodule": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonDeviceCatalog.build/DeviceLifecycle~partial.swiftmodule",
+    "swift-dependencies": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonDeviceCatalog.build/DeviceLifecycle.swiftdeps",
+    "diagnostics": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonDeviceCatalog.build/DeviceLifecycle.dia"
+  },
+  "/src/Packages/InsteonDeviceCatalog/Sources/InsteonDeviceCatalog/DeviceMessages.swift": {
+    "dependencies": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonDeviceCatalog.build/DeviceMessages.d",
+    "object": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonDeviceCatalog.build/DeviceMessages.swift.o",
+    "swiftmodule": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonDeviceCatalog.build/DeviceMessages~partial.swiftmodule",
+    "swift-dependencies": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonDeviceCatalog.build/DeviceMessages.swiftdeps",
+    "diagnostics": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonDeviceCatalog.build/DeviceMessages.dia"
+  },
+  "/src/Packages/InsteonDeviceCatalog/Sources/InsteonDeviceCatalog/DeviceProfile.swift": {
+    "dependencies": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonDeviceCatalog.build/DeviceProfile.d",
+    "object": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonDeviceCatalog.build/DeviceProfile.swift.o",
+    "swiftmodule": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonDeviceCatalog.build/DeviceProfile~partial.swiftmodule",
+    "swift-dependencies": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonDeviceCatalog.build/DeviceProfile.swiftdeps",
+    "diagnostics": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonDeviceCatalog.build/DeviceProfile.dia"
+  },
+  "/src/Packages/InsteonDeviceCatalog/Sources/InsteonDeviceCatalog/DeviceSerialCommand.swift": {
+    "dependencies": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonDeviceCatalog.build/DeviceSerialCommand.d",
+    "object": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonDeviceCatalog.build/DeviceSerialCommand.swift.o",
+    "swiftmodule": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonDeviceCatalog.build/DeviceSerialCommand~partial.swiftmodule",
+    "swift-dependencies": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonDeviceCatalog.build/DeviceSerialCommand.swiftdeps",
+    "diagnostics": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonDeviceCatalog.build/DeviceSerialCommand.dia"
+  },
+  "/src/Packages/InsteonDeviceCatalog/Sources/InsteonDeviceCatalog/DeviceSettings.swift": {
+    "dependencies": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonDeviceCatalog.build/DeviceSettings.d",
+    "object": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonDeviceCatalog.build/DeviceSettings.swift.o",
+    "swiftmodule": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonDeviceCatalog.build/DeviceSettings~partial.swiftmodule",
+    "swift-dependencies": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonDeviceCatalog.build/DeviceSettings.swiftdeps",
+    "diagnostics": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonDeviceCatalog.build/DeviceSettings.dia"
+  },
+  "/src/Packages/InsteonDeviceCatalog/Sources/InsteonDeviceCatalog/ExtendedSettings.swift": {
+    "dependencies": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonDeviceCatalog.build/ExtendedSettings.d",
+    "object": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonDeviceCatalog.build/ExtendedSettings.swift.o",
+    "swiftmodule": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonDeviceCatalog.build/ExtendedSettings~partial.swiftmodule",
+    "swift-dependencies": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonDeviceCatalog.build/ExtendedSettings.swiftdeps",
+    "diagnostics": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonDeviceCatalog.build/ExtendedSettings.dia"
+  },
+  "/src/Packages/InsteonDeviceCatalog/Sources/InsteonDeviceCatalog/GroupType.swift": {
+    "dependencies": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonDeviceCatalog.build/GroupType.d",
+    "object": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonDeviceCatalog.build/GroupType.swift.o",
+    "swiftmodule": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonDeviceCatalog.build/GroupType~partial.swiftmodule",
+    "swift-dependencies": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonDeviceCatalog.build/GroupType.swiftdeps",
+    "diagnostics": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonDeviceCatalog.build/GroupType.dia"
+  },
+  "/src/Packages/InsteonDeviceCatalog/Sources/InsteonDeviceCatalog/GuardWeakening.swift": {
+    "dependencies": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonDeviceCatalog.build/GuardWeakening.d",
+    "object": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonDeviceCatalog.build/GuardWeakening.swift.o",
+    "swiftmodule": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonDeviceCatalog.build/GuardWeakening~partial.swiftmodule",
+    "swift-dependencies": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonDeviceCatalog.build/GuardWeakening.swiftdeps",
+    "diagnostics": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonDeviceCatalog.build/GuardWeakening.dia"
+  },
+  "/src/Packages/InsteonDeviceCatalog/Sources/InsteonDeviceCatalog/HubLinking.swift": {
+    "dependencies": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonDeviceCatalog.build/HubLinking.d",
+    "object": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonDeviceCatalog.build/HubLinking.swift.o",
+    "swiftmodule": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonDeviceCatalog.build/HubLinking~partial.swiftmodule",
+    "swift-dependencies": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonDeviceCatalog.build/HubLinking.swiftdeps",
+    "diagnostics": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonDeviceCatalog.build/HubLinking.dia"
+  },
+  "/src/Packages/InsteonDeviceCatalog/Sources/InsteonDeviceCatalog/MessageField.swift": {
+    "dependencies": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonDeviceCatalog.build/MessageField.d",
+    "object": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonDeviceCatalog.build/MessageField.swift.o",
+    "swiftmodule": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonDeviceCatalog.build/MessageField~partial.swiftmodule",
+    "swift-dependencies": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonDeviceCatalog.build/MessageField.swiftdeps",
+    "diagnostics": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonDeviceCatalog.build/MessageField.dia"
+  },
+  "/src/Packages/InsteonDeviceCatalog/Sources/InsteonDeviceCatalog/ModemLinkData.swift": {
+    "dependencies": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonDeviceCatalog.build/ModemLinkData.d",
+    "object": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonDeviceCatalog.build/ModemLinkData.swift.o",
+    "swiftmodule": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonDeviceCatalog.build/ModemLinkData~partial.swiftmodule",
+    "swift-dependencies": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonDeviceCatalog.build/ModemLinkData.swiftdeps",
+    "diagnostics": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonDeviceCatalog.build/ModemLinkData.dia"
+  },
+  "/src/Packages/InsteonDeviceCatalog/Sources/InsteonDeviceCatalog/ProductModel.swift": {
+    "dependencies": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonDeviceCatalog.build/ProductModel.d",
+    "object": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonDeviceCatalog.build/ProductModel.swift.o",
+    "swiftmodule": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonDeviceCatalog.build/ProductModel~partial.swiftmodule",
+    "swift-dependencies": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonDeviceCatalog.build/ProductModel.swiftdeps",
+    "diagnostics": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonDeviceCatalog.build/ProductModel.dia"
+  },
+  "/src/Packages/InsteonDeviceCatalog/Sources/InsteonDeviceCatalog/ProfileByte.swift": {
+    "dependencies": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonDeviceCatalog.build/ProfileByte.d",
+    "object": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonDeviceCatalog.build/ProfileByte.swift.o",
+    "swiftmodule": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonDeviceCatalog.build/ProfileByte~partial.swiftmodule",
+    "swift-dependencies": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonDeviceCatalog.build/ProfileByte.swiftdeps",
+    "diagnostics": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonDeviceCatalog.build/ProfileByte.dia"
+  },
+  "/src/Packages/InsteonDeviceCatalog/Sources/InsteonDeviceCatalog/SettingGuard.swift": {
+    "dependencies": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonDeviceCatalog.build/SettingGuard.d",
+    "object": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonDeviceCatalog.build/SettingGuard.swift.o",
+    "swiftmodule": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonDeviceCatalog.build/SettingGuard~partial.swiftmodule",
+    "swift-dependencies": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonDeviceCatalog.build/SettingGuard.swiftdeps",
+    "diagnostics": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonDeviceCatalog.build/SettingGuard.dia"
+  },
+  "/src/Packages/InsteonDeviceCatalog/Sources/InsteonDeviceCatalog/Verification.swift": {
+    "dependencies": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonDeviceCatalog.build/Verification.d",
+    "object": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonDeviceCatalog.build/Verification.swift.o",
+    "swiftmodule": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonDeviceCatalog.build/Verification~partial.swiftmodule",
+    "swift-dependencies": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonDeviceCatalog.build/Verification.swiftdeps",
+    "diagnostics": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonDeviceCatalog.build/Verification.dia"
+  },
+  "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonDeviceCatalog.build/DerivedSources/resource_bundle_accessor.swift": {
+    "dependencies": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonDeviceCatalog.build/resource_bundle_accessor.d",
+    "object": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonDeviceCatalog.build/resource_bundle_accessor.swift.o",
+    "swiftmodule": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonDeviceCatalog.build/resource_bundle_accessor~partial.swiftmodule",
+    "swift-dependencies": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonDeviceCatalog.build/resource_bundle_accessor.swiftdeps",
+    "diagnostics": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonDeviceCatalog.build/resource_bundle_accessor.dia"
+  }
+}

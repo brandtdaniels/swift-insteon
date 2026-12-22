@@ -1,0 +1,3 @@
+module InsteonDeviceCatalog {
+    header "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonDeviceCatalog.build/include/InsteonDeviceCatalog-Swift.h"
+}

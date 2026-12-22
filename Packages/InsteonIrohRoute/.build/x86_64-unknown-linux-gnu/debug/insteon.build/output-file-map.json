@@ -1,0 +1,152 @@
+{
+  "": {
+    "swift-dependencies": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/insteon.build/primary.swiftdeps"
+  },
+  "/src/Packages/InsteonCLI/Sources/insteon/BackupCommand.swift": {
+    "dependencies": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/insteon.build/BackupCommand.d",
+    "object": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/insteon.build/BackupCommand.swift.o",
+    "swiftmodule": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/insteon.build/BackupCommand~partial.swiftmodule",
+    "swift-dependencies": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/insteon.build/BackupCommand.swiftdeps",
+    "diagnostics": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/insteon.build/BackupCommand.dia"
+  },
+  "/src/Packages/InsteonCLI/Sources/insteon/CatalogCommand.swift": {
+    "dependencies": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/insteon.build/CatalogCommand.d",
+    "object": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/insteon.build/CatalogCommand.swift.o",
+    "swiftmodule": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/insteon.build/CatalogCommand~partial.swiftmodule",
+    "swift-dependencies": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/insteon.build/CatalogCommand.swiftdeps",
+    "diagnostics": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/insteon.build/CatalogCommand.dia"
+  },
+  "/src/Packages/InsteonCLI/Sources/insteon/CommandSession.swift": {
+    "dependencies": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/insteon.build/CommandSession.d",
+    "object": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/insteon.build/CommandSession.swift.o",
+    "swiftmodule": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/insteon.build/CommandSession~partial.swiftmodule",
+    "swift-dependencies": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/insteon.build/CommandSession.swiftdeps",
+    "diagnostics": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/insteon.build/CommandSession.dia"
+  },
+  "/src/Packages/InsteonCLI/Sources/insteon/DeviceCommands.swift": {
+    "dependencies": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/insteon.build/DeviceCommands.d",
+    "object": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/insteon.build/DeviceCommands.swift.o",
+    "swiftmodule": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/insteon.build/DeviceCommands~partial.swiftmodule",
+    "swift-dependencies": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/insteon.build/DeviceCommands.swiftdeps",
+    "diagnostics": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/insteon.build/DeviceCommands.dia"
+  },
+  "/src/Packages/InsteonCLI/Sources/insteon/DiscoverCommand.swift": {
+    "dependencies": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/insteon.build/DiscoverCommand.d",
+    "object": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/insteon.build/DiscoverCommand.swift.o",
+    "swiftmodule": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/insteon.build/DiscoverCommand~partial.swiftmodule",
+    "swift-dependencies": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/insteon.build/DiscoverCommand.swiftdeps",
+    "diagnostics": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/insteon.build/DiscoverCommand.dia"
+  },
+  "/src/Packages/InsteonCLI/Sources/insteon/ExploreCommands.swift": {
+    "dependencies": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/insteon.build/ExploreCommands.d",
+    "object": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/insteon.build/ExploreCommands.swift.o",
+    "swiftmodule": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/insteon.build/ExploreCommands~partial.swiftmodule",
+    "swift-dependencies": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/insteon.build/ExploreCommands.swiftdeps",
+    "diagnostics": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/insteon.build/ExploreCommands.dia"
+  },
+  "/src/Packages/InsteonCLI/Sources/insteon/HubProCommands.swift": {
+    "dependencies": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/insteon.build/HubProCommands.d",
+    "object": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/insteon.build/HubProCommands.swift.o",
+    "swiftmodule": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/insteon.build/HubProCommands~partial.swiftmodule",
+    "swift-dependencies": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/insteon.build/HubProCommands.swiftdeps",
+    "diagnostics": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/insteon.build/HubProCommands.dia"
+  },
+  "/src/Packages/InsteonCLI/Sources/insteon/HubsCommand.swift": {
+    "dependencies": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/insteon.build/HubsCommand.d",
+    "object": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/insteon.build/HubsCommand.swift.o",
+    "swiftmodule": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/insteon.build/HubsCommand~partial.swiftmodule",
+    "swift-dependencies": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/insteon.build/HubsCommand.swiftdeps",
+    "diagnostics": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/insteon.build/HubsCommand.dia"
+  },
+  "/src/Packages/InsteonCLI/Sources/insteon/Identities.swift": {
+    "dependencies": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/insteon.build/Identities.d",
+    "object": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/insteon.build/Identities.swift.o",
+    "swiftmodule": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/insteon.build/Identities~partial.swiftmodule",
+    "swift-dependencies": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/insteon.build/Identities.swiftdeps",
+    "diagnostics": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/insteon.build/Identities.dia"
+  },
+  "/src/Packages/InsteonCLI/Sources/insteon/InsteonCommand.swift": {
+    "dependencies": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/insteon.build/InsteonCommand.d",
+    "object": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/insteon.build/InsteonCommand.swift.o",
+    "swiftmodule": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/insteon.build/InsteonCommand~partial.swiftmodule",
+    "swift-dependencies": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/insteon.build/InsteonCommand.swiftdeps",
+    "diagnostics": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/insteon.build/InsteonCommand.dia"
+  },
+  "/src/Packages/InsteonCLI/Sources/insteon/Interrupt.swift": {
+    "dependencies": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/insteon.build/Interrupt.d",
+    "object": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/insteon.build/Interrupt.swift.o",
+    "swiftmodule": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/insteon.build/Interrupt~partial.swiftmodule",
+    "swift-dependencies": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/insteon.build/Interrupt.swiftdeps",
+    "diagnostics": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/insteon.build/Interrupt.dia"
+  },
+  "/src/Packages/InsteonCLI/Sources/insteon/LinkingPrompter.swift": {
+    "dependencies": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/insteon.build/LinkingPrompter.d",
+    "object": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/insteon.build/LinkingPrompter.swift.o",
+    "swiftmodule": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/insteon.build/LinkingPrompter~partial.swiftmodule",
+    "swift-dependencies": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/insteon.build/LinkingPrompter.swiftdeps",
+    "diagnostics": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/insteon.build/LinkingPrompter.dia"
+  },
+  "/src/Packages/InsteonCLI/Sources/insteon/ModemCommands.swift": {
+    "dependencies": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/insteon.build/ModemCommands.d",
+    "object": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/insteon.build/ModemCommands.swift.o",
+    "swiftmodule": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/insteon.build/ModemCommands~partial.swiftmodule",
+    "swift-dependencies": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/insteon.build/ModemCommands.swiftdeps",
+    "diagnostics": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/insteon.build/ModemCommands.dia"
+  },
+  "/src/Packages/InsteonCLI/Sources/insteon/Names.swift": {
+    "dependencies": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/insteon.build/Names.d",
+    "object": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/insteon.build/Names.swift.o",
+    "swiftmodule": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/insteon.build/Names~partial.swiftmodule",
+    "swift-dependencies": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/insteon.build/Names.swiftdeps",
+    "diagnostics": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/insteon.build/Names.dia"
+  },
+  "/src/Packages/InsteonCLI/Sources/insteon/ObserveCommand.swift": {
+    "dependencies": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/insteon.build/ObserveCommand.d",
+    "object": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/insteon.build/ObserveCommand.swift.o",
+    "swiftmodule": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/insteon.build/ObserveCommand~partial.swiftmodule",
+    "swift-dependencies": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/insteon.build/ObserveCommand.swiftdeps",
+    "diagnostics": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/insteon.build/ObserveCommand.dia"
+  },
+  "/src/Packages/InsteonCLI/Sources/insteon/Output.swift": {
+    "dependencies": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/insteon.build/Output.d",
+    "object": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/insteon.build/Output.swift.o",
+    "swiftmodule": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/insteon.build/Output~partial.swiftmodule",
+    "swift-dependencies": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/insteon.build/Output.swiftdeps",
+    "diagnostics": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/insteon.build/Output.dia"
+  },
+  "/src/Packages/InsteonCLI/Sources/insteon/SceneCommands.swift": {
+    "dependencies": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/insteon.build/SceneCommands.d",
+    "object": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/insteon.build/SceneCommands.swift.o",
+    "swiftmodule": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/insteon.build/SceneCommands~partial.swiftmodule",
+    "swift-dependencies": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/insteon.build/SceneCommands.swiftdeps",
+    "diagnostics": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/insteon.build/SceneCommands.dia"
+  },
+  "/src/Packages/InsteonCLI/Sources/insteon/SettingsCommands.swift": {
+    "dependencies": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/insteon.build/SettingsCommands.d",
+    "object": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/insteon.build/SettingsCommands.swift.o",
+    "swiftmodule": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/insteon.build/SettingsCommands~partial.swiftmodule",
+    "swift-dependencies": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/insteon.build/SettingsCommands.swiftdeps",
+    "diagnostics": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/insteon.build/SettingsCommands.dia"
+  },
+  "/src/Packages/InsteonCLI/Sources/insteon/Terminal.swift": {
+    "dependencies": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/insteon.build/Terminal.d",
+    "object": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/insteon.build/Terminal.swift.o",
+    "swiftmodule": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/insteon.build/Terminal~partial.swiftmodule",
+    "swift-dependencies": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/insteon.build/Terminal.swiftdeps",
+    "diagnostics": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/insteon.build/Terminal.dia"
+  },
+  "/src/Packages/InsteonCLI/Sources/insteon/TransferCommand.swift": {
+    "dependencies": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/insteon.build/TransferCommand.d",
+    "object": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/insteon.build/TransferCommand.swift.o",
+    "swiftmodule": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/insteon.build/TransferCommand~partial.swiftmodule",
+    "swift-dependencies": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/insteon.build/TransferCommand.swiftdeps",
+    "diagnostics": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/insteon.build/TransferCommand.dia"
+  },
+  "/src/Packages/InsteonCLI/Sources/insteon/WatchCommand.swift": {
+    "dependencies": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/insteon.build/WatchCommand.d",
+    "object": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/insteon.build/WatchCommand.swift.o",
+    "swiftmodule": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/insteon.build/WatchCommand~partial.swiftmodule",
+    "swift-dependencies": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/insteon.build/WatchCommand.swiftdeps",
+    "diagnostics": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/insteon.build/WatchCommand.dia"
+  }
+}

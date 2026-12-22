@@ -1,0 +1,3 @@
+module InsteonClient {
+    header "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonClient.build/include/InsteonClient-Swift.h"
+}

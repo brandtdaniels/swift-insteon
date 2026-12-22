@@ -1,0 +1,3 @@
+module InsteonHubDiscovery {
+    header "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonHubDiscovery.build/include/InsteonHubDiscovery-Swift.h"
+}

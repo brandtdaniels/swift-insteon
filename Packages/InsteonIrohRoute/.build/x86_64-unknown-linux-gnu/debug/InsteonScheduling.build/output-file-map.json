@@ -1,0 +1,26 @@
+{
+  "": {
+    "swift-dependencies": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonScheduling.build/primary.swiftdeps"
+  },
+  "/src/Packages/InsteonScheduling/Sources/InsteonScheduling/DailyTime.swift": {
+    "dependencies": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonScheduling.build/DailyTime.d",
+    "object": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonScheduling.build/DailyTime.swift.o",
+    "swiftmodule": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonScheduling.build/DailyTime~partial.swiftmodule",
+    "swift-dependencies": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonScheduling.build/DailyTime.swiftdeps",
+    "diagnostics": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonScheduling.build/DailyTime.dia"
+  },
+  "/src/Packages/InsteonScheduling/Sources/InsteonScheduling/ScheduleCalendar.swift": {
+    "dependencies": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonScheduling.build/ScheduleCalendar.d",
+    "object": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonScheduling.build/ScheduleCalendar.swift.o",
+    "swiftmodule": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonScheduling.build/ScheduleCalendar~partial.swiftmodule",
+    "swift-dependencies": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonScheduling.build/ScheduleCalendar.swiftdeps",
+    "diagnostics": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonScheduling.build/ScheduleCalendar.dia"
+  },
+  "/src/Packages/InsteonScheduling/Sources/InsteonScheduling/SolarCalculator.swift": {
+    "dependencies": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonScheduling.build/SolarCalculator.d",
+    "object": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonScheduling.build/SolarCalculator.swift.o",
+    "swiftmodule": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonScheduling.build/SolarCalculator~partial.swiftmodule",
+    "swift-dependencies": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonScheduling.build/SolarCalculator.swiftdeps",
+    "diagnostics": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonScheduling.build/SolarCalculator.dia"
+  }
+}

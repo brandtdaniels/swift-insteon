@@ -1,0 +1,3 @@
+module InsteonCLISupport {
+    header "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonCLISupport.build/include/InsteonCLISupport-Swift.h"
+}

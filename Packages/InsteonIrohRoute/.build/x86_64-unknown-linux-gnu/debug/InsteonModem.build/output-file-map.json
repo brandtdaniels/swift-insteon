@@ -1,0 +1,103 @@
+{
+  "": {
+    "swift-dependencies": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonModem.build/primary.swiftdeps"
+  },
+  "/src/Packages/InsteonModem/Sources/InsteonModem/AllLinkCleanupReport.swift": {
+    "dependencies": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonModem.build/AllLinkCleanupReport.d",
+    "object": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonModem.build/AllLinkCleanupReport.swift.o",
+    "swiftmodule": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonModem.build/AllLinkCleanupReport~partial.swiftmodule",
+    "swift-dependencies": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonModem.build/AllLinkCleanupReport.swiftdeps",
+    "diagnostics": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonModem.build/AllLinkCleanupReport.dia"
+  },
+  "/src/Packages/InsteonModem/Sources/InsteonModem/AllLinkCleanupWait.swift": {
+    "dependencies": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonModem.build/AllLinkCleanupWait.d",
+    "object": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonModem.build/AllLinkCleanupWait.swift.o",
+    "swiftmodule": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonModem.build/AllLinkCleanupWait~partial.swiftmodule",
+    "swift-dependencies": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonModem.build/AllLinkCleanupWait.swiftdeps",
+    "diagnostics": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonModem.build/AllLinkCleanupWait.dia"
+  },
+  "/src/Packages/InsteonModem/Sources/InsteonModem/CommandPacer.swift": {
+    "dependencies": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonModem.build/CommandPacer.d",
+    "object": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonModem.build/CommandPacer.swift.o",
+    "swiftmodule": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonModem.build/CommandPacer~partial.swiftmodule",
+    "swift-dependencies": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonModem.build/CommandPacer.swiftdeps",
+    "diagnostics": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonModem.build/CommandPacer.dia"
+  },
+  "/src/Packages/InsteonModem/Sources/InsteonModem/Modem.swift": {
+    "dependencies": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonModem.build/Modem.d",
+    "object": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonModem.build/Modem.swift.o",
+    "swiftmodule": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonModem.build/Modem~partial.swiftmodule",
+    "swift-dependencies": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonModem.build/Modem.swiftdeps",
+    "diagnostics": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonModem.build/Modem.dia"
+  },
+  "/src/Packages/InsteonModem/Sources/InsteonModem/ModemConnection.swift": {
+    "dependencies": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonModem.build/ModemConnection.d",
+    "object": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonModem.build/ModemConnection.swift.o",
+    "swiftmodule": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonModem.build/ModemConnection~partial.swiftmodule",
+    "swift-dependencies": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonModem.build/ModemConnection.swiftdeps",
+    "diagnostics": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonModem.build/ModemConnection.dia"
+  },
+  "/src/Packages/InsteonModem/Sources/InsteonModem/ModemDiscovery.swift": {
+    "dependencies": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonModem.build/ModemDiscovery.d",
+    "object": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonModem.build/ModemDiscovery.swift.o",
+    "swiftmodule": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonModem.build/ModemDiscovery~partial.swiftmodule",
+    "swift-dependencies": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonModem.build/ModemDiscovery.swiftdeps",
+    "diagnostics": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonModem.build/ModemDiscovery.dia"
+  },
+  "/src/Packages/InsteonModem/Sources/InsteonModem/ModemError.swift": {
+    "dependencies": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonModem.build/ModemError.d",
+    "object": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonModem.build/ModemError.swift.o",
+    "swiftmodule": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonModem.build/ModemError~partial.swiftmodule",
+    "swift-dependencies": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonModem.build/ModemError.swiftdeps",
+    "diagnostics": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonModem.build/ModemError.dia"
+  },
+  "/src/Packages/InsteonModem/Sources/InsteonModem/ModemStoppedEchoing.swift": {
+    "dependencies": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonModem.build/ModemStoppedEchoing.d",
+    "object": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonModem.build/ModemStoppedEchoing.swift.o",
+    "swiftmodule": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonModem.build/ModemStoppedEchoing~partial.swiftmodule",
+    "swift-dependencies": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonModem.build/ModemStoppedEchoing.swiftdeps",
+    "diagnostics": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonModem.build/ModemStoppedEchoing.dia"
+  },
+  "/src/Packages/InsteonModem/Sources/InsteonModem/PowerLincController.swift": {
+    "dependencies": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonModem.build/PowerLincController.d",
+    "object": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonModem.build/PowerLincController.swift.o",
+    "swiftmodule": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonModem.build/PowerLincController~partial.swiftmodule",
+    "swift-dependencies": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonModem.build/PowerLincController.swiftdeps",
+    "diagnostics": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonModem.build/PowerLincController.dia"
+  },
+  "/src/Packages/InsteonModem/Sources/InsteonModem/PowerLincControllerError.swift": {
+    "dependencies": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonModem.build/PowerLincControllerError.d",
+    "object": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonModem.build/PowerLincControllerError.swift.o",
+    "swiftmodule": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonModem.build/PowerLincControllerError~partial.swiftmodule",
+    "swift-dependencies": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonModem.build/PowerLincControllerError.swiftdeps",
+    "diagnostics": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonModem.build/PowerLincControllerError.dia"
+  },
+  "/src/Packages/InsteonModem/Sources/InsteonModem/RetryPolicy.swift": {
+    "dependencies": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonModem.build/RetryPolicy.d",
+    "object": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonModem.build/RetryPolicy.swift.o",
+    "swiftmodule": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonModem.build/RetryPolicy~partial.swiftmodule",
+    "swift-dependencies": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonModem.build/RetryPolicy.swiftdeps",
+    "diagnostics": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonModem.build/RetryPolicy.dia"
+  },
+  "/src/Packages/InsteonModem/Sources/InsteonModem/SerialPort.swift": {
+    "dependencies": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonModem.build/SerialPort.d",
+    "object": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonModem.build/SerialPort.swift.o",
+    "swiftmodule": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonModem.build/SerialPort~partial.swiftmodule",
+    "swift-dependencies": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonModem.build/SerialPort.swiftdeps",
+    "diagnostics": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonModem.build/SerialPort.dia"
+  },
+  "/src/Packages/InsteonModem/Sources/InsteonModem/TurnQueue.swift": {
+    "dependencies": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonModem.build/TurnQueue.d",
+    "object": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonModem.build/TurnQueue.swift.o",
+    "swiftmodule": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonModem.build/TurnQueue~partial.swiftmodule",
+    "swift-dependencies": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonModem.build/TurnQueue.swiftdeps",
+    "diagnostics": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonModem.build/TurnQueue.dia"
+  },
+  "/src/Packages/InsteonModem/Sources/InsteonModem/WireTrace.swift": {
+    "dependencies": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonModem.build/WireTrace.d",
+    "object": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonModem.build/WireTrace.swift.o",
+    "swiftmodule": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonModem.build/WireTrace~partial.swiftmodule",
+    "swift-dependencies": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonModem.build/WireTrace.swiftdeps",
+    "diagnostics": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonModem.build/WireTrace.dia"
+  }
+}

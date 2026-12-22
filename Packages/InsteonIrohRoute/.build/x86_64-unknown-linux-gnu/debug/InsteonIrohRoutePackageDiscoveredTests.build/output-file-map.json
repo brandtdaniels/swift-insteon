@@ -1,0 +1,19 @@
+{
+  "": {
+    "swift-dependencies": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonIrohRoutePackageDiscoveredTests.build/primary.swiftdeps"
+  },
+  "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonIrohRoutePackageDiscoveredTests.derived/InsteonIrohRouteTests.swift": {
+    "dependencies": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonIrohRoutePackageDiscoveredTests.build/InsteonIrohRouteTests.d",
+    "object": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonIrohRoutePackageDiscoveredTests.build/InsteonIrohRouteTests.swift.o",
+    "swiftmodule": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonIrohRoutePackageDiscoveredTests.build/InsteonIrohRouteTests~partial.swiftmodule",
+    "swift-dependencies": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonIrohRoutePackageDiscoveredTests.build/InsteonIrohRouteTests.swiftdeps",
+    "diagnostics": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonIrohRoutePackageDiscoveredTests.build/InsteonIrohRouteTests.dia"
+  },
+  "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonIrohRoutePackageDiscoveredTests.derived/all-discovered-tests.swift": {
+    "dependencies": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonIrohRoutePackageDiscoveredTests.build/all-discovered-tests.d",
+    "object": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonIrohRoutePackageDiscoveredTests.build/all-discovered-tests.swift.o",
+    "swiftmodule": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonIrohRoutePackageDiscoveredTests.build/all-discovered-tests~partial.swiftmodule",
+    "swift-dependencies": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonIrohRoutePackageDiscoveredTests.build/all-discovered-tests.swiftdeps",
+    "diagnostics": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonIrohRoutePackageDiscoveredTests.build/all-discovered-tests.dia"
+  }
+}

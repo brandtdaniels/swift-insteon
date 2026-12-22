@@ -1,0 +1,96 @@
+{
+  "": {
+    "swift-dependencies": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonHubDiscovery.build/primary.swiftdeps"
+  },
+  "/src/Packages/InsteonHubDiscovery/Sources/InsteonHubDiscovery/Bonjour.swift": {
+    "dependencies": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonHubDiscovery.build/Bonjour.d",
+    "object": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonHubDiscovery.build/Bonjour.swift.o",
+    "swiftmodule": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonHubDiscovery.build/Bonjour~partial.swiftmodule",
+    "swift-dependencies": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonHubDiscovery.build/Bonjour.swiftdeps",
+    "diagnostics": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonHubDiscovery.build/Bonjour.dia"
+  },
+  "/src/Packages/InsteonHubDiscovery/Sources/InsteonHubDiscovery/DiscoveredHub.swift": {
+    "dependencies": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonHubDiscovery.build/DiscoveredHub.d",
+    "object": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonHubDiscovery.build/DiscoveredHub.swift.o",
+    "swiftmodule": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonHubDiscovery.build/DiscoveredHub~partial.swiftmodule",
+    "swift-dependencies": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonHubDiscovery.build/DiscoveredHub.swiftdeps",
+    "diagnostics": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonHubDiscovery.build/DiscoveredHub.dia"
+  },
+  "/src/Packages/InsteonHubDiscovery/Sources/InsteonHubDiscovery/DiscoverySource.swift": {
+    "dependencies": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonHubDiscovery.build/DiscoverySource.d",
+    "object": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonHubDiscovery.build/DiscoverySource.swift.o",
+    "swiftmodule": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonHubDiscovery.build/DiscoverySource~partial.swiftmodule",
+    "swift-dependencies": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonHubDiscovery.build/DiscoverySource.swiftdeps",
+    "diagnostics": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonHubDiscovery.build/DiscoverySource.dia"
+  },
+  "/src/Packages/InsteonHubDiscovery/Sources/InsteonHubDiscovery/HubAddressPolicy.swift": {
+    "dependencies": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonHubDiscovery.build/HubAddressPolicy.d",
+    "object": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonHubDiscovery.build/HubAddressPolicy.swift.o",
+    "swiftmodule": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonHubDiscovery.build/HubAddressPolicy~partial.swiftmodule",
+    "swift-dependencies": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonHubDiscovery.build/HubAddressPolicy.swiftdeps",
+    "diagnostics": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonHubDiscovery.build/HubAddressPolicy.dia"
+  },
+  "/src/Packages/InsteonHubDiscovery/Sources/InsteonHubDiscovery/HubDiscovery.swift": {
+    "dependencies": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonHubDiscovery.build/HubDiscovery.d",
+    "object": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonHubDiscovery.build/HubDiscovery.swift.o",
+    "swiftmodule": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonHubDiscovery.build/HubDiscovery~partial.swiftmodule",
+    "swift-dependencies": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonHubDiscovery.build/HubDiscovery.swiftdeps",
+    "diagnostics": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonHubDiscovery.build/HubDiscovery.dia"
+  },
+  "/src/Packages/InsteonHubDiscovery/Sources/InsteonHubDiscovery/HubFinder.swift": {
+    "dependencies": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonHubDiscovery.build/HubFinder.d",
+    "object": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonHubDiscovery.build/HubFinder.swift.o",
+    "swiftmodule": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonHubDiscovery.build/HubFinder~partial.swiftmodule",
+    "swift-dependencies": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonHubDiscovery.build/HubFinder.swiftdeps",
+    "diagnostics": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonHubDiscovery.build/HubFinder.dia"
+  },
+  "/src/Packages/InsteonHubDiscovery/Sources/InsteonHubDiscovery/HubIdentifier.swift": {
+    "dependencies": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonHubDiscovery.build/HubIdentifier.d",
+    "object": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonHubDiscovery.build/HubIdentifier.swift.o",
+    "swiftmodule": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonHubDiscovery.build/HubIdentifier~partial.swiftmodule",
+    "swift-dependencies": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonHubDiscovery.build/HubIdentifier.swiftdeps",
+    "diagnostics": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonHubDiscovery.build/HubIdentifier.dia"
+  },
+  "/src/Packages/InsteonHubDiscovery/Sources/InsteonHubDiscovery/HubProbe.swift": {
+    "dependencies": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonHubDiscovery.build/HubProbe.d",
+    "object": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonHubDiscovery.build/HubProbe.swift.o",
+    "swiftmodule": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonHubDiscovery.build/HubProbe~partial.swiftmodule",
+    "swift-dependencies": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonHubDiscovery.build/HubProbe.swiftdeps",
+    "diagnostics": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonHubDiscovery.build/HubProbe.dia"
+  },
+  "/src/Packages/InsteonHubDiscovery/Sources/InsteonHubDiscovery/IPv4Subnet.swift": {
+    "dependencies": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonHubDiscovery.build/IPv4Subnet.d",
+    "object": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonHubDiscovery.build/IPv4Subnet.swift.o",
+    "swiftmodule": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonHubDiscovery.build/IPv4Subnet~partial.swiftmodule",
+    "swift-dependencies": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonHubDiscovery.build/IPv4Subnet.swiftdeps",
+    "diagnostics": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonHubDiscovery.build/IPv4Subnet.dia"
+  },
+  "/src/Packages/InsteonHubDiscovery/Sources/InsteonHubDiscovery/InsteonConnectLookup.swift": {
+    "dependencies": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonHubDiscovery.build/InsteonConnectLookup.d",
+    "object": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonHubDiscovery.build/InsteonConnectLookup.swift.o",
+    "swiftmodule": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonHubDiscovery.build/InsteonConnectLookup~partial.swiftmodule",
+    "swift-dependencies": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonHubDiscovery.build/InsteonConnectLookup.swiftdeps",
+    "diagnostics": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonHubDiscovery.build/InsteonConnectLookup.dia"
+  },
+  "/src/Packages/InsteonHubDiscovery/Sources/InsteonHubDiscovery/LocalNetwork.swift": {
+    "dependencies": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonHubDiscovery.build/LocalNetwork.d",
+    "object": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonHubDiscovery.build/LocalNetwork.swift.o",
+    "swiftmodule": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonHubDiscovery.build/LocalNetwork~partial.swiftmodule",
+    "swift-dependencies": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonHubDiscovery.build/LocalNetwork.swiftdeps",
+    "diagnostics": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonHubDiscovery.build/LocalNetwork.dia"
+  },
+  "/src/Packages/InsteonHubDiscovery/Sources/InsteonHubDiscovery/NetworkBonjourBrowser.swift": {
+    "dependencies": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonHubDiscovery.build/NetworkBonjourBrowser.d",
+    "object": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonHubDiscovery.build/NetworkBonjourBrowser.swift.o",
+    "swiftmodule": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonHubDiscovery.build/NetworkBonjourBrowser~partial.swiftmodule",
+    "swift-dependencies": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonHubDiscovery.build/NetworkBonjourBrowser.swiftdeps",
+    "diagnostics": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonHubDiscovery.build/NetworkBonjourBrowser.dia"
+  },
+  "/src/Packages/InsteonHubDiscovery/Sources/InsteonHubDiscovery/OneShot.swift": {
+    "dependencies": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonHubDiscovery.build/OneShot.d",
+    "object": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonHubDiscovery.build/OneShot.swift.o",
+    "swiftmodule": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonHubDiscovery.build/OneShot~partial.swiftmodule",
+    "swift-dependencies": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonHubDiscovery.build/OneShot.swiftdeps",
+    "diagnostics": "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonHubDiscovery.build/OneShot.dia"
+  }
+}

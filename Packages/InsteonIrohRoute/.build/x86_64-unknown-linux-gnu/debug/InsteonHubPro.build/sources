@@ -1,0 +1,6 @@
+/src/Packages/InsteonHubPro/Sources/InsteonHubPro/HubProClient.swift
+/src/Packages/InsteonHubPro/Sources/InsteonHubPro/HubProCommand.swift
+/src/Packages/InsteonHubPro/Sources/InsteonHubPro/HubProDescription.swift
+/src/Packages/InsteonHubPro/Sources/InsteonHubPro/HubProError.swift
+/src/Packages/InsteonHubPro/Sources/InsteonHubPro/HubProSettings.swift
+/src/Packages/InsteonHubPro/Sources/InsteonHubPro/HubProTransport.swift
