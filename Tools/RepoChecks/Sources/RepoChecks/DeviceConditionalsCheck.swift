@@ -20,14 +20,15 @@ public struct DeviceConditionalViolation: Equatable {
 /// that needs it reads it from the catalog, through a device's profile or capabilities.
 ///
 /// The check reads each Swift file under `Packages`, `Apps` and `Tools`, comments and the insides
-/// of strings left out, interpolations kept, as `repo-check cli-thin` does. It leaves out:
+/// of strings left out, interpolations kept, as `repo-check cli-thin` does. It leaves out
+/// `Packages/InsteonDeviceCatalog`, which reads the catalog.
 ///
-/// - `Packages/InsteonDeviceCatalog`, which reads the catalog, and
-/// - `Packages/InsteonProtocol`, where a category, a subcategory, a product key and an engine are
-///   protocol facts: the fields of a message and the form a message takes.
+/// InsteonProtocol defines the categories, so `identity-literal` leaves out the file that numbers
+/// them, and it says which category a modem reports, so a comparison with `.networkBridges` there
+/// isn't an `identity-comparison`. Every other rule but `engine-literal` reads it.
 ///
-/// An engine is a protocol fact in the layers that speak the protocol too, so `engine-literal`
-/// leaves out InsteonCore, InsteonLinking, InsteonModem, InsteonHubClient and InsteonHubPro, and
+/// An engine is a protocol fact in the layers that speak the protocol, so `engine-literal`
+/// leaves out InsteonProtocol, InsteonCore, InsteonLinking, InsteonModem, InsteonHubClient and InsteonHubPro, and
 /// reads the service, server, client, demo, apps, command and tools, which take what an engine
 /// means from the core. The other rules read every package.
 ///
@@ -96,13 +97,13 @@ public struct DeviceConditionalsCheck: RepoCheck {
   /// The directories read, from the root.
   static let checked = ["Packages", "Apps", "Tools"]
 
-  /// The packages left out, from the root: the catalog's reader and the protocol's own facts.
-  static let exemptPackages = ["Packages/InsteonDeviceCatalog/", "Packages/InsteonProtocol/"]
+  /// The packages left out, from the root: the catalog's reader.
+  static let exemptPackages = ["Packages/InsteonDeviceCatalog/"]
 
   /// The protocol and wire layers, where an engine is a protocol fact: the form a message takes
   /// and what a device checks. Only the `engine-literal` rule leaves them out.
   static let protocolPackages = [
-    "Packages/InsteonCore/", "Packages/InsteonLinking/", "Packages/InsteonModem/",
+    "Packages/InsteonProtocol/", "Packages/InsteonCore/", "Packages/InsteonLinking/", "Packages/InsteonModem/",
     "Packages/InsteonHubClient/", "Packages/InsteonHubPro/"
   ]
 
@@ -110,6 +111,12 @@ public struct DeviceConditionalsCheck: RepoCheck {
   /// whose own catalog gives made-up devices the identities they report. Only the
   /// `identity-literal` rule leaves them out; they branch by the same rules as any other code.
   static let fixturePackages = ["Packages/InsteonDemo/"]
+
+  /// The package that defines what a category is.
+  static let protocolPackage = "Packages/InsteonProtocol/"
+
+  /// The one file that numbers the categories.
+  static let categoryFile = "Packages/InsteonProtocol/Sources/InsteonProtocol/Products/DeviceCategory.swift"
 
   static let rules: [Rule] = {
     let comparison = #"(?:==|!=|<=|>=|~=|\s<\s|\s>\s)"#
@@ -189,6 +196,7 @@ public struct DeviceConditionalsCheck: RepoCheck {
   )
 
   private static let nilComparison = PythonPattern(python: #"\s*(?:==|!=)\s*nil\b|\bnil\s*(?:==|!=)\s*"#)
+  private static let modemCategory = PythonPattern(python: #"\bcategory\s*==\s*\.networkBridges\b"#)
   private static let generalCategory = PythonPattern(python: #"\bgeneralCategory\b"#)
   private static let numberPair = PythonPattern(
     python: #"(?:[cC]ategory|[sS]ubcategory|[pP]roductKey)\w*\s*(?::[^=]+)?=\s*[(\[]?\s*(?:0[xX][0-9A-Fa-f]+|\d+)\s*,\s*(?:0[xX][0-9A-Fa-f]+|\d+)\b"#)
@@ -391,7 +399,7 @@ public struct DeviceConditionalsCheck: RepoCheck {
 
         let isTest = entry.components.contains("Tests")
         var skipped: Set<String> = protocolPackages.contains(where: { relative.hasPrefix($0) }) ? ["engine-literal"] : []
-        if fixturePackages.contains(where: { relative.hasPrefix($0) }) {
+        if relative == categoryFile || fixturePackages.contains(where: { relative.hasPrefix($0) }) {
           skipped.insert("identity-literal")
         }
         let file = violations(in: try TextFile.read(entry.url(under: base)), path: relative, isTest: isTest, skipping: skipped)
@@ -496,6 +504,9 @@ public struct DeviceConditionalsCheck: RepoCheck {
 
       var checked = nilComparison.replacingAll(in: code, with: " ")
       checked = generalCategory.replacingAll(in: checked, with: " ")
+      if path.hasPrefix(protocolPackage) {
+        checked = modemCategory.replacingAll(in: checked, with: " ")
+      }
       let source = offset < raw.count ? raw[offset] : ""
 
       for rule in rules where !skipping.contains(rule.name) && !(excused[line.number]?.contains(rule.name) ?? false) {

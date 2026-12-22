@@ -264,30 +264,6 @@ public struct DeviceGroupKind: RawRepresentable, Hashable, Sendable, CustomStrin
 
   }
 
-  /// A load that dims.
-  public static let dimmer = DeviceGroupKind(rawValue: "dimmer")
-
-  /// A relay or outlet, switched on and off.
-  public static let relay = DeviceGroupKind(rawValue: "relay")
-
-  /// A fan with speeds.
-  public static let fan = DeviceGroupKind(rawValue: "fan")
-
-  /// A sensor or input that only reports.
-  public static let sensor = DeviceGroupKind(rawValue: "sensor")
-
-  /// A button that controls other devices.
-  public static let button = DeviceGroupKind(rawValue: "button")
-
-  /// A window covering or other motorized cover that opens and closes.
-  public static let windowCovering = DeviceGroupKind(rawValue: "windowCovering")
-
-  /// An alarm that sounds when a linked device triggers it while the device is armed.
-  public static let alarm = DeviceGroupKind(rawValue: "alarm")
-
-  /// A group that arms the device.
-  public static let arming = DeviceGroupKind(rawValue: "arming")
-
   /// The kind as the catalog writes it.
   public var description: String { rawValue }
 

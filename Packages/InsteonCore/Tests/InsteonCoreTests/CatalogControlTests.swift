@@ -326,8 +326,8 @@ struct CatalogControlTests {
     let modes: [Int: [String]] = Dictionary(uniqueKeysWithValues: capabilities.groups.map { (group: DeviceGroup) -> (Int, [String]) in (group.number, group.armModes) })
 
     #expect(modes == [1: ["away"], 2: ["away"], 3: ["home"], 4: ["home"], 5: ["home", "away"], 6: ["home", "away"]])
-    #expect(capabilities.groups.first?.kind == .alarm)
-    #expect(capabilities.groups.dropFirst().first?.kind == .arming)
+    #expect(capabilities.groups.first?.kind.rawValue == "alarm")
+    #expect(capabilities.groups.dropFirst().first?.kind.rawValue == "arming")
 
   }
 
