@@ -18,7 +18,8 @@ public enum TransferEffect: String, Codable, Hashable, Sendable, CaseIterable {
 
 /// What one step of a ``TransferPlan`` does.
 public enum TransferAction: String, Codable, Hashable, Sendable {
-  /// Reads a device's ALL-Link database and checks it still matches the backup.
+  /// Reads the records of a device's ALL-Link database the plan rewrites or relies on, and
+  /// checks they still match the backup.
   case readDatabase
   /// Rewrites a record of a device's ALL-Link database in place so it names the new modem.
   case rewriteRecord
@@ -61,9 +62,9 @@ public struct TransferFinding: Codable, Hashable, Sendable {
 
   /// What kind of finding it is.
   public enum Kind: String, Codable, Hashable, Sendable {
-    /// A second record of a device's repeats a link its first record holds, so only the first is
-    /// rewritten.
-    case duplicateRecord
+    /// A device's record names the old modem, but the device already holds the same link, with
+    /// the same role and group, naming the new modem, so the record is left as it is.
+    case linkHeldWithNewModem
     /// A device's record names the old modem, but the old modem holds no matching record, so the
     /// link is already dead and the record is left as it is.
     case noMatchingModemRecord
@@ -86,6 +87,11 @@ public struct TransferFinding: Codable, Hashable, Sendable {
 
   /// The record the finding is about.
   public var record: BackupRecord
+
+  /// The device's record of the same link naming the new modem, for a
+  /// ``Kind-swift.enum/linkHeldWithNewModem`` finding, or `nil`. The plan relies on it, so
+  /// ``TransferExecutor`` checks the device still holds it before it writes to the device.
+  public var heldRecord: BackupRecord?
 
   /// The finding in one sentence.
   public var summary: String

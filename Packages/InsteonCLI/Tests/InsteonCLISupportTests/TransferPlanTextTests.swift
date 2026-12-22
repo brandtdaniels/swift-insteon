@@ -50,7 +50,7 @@ struct TransferPlanTextTests {
     #expect(lines.contains("The new modem, 77.88.99:"))
     #expect(lines.contains("  1. [link] Add to the new modem: controller, group 1, 1A.2B.3C, data FF 1F 01."))
     #expect(lines.contains("Device 1A.2B.3C (Porch, Example Dimmer), runs i2:"))
-    #expect(lines.contains { $0.hasPrefix("  2. [readOnly] Read the ALL-Link database of 1A.2B.3C") })
+    #expect(lines.contains { $0.hasPrefix("  2. [readOnly] Read the records of 1A.2B.3C") })
     #expect(lines.contains("  3. [link] Rewrite the record at 0x0FFF of 1A.2B.3C to responder, group 1, 77.88.99, data FF 1F 01, replacing the one naming 11.22.33."))
     #expect(lines.contains("       writes: responder, group 1, 77.88.99, data FF 1F 01 at 0x0FFF"))
     #expect(lines.contains { $0.hasPrefix("  4. [readOnly] Read the record of 1A.2B.3C back") })
