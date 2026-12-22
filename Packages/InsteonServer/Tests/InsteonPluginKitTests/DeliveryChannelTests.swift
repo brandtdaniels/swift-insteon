@@ -64,6 +64,7 @@ final class PermissionRecordingRunner: ProgramRunning, @unchecked Sendable {
 
 private let payload = DeliveryPayload(ruleName: "Basement leak", firedAt: "2027-01-15T08:00:00Z")
 private let detailed = DeliveryPayload(ruleName: "Basement leak", firedAt: "2027-01-15T08:00:00Z", address: "1A.2B.3C", event: "wet")
+private let pacific = TimeZone(secondsFromGMT: -8 * 3600)!
 private let topic = "k3v9-q2m7-x8r4-w1t6-insteon"
 
 private func json(_ request: URLRequest) throws -> [String: Any] {
@@ -74,19 +75,28 @@ private func json(_ request: URLRequest) throws -> [String: Any] {
 @Suite(.timeLimit(.minutes(1)))
 struct NotificationTextTests {
   @Test func aMessageCarriesTheRulesNameAndTheTimeAndNothingElseByDefault() {
-    let text = NotificationText(payload)
+    let text = NotificationText(payload, timeZone: pacific)
     #expect(text.title == "Basement leak")
-    #expect(text.body == "Fired at 2027-01-15T08:00:00Z.")
+    #expect(text.body == "Fired at 2027-01-15 00:00:00 -08:00.")
   }
 
   @Test func detailIsAddedOnlyWhenThePayloadCarriesIt() {
-    #expect(NotificationText(detailed).body == "Fired at 2027-01-15T08:00:00Z.\nDevice: 1A.2B.3C\nEvent: wet")
+    #expect(NotificationText(detailed, timeZone: pacific).body == "Fired at 2027-01-15 00:00:00 -08:00.\nDevice: 1A.2B.3C\nEvent: wet")
   }
 
   @Test func aReminderSaysWhichOneItIsAndHowToStopIt() {
-    let text = NotificationText(DeliveryPayload(ruleName: "Hub down", firedAt: "2027-01-15T08:30:00Z", reminder: 2, ruleID: "hub-down"))
+    let text = NotificationText(DeliveryPayload(ruleName: "Hub down", firedAt: "2027-01-15T08:30:00Z", reminder: 2, ruleID: "hub-down"), timeZone: pacific)
     #expect(text.title == "Hub down")
-    #expect(text.body == "Fired at 2027-01-15T08:30:00Z.\nReminder 2: still going on. Acknowledge it to stop the reminders (POST /api/v1/notification-rules/hub-down/acknowledgment).")
+    #expect(text.body == "Fired at 2027-01-15 00:30:00 -08:00.\nReminder 2: still going on. Acknowledge it to stop the reminders (POST /api/v1/notification-rules/hub-down/acknowledgment).")
+  }
+
+  @Test func theTimeIsShownInTheReadersTimeZoneWithItsOffset() {
+    #expect(NotificationText(payload, timeZone: TimeZone(secondsFromGMT: 0)!).body == "Fired at 2027-01-15 08:00:00 +00:00.")
+    #expect(NotificationText(payload, timeZone: TimeZone(secondsFromGMT: 19800)!).body == "Fired at 2027-01-15 13:30:00 +05:30.")
+  }
+
+  @Test func textThatIsNotATimeIsKeptAsItIs() {
+    #expect(NotificationText(DeliveryPayload(ruleName: "Leak", firedAt: "soon"), timeZone: pacific).body == "Fired at soon.")
   }
 
   @Test func aControlCharacterInAFieldCannotStartAnotherLine() {
@@ -99,7 +109,7 @@ struct NotificationTextTests {
 struct NtfyDelivererTests {
   @Test func aNotificationIsOneJSONPublishToTheServersRoot() async throws {
     let sender = RecordingSender()
-    try await NtfyDeliverer(server: URL(string: "https://ntfy.example")!, topic: topic, sender: sender).deliver(payload)
+    try await NtfyDeliverer(server: URL(string: "https://ntfy.example")!, topic: topic, timeZone: pacific, sender: sender).deliver(payload)
     let request = try #require(sender.requests.first)
     #expect(sender.requests.count == 1)
     #expect(request.httpMethod == "POST")
@@ -109,7 +119,7 @@ struct NtfyDelivererTests {
     let body = try json(request)
     #expect(body["topic"] as? String == topic)
     #expect(body["title"] as? String == "Basement leak")
-    #expect(body["message"] as? String == "Fired at 2027-01-15T08:00:00Z.")
+    #expect(body["message"] as? String == "Fired at 2027-01-15 00:00:00 -08:00.")
     #expect(body["priority"] as? Int == 4)
   }
 
@@ -152,7 +162,7 @@ struct EmailDelivererTests {
   private let fixed: @Sendable () -> Date = { Date(timeIntervalSince1970: 1_800_000_000) }
 
   @Test func theMessageIsPlainTextWithTheRulesNameAsItsSubject() throws {
-    let message = EmailDeliverer(settings: try settings(), now: fixed).message(for: payload)
+    let message = EmailDeliverer(settings: try settings(), timeZone: pacific, now: fixed).message(for: payload)
     #expect(message == [
       "From: insteon@example.org",
       "To: me@example.org, you@example.org",
@@ -162,7 +172,7 @@ struct EmailDelivererTests {
       "Content-Type: text/plain; charset=utf-8",
       "Content-Transfer-Encoding: 8bit",
       "",
-      "Fired at 2027-01-15T08:00:00Z.",
+      "Fired at 2027-01-15 00:00:00 -08:00.",
       ""
     ].joined(separator: "\r\n"))
   }
