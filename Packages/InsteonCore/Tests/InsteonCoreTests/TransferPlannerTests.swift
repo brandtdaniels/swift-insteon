@@ -447,6 +447,83 @@ struct TransferPlannerTests {
 
   }
 
+  /// An i2CS device linked to two modems, with a scene link the first modem alone holds.
+  enum HeldByBoth {
+
+    static let device = Example.lamp
+
+    static let records: [BackupRecord] = [
+      Example.record(.responder, group: 0, Example.oldModem, data: [0xFF, 0x1C, 0x01], memory: 0x0FFF),
+      Example.record(.controller, group: 1, Example.oldModem, data: [0x03, 0x1C, 0x01], memory: 0x0FF7),
+      Example.record(.responder, group: 5, Example.oldModem, data: [0xFF, 0x1C, 0x01], memory: 0x0FEF),
+      Example.record(.responder, group: 0, Example.newModem, data: [0xFF, 0x1C, 0x01], memory: 0x0FE7),
+      Example.record(.controller, group: 1, Example.newModem, data: [0x03, 0x1C, 0x01], memory: 0x0FDF),
+      Example.end(0x0FD7)
+    ]
+
+    static let held: [BackupRecord] = [Example.record(.controller, group: 0, device), Example.record(.responder, group: 1, device)]
+
+    static func backup(modem: InsteonAddress, modemRecords: [BackupRecord], records: [BackupRecord]) -> NetworkBackup {
+
+      NetworkBackup(createdAt: Example.createdAt, source: .modem, modem: BackupModem(address: modem, allLinkDatabase: modemRecords), devices: [Example.device(device, engine: .i2cs, records: records)])
+
+    }
+
+  }
+
+  @Test func rewritesAnI2CSDeviceFromAfarWhenItIsAlreadyLinkedToTheNewModem() throws {
+
+    let scene: BackupRecord = Example.record(.controller, group: 5, HeldByBoth.device)
+    let plan = try TransferPlanner.plan(
+      from: HeldByBoth.backup(modem: Self.old, modemRecords: HeldByBoth.held + [scene], records: HeldByBoth.records),
+      to: TransferTarget(address: Self.new, records: HeldByBoth.held),
+      existingLinks: .merge
+    )
+    let device = try #require(plan.devices.first)
+
+    #expect(plan.manual.isEmpty)
+    #expect(device.engine == .i2cs)
+    #expect(device.steps.filter { $0.action == .rewriteRecord }.compactMap(\.record?.memoryAddress) == [0x0FEF])
+    #expect(device.findings.map(\.kind) == [.linkHeldWithNewModem, .linkHeldWithNewModem])
+    #expect(plan.modemSteps.map(\.record) == [scene])
+
+  }
+
+  @Test func movingAnI2CSDeviceThereAndBackLeavesItsRecordsAsTheyWere() throws {
+
+    let firstModem: [BackupRecord] = HeldByBoth.held + [Example.record(.controller, group: 5, HeldByBoth.device)]
+    let there = try TransferPlanner.plan(
+      from: HeldByBoth.backup(modem: Self.old, modemRecords: firstModem, records: HeldByBoth.records),
+      to: TransferTarget(address: Self.new, records: HeldByBoth.held),
+      existingLinks: .merge
+    )
+    let moved: [BackupRecord] = MoveBack.rewritten(HeldByBoth.records, by: there)
+    let back = try TransferPlanner.plan(
+      from: HeldByBoth.backup(modem: Self.new, modemRecords: MoveBack.added(HeldByBoth.held, by: there), records: moved),
+      to: TransferTarget(address: Self.old, records: firstModem),
+      existingLinks: .merge
+    )
+
+    #expect(moved != HeldByBoth.records)
+    #expect(MoveBack.rewritten(moved, by: back) == HeldByBoth.records)
+    #expect(back.modemSteps.isEmpty)
+
+  }
+
+  @Test func relinksAnI2CSDeviceByHandWhenItsOnlyRecordNamingTheNewModemIsFree() throws {
+
+    let records: [BackupRecord] = [
+      Example.record(.responder, group: 0, Self.old, memory: 0x0FFF),
+      Example.record(.responder, group: 0, Self.new, state: .free, memory: 0x0FF7),
+      Example.end(0x0FEF)
+    ]
+    let plan = try TransferPlanner.plan(from: HeldByBoth.backup(modem: Self.old, modemRecords: HeldByBoth.held, records: records), to: TransferTarget(address: Self.new, records: []))
+
+    #expect(plan.devices.isEmpty)
+    #expect(plan.manual.map(\.reason) == [.rejectsUntilLinked])
+
+  }
+
   @Test func doesNotCopyARecordForAnAddressThatIsNotADeviceInTheBackup() throws {
 
     let stranger: InsteonAddress = InsteonAddress(0xAB, 0xCD, 0xEF)

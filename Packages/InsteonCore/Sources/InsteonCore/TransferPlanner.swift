@@ -13,9 +13,11 @@ import InsteonProtocol
 /// - The old modem's matching record for that device is added to the new modem, so the new
 ///   modem holds both halves of the link.
 ///
-/// A device is rewritten from afar only when it runs i2, its ALL-Link database is in the backup
-/// whole, and the backup holds the old modem's database. Any other device is re-linked by hand,
-/// with the links to restore listed. A link the old modem or the device holds without the other
+/// A device is rewritten from afar only when it accepts the new modem's writes, its ALL-Link
+/// database is in the backup whole, and the backup holds the old modem's database. A device that
+/// runs i2 accepts them from any modem; one that runs i2CS only once it holds a record of the new
+/// modem, which no step changes. Any other device is re-linked by hand, with the links to restore
+/// listed. A link the old modem or the device holds without the other
 /// half is dead, so the plan leaves it as it is and says so. Links between devices, which name
 /// neither modem, are never touched.
 ///
@@ -103,9 +105,17 @@ public enum TransferPlanner {
 
       let naming: [BackupRecord] = database.records.filter { (record: BackupRecord) -> Bool in record.isInUse && record.address == old }
 
+      // The links the device already holds with the new modem.
+      let withNew: Set<Key> = Set(database.records.filter { (record: BackupRecord) -> Bool in record.isInUse && record.address == target.address }.map { (record: BackupRecord) -> Key in Key(record) })
+
+      let engine: BackupEngine
+
       switch device.engine {
       case .i2?:
-        break
+        engine = .i2
+      case .i2cs? where !withNew.isEmpty:
+        // It accepts the new modem already, and no step changes a record that names it.
+        engine = .i2cs
       case .i1?, .i2cs?, nil:
         if naming.isEmpty, held.isEmpty {
 
@@ -123,9 +133,6 @@ public enum TransferPlanner {
       var rewrites: [(replaces: BackupRecord, record: BackupRecord)] = []
       var findings: [TransferFinding] = []
       var paired: Set<Key> = []
-
-      // The links the device already holds with the new modem.
-      let withNew: Set<Key> = Set(database.records.filter { (record: BackupRecord) -> Bool in record.isInUse && record.address == target.address }.map { (record: BackupRecord) -> Key in Key(record) })
 
       // Every record naming the old modem is a link to move, a repeat of a link included: the
       // device does toward the new modem what it did toward the old one, and which of the
@@ -198,7 +205,7 @@ public enum TransferPlanner {
 
         } else {
 
-          devices.append(DeviceTransfer(address: device.address, name: device.name, type: device.type, engine: .i2, steps: [], findings: findings))
+          devices.append(DeviceTransfer(address: device.address, name: device.name, type: device.type, engine: engine, steps: [], findings: findings))
 
         }
 
@@ -219,7 +226,7 @@ public enum TransferPlanner {
 
       steps.append(TransferStep(number: 0, effect: .readOnly, action: .readBack, target: device.address, record: nil, replaces: nil, summary: "Read the \(ordered.count == 1 ? "record" : "\(ordered.count) records") of \(device.address) back and check \(ordered.count == 1 ? "it" : "they") read as written."))
 
-      devices.append(DeviceTransfer(address: device.address, name: device.name, type: device.type, engine: .i2, steps: steps, findings: findings))
+      devices.append(DeviceTransfer(address: device.address, name: device.name, type: device.type, engine: engine, steps: steps, findings: findings))
 
     }
 
