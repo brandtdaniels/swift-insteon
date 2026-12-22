@@ -1335,6 +1335,10 @@ the steps at the top of the unit file. The server reads its device catalog from 
 the build puts beside the binary, so copy that directory (`*InsteonDeviceCatalog.bundle` on macOS,
 `*InsteonDeviceCatalog.resources` on Linux) into `~/.local/bin` too.
 
+macOS may keep a server started by launchd off the local network until you allow it. If the log
+says the Hub didn't answer while other programs on the computer reach it, turn `insteon-server` on
+under System Settings > Privacy & Security > Local Network.
+
 ### The notifier and the health ping
 
 `Deployment` also has a launchd plist and a systemd unit for `insteon-notifier` and
