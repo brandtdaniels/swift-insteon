@@ -517,6 +517,41 @@ A notifier is an ordinary client of the stream (Writing a plugin has a reference
    the run's new position and decide whether to tell the person. Delivery that fails is the notifier's to
    retry; the service is not waiting for it.
 
+### When the service itself is down
+
+A notification comes from the service, so it can't say that the service stopped, that the computer it
+runs on lost power or its network, or that the Hub stayed away while nothing was left to send it.
+`insteon-health-ping` is a dead man's switch for those cases. It reads `GET /api/v1/health` at once
+and then every interval, and pings an outside check-in monitor only when the service is `ready`, its
+modem is connected and, for a Hub, `lastPollAgeSeconds` is at most 120. The monitor alerts you when the pings stop. Anything else sends nothing: a service
+that is `starting` or `degraded`, a modem that is away, a service that doesn't answer. It never retries a
+ping between checks, never follows a redirect (the check-in address goes nowhere else), and it stops
+with status 1 when the service refuses its token.
+
+Any monitor that alerts when a check-in address goes quiet works, and none is required: a free
+Healthchecks project, or an Uptime Kuma push monitor you host yourself on another computer or network.
+Host it anywhere but the computer it watches. Set the monitor's period to the interval and its grace to
+cover a Hub restart, such as two intervals, since a short Hub outage withholds a ping too.
+
+```sh
+curl -s -u "insteon:$INSTEON_GATEWAY_PASSWORD" -H 'X-Insteon-Request: 1' -H 'Content-Type: application/json' \
+  -d '{"name":"Health ping","scope":"read"}' http://127.0.0.1:8080/api/v1/clients | jq -r .pairing.credential > health-ping.token
+INSTEON_PLUGIN_TOKEN=$(cat health-ping.token) INSTEON_HEALTH_PING_URL=https://monitor.example/ping/your-check \
+  swift run --package-path Packages/InsteonServer insteon-health-ping --interval 300
+```
+
+- `INSTEON_PLUGIN_TOKEN`: a `read` client's token.
+- `INSTEON_HEALTH_PING_URL`: the monitor's check-in address, `https` only. Anyone who has it can ping in
+  your place, so keep it in the protected environment file your service manager reads (for example
+  systemd's `EnvironmentFile=`), never in the repository or on the command line.
+- `--interval`: 60 through 86400 seconds, 300 by default.
+
+The ping is an empty `GET` and carries nothing about the network: no device, rule or Hub detail.
+The log (standard error) says each check's result and never includes the token or the address.
+The tests run the health ping against the real server's health route with a scripted Hub; no run has
+pinged a real monitor, so treat the monitor side as unverified until you see your monitor record a
+ping and alert on a stopped service.
+
 ### Getting notifications on your phone
 
 `insteon-notifier` follows the stream like the reference notifier and delivers each notification to every
@@ -672,11 +707,12 @@ routes and the same credentials a plugin in another language would.
 
 | Target | What it is |
 | --- | --- |
-| `InsteonPluginKit` | The HTTP client, route registration, event stream reader, `Notifier`, `Deliverer` and the ntfy and email deliverers the plugins share. Foundation only. |
+| `InsteonPluginKit` | The HTTP client, route registration, event stream reader, `Notifier`, `Deliverer`, the ntfy and email deliverers and `HealthPing` the plugins share. Foundation only. |
 | `InsteonLoopbackTransport` | The forwarder and the transport built on it. Depends on SwiftNIO and `InsteonPluginKit`. |
 | `insteon-reference-transport` | Forwards a loopback port to the service and registers it as the `loopback` route. |
 | `insteon-reference-notifier` | Follows the event stream and appends one line per notification to a file or standard output. |
 | `insteon-notifier` | Follows the event stream and delivers each notification to every configured channel: an ntfy push, an email, or both (see Getting notifications on your phone). |
+| `insteon-health-ping` | Pings an outside check-in monitor while the service is ready and connected to its modem (see When the service itself is down). |
 
 None of them depends on the service's own targets, and the service and the `insteon` command don't depend
 on them. The libraries are products, so a Swift plugin can depend on them.

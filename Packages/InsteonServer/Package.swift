@@ -15,6 +15,7 @@ let package = Package(
     .library(name: "InsteonLoopbackTransport", targets: ["InsteonLoopbackTransport"]),
     .executable(name: "insteon-reference-transport", targets: ["insteon-reference-transport"]),
     .executable(name: "insteon-reference-notifier", targets: ["insteon-reference-notifier"]),
+    .executable(name: "insteon-health-ping", targets: ["insteon-health-ping"]),
     .executable(name: "insteon-notifier", targets: ["insteon-notifier"])
   ],
   dependencies: [
@@ -77,6 +78,7 @@ let package = Package(
     ),
     .executableTarget(name: "insteon-reference-transport", dependencies: ["InsteonLoopbackTransport", "InsteonPluginKit"]),
     .executableTarget(name: "insteon-reference-notifier", dependencies: ["InsteonPluginKit"]),
+    .executableTarget(name: "insteon-health-ping", dependencies: ["InsteonPluginKit"]),
     .executableTarget(name: "insteon-notifier", dependencies: ["InsteonPluginKit"]),
     .testTarget(name: "InsteonPluginKitTests", dependencies: ["InsteonPluginKit"]),
     .executableTarget(name: "insteon-server", dependencies: ["InsteonServerSupport", .product(name: "Logging", package: "swift-log")]),
