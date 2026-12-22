@@ -27,6 +27,9 @@ struct InterfaceLayerCheckTests {
     "Packages/InsteonCore/Sources/InsteonPanel/Screen.swift",
     "Apps/InsteonWatch/InsteonWatch/Main.swift",
     "Tools/Panel/Sources/panel/main.swift",
+    "Packages/InsteonPanel/Sources/InsteonPanel/Tests/PanelTests/Screen.swift",
+    "Packages/InsteonPanel/Sources/InsteonPanel/Package.swift",
+    "Packages/InsteonPanel/Tests/InsteonPanel/Screen.swift",
     "Web/Screen.swift",
     "Screen.swift"
   ])

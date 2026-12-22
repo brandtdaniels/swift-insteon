@@ -106,6 +106,17 @@ struct AppThinCheckTests {
     #expect(result.output == "Apps/InsteonWatch/InsteonWatch/Main.swift:1: imports InsteonModem, which an app may not; use InsteonClient, InsteonCore, InsteonDemo, InsteonService or a hosting framework\n")
   }
 
+  @Test("lets one app host another's screens, and still reads both")
+  func hostsScreens() throws {
+    let result = try run([
+      "Apps/InsteonMac/InsteonMac/Main.swift": "import SwiftUI\nimport InsteonAppUI\n",
+      "Apps/InsteonApp/Sources/InsteonAppUI/Tests/Screen.swift": "import InsteonModem\n"
+    ])
+
+    #expect(!result.output.contains("InsteonMac"), "\(result.output)")
+    #expect(result.output.contains("InsteonAppUI/Tests/Screen.swift:1: imports InsteonModem"))
+  }
+
   @Test("passes with no apps")
   func noApps() throws {
     #expect(try run([:]).status == .passed)

@@ -78,8 +78,16 @@ enum InterfaceSources {
   }
 
   /// Whether a Swift file is part of a target, rather than a test or a package's manifest.
+  ///
+  /// Everything under `Sources` is compiled into a target, whatever it's called. Outside it, a test
+  /// is in a directory of `Tests` whose own name ends in `Tests`, and a manifest is at the root of
+  /// the repository or of a package directly under `Packages`, `Apps` or `Tools`.
   static func isSource(_ components: [String]) -> Bool {
-    !components.dropLast().contains("Tests") && components.last != "Package.swift"
+    let directories = Array(components.dropLast())
+    let tests = directories.firstIndex(of: "Tests") ?? directories.count
+    if let sources = directories.firstIndex(of: "Sources"), sources < tests { return true }
+    if components.last == "Package.swift", directories.count <= 2 { return false }
+    return !(tests + 1 < directories.count && directories[tests + 1].hasSuffix("Tests"))
   }
 
   /// How many components of a file's path name its target's directory: through the one after
