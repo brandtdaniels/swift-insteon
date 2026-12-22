@@ -146,7 +146,7 @@ public struct SceneMembershipStep: Hashable, Sendable {
     /// The step moves the end of the device's database down one slot.
     case movesEndOfDatabase
 
-    /// The step removes the device's last record of the modem. An i2CS device rejects the modem
+    /// The step removes the device's last responder record of the modem. An i2CS device rejects the modem
     /// from then on, so the write can't be read back.
     case rejectsModemOnceUnlinked
 

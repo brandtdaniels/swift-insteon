@@ -224,6 +224,25 @@ struct SceneMembershipApplyTests {
     #expect(result.isComplete)
   }
 
+  @Test func removingAnI2CSDevicesLastResponderRecordIsCompleteWhenAControllerRecordOfTheModemStays() async throws {
+    let modem = await modem()
+    var control = responder(group: 1)
+    control.flags = .linked(isController: true)
+    await modem.setDatabase([0x0FFF: responder(group: 3), 0x0FF7: control], of: lamp)
+    // The lamp rejects the modem once it holds no responder record of it, though it still controls it.
+    await modem.setNeedsResponderRecord(lamp)
+    let network = network(modem)
+    let plan = try await plan(remove(lamp), on: network)
+
+    let result = try await network.linking.apply(plan, consent: consent(plan))
+
+    #expect(result.steps.map(\.outcome) == [.written, .unverifiable])
+    #expect(result.deviceChecks == [lamp: .rejectsModemAfterUnlinking])
+    #expect(result.isComplete)
+    #expect(await modem.record(of: lamp, at: 0x0FFF).flags.contains(.inUse) == false)
+    #expect(await modem.record(of: lamp, at: 0x0FF7) == control)
+  }
+
   @Test func afterwardsTheNetworksCopiesHoldWhatWasWritten() async throws {
     let modem = await modem()
     let network = network(modem)

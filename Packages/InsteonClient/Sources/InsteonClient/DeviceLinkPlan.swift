@@ -113,7 +113,7 @@ public struct DeviceLinkPlan: Equatable, Sendable {
     case movesEndOfDatabase
     /// The step removes a record of a link between the device and the modem.
     case removesLink
-    /// The step removes the device's last record of the modem, so the device rejects the modem from then on and the
+    /// The step removes the device's last responder record of the modem, so the device rejects the modem from then on and the
     /// write can't be read back.
     case rejectsModemOnceUnlinked
     /// A risk the service names that this library has no case for, kept as the service wrote it.
