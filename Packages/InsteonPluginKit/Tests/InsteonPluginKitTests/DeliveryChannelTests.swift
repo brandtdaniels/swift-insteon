@@ -320,7 +320,7 @@ struct ProcessRunnerTests {
 @Suite(.timeLimit(.minutes(1)))
 struct PermanentFailureTests {
   @Test func refusalsRetryingCannotFixArePermanentAndOthersAreNot() {
-    for error in [DeliveryError.rejected(status: 400), .rejected(status: 401), .rejected(status: 403), .rejected(status: 413), .mailFailed(status: 67), .mailFailed(status: 127)] {
+    for error in [DeliveryError.rejected(status: 301), .rejected(status: 307), .rejected(status: 308), .rejected(status: 400), .rejected(status: 401), .rejected(status: 403), .rejected(status: 413), .mailFailed(status: 67), .mailFailed(status: 127)] {
       #expect(error.isPermanent, "\(error)")
     }
     for error in [DeliveryError.rejected(status: 408), .rejected(status: 429), .rejected(status: 500), .rejected(status: 503), .unreachable, .mailFailed(status: 7), .mailFailed(status: 28), .mailFailed(status: 55)] {

@@ -10,8 +10,8 @@ public protocol HTTPSending: Sendable {
   func send(_ request: URLRequest) async throws -> Int
 }
 
-/// Sends requests with an ephemeral `URLSession`. It follows no redirect, so a request's token reaches only
-/// the address the request named, and the redirect's status is the answer.
+/// Sends requests with an ephemeral `URLSession`. It follows no redirect, so an answer can't send a
+/// request's token on to another address, and the redirect's status is the answer.
 public struct URLSessionSender: HTTPSending {
   private let session: URLSession
 
@@ -47,12 +47,12 @@ public enum DeliveryError: Error, Equatable, Sendable, CustomStringConvertible {
   /// The mail program failed with this exit status.
   case mailFailed(status: Int32)
 
-  /// Whether retrying can't fix it: a 4xx answer other than 408 (timeout) and 429 (too many requests),
+  /// Whether retrying can't fix it: a redirect, which is never followed; a 4xx answer other than 408 (timeout) and 429 (too many requests),
   /// such as a refused token or a message too large; or curl failing to start (127), to log in (67), or
   /// finding its settings unusable (2, 3).
   public var isPermanent: Bool {
     switch self {
-    case let .rejected(status): (400..<500).contains(status) && status != 408 && status != 429
+    case let .rejected(status): (300..<500).contains(status) && status != 408 && status != 429
     case .unreachable: false
     case let .mailFailed(status): [2, 3, 67, 127].contains(status)
     }
@@ -60,6 +60,7 @@ public enum DeliveryError: Error, Equatable, Sendable, CustomStringConvertible {
 
   public var description: String {
     switch self {
+    case let .rejected(status) where (300..<400).contains(status): "The channel answered with a redirect (\(status)), which is never followed."
     case let .rejected(status): "The channel answered \(status)."
     case .unreachable: "The channel didn't answer."
     case let .mailFailed(status): "Sending the mail failed with exit status \(status)."
