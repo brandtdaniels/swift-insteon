@@ -1,7 +1,7 @@
 import Foundation
 import Hummingbird
 import HTTPTypes
-import InsteonProtocol
+import InsteonCore
 import InsteonScheduling
 import InsteonService
 

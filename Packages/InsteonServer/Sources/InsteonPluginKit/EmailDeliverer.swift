@@ -152,7 +152,7 @@ public struct EmailDeliverer: Deliverer, CustomStringConvertible, CustomDebugStr
 
   /// A header value as ASCII: as it is when it is printable ASCII, otherwise as an RFC 2047 encoded word.
   static func encodedHeader(_ value: String) -> String {
-    if value.unicodeScalars.allSatisfy({ $0.isASCII && $0.value >= 0x20 && $0.value < 0x7F }) { return value }
+    if value.unicodeScalars.allSatisfy({ (" "..."~").contains($0) }) { return value }
     return "=?UTF-8?B?" + Data(value.utf8).base64EncodedString() + "?="
   }
 

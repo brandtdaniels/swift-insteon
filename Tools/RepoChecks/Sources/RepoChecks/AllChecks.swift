@@ -32,6 +32,7 @@ public struct AllChecks: RepoCheck {
       Entry(name: "app-thin", check: AppThinCheck()),
       Entry(name: "server-layers", check: ServerLayerCheck()),
       Entry(name: "command-layers", check: CommandLayerCheck()),
+      Entry(name: "interface-layers", check: InterfaceLayerCheck()),
       Entry(name: "concurrency", check: ConcurrencyCheck()),
       Entry(name: "credentials", check: CredentialsCheck()),
       Entry(name: "device-neutral", check: DeviceNeutralCheck()),

@@ -98,3 +98,7 @@ public typealias HubProVersions = InsteonHubPro.HubProSettings.Versions
 /// An error the modem reports, such as `ModemError.deviceTimedOut` when a device doesn't
 /// answer, which InsteonCore's operations pass through.
 public typealias ModemError = InsteonModem.ModemError
+
+/// An error a Hub Pro's local HTTP interface reports, such as `HubProError.unexpectedStatus(_:)`,
+/// which opening and reading a Hub Pro's network pass through.
+public typealias HubProError = InsteonHubPro.HubProError

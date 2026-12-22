@@ -45,7 +45,7 @@ public struct ServerLayerCheck: RepoCheck {
       }
 
       for line in SwiftCodeScanner.lines(in: text) {
-        if let module = AppThinCheck.importedModule(in: line.code), Self.forbiddenModules.contains(module) {
+        for module in AppThinCheck.importedModules(in: line.code) where Self.forbiddenModules.contains(module) {
           found.append("\(path):\(line.number): imports \(module), which the server may not use; put what both need in a library of its own, such as InsteonConfiguration")
         }
       }

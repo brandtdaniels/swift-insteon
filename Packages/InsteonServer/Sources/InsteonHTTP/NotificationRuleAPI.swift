@@ -1,7 +1,7 @@
 import Foundation
 import Hummingbird
 import HTTPTypes
-import InsteonProtocol
+import InsteonCore
 import InsteonService
 
 /// Listing, storing and removing notification rules. Reading needs the `read` scope and writing the

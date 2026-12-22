@@ -1,0 +1,15 @@
+# Imports of the interfaces that `repo-check interface-layers` knows reach below the libraries
+# made for one, each with a reason. Each entry is a path from the repository's root, the
+# module, and why it's needed, separated by tabs. Entries only go: CI fails a pull request
+# that adds one.
+Packages/InsteonServer/Sources/InsteonHTTP/HTMLRenderer.swift	InsteonProtocol	Names LightLevel, which turns a level byte into a percentage.
+Packages/InsteonServer/Sources/InsteonHTTP/HTTPMiddleware.swift	InsteonHubClient	Names HubError, to log the Hub's status code.
+Packages/InsteonServer/Sources/InsteonHTTP/SceneAPI.swift	InsteonLinking	Names the link types of a scene the service returns.
+Packages/InsteonServer/Sources/InsteonServerSupport/ServerFailure.swift	InsteonHubClient	Names HubError, to word a failure to start.
+Packages/InsteonServer/Sources/InsteonServerSupport/ServerFailure.swift	InsteonModem	Names SerialPortError, to word a failure to start.
+Packages/InsteonServer/Sources/InsteonServerSupport/ServerLogging.swift	InsteonModem	Names WireTrace, which it hands to the logger.
+Packages/InsteonServer/Sources/InsteonServerSupport/ServerRunner.swift	InsteonHubClient	Opens the Hub 2 connection the service is given.
+Packages/InsteonServer/Sources/InsteonServerSupport/ServerRunner.swift	InsteonModem	Names WireTrace and SerialPortError where it opens the modem.
+Packages/InsteonServer/Sources/InsteonServerSupport/ServerRunner.swift	InsteonNetworking	Names HTTPClient, which it hands to the connection.
+Packages/InsteonServer/Sources/InsteonServerSupport/WireTraceLogger.swift	InsteonModem	Names WireTrace, which it logs with the addresses masked.
+Tools/BenchRecord/Sources/bench-record/BenchRecordCommand.swift	InsteonDeviceCatalog	Loads the catalog a bench run is recorded against.

@@ -1040,6 +1040,7 @@ typealias FirmwareVersion
 typealias GuardWeakening
 typealias HubKind
 typealias HubProDescription
+typealias HubProError
 typealias HubProListedDevice
 typealias HubProSettings
 typealias HubProVersions

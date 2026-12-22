@@ -47,17 +47,13 @@ public struct DeviceNeutralCheck: RepoCheck {
     self.update = update
   }
 
-  /// The directories read, from the root.
-  static let checked = [
-    "Packages/InsteonCore",
-    "Packages/InsteonCLI",
-    "Packages/InsteonService",
-    "Packages/InsteonServer",
-    "Packages/InsteonClient",
-    "Packages/InsteonDemo",
-    "Apps/InsteonApp",
-    "Tools",
-    "Packages/InsteonTestSupport/Sources/InsteonLinkingTestSupport"
+  /// The directories read, from the root. A new package, app or tool in them is read by default.
+  static let checked = ["Packages", "Apps", "Tools"]
+
+  /// The packages left out: the catalog, which holds the products, and the ones that hold the
+  /// protocol's own names and say which modems and Hubs they speak to.
+  static let unreadPackages = [
+    "Packages/InsteonDeviceCatalog/", "Packages/InsteonHubClient/", "Packages/InsteonModem/", "Packages/InsteonProtocol/"
   ]
 
   // The check's own source and tests hold the `explicit` products by necessity, as the words they
@@ -288,7 +284,7 @@ public struct DeviceNeutralCheck: RepoCheck {
 
         let relative = directory + "/" + entry.relativePath
 
-        if exempt.contains(relative) {
+        if exempt.contains(relative) || unreadPackages.contains(where: { relative.hasPrefix($0) }) {
           continue
         }
 
