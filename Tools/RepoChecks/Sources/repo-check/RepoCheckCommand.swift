@@ -9,7 +9,7 @@ struct RepoCheckCommand: ParsableCommand {
     commandName: "repo-check",
     abstract: "Checks the repository against its rules.",
     discussion: "Each check exits with status 0 if it finds nothing and 1 if it finds a problem.",
-    subcommands: [AllCommand.self, WorkflowsCommand.self, TermsCommand.self, CLIThinCommand.self, AppThinCommand.self, ServerLayerCommand.self, CommandLayerCommand.self, InterfaceLayerCommand.self, GenericLibrariesCommand.self, DependenciesCommand.self, ConcurrencyCommand.self, CredentialsCommand.self, DeviceNeutralCommand.self, DeviceConditionalsCommand.self, DeviceVocabularyCommand.self, TimeLimitsCommand.self, PublicAPICommand.self, AllowListGrowthCommand.self, CatalogManifestCommand.self]
+    subcommands: [AllCommand.self, AgentInstructionsCommand.self, WorkflowsCommand.self, TermsCommand.self, CLIThinCommand.self, AppThinCommand.self, ServerLayerCommand.self, CommandLayerCommand.self, InterfaceLayerCommand.self, GenericLibrariesCommand.self, DependenciesCommand.self, ConcurrencyCommand.self, CredentialsCommand.self, DeviceNeutralCommand.self, DeviceConditionalsCommand.self, DeviceVocabularyCommand.self, TimeLimitsCommand.self, PublicAPICommand.self, AllowListGrowthCommand.self, CatalogManifestCommand.self]
   )
 }
 
@@ -50,6 +50,19 @@ struct AllCommand: ParsableCommand {
 
   func run() throws {
     try AllChecks().runAsCommand(options)
+  }
+}
+
+struct AgentInstructionsCommand: ParsableCommand {
+  static let configuration = CommandConfiguration(
+    commandName: "agent-instructions",
+    abstract: "Checks that CLAUDE.md only imports AGENTS.md and .claude/skills only links to .agents/skills."
+  )
+
+  @OptionGroup var options: RootOptions
+
+  func run() throws {
+    try AgentInstructionsCheck().runAsCommand(options)
   }
 }
 
@@ -150,7 +163,7 @@ struct InterfaceLayerCommand: ParsableCommand {
 struct GenericLibrariesCommand: ParsableCommand {
   static let configuration = CommandConfiguration(
     commandName: "generic-libraries",
-    abstract: "Checks that InsteonNetworking and InsteonScheduling import no Insteon module."
+    abstract: "Checks that the libraries that stand alone, such as InsteonPluginKit, import no other Insteon module."
   )
 
   @OptionGroup var options: RootOptions

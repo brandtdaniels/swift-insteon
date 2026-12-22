@@ -90,7 +90,7 @@ struct AllChecksTests {
   func standardChecks() {
     #expect(
       AllChecks.standard.map(\.name) == [
-        "terms", "workflows", "time-limits", "cli-thin", "app-thin", "server-layers", "command-layers",
+        "terms", "agent-instructions", "workflows", "time-limits", "cli-thin", "app-thin", "server-layers", "command-layers",
         "interface-layers", "generic-libraries", "dependencies", "concurrency", "credentials", "device-neutral", "device-conditionals",
         "device-vocabulary", "public-api",
       ])

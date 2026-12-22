@@ -30,6 +30,7 @@ let package = Package(
     .library(name: "InsteonService", targets: ["InsteonService"]),
     .library(name: "InsteonDemo", targets: ["InsteonDemo"]),
     .library(name: "InsteonClient", targets: ["InsteonClient"]),
+    .library(name: "InsteonPluginKit", targets: ["InsteonPluginKit"]),
     .library(name: "InsteonConfiguration", targets: ["InsteonConfiguration"]),
     .library(name: "InsteonCLISupport", targets: ["InsteonCLISupport"]),
     .executable(name: "insteon", targets: ["insteon"])
@@ -247,6 +248,20 @@ let package = Package(
       name: "InsteonClientTests",
       dependencies: ["InsteonClient", "InsteonCore", "InsteonDemo", "InsteonHubClient", "InsteonHubDiscovery", "InsteonNetworking", "InsteonProtocol", "InsteonService", "InsteonTestSupport"],
       path: "Packages/InsteonClient/Tests/InsteonClientTests",
+      swiftSettings: memberImportVisibility
+    ),
+    // What a plugin written in Swift builds on: the service's HTTP contract as a client sees it. It is
+    // here and not in the server's package so a plugin in another repository can depend on it, and
+    // it depends on no other target: `repo-check generic-libraries` holds it to that.
+    .target(
+      name: "InsteonPluginKit",
+      path: "Packages/InsteonPluginKit/Sources/InsteonPluginKit",
+      swiftSettings: memberImportVisibility
+    ),
+    .testTarget(
+      name: "InsteonPluginKitTests",
+      dependencies: ["InsteonPluginKit"],
+      path: "Packages/InsteonPluginKit/Tests/InsteonPluginKitTests",
       swiftSettings: memberImportVisibility
     ),
     // The `insteon` command. Its command-line parsing is in InsteonCLISupport, so it can be tested.

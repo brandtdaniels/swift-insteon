@@ -26,6 +26,7 @@ public struct AllChecks: RepoCheck {
   public static var standard: [Entry] {
     [
       Entry(name: "terms", check: TermsCheck()),
+      Entry(name: "agent-instructions", check: AgentInstructionsCheck()),
       Entry(name: "workflows", check: WorkflowsCheck()),
       Entry(name: "time-limits", check: TimeLimitsCheck()),
       Entry(name: "cli-thin", check: CLIThinCheck()),

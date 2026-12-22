@@ -1,11 +1,11 @@
 ---
 name: swift-insteon-change
-description: Make a change in swift-insteon: a read route, a write route or plan/apply flow, a client call, an app screen, a catalog-driven feature, or docs and OpenAPI. Use when adding or changing behavior in the packages, server, client or app.
+description: Make a change in swift-insteon, such as a read route, a write route or plan/apply flow, a client call, an app screen, a catalog-driven feature, or docs and OpenAPI. Use when adding or changing behavior in the packages, server, client or app.
 ---
 
 # Changing swift-insteon
 
-Read CLAUDE.md and CONVENTIONS.md first. CLAUDE.md has the layers, the flow rules and the
+Read AGENTS.md and CONVENTIONS.md first. AGENTS.md has the layers, the flow rules and the
 "Before pushing" list of local checks; run that list, don't copy it here.
 
 ## The loop
@@ -17,7 +17,7 @@ Read CLAUDE.md and CONVENTIONS.md first. CLAUDE.md has the layers, the flow rule
 3. Make them pass, then refactor green.
 4. Update the docs, the OpenAPI description and the routes table in the same commit.
 5. One logical change per commit. No attribution lines, no dashes of any kind.
-6. Run the checks in CLAUDE.md "Before pushing", with real exit codes.
+6. Run the checks in AGENTS.md "Before pushing", with real exit codes.
 7. Open a draft pull request from the template, its five sections in order and no others, and
    wait for Terms, macOS, Linux, iOS and Why.
 8. Run `/code-review` (high for anything that writes). Check each claim against the current
@@ -60,7 +60,7 @@ Read CLAUDE.md and CONVENTIONS.md first. CLAUDE.md has the layers, the flow rule
   limits the imports.
 - Shows every outcome and refusal in words from CONVENTIONS.md (scene, source, member, network).
 - Runs on InsteonDemo so it can be tested and screenshot with no Hub.
-- Builds for macOS and the iOS Simulator (commands in CLAUDE.md).
+- Builds for macOS and the iOS Simulator (commands in AGENTS.md).
 
 ### (e) A catalog-driven feature
 - The behavior comes from a catalog field. If it can't, grow the catalog's schema in protocol
@@ -68,7 +68,7 @@ Read CLAUDE.md and CONVENTIONS.md first. CLAUDE.md has the layers, the flow rule
 - Core, the command, the in-memory modem and their tests name no real product or operating
   flag; the test builds a catalog with invented names. `repo-check device-neutral` checks it,
   `repo-check device-conditionals` rules out branching on a kind of device, and
-  `repo-check device-vocabulary` rules out naming a catalog command, event or group kind. CLAUDE.md and
+  `repo-check device-vocabulary` rules out naming a catalog command, event or group kind. AGENTS.md and
   CONVENTIONS.md say how each list of exceptions works.
 - Refresh the bundled catalog with `Scripts/update-device-catalog.sh`.
 - A value the catalog doesn't confirm is unverified, and a write that depends on it is refused

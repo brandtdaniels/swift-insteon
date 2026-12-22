@@ -58,6 +58,7 @@ struct InterfaceLayerCheckTests {
         import InsteonCore
         import InsteonDemo
         import InsteonPanelText
+        import InsteonPluginKit
         import InsteonScheduling
         import InsteonService
         import SwiftUI
