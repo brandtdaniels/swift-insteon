@@ -1,8 +1,0 @@
-/src/Packages/InsteonIrohRoute/.build/checkouts/swift-crypto/Sources/CryptoBoringWrapper/AEAD/BoringSSLAEAD.swift
-/src/Packages/InsteonIrohRoute/.build/checkouts/swift-crypto/Sources/CryptoBoringWrapper/CryptoKitErrors_boring.swift
-/src/Packages/InsteonIrohRoute/.build/checkouts/swift-crypto/Sources/CryptoBoringWrapper/EC/EllipticCurve.swift
-/src/Packages/InsteonIrohRoute/.build/checkouts/swift-crypto/Sources/CryptoBoringWrapper/EC/EllipticCurvePoint.swift
-/src/Packages/InsteonIrohRoute/.build/checkouts/swift-crypto/Sources/CryptoBoringWrapper/Util/ArbitraryPrecisionInteger.swift
-/src/Packages/InsteonIrohRoute/.build/checkouts/swift-crypto/Sources/CryptoBoringWrapper/Util/Data+Span.swift
-/src/Packages/InsteonIrohRoute/.build/checkouts/swift-crypto/Sources/CryptoBoringWrapper/Util/FiniteFieldArithmeticContext.swift
-/src/Packages/InsteonIrohRoute/.build/checkouts/swift-crypto/Sources/CryptoBoringWrapper/Util/RandomBytes.swift

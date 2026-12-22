@@ -10,3 +10,5 @@ xcuserdata/
 /Tools/RepoChecks/.swiftpm
 /Tools/BenchRecord/.build
 /Tools/BenchRecord/.swiftpm
+/Packages/InsteonIrohRoute/.build
+/Packages/InsteonIrohRoute/.swiftpm

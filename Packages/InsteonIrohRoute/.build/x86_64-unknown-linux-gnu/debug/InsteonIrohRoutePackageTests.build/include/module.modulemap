@@ -1,3 +1,0 @@
-module InsteonIrohRoutePackageTests {
-    header "/src/Packages/InsteonIrohRoute/.build/x86_64-unknown-linux-gnu/debug/InsteonIrohRoutePackageTests.build/include/InsteonIrohRoutePackageTests-Swift.h"
-}

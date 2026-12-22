@@ -1,9 +1,0 @@
-/src/Packages/InsteonNetworking/Sources/InsteonNetworking/BasicAuthenticationHTTPClient.swift
-/src/Packages/InsteonNetworking/Sources/InsteonNetworking/Deadline.swift
-/src/Packages/InsteonNetworking/Sources/InsteonNetworking/HTTPClient.swift
-/src/Packages/InsteonNetworking/Sources/InsteonNetworking/HTTPClientError.swift
-/src/Packages/InsteonNetworking/Sources/InsteonNetworking/HTTPResponse.swift
-/src/Packages/InsteonNetworking/Sources/InsteonNetworking/ProxyEnvironment.swift
-/src/Packages/InsteonNetworking/Sources/InsteonNetworking/RedirectPolicy.swift
-/src/Packages/InsteonNetworking/Sources/InsteonNetworking/URLSessionHTTPClient.swift
-/src/Packages/InsteonNetworking/Sources/InsteonNetworking/UnauthenticatedHTTPClient.swift
