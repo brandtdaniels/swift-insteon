@@ -270,18 +270,18 @@ public enum HelpText {
     never written.
 
     With ADDRESS and --database, links the device by writing the records of the catalog's
-    links to a Hub straight into its ALL-Link database and the modem's, without linking mode
-    or the SET button. Both databases are read first, and the command shows each write it
-    plans and asks before making them. Records already there stay as they are; a device's
-    new records go into its free slots, then past its last record, which moves the end of its
-    database down first. A responder record holds the catalog's data bytes for the group,
-    with full on as its on-level and 0.5 s as its ramp rate where the catalog gives no value.
-    Each write is read back, and written once more if it reads back differently. The device
-    must run i2CS and accept the modem, as it does once it holds any record of the modem, or
-    run i2 by the catalog; the command writes nothing to a device whose database fails a
-    checksum, has no end, has no room, or that the catalog doesn't give links for. A later
-    'unlink ADDRESS --database' removes every link between the device and the modem, not only
-    the records this wrote.
+    links to a Hub straight into its ALL-Link database and the modem's, without linking
+    mode or the SET button. Both databases are read first, and the command shows each
+    write it plans and asks before making them. Records already there stay as they are; a
+    device's new records go into its free slots, then past its last record, which moves
+    the end of its database down first. A responder record holds the catalog's data bytes
+    for the group, with full on as its on-level and 0.5 s as its ramp rate where the
+    catalog gives no value. Each write is read back, and written once more if it reads
+    back differently. The device must run i2CS and accept the modem, as it does once it
+    holds a responder record of the modem, or run i2 by the catalog; the command writes
+    nothing to a device whose database fails a checksum, has no end, has no room, or that
+    the catalog doesn't give links for. A later 'unlink ADDRESS --database' removes every
+    link between the device and the modem, not only the records this wrote.
 
       --database          Link by writing the ALL-Link databases, as above. Not with --group,
                           --controller, --responder, --either, --two-way, --one-way,
@@ -344,15 +344,16 @@ public enum HelpText {
 
     With ADDRESS and --database, removes every link between the modem and the device by
     clearing the device's records of the modem in its ALL-Link database and deleting the
-    modem's records of the device, without unlinking mode or the SET button. Both databases
-    are read first, and the command shows each write it plans and asks before making them.
-    No other record is changed, and no database is compacted. The modem's records go first,
-    then the device's; an i2CS device rejects the modem once its last record of the modem is
-    gone, so that write isn't read back, and it can only be linked again with linking mode or
+    modem's records of the device, without unlinking mode or the SET button. Both
+    databases are read first, and the command shows each write it plans and asks before
+    making them. No other record is changed, and no database is compacted. The modem's
+    records go first, then the device's controller records and last its responder records;
+    an i2CS device rejects the modem once its last responder record of the modem is gone,
+    so that write isn't read back, and it can only be linked again with linking mode or
     its SET button. Every link with the modem goes, including the device's place in the
-    modem's scenes. The plan also lists the device's records that name a device the modem has
-    no record of; such a record can be a working link with another device never linked to the
-    modem, such as a 3-way switch or a keypad button.
+    modem's scenes. The plan also lists the device's records that name a device the modem
+    has no record of; such a record can be a working link with another device never linked
+    to the modem, such as a 3-way switch or a keypad button.
 
       --database          Unlink by writing the ALL-Link databases, as above. Not with
                           --group, --controller, --responder or --timeout.

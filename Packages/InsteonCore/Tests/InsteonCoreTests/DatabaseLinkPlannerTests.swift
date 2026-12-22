@@ -184,8 +184,8 @@ struct DatabaseLinkPlannerTests {
   @Test func unlinkPlanFromTheCacheIsTheCoordinatorsPlanFromTheSameDatabases() async throws {
 
     let records: [UInt16: AllLinkRecord] = [
-      0x0FFF: controller(0x01, naming: modemAddress),
-      0x0FF7: responder(0x00, naming: modemAddress, data: [0xFF, 0x1C, 0x01]),
+      0x0FFF: responder(0x00, naming: modemAddress, data: [0xFF, 0x1C, 0x01]),
+      0x0FF7: controller(0x01, naming: modemAddress),
       0x0FEF: responder(0x77, naming: InsteonAddress(0x99, 0x88, 0x77))
     ]
     let modemHeld: [AllLinkRecord] = [controller(0x00, naming: device), responder(0x01, naming: device), controller(0x05, naming: DatabaseLinkingExample.lamp)]
@@ -201,6 +201,7 @@ struct DatabaseLinkPlannerTests {
 
     #expect(fromCache.direction == .unlink)
     #expect(fromCache.steps.map(\.kind) == [.removeModemRecord, .removeModemRecord, .removeDeviceRecord, .removeDeviceRecord])
+    #expect(fromCache.deviceSteps.map(\.record.memoryAddress) == [0x0FF7, 0x0FFF])
     #expect(fromCache.steps.map(\.kind) == read.steps.map(\.kind))
     #expect(fromCache.steps.map(\.written) == read.steps.map(\.written))
     #expect(fromCache.orphans == read.orphans)

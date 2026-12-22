@@ -109,10 +109,10 @@ extension DeviceLinkingCoordinator {
   /// names a device the modem has no record of; the plan lists them either way. No other
   /// record is written, and no database is compacted.
   ///
-  /// The modem's records go first, then the device's, so the device keeps a record of the
-  /// modem, which an i2CS device needs to accept a write, until its last one. An i2CS device
-  /// rejects the modem once its last record of the modem is removed, so that write can't be
-  /// read back.
+  /// The modem's records go first, then the device's controller records of the modem, then its
+  /// responder records, so the device keeps a responder record of the modem, which an i2CS
+  /// device needs to accept a write, until its last one. An i2CS device rejects the modem once
+  /// its last responder record of the modem is removed, so that write can't be read back.
   ///
   /// - Parameters:
   ///   - device: The device.
@@ -495,7 +495,8 @@ extension DeviceLinkingCoordinator {
     let known: Set<InsteonAddress> = Set(reading.allModemRecords.map(\.address)).union([modem])
     var orphans: [DatabaseLinkStep] = []
     var modemLinks: [DatabaseLinkStep] = []
-    var deviceLinks: [DatabaseLinkStep] = []
+    var deviceControllerLinks: [DatabaseLinkStep] = []
+    var deviceResponderLinks: [DatabaseLinkStep] = []
 
     for response in reading.deviceRecords where response.record.flags.contains(.inUse) {
 
@@ -504,7 +505,17 @@ extension DeviceLinkingCoordinator {
 
       if response.record.address == modem {
 
-        deviceLinks.append(DatabaseLinkStep(kind: .removeDeviceRecord, written: cleared, memoryAddress: response.address))
+        let step = DatabaseLinkStep(kind: .removeDeviceRecord, written: cleared, memoryAddress: response.address)
+
+        if response.record.flags.contains(.controller) {
+
+          deviceControllerLinks.append(step)
+
+        } else {
+
+          deviceResponderLinks.append(step)
+
+        }
 
       } else if !known.contains(response.record.address) {
 
@@ -523,9 +534,9 @@ extension DeviceLinkingCoordinator {
 
     }
 
-    // The device keeps a record of the modem until its last one, so an i2CS device accepts
-    // each write before it.
-    let steps: [DatabaseLinkStep] = (removingOrphans ? orphans : []) + modemLinks + deviceLinks
+    // An i2CS device rejects a modem it holds no responder record of, even one it controls, so
+    // its responder records go last and it accepts each write before the final one.
+    let steps: [DatabaseLinkStep] = (removingOrphans ? orphans : []) + modemLinks + deviceControllerLinks + deviceResponderLinks
 
     return DatabaseLinkPlan(
       device: device,

@@ -125,6 +125,10 @@ public actor InMemoryModem: LinkingModem {
   /// device does once its last record of the modem is gone.
   public var writesBeforeUnlinking: [InsteonAddress: Int] = [:]
 
+  /// Devices that reject every request once a write leaves them no responder record in use of the
+  /// modem, whatever controller records of it they hold, as an i2CS device does.
+  public var devicesNeedingAResponderRecord: Set<InsteonAddress> = []
+
   /// How many more writes each device stores without acknowledging them.
   public var unacknowledgedWrites: [InsteonAddress: Int] = [:]
 
@@ -672,6 +676,25 @@ public actor InMemoryModem: LinkingModem {
 
   }
 
+  /// Makes a device reject every request once a write leaves it no responder record in use of the
+  /// modem, even while it holds a controller record of it, as an i2CS device does.
+  public func setNeedsResponderRecord(_ device: InsteonAddress) {
+
+    devicesNeedingAResponderRecord.insert(device)
+
+  }
+
+  /// Whether a device's database holds a responder record in use that names the modem.
+  private func holdsResponderRecordOfModem(_ device: InsteonAddress) -> Bool {
+
+    databases[device, default: [:]].values.contains { (record: AllLinkRecord) -> Bool in
+
+      record.address == address && record.flags.contains(.inUse) && !record.flags.contains(.controller)
+
+    }
+
+  }
+
   /// Makes a device store its next `count` writes without acknowledging them, so the modem
   /// reports that it didn't answer.
   public func setUnacknowledged(_ device: InsteonAddress, writes count: Int) {
@@ -1063,6 +1086,12 @@ public actor InMemoryModem: LinkingModem {
             unlinkedDevices.insert(device)
 
           }
+
+        }
+
+        if devicesNeedingAResponderRecord.contains(device), !holdsResponderRecordOfModem(device) {
+
+          unlinkedDevices.insert(device)
 
         }
 
