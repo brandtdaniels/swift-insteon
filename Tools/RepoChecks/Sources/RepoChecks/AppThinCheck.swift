@@ -4,7 +4,7 @@ import RepoCheckSupport
 /// Checks that an app's shared sources import only the libraries an interface may use.
 ///
 /// An app is a user interface: it calls the client libraries and presents the result, so its
-/// sources under `Apps/*/Sources` import InsteonCore, InsteonService, InsteonClient or InsteonDemo
+/// sources, every Swift file under `Apps` but the tests and the manifests, import InsteonCore, InsteonService, InsteonClient or InsteonDemo
 /// and no lower-level Insteon module, and only the Apple frameworks that draw it and host it.
 /// `repo-check cli-thin` holds the same sources to its rules about device behavior.
 public struct AppThinCheck: RepoCheck {
@@ -32,11 +32,10 @@ public struct AppThinCheck: RepoCheck {
     var found: [String] = []
 
     for entry in try SourceFiles.entries(under: apps) where entry.components.last!.hasSuffix(".swift") {
-      guard entry.components.count >= 3, entry.components[1] == "Sources" else { continue }
+      guard InterfaceSources.isSource(entry.components) else { continue }
       let path = "Apps/" + entry.relativePath
       for line in SwiftCodeScanner.lines(in: try TextFile.read(entry.url(under: apps))) {
-        guard let module = Self.importedModule(in: line.code) else { continue }
-        if !Self.allowedModules.contains(module), !Self.allowedFrameworks.contains(module) {
+        for module in Self.importedModules(in: line.code) where !Self.allowedModules.contains(module) && !Self.allowedFrameworks.contains(module) {
           found.append("\(path):\(line.number): imports \(module), which an app may not; use \(Self.allowedModules.sorted().joined(separator: ", ")) or a hosting framework")
         }
       }
@@ -48,7 +47,12 @@ public struct AppThinCheck: RepoCheck {
   /// The kinds of declaration an import can name: `import struct Module.Name`.
   private static let importKinds: Set<String> = ["typealias", "struct", "class", "enum", "protocol", "var", "let", "func", "actor"]
 
-  /// The module a line imports, if it is an import: the name before the first dot, after any
+  /// The modules a line imports, one for each import between its semicolons.
+  static func importedModules(in code: String) -> [String] {
+    code.split(separator: ";").compactMap { importedModule(in: String($0)) }
+  }
+
+  /// The module a statement imports, if it is an import: the name before the first dot, after any
   /// attributes, access modifiers and kind keyword, and before a trailing semicolon.
   static func importedModule(in code: String) -> String? {
     var words = code.split(whereSeparator: { $0 == " " || $0 == "\t" || $0 == ";" }).map(String.init)

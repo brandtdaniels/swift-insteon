@@ -11,7 +11,11 @@ public struct CLIThinViolation: Equatable {
   public let line: Int
 }
 
-/// Checks that the `insteon` command and the apps' shared sources stay a thin layer over the libraries.
+/// Checks that the `insteon` command and every other interface stay a thin layer over the libraries.
+///
+/// It reads the sources of every target ``InterfaceSources`` finds, which is each one that isn't
+/// listed as a library, so a new command, app, route or plugin is held to the rules without being
+/// named here.
 ///
 /// The command parses arguments, prompts and prints; what a device is and how to control it
 /// comes from the Insteon device catalog through the libraries. So its sources mustn't compare a
@@ -24,7 +28,7 @@ public struct CLIThinViolation: Equatable {
 /// new, and so is a failure. An allow-list entry that matches nothing is a failure
 /// too, so the list only shrinks.
 public struct CLIThinCheck: RepoCheck {
-  /// The directories to read; the command and its support library under the root by default.
+  /// The directories to read; every interface's sources under the root by default.
   public var sources: [URL]?
 
   /// The known lines; `Scripts/check-cli-thin-allowlist.txt` under the root by default.
@@ -39,10 +43,22 @@ public struct CLIThinCheck: RepoCheck {
     self.update = update
   }
 
-  // The raw passthroughs, `insteon device ADDRESS send` and `insteon modem send`, send bytes as
-  // the person typed them, so they hold protocol bytes by design. Only the rules about bytes and
-  // command numbers are waived for them; they still mustn't compare identities.
-  static let passthroughFiles: Set<String> = ["ExploreCommands.swift"]
+  // The rules waived for a file, by its path as a violation gives it, so a file of the same name
+  // in another target isn't waived.
+  static let waivers: [String: Set<String>] = [
+    // The raw passthroughs, `insteon device ADDRESS send` and `insteon modem send`, send bytes as
+    // the person typed them, so they hold protocol bytes by design. They still mustn't compare
+    // identities.
+    "insteon/ExploreCommands.swift": ["hex-literal", "command-byte", "protocol-command"],
+    // It finds the addresses in a logged frame to hide them.
+    "InsteonServerSupport/AddressMasker.swift": ["hex-literal"],
+    // The bytes are the QR Code standard's.
+    "InsteonServerSupport/QRCode.swift": ["hex-literal"],
+    // The kind is a network route's, such as `lan`.
+    "InsteonHTTP/RouteStore.swift": ["group-kind"],
+    // The kind is a bench item's, such as a setting.
+    "bench-record/BenchRecordCommand.swift": ["group-kind"]
+  ]
 
   // A comparison: ==, !=, <=, >=, ~=, or < or > with spaces around them, so `->` and generics
   // aren't comparisons.
@@ -55,10 +71,12 @@ public struct CLIThinCheck: RepoCheck {
 
   private static let nilComparison = PythonPattern(python: #"\s*(?:==|!=)\s*nil\b|\bnil\s*(?:==|!=)\s*"#)
 
+  // A Unicode scalar's general category isn't a device's.
+  private static let generalCategory = PythonPattern(python: #"\bgeneralCategory\b"#)
+
   struct Rule {
     let name: String
     let pattern: PythonPattern
-    let waivedForPassthrough: Bool
     let advice: String
   }
 
@@ -75,7 +93,6 @@ public struct CLIThinCheck: RepoCheck {
             + #"|\bswitch\s+[\w.?]*[cC]ategory\b"#
             + #"|\.contains\(\s*[\w.?]*[cC]ategory\b"#
         ),
-        waivedForPassthrough: false,
         advice: "ask the libraries what the device can do, such as a Device's capabilities"
       ),
       Rule(
@@ -83,7 +100,6 @@ public struct CLIThinCheck: RepoCheck {
         pattern: PythonPattern(
           python: #"\w*[fF]irmware\w*"# + r + #"\s*(?:\?\?\s*[\w.]+\)?\s*)?"# + c + #"|"# + c + #"\s*[\w.?]*[fF]irmware\w*"#
         ),
-        waivedForPassthrough: false,
         advice: "let the Insteon device catalog choose by firmware version"
       ),
       Rule(
@@ -97,39 +113,34 @@ public struct CLIThinCheck: RepoCheck {
             + #"|\[\s*\."# + k + #"\b"#
             + #"|\bmainGroupType\b|\bGroupType\.Kind\b"#
         ),
-        waivedForPassthrough: false,
         advice: "ask the libraries what the group can do, such as DeviceGroup.canDim"
       ),
       Rule(
         name: "engine",
         pattern: PythonPattern(python: #"(?:==|!=)\s*\.(?:i1|i2|i2cs|i3)\b|\bcase\s+\.(?:i1|i2|i2cs|i3)\b"#),
-        waivedForPassthrough: false,
         advice: "let the libraries choose the form a message takes for the device's engine"
       ),
       Rule(
         name: "hex-literal",
         pattern: PythonPattern(python: #"\b0[xX][0-9A-Fa-f]+\b"#),
-        waivedForPassthrough: true,
         advice: "name the command or value in a library, or take it from the catalog"
       ),
       Rule(
         name: "command-byte",
         pattern: PythonPattern(python: #"\bcommand[12]\s*:\s*\d+\b(?!\.)"#),
-        waivedForPassthrough: true,
         advice: "name the command or value in a library, or take it from the catalog"
       ),
       Rule(
         name: "protocol-command",
         pattern: PythonPattern(python: #"\b(?:StandardDirectCommand|ExtendedDirectCommand)\b"#),
-        waivedForPassthrough: true,
         advice: "call a library operation, such as Device.turnOn(level:group:)"
       )
     ]
   }()
 
   static let allowlistHeader = """
-    # Lines of the `insteon` command that `repo-check cli-thin` knows break its rules, waiting
-    # to move into the libraries. Each entry is a path under Packages/InsteonCLI/Sources, the rule,
+    # Lines of the interfaces that `repo-check cli-thin` knows break its rules, waiting to move
+    # into the libraries. Each entry is a path from the target's name, the rule,
     # and the line's code without comments or strings, separated by tabs. Entries only go: a
     # change that moves code into the libraries removes them, with --update, and CI fails a pull
     # request that adds one.
@@ -137,9 +148,9 @@ public struct CLIThinCheck: RepoCheck {
     """
 
   public func run(in root: URL, console: Console) throws -> CheckStatus {
-    let sources = sources ?? Self.defaultSources(in: root)
     let allowlist = allowlist ?? Self.defaultAllowlist(in: root)
-    let found = try Self.violations(in: sources)
+    let found = try sources.map { try Self.violations(in: $0) }
+      ?? Self.violations(inFiles: InterfaceSources.interfaces(in: root).flatMap(\.files).map { ($0.pathFromTarget, $0.url) })
 
     if update {
       let lines = found.map { "\($0.path)\t\($0.rule)\t\($0.code)" }
@@ -163,7 +174,7 @@ public struct CLIThinCheck: RepoCheck {
 
       failed = true
       console.write("\(violation.path):\(violation.line): \(violation.rule): \(violation.code)")
-      console.write("  The insteon command doesn't decide what a device does: \(advice[violation.rule]!).")
+      console.write("  An interface doesn't decide what a device does: \(advice[violation.rule]!).")
     }
 
     for (entry, count) in remaining.counts.sorted(by: { AllowListFile.isOrdered($0.key.columns, before: $1.key.columns) }) where count > 0 {
@@ -176,28 +187,9 @@ public struct CLIThinCheck: RepoCheck {
     }
 
     console.write(
-      "The insteon command stays thin: no new lines break the rules (\(allowed.total) known, in \(allowlist.lastPathComponent))."
+      "The interfaces stay thin: no new lines break the rules (\(allowed.total) known, in \(allowlist.lastPathComponent))."
     )
     return .passed
-  }
-
-  /// The directories read by default.
-  static func defaultSources(in root: URL) -> [URL] {
-    let command = ["insteon", "InsteonCLISupport"].map {
-      root.appendingPathComponent("Packages/InsteonCLI/Sources/\($0)", isDirectory: true)
-    }
-    return command + appSources(in: root)
-  }
-
-  /// The shared sources of each app under `Apps`, which are user interfaces held to the same rules.
-  static func appSources(in root: URL) -> [URL] {
-    let apps = root.appendingPathComponent("Apps", isDirectory: true)
-    let names = (try? FileManager.default.contentsOfDirectory(atPath: apps.path)) ?? []
-    return names.sorted().flatMap { app -> [URL] in
-      let sources = apps.appendingPathComponent("\(app)/Sources", isDirectory: true)
-      let targets = (try? FileManager.default.contentsOfDirectory(atPath: sources.path)) ?? []
-      return targets.sorted().map { sources.appendingPathComponent($0, isDirectory: true) }
-    }
   }
 
   static func defaultAllowlist(in root: URL) -> URL {
@@ -231,35 +223,39 @@ public struct CLIThinCheck: RepoCheck {
 
   /// Each line that breaks a rule, in file order, by its path from its directory's parent.
   public static func violations(in roots: [URL]) throws -> [CLIThinViolation] {
+    var files: [(path: String, url: URL)] = []
+
+    for root in roots where FileManager.default.fileExists(atPath: root.path) {
+      for entry in try SourceFiles.entries(under: root, pruning: []) where entry.components.last!.hasSuffix(".swift") {
+        files.append((root.lastPathComponent + "/" + entry.relativePath, entry.url(under: root)))
+      }
+    }
+
+    return try violations(inFiles: files)
+  }
+
+  /// Each line of the files that breaks a rule, in file order, by the path given with its file.
+  static func violations(inFiles files: [(path: String, url: URL)]) throws -> [CLIThinViolation] {
     var found: [CLIThinViolation] = []
 
-    for root in roots {
-      guard FileManager.default.fileExists(atPath: root.path) else {
-        continue
-      }
+    for file in files {
+      for line in SwiftCodeScanner.lines(in: try TextFile.read(file.url)) {
+        let checked = generalCategory.replacingAll(in: nilComparison.replacingAll(in: line.code, with: " "), with: " ")
 
-      for entry in try SourceFiles.entries(under: root, pruning: []) where entry.components.last!.hasSuffix(".swift") {
-        let relative = root.lastPathComponent + "/" + entry.relativePath
-        let isPassthrough = passthroughFiles.contains(entry.components.last!)
+        for rule in rules {
+          if waivers[file.path]?.contains(rule.name) == true {
+            continue
+          }
 
-        for line in SwiftCodeScanner.lines(in: try TextFile.read(entry.url(under: root))) {
-          let checked = nilComparison.replacingAll(in: line.code, with: " ")
-
-          for rule in rules {
-            if isPassthrough && rule.waivedForPassthrough {
-              continue
-            }
-
-            if rule.pattern.search(checked) != nil {
-              found.append(
-                CLIThinViolation(
-                  path: relative,
-                  rule: rule.name,
-                  code: PythonText.collapsingWhitespace(line.code),
-                  line: line.number
-                )
+          if rule.pattern.search(checked) != nil {
+            found.append(
+              CLIThinViolation(
+                path: file.path,
+                rule: rule.name,
+                code: PythonText.collapsingWhitespace(line.code),
+                line: line.number
               )
-            }
+            )
           }
         }
       }

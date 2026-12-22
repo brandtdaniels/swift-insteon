@@ -68,7 +68,8 @@ struct AppThinCheckTests {
     "import struct InsteonProtocol.Address", "import class InsteonModem.Modem", "import enum InsteonLinking.Kind",
     "import func InsteonHubClient.open", "import typealias InsteonProtocol.Alias", "import protocol InsteonLinking.LinkingModem",
     "import var InsteonProtocol.constant", "import InsteonProtocol.Messages", "import InsteonProtocol;", "import  InsteonProtocol  ;",
-    "@preconcurrency import InsteonProtocol", "@_exported public import InsteonProtocol"
+    "@preconcurrency import InsteonProtocol", "@_exported public import InsteonProtocol",
+    "import SwiftUI; import InsteonModem"
   ])
   func importForms(line: String) throws {
     let result = try run(["Apps/InsteonApp/Sources/InsteonAppUI/Screen.swift": line + "\n"])
@@ -93,6 +94,16 @@ struct AppThinCheckTests {
 
     #expect(result.output.contains("Apps/InsteonApp/Sources/Top.swift:1: imports InsteonProtocol"))
     #expect(result.output.contains("Apps/InsteonApp/Sources/A/B/C/Deep.swift:1: imports InsteonModem"))
+  }
+
+  @Test("reads an app whose files aren't under Sources, as an Xcode project lays them out")
+  func outsideSources() throws {
+    let result = try run([
+      "Apps/InsteonWatch/InsteonWatch/Main.swift": "import InsteonModem\n",
+      "Apps/InsteonWatch/Package.swift": "import PackageDescription\n"
+    ])
+
+    #expect(result.output == "Apps/InsteonWatch/InsteonWatch/Main.swift:1: imports InsteonModem, which an app may not; use InsteonClient, InsteonCore, InsteonDemo, InsteonService or a hosting framework\n")
   }
 
   @Test("passes with no apps")

@@ -243,6 +243,9 @@ struct DeviceNeutralCheckTests {
     "Apps/InsteonApp/Sources/InsteonAppUI/Relay.swift",
     "Apps/InsteonApp/Tests/InsteonAppTests/RelayTests.swift",
     "Tools/RepoChecks/Sources/RepoChecks/Relay.swift",
+    "Packages/InsteonLinking/Sources/InsteonLinking/Relay.swift",
+    "Packages/InsteonPanel/Sources/InsteonPanel/Relay.swift",
+    "Apps/InsteonWatch/InsteonWatch/Relay.swift",
   ])
   func readsEveryNeutralPackage(path: String) throws {
     let fixture = Fixture()
@@ -275,13 +278,12 @@ struct DeviceNeutralCheckTests {
     #expect(status == .passed, "\(output)")
   }
 
-  // test_leaves_other_packages_alone
-  @Test("leaves other packages alone")
-  func leavesOtherPackages() throws {
+  @Test("leaves the packages of the catalog and the protocol alone")
+  func leavesCatalogAndProtocol() throws {
     let fixture = Fixture()
     try fixture.write(
       "Packages/InsteonDeviceCatalog/Tests/InsteonDeviceCatalogTests/BundledTests.swift", naming)
-    try fixture.write("Packages/InsteonTestSupport/Sources/InsteonTestSupport/Clock.swift", naming)
+    try fixture.write("Packages/InsteonModem/README.md", naming)
 
     let (status, output) = try fixture.run()
     #expect(status == .passed, "\(output)")

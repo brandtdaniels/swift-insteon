@@ -62,8 +62,9 @@ public struct CommandLayerCheck: RepoCheck {
       let path = directory + "/" + entry.relativePath
 
       for line in SwiftCodeScanner.lines(in: try TextFile.read(entry.url(under: base))) {
-        guard let module = AppThinCheck.importedModule(in: line.code), let reason = judge(module) else { continue }
-        found.append("\(path):\(line.number): \(reason)")
+        for reason in AppThinCheck.importedModules(in: line.code).compactMap(judge) {
+          found.append("\(path):\(line.number): \(reason)")
+        }
       }
     }
 

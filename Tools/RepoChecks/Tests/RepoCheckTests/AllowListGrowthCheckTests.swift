@@ -25,6 +25,8 @@ private let deviceNeutral = "Scripts/check-device-neutral-allowlist.txt"
 private let deviceConditionals = "Scripts/check-device-conditionals-allowlist.txt"
 private let exemptions = "Scripts/check-device-conditionals-exemptions.txt"
 
+private let interfaceLayers = "Scripts/check-interface-layers-allowlist.txt"
+
 private struct Fixture {
   let directory = try! ScratchDirectory()
   var git = StubGit()
@@ -53,7 +55,7 @@ struct AllowListGrowthCheckTests {
     #expect(
       output == String(
         repeating: "The base branch has no allow-list yet, so there's nothing to compare.\n",
-        count: 6
+        count: 7
       )
     )
   }
@@ -70,15 +72,15 @@ struct AllowListGrowthCheckTests {
   func noGrowth() throws {
     let text = "# header\nentry\tone\tcode\treason\n"
     var fixture = Fixture(
-      base: [concurrency: text, credentials: text, deviceNeutral: text, deviceConditionals: text, exemptions: text],
-      head: [concurrency: text, credentials: text, deviceNeutral: text, deviceConditionals: text, exemptions: text]
+      base: [concurrency: text, credentials: text, deviceNeutral: text, deviceConditionals: text, exemptions: text, interfaceLayers: text],
+      head: [concurrency: text, credentials: text, deviceNeutral: text, deviceConditionals: text, exemptions: text, interfaceLayers: text]
     )
     fixture.git.base[cliThin] = ""
 
     let (status, output) = try fixture.run()
 
     #expect(status == .passed)
-    #expect(output == String(repeating: "The allow-list didn't grow.\n", count: 6))
+    #expect(output == String(repeating: "The allow-list didn't grow.\n", count: 7))
   }
 
   @Test("fails on a line added to the cli-thin list, other than a comment or a diff header")

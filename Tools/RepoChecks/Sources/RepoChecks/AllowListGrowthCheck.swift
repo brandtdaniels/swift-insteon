@@ -55,6 +55,11 @@ public struct AllowListGrowthCheck: RepoCheck {
       path: "Scripts/check-device-conditionals-exemptions.txt",
       kind: .entries(keyColumns: 3),
       advice: "Write the code so it needs no exemption instead of adding one."
+    ),
+    List(
+      path: InterfaceLayerCheck.allowlistPath,
+      kind: .entries(keyColumns: 2),
+      advice: "Call InsteonCore, InsteonService or InsteonClient instead of allowing a lower library."
     )
   ]
 

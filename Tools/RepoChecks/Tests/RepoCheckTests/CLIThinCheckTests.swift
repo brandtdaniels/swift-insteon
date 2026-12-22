@@ -272,7 +272,7 @@ struct CLIThinCheckTests {
     let fixture = Fixture()
     try fixture.write("DeviceCommands.swift", thin)
 
-    #expect(try fixture.run().output == "The insteon command stays thin: no new lines break the rules (0 known, in allowlist.txt).\n")
+    #expect(try fixture.run().output == "The interfaces stay thin: no new lines break the rules (0 known, in allowlist.txt).\n")
   }
 
   @Test("holds the app's shared sources to the same rules")
@@ -286,6 +286,31 @@ struct CLIThinCheckTests {
 
     #expect(try CLIThinCheck().run(in: directory.url, console: console) == .failed)
     #expect(console.output.contains("InsteonAppUI/Screen.swift"), "\(console.output)")
+  }
+
+  @Test("holds a target nobody named to the same rules, and leaves the libraries and tests alone", arguments: [
+    ("Packages/InsteonPanel/Sources/InsteonPanel/Screen.swift", true),
+    ("Packages/InsteonServer/Sources/InsteonHTTP/NewRouteAPI.swift", true),
+    ("Packages/InsteonServer/Sources/insteon-panel/main.swift", true),
+    ("Apps/InsteonWatch/InsteonWatch/Main.swift", true),
+    ("Panel/Screen.swift", true),
+    ("Packages/InsteonPanel/Sources/InsteonPanel/ExploreCommands.swift", true),
+    ("Packages/InsteonModem/Sources/InsteonModem/Modem.swift", false),
+    ("Packages/InsteonPanel/Tests/InsteonPanelTests/ScreenTests.swift", false)
+  ])
+  func holdsAnyInterface(path: String, isRead: Bool) throws {
+    let directory = try ScratchDirectory()
+    try directory.makeDirectory((path as NSString).deletingLastPathComponent)
+    try directory.write(thick, to: path)
+    let console = RecordingConsole()
+
+    #expect(try CLIThinCheck().run(in: directory.url, console: console) == (isRead ? .failed : .passed), "\(console.output)")
+    #expect(console.output.contains("hex-literal") == isRead)
+  }
+
+  @Test("leaves a Unicode scalar's general category alone")
+  func allowsGeneralCategory() throws {
+    #expect(try Fixture().rules(of: "text.contains { $0.properties.generalCategory == .control }\n") == [])
   }
 
   @Test("passes on this repository")
