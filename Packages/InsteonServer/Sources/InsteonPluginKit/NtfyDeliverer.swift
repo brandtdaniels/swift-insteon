@@ -46,6 +46,17 @@ public enum DeliveryError: Error, Equatable, Sendable, CustomStringConvertible {
   /// The mail program failed with this exit status.
   case mailFailed(status: Int32)
 
+  /// Whether retrying can't fix it: a 4xx answer other than 408 (timeout) and 429 (too many requests),
+  /// such as a refused token or a message too large; or curl failing to start (127), to log in (67), or
+  /// finding its settings unusable (2, 3).
+  public var isPermanent: Bool {
+    switch self {
+    case let .rejected(status): (400..<500).contains(status) && status != 408 && status != 429
+    case .unreachable: false
+    case let .mailFailed(status): [2, 3, 67, 127].contains(status)
+    }
+  }
+
   public var description: String {
     switch self {
     case let .rejected(status): "The channel answered \(status)."

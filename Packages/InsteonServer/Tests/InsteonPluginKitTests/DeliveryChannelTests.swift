@@ -306,3 +306,31 @@ struct ProcessRunnerTests {
     await #expect(throws: DeliveryError.mailFailed(status: 127)) { try await ProcessRunner().run("/nonexistent/curl", arguments: [], input: Data()) }
   }
 }
+
+@Suite(.timeLimit(.minutes(1)))
+struct PermanentFailureTests {
+  @Test func refusalsRetryingCannotFixArePermanentAndOthersAreNot() {
+    for error in [DeliveryError.rejected(status: 400), .rejected(status: 401), .rejected(status: 403), .rejected(status: 413), .mailFailed(status: 67), .mailFailed(status: 127)] {
+      #expect(error.isPermanent, "\(error)")
+    }
+    for error in [DeliveryError.rejected(status: 408), .rejected(status: 429), .rejected(status: 500), .rejected(status: 503), .unreachable, .mailFailed(status: 7), .mailFailed(status: 28), .mailFailed(status: 55)] {
+      #expect(!error.isPermanent, "\(error)")
+    }
+  }
+
+  @Test func aPermanentRefusalIsSkippedSoLaterNotificationsStillGoOut() async throws {
+    let source = ScriptedSource([.init(items: [
+      .notification(NotificationEvent(id: "r-1", ruleID: "a", ruleName: "Too long", address: nil, firedAt: "t", event: nil)),
+      .notification(NotificationEvent(id: "r-2", ruleID: "b", ruleName: "Leak", address: nil, firedAt: "t", event: nil))
+    ])])
+    let sender = RecordingSender([413, 200])
+    let state = RecordingState()
+    let clock = RecordingClock()
+    let reports = Reports()
+    let notifier = Notifier(source: source, deliverer: NtfyDeliverer(server: URL(string: "https://ntfy.example")!, topic: "t-opic", sender: sender), state: state, clock: clock, report: reports.add)
+    _ = try? await notifier.run()
+    #expect(reports.all.prefix(2) == [.undeliverable(id: "r-1", reason: "The channel answered 413."), .delivered(id: "r-2")])
+    #expect(state.records == ["r-1", "r-2"])
+    #expect(clock.sleeps.isEmpty)
+  }
+}

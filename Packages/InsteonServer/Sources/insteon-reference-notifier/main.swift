@@ -60,6 +60,7 @@ func note(_ report: NotifierReport) {
   case .connected: text = "following the service's events"
   case let .delivered(id): text = "delivered \(id)"
   case let .deliveryFailed(id, attempt, reason): text = "delivery of \(id) failed (attempt \(attempt)): \(reason) Retrying."
+  case let .undeliverable(id, reason): text = "\(id) can't be delivered: \(reason) Skipped it; check the settings."
   case .disconnected: text = "disconnected; reconnecting"
   case let .gap(rules): text = "notifications may have been missed and can't be replayed" + (rules.map { " (the service holds \($0) rules)" } ?? "")
   }
