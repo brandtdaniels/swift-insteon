@@ -6,7 +6,7 @@ description: Run the hardware test a pull request needs on a bench Hub 2 and dev
 # Running a bench test
 
 The tests use an in-memory modem and invented catalogs; only a bench run shows that a device
-does what the code expects. CLAUDE.md, "Tests and hardware", says when one is needed.
+does what the code expects. AGENTS.md, "Tests and hardware", says when one is needed.
 
 ## Before the run
 
