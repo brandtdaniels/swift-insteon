@@ -8,7 +8,7 @@ public struct BenchItem: Equatable {
     /// Test it. It leaves no setting to put back.
     case test
 
-    /// Test it, then put the setting back and read it back.
+    /// Test it, then put back what it changed, a setting or a link, and read it back.
     case setting
 
     /// Never send it: the catalog calls it destructive, guards it, or gives an effect this
@@ -20,6 +20,9 @@ public struct BenchItem: Equatable {
   /// share a name.
   public let name: String
   public let kind: Kind
+
+  /// Flags the item's write also carries that the catalog guards: a run writes them as it read them.
+  public var guardedFlags: [String] = []
 
   /// The reads any device may answer, each with the command that asks, so one the command set
   /// lists itself isn't an item twice.
@@ -43,7 +46,9 @@ public struct BenchItem: Equatable {
       case let .reading(reading):
         return BenchItem(name: "reading/\(reading.name)", kind: .test)
       case let .value(value):
-        return BenchItem(name: "value/\(value.name)", kind: commands.isWritable(setting) ? .setting : .test)
+        let isWritten = commands.isWritable(setting)
+        let guarded = commands.flagsHeld(by: value).filter { $0.writeGuard != nil }.map(\.name.rawValue)
+        return BenchItem(name: "value/\(value.name)", kind: isWritten ? .setting : .test, guardedFlags: isWritten ? guarded : [])
       }
     }
 
@@ -55,40 +60,49 @@ public struct BenchItem: Equatable {
     }
 
     items += commands.flagCommands.map { BenchItem(name: "flagCommand/\($0.name)", kind: kind(of: $0.effect, $0.sendGuard)) }
-    items += self.items(of: commands.standardCommands)
-    items += commands.extendedCommands.map { BenchItem(name: "extended/\($0.name)", kind: kind(of: $0.effect, $0.sendGuard)) }
+    items += commands.standardCommands.map { BenchItem(name: "command/\($0.name)", kind: kind(of: $0.effect, $0.sendGuard)) }
+    items += commands.extendedCommands.map { command in
+      let guarded = command.parameters.flatMap { parameter -> [String] in
+        guard case let .flags(bits) = parameter.kind else {
+          return []
+        }
+        return bits.filter { $0.writeGuard != nil }.map(\.name.rawValue)
+      }
+      return BenchItem(name: "extended/\(command.name)", kind: kind(of: command.effect, command.sendGuard), guardedFlags: guarded)
+    }
     items += commands.serialCommands.map { BenchItem(name: "serial/\($0.name)", kind: kind(of: $0.effect, $0.sendGuard)) }
     return items
-  }
-
-  /// The items of standard commands.
-  static func items(of commands: [DeviceStandardCommand]) -> [BenchItem] {
-    commands.map { BenchItem(name: "command/\($0.name)", kind: kind(of: $0.effect, $0.sendGuard)) }
   }
 
   private static func kind(of effect: CommandEffect?, _ guarded: CommandGuard?) -> Kind {
     guard guarded == nil, let effect, effect.strictness != .destructive else {
       return .offLimits
     }
-    return effect == .configuration ? .setting : .test
+    return effect == .configuration || effect == .link ? .setting : .test
   }
 }
 
 extension BenchDevice {
-  /// Everything a run tests on the device: the standard reads, then what the catalog lists for
-  /// the identity and firmware version it reported.
-  public func items(in catalog: DeviceCatalog) -> [BenchItem] {
-    let category = DeviceCategory(rawValue: category)
-    let commands = catalog.commandSet(
-      category: category,
+  /// The command set the catalog gives the identity and firmware version the device reported.
+  public func commands(in catalog: DeviceCatalog) -> CommandSet? {
+    catalog.commandSet(
+      category: DeviceCategory(rawValue: category),
       subcategory: DeviceSubcategory(rawValue: subcategory),
       firmwareVersion: FirmwareVersion(rawValue: firmware)
     )
-    let standard = commands?.standardCommands ?? CategoryFallback(for: category)?.standardCommands ?? []
+  }
 
-    let reads = BenchItem.standardReads.filter { read in
-      !standard.contains { $0.command1 == read.command1 && $0.command2 == .fixed(read.command2) }
-    }
-    return reads.map { BenchItem(name: $0.name, kind: .test) } + (commands.map(BenchItem.items(of:)) ?? BenchItem.items(of: standard))
+  /// Everything a run tests on the device: the standard reads, then what the catalog lists for it.
+  public func items(in catalog: DeviceCatalog) -> [BenchItem] {
+    let commands = commands(in: catalog)
+    let fallback = CategoryFallback(for: DeviceCategory(rawValue: category))?.standardCommands ?? []
+    let standard = commands?.standardCommands ?? fallback
+
+    let reads = BenchItem.standardReads
+      .filter { read in !standard.contains { $0.command1 == read.command1 && $0.command2 == .fixed(read.command2) } }
+      .map { BenchItem(name: $0.name, kind: .test) }
+    // The fallback's commands carry no effect. They're the lighting control the package sends such a
+    // device anyway, so a run tests them.
+    return reads + (commands.map(BenchItem.items(of:)) ?? fallback.map { BenchItem(name: "command/\($0.name)", kind: .test) })
   }
 }

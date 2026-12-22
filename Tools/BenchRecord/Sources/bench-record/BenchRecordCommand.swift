@@ -21,12 +21,6 @@ struct RecordOptions: ParsableArguments {
   }
 }
 
-extension BenchRecord {
-  func loadCatalog() throws -> DeviceCatalog {
-    try DeviceCatalog(json: Data(contentsOf: URL(fileURLWithPath: catalog)))
-  }
-}
-
 /// Runs git in a directory and gives what it prints.
 private func git(_ arguments: [String], in directory: String) throws -> String {
   let process = Process()
@@ -43,6 +37,15 @@ private func git(_ arguments: [String], in directory: String) throws -> String {
   return String(decoding: data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
 }
 
+/// The repository's head commit, refused when the working tree isn't that commit: an untracked
+/// file counts, since the Swift Package Manager builds it.
+private func cleanHead(of repository: String) throws -> String {
+  guard try git(["status", "--porcelain"], in: repository).isEmpty else {
+    throw BenchFailure.refused("The working tree has changes or untracked files, so a build of it isn't the head commit.")
+  }
+  return try git(["rev-parse", "HEAD"], in: repository)
+}
+
 struct Start: ParsableCommand {
   static let configuration = CommandConfiguration(abstract: "Starts a record for the repository's head commit.")
 
@@ -56,15 +59,11 @@ struct Start: ParsableCommand {
 
   func run() throws {
     let repository = try git(["rev-parse", "--show-toplevel"], in: root)
-    guard try git(["status", "--porcelain", "--untracked-files=no"], in: repository).isEmpty else {
-      throw BenchFailure.refused("The working tree has changes, so a build of it isn't the head commit. Commit them first.")
-    }
+    let commit = try cleanHead(of: repository)
     let bundled = "\(repository)/Packages/InsteonDeviceCatalog/Sources/InsteonDeviceCatalog/Resources/catalog.json"
-    let record = BenchRecord(
-      commit: try git(["rev-parse", "HEAD"], in: repository),
-      repository: repository,
-      catalog: catalog.map { URL(fileURLWithPath: $0).path } ?? bundled
-    )
+    let path = catalog.map { URL(fileURLWithPath: $0).path } ?? bundled
+    let digest = BenchRecord.digest(of: try Data(contentsOf: URL(fileURLWithPath: path)))
+    let record = BenchRecord(commit: commit, repository: repository, catalog: path, catalogDigest: digest)
     _ = try record.loadCatalog()
     try options.file.create(record)
     print("Started a record for \(record.commit).")
@@ -88,11 +87,15 @@ struct Add: ParsableCommand {
   @Option(help: "The firmware version, such as 0x41.", transform: byte)
   var firmware: UInt8
 
+  @Flag(help: "The identity is right and the catalog has no command set for it.")
+  var undescribed = false
+
   func run() throws {
     var record = try options.file.read()
     let added = BenchDevice(name: device, category: category, subcategory: subcategory, firmware: firmware)
-    try record.add(added)
-    let items = added.items(in: try record.loadCatalog())
+    let catalog = try record.loadCatalog()
+    try record.add(added, undescribed: undescribed, in: catalog)
+    let items = added.items(in: catalog)
     try options.file.write(record)
     print("Added \(device): \(items.filter { $0.kind != .offLimits }.count) items to mark.")
   }
@@ -125,7 +128,8 @@ struct List: ParsableCommand {
           continue
         }
         let state = item.kind == .offLimits ? "off limits, never send it" : mark?.outcome.rawValue ?? "open"
-        print("  \(item.name)\(item.kind == .setting ? " (setting)" : ""): \(state)")
+        let guarded = item.guardedFlags.isEmpty ? "" : ", write as read: \(item.guardedFlags.joined(separator: " "))"
+        print("  \(item.name)\(item.kind == .setting ? " (put back\(guarded))" : ""): \(state)")
       }
     }
   }
@@ -147,8 +151,11 @@ struct Mark: ParsableCommand {
   @Option(help: "Why, for every outcome but passed. It goes in the pull request.")
   var note: String?
 
-  @Flag(help: "The setting was put back and read back.")
+  @Flag(help: "What the test changed was put back and read back.")
   var putBack = false
+
+  @Flag(help: "Mark an item again that has a mark.")
+  var replace = false
 
   @Argument(help: "The items, as list names them.")
   var items: [String]
@@ -156,7 +163,7 @@ struct Mark: ParsableCommand {
   func run() throws {
     var record = try options.file.read()
     let catalog = try record.loadCatalog()
-    try record.mark(items, of: device, as: BenchMark(outcome: outcome, note: note, putBack: putBack), in: catalog)
+    try record.mark(items, of: device, as: BenchMark(outcome: outcome, note: note, putBack: putBack), replacing: replace, in: catalog)
     try options.file.write(record)
     print("Marked \(items.count) \(outcome.rawValue). \(record.unresolved(of: [try record.device(named: device)], in: catalog).count) open on \(device).")
   }
@@ -172,7 +179,8 @@ struct Unlink: ParsableCommand {
 
   func run() throws {
     let record = try options.file.read()
-    print(try record.unlinkStep(for: device, in: record.loadCatalog()))
+    let head = try cleanHead(of: record.repository)
+    print(try record.unlinkStep(for: device, head: head, in: record.loadCatalog()))
   }
 }
 
@@ -189,7 +197,7 @@ struct Report: ParsableCommand {
 
   func run() throws {
     let record = try options.file.read()
-    let head = try git(["rev-parse", "HEAD"], in: record.repository)
+    let head = try cleanHead(of: record.repository)
     print(try record.report(head: head, result: result, left: left, in: record.loadCatalog()))
   }
 }

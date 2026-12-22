@@ -1,4 +1,23 @@
 import Foundation
+import InsteonDeviceCatalog
+
+extension BenchRecord {
+  /// A digest that tells two catalogs apart (FNV-1a, 64 bits). It guards against a file replaced
+  /// during a run, not against forgery.
+  public static func digest(of data: Data) -> String {
+    let hash = data.reduce(0xCBF2_9CE4_8422_2325 as UInt64) { ($0 ^ UInt64($1)) &* 0x0000_0100_0000_01B3 }
+    return String(hash, radix: 16)
+  }
+
+  /// Reads the record's catalog, and refuses one that changed after the run started.
+  public func loadCatalog() throws -> DeviceCatalog {
+    let data = try Data(contentsOf: URL(fileURLWithPath: catalog))
+    guard Self.digest(of: data) == catalogDigest else {
+      throw BenchFailure.refused("The catalog changed after the run started. Put it back, or start a new record.")
+    }
+    return try DeviceCatalog(json: data)
+  }
+}
 
 /// The file a bench record is kept in: outside any git repository and readable only by its owner.
 public struct RecordFile {

@@ -37,10 +37,12 @@ enum BenchCatalog {
           "perButton": false,
           "values": [
             { "name": "lingerTime", "description": "Lingers.", "byte": 3 },
+            { "name": "sparkBits", "description": "Holds the flags.", "byte": 5, "flagsQuery": "0x00" },
             { "name": "sparkNoise", "description": "Noise.", "byte": 4 }
           ],
           "writes": [
             { "name": "lingerTime", "description": "Sets it.", "selector": "0x02", "perButton": false, "bytes": [{ "position": 3, "value": "lingerTime" }] },
+            { "name": "sparkBits", "description": "Sets the flags.", "selector": "0x04", "perButton": false, "bytes": [{ "position": 3, "value": "sparkBits" }] },
             { "name": "fuse", "description": "Sets a value that can't be read.", "selector": "0x03", "perButton": false, "bytes": [{ "position": 3, "value": "fuseLength" }] }
           ]
         },
@@ -48,6 +50,9 @@ enum BenchCatalog {
           { "name": "sparkNow", "description": "Sparks.", "effect": "actuation", "idempotent": true, "command1": "0x40", "command2": "0x01" },
           { "name": "answer", "description": "Answers.", "effect": "readOnly", "idempotent": true, "command1": "0x0F", "command2": "0x00" },
           { "name": "eraseAll", "description": "Erases.", "effect": "destructive", "idempotent": false, "command1": "0x41", "command2": "0x01" }
+        ],
+        "serialCommands": [
+          { "name": "openPairing", "description": "Opens.", "effect": "link", "idempotent": false, "number": "0x64" }
         ],
         "extendedCommands": [
           { "name": "newerThing", "description": "Has an effect no one knows.", "effect": "somethingNew", "idempotent": true, "command1": "0x2F", "command2": "0x09" }
@@ -73,8 +78,8 @@ enum BenchCatalog {
 
   /// A record with one device, the first of the catalog, with nothing marked.
   static func record() throws -> BenchRecord {
-    var record = BenchRecord(commit: commit, repository: "/invented", catalog: "/invented/catalog.json")
-    try record.add(BenchDevice(name: "sparkler", category: 0x01, subcategory: 0x7B, firmware: 0x41))
+    var record = BenchRecord(commit: commit, repository: "/invented", catalog: "/invented/catalog.json", catalogDigest: "0")
+    try record.add(BenchDevice(name: "sparkler", category: 0x01, subcategory: 0x7B, firmware: 0x41), in: catalog())
     return record
   }
 

@@ -22,7 +22,7 @@ public struct BenchMark: Codable, Equatable {
   /// The reason, which every outcome but `passed` needs.
   public var note: String?
 
-  /// Whether the setting was put back and read back.
+  /// Whether what the test changed was put back and read back.
   public var putBack: Bool
 
   public init(outcome: Outcome, note: String? = nil, putBack: Bool = false) {
@@ -64,16 +64,27 @@ public struct BenchRecord: Codable, Equatable {
   /// The path of the catalog the items come from.
   public var catalog: String
 
+  /// The digest of the catalog when the run started, so a changed one is refused.
+  public var catalogDigest: String
+
   public var devices: [BenchDevice] = []
 
-  public init(commit: String, repository: String, catalog: String) {
+  public init(commit: String, repository: String, catalog: String, catalogDigest: String) {
     self.commit = commit
     self.repository = repository
     self.catalog = catalog
+    self.catalogDigest = catalogDigest
   }
 
-  public mutating func add(_ device: BenchDevice) throws {
+  /// Adds a device.
+  ///
+  /// - Parameter undescribed: Whether the catalog is known to have no command set for the device.
+  ///   Without it such a device is refused, since a mistyped identity looks the same.
+  public mutating func add(_ device: BenchDevice, undescribed: Bool = false, in catalog: DeviceCatalog) throws {
     try PublicText.check(device.name, as: "The device's name")
+    guard undescribed || device.commands(in: catalog) != nil else {
+      throw BenchFailure.refused("The catalog has no command set for that identity and firmware version. Check them against ID Request. If they're right, add the device with --undescribed.")
+    }
     guard !devices.contains(where: { $0.name == device.name }) else {
       throw BenchFailure.refused("The record already has a device named \(device.name).")
     }
@@ -85,7 +96,9 @@ public struct BenchRecord: Codable, Equatable {
   }
 
   /// Marks items of a device, or none of them if any can't have the mark.
-  public mutating func mark(_ names: [String], of device: String, as mark: BenchMark, in catalog: DeviceCatalog) throws {
+  ///
+  /// - Parameter replacing: Whether an item marked before may get another mark.
+  public mutating func mark(_ names: [String], of device: String, as mark: BenchMark, replacing: Bool = false, in catalog: DeviceCatalog) throws {
     let index = try index(of: device)
     let items = devices[index].items(in: catalog)
 
@@ -103,7 +116,10 @@ public struct BenchRecord: Codable, Equatable {
         throw BenchFailure.refused("\(name) is off limits: a run never sends it, and it needs no mark.")
       }
       guard item.kind != .setting || mark.outcome != .passed || mark.putBack else {
-        throw BenchFailure.refused("\(name) is a setting: put it back, read it back, then mark it with --put-back.")
+        throw BenchFailure.refused("\(name) changes the device: put back what it changed, read it back, then mark it with --put-back.")
+      }
+      if let earlier = devices[index].marks[name], !replacing {
+        throw BenchFailure.refused("\(name) is marked \(earlier.outcome.rawValue) already. Give --replace to mark it again.")
       }
     }
 
@@ -121,10 +137,16 @@ public struct BenchRecord: Codable, Equatable {
     }
   }
 
-  /// How to unlink a device, refused while any of its items is unresolved.
-  public func unlinkStep(for name: String, in catalog: DeviceCatalog) throws -> String {
-    try requireResolved([device(named: name)], in: catalog)
-    return """
+  /// How to unlink a device, refused while any of its items is unresolved or when the head isn't
+  /// the commit the run tests, since the run would have to be repeated.
+  public func unlinkStep(for name: String, head: String, in catalog: DeviceCatalog) throws -> String {
+    let device = try device(named: name)
+    try requireHead(head)
+    try requireResolved([device], in: catalog)
+
+    let changed = device.items(in: catalog).filter { Self.isLeftChanged($0, on: device) }.map { "\n  \($0.name)" }
+    let warning = changed.isEmpty ? "" : "Not put back, so tell the owner first:\(changed.joined())\n"
+    return warning + """
       Every item of \(name) is marked. Once the owner agrees that nothing else is wanted from it, unlink it:
         insteon unlink ADDRESS --all
       """
@@ -141,9 +163,7 @@ public struct BenchRecord: Codable, Equatable {
     guard !devices.isEmpty else {
       throw BenchFailure.refused("The record has no device.")
     }
-    guard head == commit else {
-      throw BenchFailure.refused("The run tested \(commit) and the head is \(head). A run on another commit doesn't count.")
-    }
+    try requireHead(head)
     try PublicText.check(result, as: "The result")
     try PublicText.check(left, as: "The state")
     try requireResolved(devices, in: catalog)
@@ -160,26 +180,44 @@ public struct BenchRecord: Codable, Equatable {
     ]
     for device in devices {
       lines += Self.coverage(of: device, items: device.items(in: catalog))
+      if device.commands(in: catalog) == nil {
+        lines.append("    - The catalog has no command set for it, so only standard commands were listed")
+      }
     }
     lines.append("- State the devices were left in: \(left)")
     return lines.joined(separator: "\n")
   }
 
   private static func coverage(of device: BenchDevice, items: [BenchItem]) -> [String] {
-    let marked = items.compactMap { item in device.marks[item.name].map { (name: item.name, mark: $0) } }
+    let marked = items.compactMap { item in device.marks[item.name].map { (item: item, mark: $0) } }
     let offLimits = items.filter { $0.kind == .offLimits }.map { "`\($0.name)`" }
     let counts = BenchMark.Outcome.allCases.map { outcome in
       "\(marked.filter { $0.mark.outcome == outcome }.count) \(outcome.rawValue)"
     }
 
     var lines = ["  - \(device.name): \(counts.joined(separator: ", ")), \(offLimits.count) off limits"]
-    for (name, mark) in marked where mark.outcome != .passed {
-      lines.append("    - `\(name)` \(mark.outcome.rawValue): \(mark.note ?? "")")
+    for (item, mark) in marked where mark.outcome != .passed {
+      let changed = isLeftChanged(item, on: device) ? ", not put back" : ""
+      lines.append("    - `\(item.name)` \(mark.outcome.rawValue)\(changed): \(mark.note ?? "")")
     }
     if !offLimits.isEmpty {
       lines.append("    - Off limits, never sent: \(offLimits.joined(separator: ", "))")
     }
     return lines
+  }
+
+  /// Whether a test changed the device and nobody put it back.
+  private static func isLeftChanged(_ item: BenchItem, on device: BenchDevice) -> Bool {
+    guard item.kind == .setting, let mark = device.marks[item.name] else {
+      return false
+    }
+    return mark.outcome == .differed && !mark.putBack
+  }
+
+  private func requireHead(_ head: String) throws {
+    guard head == commit else {
+      throw BenchFailure.refused("The run tested \(commit) and the head is \(head). A run on another commit doesn't count.")
+    }
   }
 
   private func requireResolved(_ devices: [BenchDevice], in catalog: DeviceCatalog) throws {

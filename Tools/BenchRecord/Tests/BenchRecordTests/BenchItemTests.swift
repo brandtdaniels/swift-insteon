@@ -21,12 +21,14 @@ struct BenchItemTests {
       "reading/sparkCount": .test,
       "flagCommand/sealOn": .offLimits,
       "value/lingerTime": .setting,
+      "value/sparkBits": .setting,
       "value/sparkNoise": .test,
       "write/fuse": .setting,
       "command/sparkNow": .test,
       "command/answer": .test,
       "command/eraseAll": .offLimits,
-      "extended/newerThing": .offLimits
+      "extended/newerThing": .offLimits,
+      "serial/openPairing": .setting
     ])
   }
 
@@ -45,8 +47,20 @@ struct BenchItemTests {
     #expect(old["flag/sparkle"] == nil)
   }
 
-  @Test("a device the catalog doesn't describe has the standard reads")
+  @Test("a device the catalog doesn't describe has the standard reads and its category's commands to test")
   func undescribed() throws {
-    #expect(try items(subcategory: 0x7C).keys.contains("read/ping"))
+    let items = try items(subcategory: 0x7C)
+
+    #expect(items["read/ping"] == .test)
+    #expect(items.keys.contains { $0.hasPrefix("command/") })
+    #expect(items.values.allSatisfy { $0 == .test })
+  }
+
+  @Test("a value whose byte holds guarded flags names them")
+  func guardedFlags() throws {
+    let items = try BenchCatalog.record().devices[0].items(in: BenchCatalog.catalog())
+
+    #expect(items.first { $0.name == "value/sparkBits" }?.guardedFlags == ["silence", "sealed"])
+    #expect(items.first { $0.name == "value/lingerTime" }?.guardedFlags == [])
   }
 }

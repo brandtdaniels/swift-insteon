@@ -52,6 +52,18 @@ final class RecordFileTests {
     }
   }
 
+  @Test("a catalog that changed after the run started is refused")
+  func changedCatalog() throws {
+    let url = directory.appendingPathComponent("catalog.json")
+    let data = Data(BenchCatalog.json.utf8)
+    try data.write(to: url)
+    let record = BenchRecord(commit: BenchCatalog.commit, repository: "/invented", catalog: url.path, catalogDigest: BenchRecord.digest(of: data))
+
+    #expect(throws: Never.self) { try record.loadCatalog() }
+    try (data + Data(" ".utf8)).write(to: url)
+    #expect(throws: BenchFailure.self) { try record.loadCatalog() }
+  }
+
   @Test("a file that isn't a record is refused")
   func damaged() throws {
     let url = directory.appendingPathComponent("record.json")
