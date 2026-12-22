@@ -10,8 +10,8 @@ import RepoCheckSupport
 ///   beside it, as each AGENTS.md has a CLAUDE.md;
 /// - `.claude/skills` holds a relative symbolic link to each skill in `.agents/skills`, and
 ///   nothing else;
-/// - a skill's front matter has no unquoted value with a colon and a space in it, which isn't
-///   valid YAML, so an agent that parses it strictly would skip the skill.
+/// - a skill's front matter has a name and a description, one key and value to a line, with no
+///   unquoted value YAML would split at a colon, so an agent that parses it strictly can load it.
 ///
 /// Text added to a pointer would reach one agent and not the others, and a skill with no link
 /// would reach every agent but Claude Code.
@@ -64,28 +64,43 @@ public struct AgentInstructionsCheck: RepoCheck {
     return found
   }
 
-  /// A problem for each line of a skill's front matter that isn't valid YAML for the colon in it.
+  /// A problem for each way a skill's front matter isn't one `key: value` to a line, with a name
+  /// and a description, closed by `---`.
   func frontMatterProblems(inText text: String, named path: String) -> [String] {
     let lines = PythonText.splitLines(text)
 
-    guard lines.first == "---" else {
-      return ["\(path): has no front matter with the skill's name and description"]
+    guard lines.first == "---", let end = lines.dropFirst().firstIndex(of: "---") else {
+      return ["\(path): has no front matter, a name and a description between two lines of ---"]
     }
 
     var found: [String] = []
+    var keys: Set<String> = []
 
-    for (offset, line) in lines.enumerated().dropFirst() {
-      if line == "---" { break }
-
-      let parts = line.components(separatedBy: ": ")
-
-      if parts.count > 2, !parts[1].hasPrefix("\""), !parts[1].hasPrefix("'") {
-        found.append("\(path):\(offset + 1): has a colon and a space in an unquoted value, which isn't valid YAML; reword it or quote the value")
+    for index in 1..<end {
+      guard let match = Self.keyAndValue.match(lines[index]) else {
+        found.append("\(path):\(index + 1): isn't a key and its value on one line, as in name: value")
+        continue
       }
+
+      let value = match.group("value") ?? ""
+      keys.insert(match.group("key") ?? "")
+
+      if !value.hasPrefix("\""), !value.hasPrefix("'"), Self.separator.search(value) != nil {
+        found.append("\(path):\(index + 1): has a colon that YAML reads as a separator in an unquoted value; reword it or quote the value")
+      }
+    }
+
+    for key in ["name", "description"] where !keys.contains(key) {
+      found.append("\(path): has no \(key) in its front matter")
     }
 
     return found
   }
+
+  private static let keyAndValue = PythonPattern(python: #"^(?<key>[A-Za-z][A-Za-z0-9_-]*):[ \t]+(?<value>\S.*)$"#)
+
+  // A colon before a space or a tab, or at the end, starts a value of its own in YAML.
+  private static let separator = PythonPattern(python: #":(?:[ \t]|$)"#)
 
   /// A problem for each skill without its link or with unreadable front matter, and for anything else in `.claude/skills`.
   func skillProblems(in root: URL) throws -> [String] {

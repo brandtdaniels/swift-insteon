@@ -86,24 +86,34 @@ struct AgentInstructionsCheckTests {
     #expect(try fixture.run().lines == ["Apps/AGENTS.md: has no CLAUDE.md beside it; add one that holds the line @AGENTS.md"])
   }
 
-  @Test("fails on front matter with a colon in an unquoted value, and reads a quoted one")
+  @Test("reads a colon in a quoted front matter value")
   func frontMatter() throws {
     let fixture = try Fixture()
     try fixture.directory.write("---\nname: paint\ndescription: \"Paint: a wall\"\n---\n", to: ".agents/skills/paint/SKILL.md")
     #expect(try fixture.run().status == .passed)
-
-    try fixture.directory.write("---\nname: paint\ndescription: Paint: a wall\n---\n", to: ".agents/skills/paint/SKILL.md")
-    #expect(
-      try fixture.run().lines == [
-        ".agents/skills/paint/SKILL.md:3: has a colon and a space in an unquoted value, which isn't valid YAML; reword it or quote the value"
-      ])
   }
 
-  @Test("fails on a skill with no front matter or no SKILL.md")
+  @Test("fails on front matter a strict YAML parser refuses or finds nothing in", arguments: [
+    ("name: paint\ndescription: Paint: a wall", ":3: has a colon that YAML reads as a separator in an unquoted value; reword it or quote the value"),
+    ("name: paint\ndescription: Use when:", ":3: has a colon that YAML reads as a separator in an unquoted value; reword it or quote the value"),
+    ("name: paint\ndescription: Paint\n  Use when: bare", ":4: isn't a key and its value on one line, as in name: value"),
+    ("name: paint", ": has no description in its front matter"),
+    ("description: Paint a wall.", ": has no name in its front matter"),
+  ])
+  func badFrontMatter(lines: String, problem: String) throws {
+    let fixture = try Fixture()
+    try fixture.directory.write("---\n\(lines)\n---\n\nNote: stir: first.\n", to: ".agents/skills/paint/SKILL.md")
+
+    #expect(try fixture.run().lines == [".agents/skills/paint/SKILL.md\(problem)"])
+  }
+
+  @Test("fails on a skill with no closed front matter or no SKILL.md")
   func unreadableSkill() throws {
     let fixture = try Fixture()
-    try fixture.directory.write("# Paint\n", to: ".agents/skills/paint/SKILL.md")
-    #expect(try fixture.run().lines == [".agents/skills/paint/SKILL.md: has no front matter with the skill's name and description"])
+    for text in ["# Paint\n", "---\nname: paint\ndescription: Paint a wall.\n"] {
+      try fixture.directory.write(text, to: ".agents/skills/paint/SKILL.md")
+      #expect(try fixture.run().lines == [".agents/skills/paint/SKILL.md: has no front matter, a name and a description between two lines of ---"])
+    }
 
     try fixture.remove(".agents/skills/paint/SKILL.md")
     #expect(try fixture.run().lines == [".agents/skills/paint/SKILL.md: is missing"])
