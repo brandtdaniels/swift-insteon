@@ -11,7 +11,9 @@ import RepoCheckSupport
 ///
 /// - `catalog-name`: a string literal that is the name of a command, action, event, reading,
 ///   report, group type, group kind or capability in the catalog. Code takes the name from the
-///   device's profile instead.
+///   device's profile instead. In an interface, a name that is one lowercase word, such as
+///   `open`, is left alone, since it's also a word an interface shows or sends;
+///   `repo-check cli-thin` holds device behavior out of those.
 /// - `group-kind`: a group kind or capability as a member, such as `.fan`.
 /// - `category`: a category as a member, such as `.climateControl`, compared or not. The catalog's
 ///   reader is held to it too, and may name one only in ``categoryFallback``. Elsewhere it may
@@ -48,9 +50,10 @@ public struct DeviceVocabularyCheck: RepoCheck {
     "off", "on", "onOff"
   ]
 
-  /// The capabilities that are also members of the libraries' own types, for what they talk
-  /// through and the messages the protocol has.
-  static let protocolMembers: Set<String> = ["groupEvents", "heartbeat", "hub", "hubPro", "modem", "onOff"]
+  /// The group kinds and capabilities that are also members of other types: what the libraries talk
+  /// through, the messages the protocol has, and a button on a screen. A `kind` compared with
+  /// `.button` is refused all the same.
+  static let protocolMembers: Set<String> = ["button", "groupEvents", "heartbeat", "hub", "hubPro", "modem", "onOff"]
 
   /// The category of the modems the libraries talk through.
   static let modemCategories: Set<String> = ["networkBridges"]
@@ -121,6 +124,7 @@ public struct DeviceVocabularyCheck: RepoCheck {
   func problems(in root: URL, words: Words) throws -> [String] {
     let kind = Self.member(words.kinds)
     let category = Self.member(words.categories)
+    let button = PythonPattern(python: #"\bkind\s*(?:==|!=)\s*\.(button)\b"#)
     let products = words.products.sorted { PythonText.isOrdered($0.key, before: $1.key) }
       .map { (word: $0.key, pattern: DeviceNeutralCheck.pattern(spellings: $0.value.spellings, anyCase: $0.value.anyCase)) }
     var found: [String] = []
@@ -138,12 +142,22 @@ public struct DeviceVocabularyCheck: RepoCheck {
         let isCatalog = path.hasPrefix(Self.catalogPackage)
         let readsProducts = !isCatalog && DeviceNeutralCheck.unreadPackages.contains { path.hasPrefix($0) }
 
+        let isLibrary = InterfaceSources.libraries.contains { path.hasPrefix($0 + "/") }
+        var before = ""
+
         for line in SwiftCodeScanner.lines(in: try TextFile.read(entry.url(under: base))) {
           func report(_ rule: String, _ word: String, _ advice: String) {
             found.append("\(path):\(line.number): \(rule): names \(word); \(advice)")
           }
 
-          if let name = category?.search(line.code)?.group(1) {
+          // A line that starts with a dot goes on from the one before unless that one is waiting
+          // for a value, so its first member is then a property of what came before.
+          let trimmed = PythonText.strip(line.code)
+          let isContinuation = trimmed.hasPrefix(".") && Self.awaitsValue.search(before) == nil
+          let code = isContinuation ? "x" + trimmed : line.code
+          if !trimmed.isEmpty { before = trimmed }
+
+          if let name = category?.search(code)?.group(1) {
             report("category", ".\(name)", "read what the device does from its profile. Only CategoryFallback.swift goes from a category to a behavior")
           }
 
@@ -154,12 +168,12 @@ public struct DeviceVocabularyCheck: RepoCheck {
             continue
           }
 
-          if let name = kind?.search(line.code)?.group(1) {
+          if let name = (kind?.search(code) ?? button.search(code))?.group(1) {
             report("group-kind", ".\(name)", "ask what the group's type does, such as its actions and state, not what kind it is")
           }
 
-          for name in line.strings where words.names.contains(name) {
-            report("catalog-name", "\"\(name)\"", "take the name from the device's profile or command set")
+          for name in line.strings where words.names.contains(name) && (isLibrary || name != name.lowercased()) {
+            report("catalog-name", "\"\(name)\"", "take the name from the device's profile or command set, or if it's the protocol's own word, add it to protocolNames in the check")
           }
 
           if readsProducts {
@@ -175,14 +189,20 @@ public struct DeviceVocabularyCheck: RepoCheck {
     return found
   }
 
-  /// A category compared with a number, made from one or switched on.
+  /// The end of a line whose next line gives a value, such as an array's element.
+  private static let awaitsValue = PythonPattern(python: #"^$|(?:[\[({,:=?|&<>]|\b(?:return|case|in|else))$"#)
+
+  /// A category compared or matched with a number, made from one, searched for or switched on.
   private static let numberedCategory: PythonPattern = {
-    let category = #"\b(?:\w*C|c)ategory(?:\.rawValue)?"#
+    let category = #"\b(?:\w+\??\.)*(?:\w*C|c)ategory(?:\.rawValue)?\b"#
     let number = #"(?:0[xX][0-9A-Fa-f]+|\d+)\b"#
     let comparison = #"\s*(?:==|!=|~=|<=|>=|<|>)\s*"#
     return PythonPattern(
-      python: category + comparison + number + "|" + number + comparison + #"(?:\w+\??\.)*"# + category
-        + #"|\bswitch\s+(?:\w+\??\.)*"# + category
+      python: category + comparison + number + "|" + number + comparison + category
+        + #"|\bswitch\s+\(?(?:[^{]*,\s*)?"# + category
+        + #"|\bcase\s+\(?"# + number + #"[^=]*=\s*\(?"# + category
+        + #"|\]\.contains\(\s*"# + category
+        + #"|\bDeviceCategory\??\s*=\s*"# + number + #"|\bDeviceCategory>?\]?\s*=\s*\["#
         + #"|\bDeviceCategory\(\s*(?:rawValue:\s*)?"# + number)
   }()
 

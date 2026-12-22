@@ -88,6 +88,26 @@ struct DeviceVocabularyCheckTests {
     #expect(try Fixture().rules(of: code) == ["group-kind"])
   }
 
+  @Test("tells a kind on a line of its own from a property of the line before")
+  func linesOfTheirOwn() throws {
+    #expect(try Fixture().rules(of: "let kinds: [Kind] = [\n  .pump,\n  .pumping\n]") == ["group-kind", "group-kind"])
+    #expect(try Fixture().rules(of: "let pump = station\n  .pump\n  .level") == [])
+  }
+
+  @Test("leaves a screen's button alone, but not a group's kind")
+  func buttons() throws {
+    #expect(try Fixture().rules(of: ".toggleStyle(.button)") == [])
+    #expect(try Fixture().rules(of: "if group.kind == .button {}") == ["group-kind"])
+  }
+
+  @Test("lets an interface show a plain word the catalog also uses, but not a compound name")
+  func plainWords() throws {
+    let app = "Apps/InsteonApp/Sources/InsteonAppUI/S.swift"
+    #expect(try Fixture().rules(of: #"let status = "drain""#, at: app) == [])
+    #expect(try Fixture().rules(of: #"let command = "startPump""#, at: app) == ["catalog-name"])
+    #expect(try Fixture().rules(of: #"let status = "drain""#) == ["catalog-name"])
+  }
+
   @Test("refuses a category as a member, compared or not", arguments: [
     "let c = DeviceCategory.gardenControl", "if [.gardenControl].contains(it) {}", "case .gardenControl: break",
     "if category.rawValue == DeviceCategory.gardenControl.rawValue {}",
@@ -137,6 +157,8 @@ struct DeviceVocabularyCheckTests {
     for code in [
       "return category == 0x01 || category == 0x02", "if 4 == identity.category {}", "if category.rawValue != 4 {}",
       "switch description.category {", "let pumps = DeviceCategory(rawValue: 0x04)", "let pumps = DeviceCategory(4)",
+      "return [0x01, 0x02].contains(category)", "switch (category, subcategory) {", "switch (engine, identity.category) {",
+      "let pumps: DeviceCategory = 0x04", "let pumps: Set<DeviceCategory> = [0x04, 0x05]", "if case 0x04 = category {}",
     ] {
       #expect(try Fixture().rules(of: code, at: "\(reader)/DeviceDescription.swift") == ["category"], "\(code)")
     }
