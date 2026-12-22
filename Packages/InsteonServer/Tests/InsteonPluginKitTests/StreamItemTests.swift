@@ -21,6 +21,21 @@ struct StreamItemTests {
     #expect(notification.event == "wet")
   }
 
+  @Test func aReminderCarriesItsNumberAndAFirstNoticeHasNone() {
+    let json = #"{"kind":"notification","ruleId":"hub-down","ruleName":"Hub down","firedAt":"2027-01-15T08:30:00Z","reminder":3}"#
+    guard case let .notification(notification)? = item(json) else {
+      Issue.record("not a notification")
+      return
+    }
+    #expect(notification.reminder == 3)
+    #expect(notification.address == nil)
+    guard case let .notification(first)? = item(#"{"kind":"notification","ruleId":"hub-down","ruleName":"Hub down","firedAt":"2027-01-15T08:00:00Z"}"#) else {
+      Issue.record("not a notification")
+      return
+    }
+    #expect(first.reminder == 0)
+  }
+
   @Test func aGapIsAGapWhateverElseItCarries() {
     #expect(item(id: "run2-7", #"{"version":1,"kind":"gap","reason":"tooOld","runId":"run2","sequence":7}"#) == .gap(id: "run2-7"))
   }

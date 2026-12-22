@@ -14,8 +14,8 @@ import Testing
 struct OutageRuleTests {
   let start = Date(timeIntervalSince1970: 1_800_000_000)
 
-  private func outage(_ id: String = "hub-down", after seconds: Int = 600, cooldown: Int = 0) -> ServiceNotificationRule {
-    ServiceNotificationRule(id: id, name: "Hub down", trigger: .modemUnavailable(forSeconds: seconds), cooldownSeconds: cooldown)
+  private func outage(_ id: String = "hub-down", after seconds: Int = 600, cooldown: Int = 0, repeating: Int = 0) -> ServiceNotificationRule {
+    ServiceNotificationRule(id: id, name: "Hub down", trigger: .modemUnavailable(forSeconds: seconds), cooldownSeconds: cooldown, repeatSeconds: repeating)
   }
 
   // MARK: The book
@@ -72,6 +72,77 @@ struct OutageRuleTests {
     #expect(book.notificationsForOutage(at: start.addingTimeInterval(9_000)).map(\.ruleID) == ["other"])
   }
 
+  // MARK: Repeating until acknowledged
+
+  @Test func aRepeatingRuleRemindsEachIntervalWhileTheOutageLasts() {
+    var book = NotificationRuleBook(rules: [outage(after: 600, repeating: 1_800)])
+    book.noteModemUnavailable(at: start)
+    #expect(book.notificationsForOutage(at: start.addingTimeInterval(700)).map(\.reminder) == [0])
+    #expect(book.notificationsForOutage(at: start.addingTimeInterval(2_400)).isEmpty)
+    let first = book.notificationsForOutage(at: start.addingTimeInterval(2_500))
+    #expect(first == [ServiceNotification(ruleID: "hub-down", ruleName: "Hub down", device: nil, firedAt: start.addingTimeInterval(2_500), eventName: nil, reminder: 1)])
+    // The next reminder counts from the last one, not from the first notice.
+    #expect(book.notificationsForOutage(at: start.addingTimeInterval(4_200)).isEmpty)
+    #expect(book.notificationsForOutage(at: start.addingTimeInterval(4_300)).map(\.reminder) == [2])
+  }
+
+  @Test func anAcknowledgedRuleStopsRemindingUntilTheNextOutage() {
+    var book = NotificationRuleBook(rules: [outage(after: 600, repeating: 1_800)])
+    book.noteModemUnavailable(at: start)
+    #expect(book.notificationsForOutage(at: start.addingTimeInterval(700)).count == 1)
+    let acknowledged = book.acknowledge("hub-down")
+    #expect(acknowledged)
+    #expect(book.notificationsForOutage(at: start.addingTimeInterval(9_000)).isEmpty)
+    book.noteModemConnected(at: start.addingTimeInterval(9_100))
+    book.noteModemUnavailable(at: start.addingTimeInterval(10_000))
+    #expect(book.notificationsForOutage(at: start.addingTimeInterval(10_700)).map(\.reminder) == [0])
+    #expect(book.notificationsForOutage(at: start.addingTimeInterval(12_600)).map(\.reminder) == [1])
+  }
+
+  @Test func thereIsNothingToAcknowledgeBeforeTheRuleHasNotified() {
+    var book = NotificationRuleBook(rules: [outage(after: 600, repeating: 1_800)])
+    let whileConnected = book.acknowledge("hub-down")
+    book.noteModemUnavailable(at: start)
+    let beforeTheNotice = book.acknowledge("hub-down")
+    #expect(!whileConnected && !beforeTheNotice)
+    // An early acknowledgment doesn't silence the notice that follows.
+    #expect(book.notificationsForOutage(at: start.addingTimeInterval(700)).count == 1)
+  }
+
+  @Test func aReconnectEndsTheReminders() {
+    var book = NotificationRuleBook(rules: [outage(after: 600, repeating: 1_800)])
+    book.noteModemUnavailable(at: start)
+    #expect(book.notificationsForOutage(at: start.addingTimeInterval(700)).count == 1)
+    book.noteModemConnected(at: start.addingTimeInterval(800))
+    #expect(book.notificationsForOutage(at: start.addingTimeInterval(5_000)).isEmpty)
+  }
+
+  @Test func aRuleThatDoesNotRepeatNotifiesOncePerOutageAsBefore() {
+    var book = NotificationRuleBook(rules: [outage(after: 600)])
+    book.noteModemUnavailable(at: start)
+    #expect(book.notificationsForOutage(at: start.addingTimeInterval(700)).count == 1)
+    #expect(book.notificationsForOutage(at: start.addingTimeInterval(90_000)).isEmpty)
+  }
+
+  @Test func aNoticeHeldBackByTheCooldownSendsNoRemindersEither() {
+    var book = NotificationRuleBook(rules: [outage(after: 600, cooldown: 7_200, repeating: 1_800)])
+    book.noteModemUnavailable(at: start)
+    #expect(book.notificationsForOutage(at: start.addingTimeInterval(700)).count == 1)
+    book.noteModemConnected(at: start.addingTimeInterval(800))
+    book.noteModemUnavailable(at: start.addingTimeInterval(1_000))
+    #expect(book.notificationsForOutage(at: start.addingTimeInterval(1_700)).isEmpty)
+    #expect(book.notificationsForOutage(at: start.addingTimeInterval(6_000)).isEmpty)
+  }
+
+  @Test func changingTheRulesTriggerStartsItsRemindersOver() {
+    var book = NotificationRuleBook(rules: [outage(after: 600, repeating: 1_800)])
+    book.noteModemUnavailable(at: start)
+    #expect(book.notificationsForOutage(at: start.addingTimeInterval(700)).count == 1)
+    _ = book.acknowledge("hub-down")
+    book.put(outage(after: 3_600, repeating: 1_800))
+    #expect(book.notificationsForOutage(at: start.addingTimeInterval(3_700)).map(\.reminder) == [0])
+  }
+
   // MARK: The service
 
   @Test func aModemThatStaysAwayPublishesOneNotificationWithNoDevice() async throws {
@@ -98,6 +169,32 @@ struct OutageRuleTests {
     #expect(fired?.device == nil)
     stop.finish()
     _ = try? await finished.value
+  }
+
+  @Test(arguments: [1, 299, 86_401])
+  func aRepeatOutsideTheAllowedRangeIsRefused(_ seconds: Int) async throws {
+    let network = DeviceNetwork.offline(catalog: nil, snapshot: NetworkSnapshot(registry: DeviceRegistrySnapshot(identities: [:])), hub: nil)
+    let service = InsteonService(network: network, opener: ScriptedOpener([]), now: { start })
+    await #expect(throws: NotificationRuleError.invalidRule) {
+      try await service.putNotificationRule(outage(repeating: seconds))
+    }
+  }
+
+  @Test func aRepeatOnATriggerOtherThanAnOutageIsRefused() async throws {
+    let device = InsteonAddress(0x1A, 0x2B, 0x3C)
+    let network = DeviceNetwork.offline(catalog: nil, snapshot: NetworkSnapshot(registry: DeviceRegistrySnapshot(identities: [:])), hub: nil)
+    let service = InsteonService(network: network, opener: ScriptedOpener([]), now: { start })
+    await #expect(throws: NotificationRuleError.invalidRule) {
+      try await service.putNotificationRule(ServiceNotificationRule(id: "door", name: "Door", trigger: .event("opened", device: device), repeatSeconds: 1_800))
+    }
+  }
+
+  @Test func acknowledgingAnUnknownRuleIsRefusedAndOneWithNothingToAcknowledgeChangesNothing() async throws {
+    let network = DeviceNetwork.offline(catalog: nil, snapshot: NetworkSnapshot(registry: DeviceRegistrySnapshot(identities: [:])), hub: nil)
+    let service = InsteonService(network: network, opener: ScriptedOpener([]), now: { start })
+    await #expect(throws: NotificationRuleError.unknownRule) { _ = try await service.acknowledgeNotificationRule(id: "nope") }
+    try await service.putNotificationRule(outage(repeating: 1_800))
+    #expect(try await service.acknowledgeNotificationRule(id: "hub-down") == false)
   }
 
   @Test(arguments: [0, 299, 86_401])

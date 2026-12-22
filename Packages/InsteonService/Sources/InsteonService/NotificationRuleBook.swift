@@ -30,6 +30,10 @@ struct NotificationRuleBook: Sendable {
   /// The outage rules that have fired in this outage, and when each rule last fired.
   private var firedInOutage: Set<String> = []
   private var lastOutageFiring: [String: Date] = [:]
+  /// For each outage rule that notified in this outage, when it last notified and how many reminders it has sent.
+  private var notifiedInOutage: [String: (last: Date, reminders: Int)] = [:]
+  /// The outage rules someone acknowledged in this outage, which send no more reminders.
+  private var acknowledgedInOutage: Set<String> = []
 
   /// How long a device is given when its product's heartbeat interval isn't known: the sensors' 23.8 hours.
   static let defaultHeartbeatInterval: Duration = .seconds(85_680)
@@ -49,7 +53,7 @@ struct NotificationRuleBook: Sendable {
   mutating func put(_ rule: ServiceNotificationRule) {
     if let index = rules.firstIndex(where: { $0.id == rule.id }) {
       // A changed outage time starts the rule's say in this outage over.
-      if rules[index].trigger != rule.trigger { firedInOutage.remove(rule.id) }
+      if rules[index].trigger != rule.trigger { forgetOutage(rule.id) }
       rules[index] = rule
     } else {
       rules.append(rule)
@@ -59,7 +63,7 @@ struct NotificationRuleBook: Sendable {
 
   mutating func remove(_ id: String) {
     rules.removeAll { $0.id == id }
-    firedInOutage.remove(id)
+    forgetOutage(id)
     lastOutageFiring[id] = nil
     set.remove(NotificationRuleID(rawValue: id))
   }
@@ -124,19 +128,44 @@ struct NotificationRuleBook: Sendable {
     }
     outageStart = nil
     firedInOutage = []
+    notifiedInOutage = [:]
+    acknowledgedInOutage = []
+  }
+
+  private mutating func forgetOutage(_ id: String) {
+    firedInOutage.remove(id)
+    notifiedInOutage[id] = nil
+    acknowledgedInOutage.remove(id)
+  }
+
+  /// Acknowledges a rule's notice of the current outage, which stops its reminders until the next outage.
+  /// - Returns: Whether the rule had notified of the current outage.
+  mutating func acknowledge(_ id: String) -> Bool {
+    guard notifiedInOutage[id] != nil else { return false }
+    acknowledgedInOutage.insert(id)
+    return true
   }
 
   /// The notifications the modem's outage sets off at `date`: each enabled rule whose time the outage has reached,
-  /// once per outage and not within its cooldown of its last firing.
+  /// once per outage and not within its cooldown of its last firing; then, for a rule that repeats, a reminder each
+  /// time its repeat interval has passed since it last notified, until someone acknowledges it or the outage ends.
   mutating func notificationsForOutage(at date: Date) -> [ServiceNotification] {
     guard let start = outageStart else { return [] }
     var fired: [ServiceNotification] = []
     for rule in rules where rule.isEnabled {
-      guard case let .modemUnavailable(seconds) = rule.trigger, !firedInOutage.contains(rule.id),
-            date.timeIntervalSince(start) >= TimeInterval(seconds) else { continue }
+      guard case let .modemUnavailable(seconds) = rule.trigger else { continue }
+      if let notified = notifiedInOutage[rule.id] {
+        guard rule.repeatSeconds > 0, !acknowledgedInOutage.contains(rule.id),
+              date.timeIntervalSince(notified.last) >= TimeInterval(rule.repeatSeconds) else { continue }
+        notifiedInOutage[rule.id] = (date, notified.reminders + 1)
+        fired.append(ServiceNotification(ruleID: rule.id, ruleName: rule.name, device: nil, firedAt: date, eventName: nil, reminder: notified.reminders + 1))
+        continue
+      }
+      guard !firedInOutage.contains(rule.id), date.timeIntervalSince(start) >= TimeInterval(seconds) else { continue }
       firedInOutage.insert(rule.id)
       if let last = lastOutageFiring[rule.id], date.timeIntervalSince(last) < TimeInterval(rule.cooldownSeconds) { continue }
       lastOutageFiring[rule.id] = date
+      notifiedInOutage[rule.id] = (date, 0)
       fired.append(ServiceNotification(ruleID: rule.id, ruleName: rule.name, device: nil, firedAt: date, eventName: nil))
     }
     return fired

@@ -595,6 +595,14 @@ actor FakeService: InsteonServiceAPI {
     guard rules.contains(where: { $0.id == id }) else { throw NotificationRuleError.unknownRule }
     rules.removeAll { $0.id == id }
   }
+  /// The rules whose notice this fake treats as going on, which an acknowledgment acknowledges.
+  var notifying: Set<String> = []
+  func acknowledgeNotificationRule(id: String) async throws -> Bool {
+    if let ruleFailure { throw ruleFailure }
+    guard rules.contains(where: { $0.id == id }) else { throw NotificationRuleError.unknownRule }
+    return notifying.contains(id)
+  }
+  func setNotifying(_ ids: Set<String>) { notifying = ids }
   func scenes() async -> SceneListing {
     sceneReads += 1
     return scenes

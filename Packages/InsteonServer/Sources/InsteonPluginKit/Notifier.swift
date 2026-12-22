@@ -146,7 +146,9 @@ public struct Notifier<Source: NotificationStreaming>: Sendable {
       ruleName: notification.ruleName,
       firedAt: notification.firedAt,
       address: includesDetail ? notification.address : nil,
-      event: includesDetail ? notification.event : nil
+      event: includesDetail ? notification.event : nil,
+      reminder: notification.reminder,
+      ruleID: notification.reminder > 0 ? notification.ruleID : nil
     )
     var attempt = 0
     while true {

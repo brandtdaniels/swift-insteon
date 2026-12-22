@@ -148,6 +148,7 @@ enum ServiceEventFrame {
     let cause: String?
     let ruleId: String?
     let ruleName: String?
+    let reminder: Int?
     let firedAt: String?
     let scheduleId: String?
     let source: String?
@@ -189,7 +190,7 @@ enum ServiceEventFrame {
         // A rule about the modem names no device, so the address may be absent; one that is present must be valid.
         let device = try device()
         guard let ruleId, let ruleName, let fired = firedAt.flatMap(Self.date) else { return nil }
-        return .notification(ServiceNotification(ruleID: ruleId, ruleName: ruleName, device: device, firedAt: fired, eventName: name))
+        return .notification(ServiceNotification(ruleID: ruleId, ruleName: ruleName, device: device, firedAt: fired, eventName: name, reminder: max(reminder ?? 0, 0)))
       case "schedule": return try schedule()
       case "sceneMembership":
         // A plan was applied, in whole or in part, so a client that shows scenes reads them again. Another client of the
