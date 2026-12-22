@@ -269,6 +269,15 @@ struct NotifierTests {
     #expect(source.cursors.count == 1 && clock.sleeps.isEmpty)
   }
 
+  @Test(arguments: [302, 303, 307])
+  func aPassingRedirectIsWaitedOutLikeADroppedConnection(status: Int) async throws {
+    let source = ScriptedSource([.init(items: [], ending: .fails(.rejected(status: status, code: nil)))])
+    let clock = RecordingClock()
+    let error = await run(notifier(source, ScriptedDeliverer(), clock: clock))
+    #expect(error as? PluginError == .unauthorized(status: 401, code: nil))
+    #expect(source.cursors.count == 2 && clock.sleeps == [.seconds(1)])
+  }
+
   // MARK: Gaps
 
   @Test func aGapRelistsTheRulesReportsThatMissedNotificationsCannotBeReplayedAndContinuesFromThere() async throws {

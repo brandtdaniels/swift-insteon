@@ -595,14 +595,14 @@ A channel is on when its first variable (`INSTEON_NTFY_TOPIC`, `INSTEON_MAIL_SER
 notifier refuses to start with none, or with a value a channel can't use, naming the variable and never
 its value. A message carries the rule's name as its title and the time it fired; `--include-detail` adds
 the device and the event. No request follows a redirect, so an answer can't send a token on to another
-address: set the final address of the service and of your ntfy server. The mail password goes to `curl`
-on its standard input, never on its command line, and `curl` ignores your `.curlrc`, so name a private
-mail server's certificate authority in `CURL_CA_BUNDLE`; the message goes in a temporary file readable
-only by you, removed after the send. A failed delivery is retried with backoff, as the reference notifier
-does, and the log says why it failed. A refusal retrying can't fix (an ntfy redirect, a 4xx other than
-408 and 429, such as a refused token or a message too large, or `curl` unable to start or to log in) is
-logged as undeliverable and skipped, so one refusal never holds back a later alert on that channel. Watch
-the log for those lines: they mean a setting is wrong.
+address: set the final address of the service, of your ntfy server and of the check-in monitor. The mail
+password goes to `curl` on its standard input, never on its command line, and `curl` ignores your
+`.curlrc`, so name a private mail server's certificate authority in `CURL_CA_BUNDLE`; the message goes in
+a temporary file readable only by you, removed after the send. A failed delivery is retried with backoff,
+as the reference notifier does, and the log says why it failed. A refusal retrying can't fix (an ntfy 4xx
+other than 408 and 429, such as a refused token or a message too large, or `curl` unable to start or to
+log in) is logged as undeliverable and skipped, so one refusal never holds back a later alert on that
+channel. Watch the log for those lines: they mean a setting is wrong.
 
 The tests check each request and message against fakes, and the mail settings were checked by hand with
 `curl` against a local mail server that required STARTTLS and a password. No test has published to a

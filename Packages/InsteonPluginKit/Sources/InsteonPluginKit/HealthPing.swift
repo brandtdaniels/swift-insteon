@@ -76,6 +76,7 @@ public enum PingError: Error, Equatable, Sendable, CustomStringConvertible {
 
   public var description: String {
     switch self {
+    case let .rejected(status) where Redirect.isRedirect(status): Redirect.description(of: "The monitor's address", status: status)
     case let .rejected(status): "The monitor answered \(status)."
     case .unreachable: "The monitor didn't answer."
     }
