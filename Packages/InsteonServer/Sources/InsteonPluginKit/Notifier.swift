@@ -32,7 +32,8 @@ public enum NotifierReport: Sendable, Equatable {
   /// The notification with this id reached the deliverer.
   case delivered(id: String)
   /// The deliverer failed for the notification with this id. The notifier waits, then tries again.
-  case deliveryFailed(id: String, attempt: Int)
+  /// `reason` is a ``DeliveryError``'s description, which carries no secret, or a general phrase for any other error.
+  case deliveryFailed(id: String, attempt: Int, reason: String)
   /// The stream ended with an error. The notifier waits, then reconnects from its place.
   case disconnected
   /// The service can't replay what the notifier missed, so notifications may have been lost. They can't be
@@ -152,7 +153,8 @@ public struct Notifier<Source: NotificationStreaming>: Sendable {
         throw CancellationError()
       } catch {
         attempt += 1
-        report(.deliveryFailed(id: notification.id, attempt: attempt))
+        let reason = (error as? DeliveryError)?.description ?? "The deliverer failed."
+        report(.deliveryFailed(id: notification.id, attempt: attempt, reason: reason))
         try await clock.sleep(for: retry.delay(afterFailures: attempt))
       }
     }

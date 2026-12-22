@@ -78,7 +78,7 @@ do {
   switch report {
   case .connected: text = "following the service's events"
   case let .delivered(id): text = "delivered \(id)"
-  case let .deliveryFailed(id, attempt): text = "delivery of \(id) failed (attempt \(attempt)); retrying"
+  case let .deliveryFailed(id, attempt, reason): text = "delivery of \(id) failed (attempt \(attempt)): \(reason) Retrying."
   case .disconnected: text = "disconnected; reconnecting"
   case let .gap(rules): text = "notifications may have been missed and can't be replayed" + (rules.map { " (the service holds \($0) rules)" } ?? "")
   }

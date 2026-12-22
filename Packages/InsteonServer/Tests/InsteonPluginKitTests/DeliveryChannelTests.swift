@@ -45,6 +45,23 @@ final class RecordingRunner: ProgramRunning, @unchecked Sendable {
   }
 }
 
+/// Records the permissions of the message file while the program runs.
+final class PermissionRecordingRunner: ProgramRunning, @unchecked Sendable {
+  private let lock = NSLock()
+  private var seen: [Int] = []
+  var permissions: [Int] { lock.withLock { seen } }
+
+  func run(_ path: String, arguments: [String], input: Data) async throws -> Int32 {
+    let text = String(decoding: input, as: UTF8.self)
+    if let line = text.split(separator: "\n").first(where: { $0.hasPrefix("upload-file = ") }) {
+      let file = String(line.dropFirst("upload-file = \"".count).dropLast())
+      let mode = (try? FileManager.default.attributesOfItem(atPath: file)[.posixPermissions] as? Int) ?? -1
+      lock.withLock { seen.append(mode) }
+    }
+    return 0
+  }
+}
+
 private let payload = DeliveryPayload(ruleName: "Basement leak", firedAt: "2027-01-15T08:00:00Z")
 private let detailed = DeliveryPayload(ruleName: "Basement leak", firedAt: "2027-01-15T08:00:00Z", address: "1A.2B.3C", event: "wet")
 private let topic = "k3v9-q2m7-x8r4-w1t6-insteon"
@@ -169,6 +186,12 @@ struct EmailDelivererTests {
     #expect(run.message?.contains("app pass") == false)
   }
 
+  @Test func theMessageFileIsReadableOnlyByTheCurrentUserWhileCurlRuns() async throws {
+    let runner = PermissionRecordingRunner()
+    try await EmailDeliverer(settings: try settings(), runner: runner).deliver(payload)
+    #expect(runner.permissions == [0o600])
+  }
+
   @Test func theMessageFileIsRemovedAfterTheSend() async throws {
     let runner = RecordingRunner()
     try await EmailDeliverer(settings: try settings(), runner: runner).deliver(payload)
@@ -216,6 +239,13 @@ struct DeliveryChannelsTests {
     #expect(DeliveryChannels.Problem.none.description.contains("INSTEON_NTFY_TOPIC"))
   }
 
+  @Test func aTrailingCarriageReturnFromAnEnvironmentFileIsTrimmed() async throws {
+    let sender = RecordingSender()
+    let channels = try DeliveryChannels.configured(by: ["INSTEON_NTFY_TOPIC": topic + "\r", "INSTEON_NTFY_TOKEN": "tk_example\r"], sender: sender)
+    try await channels[0].deliverer.deliver(payload)
+    #expect(sender.requests.first?.value(forHTTPHeaderField: "Authorization") == "Bearer tk_example")
+  }
+
   @Test func ntfyAloneUsesThePublicServerByDefault() async throws {
     let sender = RecordingSender()
     let channels = try DeliveryChannels.configured(by: ["INSTEON_NTFY_TOPIC": topic], sender: sender)
@@ -248,7 +278,8 @@ struct DeliveryChannelsTests {
       (["INSTEON_NTFY_TOPIC": topic, "INSTEON_NTFY_PRIORITY": "7"], "INSTEON_NTFY_PRIORITY"),
       (mail.merging(["INSTEON_MAIL_PASSWORD": ""]) { $1 }, "INSTEON_MAIL_USERNAME and INSTEON_MAIL_PASSWORD"),
       (mail.merging(["INSTEON_MAIL_TO": ""]) { $1 }, "INSTEON_MAIL_TO"),
-      (mail.merging(["INSTEON_CURL": "curl"]) { $1 }, "INSTEON_CURL")
+      (mail.merging(["INSTEON_CURL": "curl"]) { $1 }, "INSTEON_CURL"),
+      (["INSTEON_NTFY_TOPIC": topic, "INSTEON_NTFY_TOKEN": "tk with space"], "INSTEON_NTFY_TOKEN")
     ]
     for (environment, variable) in cases {
       do {

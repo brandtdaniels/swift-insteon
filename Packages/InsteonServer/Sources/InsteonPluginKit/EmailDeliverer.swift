@@ -177,10 +177,17 @@ public struct EmailDeliverer: Deliverer, CustomStringConvertible, CustomDebugStr
     // curl reads its settings from standard input (-K -), so the password is never on a command line
     // or in a file. The message, which holds no secret, goes in a file readable only by this user.
     let file = FileManager.default.temporaryDirectory.appendingPathComponent("insteon-mail-" + UUID().uuidString + ".eml")
-    guard FileManager.default.createFile(atPath: file.path, contents: Data(message(for: payload).utf8), attributes: [.posixPermissions: 0o600]) else {
-      throw DeliveryError.mailFailed(status: 73)
-    }
+    // Created new and 0600 in one step, so no other user can open it before it holds the message.
+    let descriptor = open(file.path, O_CREAT | O_EXCL | O_WRONLY, 0o600)
+    guard descriptor >= 0 else { throw DeliveryError.mailFailed(status: 73) }
     defer { try? FileManager.default.removeItem(at: file) }
+    let handle = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
+    do {
+      try handle.write(contentsOf: Data(message(for: payload).utf8))
+      try handle.close()
+    } catch {
+      throw DeliveryError.mailFailed(status: 74)
+    }
     let input = configuration() + "upload-file = " + Self.quoted(file.path) + "\n"
     let status = try await runner.run(curl, arguments: ["-K", "-"], input: Data(input.utf8))
     guard status == 0 else { throw DeliveryError.mailFailed(status: status) }

@@ -56,7 +56,11 @@ public enum DeliveryChannels {
         }
         priority = number
       }
-      let deliverer = NtfyDeliverer(server: server, topic: topic, accessToken: value("INSTEON_NTFY_TOKEN", environment), priority: priority, sender: sender)
+      let accessToken = value("INSTEON_NTFY_TOKEN", environment)
+      if let accessToken, accessToken.unicodeScalars.contains(where: { CharacterSet.controlCharacters.union(.whitespaces).contains($0) }) {
+        throw .invalid(variable: "INSTEON_NTFY_TOKEN", reason: "must hold no spaces or control characters.")
+      }
+      let deliverer = NtfyDeliverer(server: server, topic: topic, accessToken: accessToken, priority: priority, sender: sender)
       channels.append(DeliveryChannel(name: "ntfy", deliverer: deliverer))
     }
     if let serverText = value("INSTEON_MAIL_SERVER", environment) {
@@ -88,7 +92,7 @@ public enum DeliveryChannels {
   }
 
   private static func value(_ name: String, _ environment: [String: String]) -> String? {
-    guard let value = environment[name]?.trimmingCharacters(in: .whitespaces), !value.isEmpty else { return nil }
+    guard let value = environment[name]?.trimmingCharacters(in: .whitespacesAndNewlines), !value.isEmpty else { return nil }
     return value
   }
 }
