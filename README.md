@@ -189,6 +189,8 @@ CI lints the workflows with actionlint as well, which reads their syntax, expres
 
 `swift test --package-path Tools/RepoChecks` runs the checks' tests.
 
+`bench-record`, the Swift package in `Tools/BenchRecord`, keeps the record of a hardware test, in a file outside the repository. For each device it lists the standard reads and every flag, setting and command the Insteon device catalog gives the device's identity and firmware version, and each is marked passed, differed, skipped or untestable, with a reason for any but passed. A command the catalog calls destructive or guards is off limits, and a guarded flag is only read. `bench-record unlink` and `bench-record report`, which prints the pull request's Hardware test section, refuse while an item is unmarked or when the working tree isn't the commit the run started on. The marks are what the person or agent running the test says they did: the command sends nothing to a device.
+
 ## License
 
 The code in this repository is available under the MIT License. See [LICENSE](LICENSE).
