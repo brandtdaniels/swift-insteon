@@ -13,14 +13,17 @@ enum PublicText {
     (#"\b\d{1,3}(\.\d{1,3}){3}\b"#, "an IP address"),
     (#"::|\b[0-9A-Fa-f]{1,4}(:[0-9A-Fa-f]{1,4}){2,}\b"#, "an IP address"),
     (#"://|\b[\w-]*[A-Za-z][\w-]*\.[A-Za-z]{2,}\b|\b[A-Za-z][\w-]*:\d{2,5}\b"#, "a host"),
-    (#"(^|[^\w])~?/\w|~/|\w/[\w.-]+/|\\"#, "a path"),
-    (#"[\r\n]"#, "a line break")
+    (#"(^|[^\w])~?/\w|~/|\w/[\w.-]+/|\\"#, "a path")
   ]
 
   /// Refuses text that is blank or holds something a pull request may not.
   static func check(_ text: String, as name: String) throws {
     guard text.contains(where: { !$0.isWhitespace }) else {
       throw BenchFailure.refused("\(name) is blank.")
+    }
+    // Not a pattern: on macOS a regular expression search didn't find a line break here.
+    guard !text.contains(where: \.isNewline) else {
+      throw BenchFailure.refused("\(name) has a line break, and it goes on one line of the pull request.")
     }
     for (pattern, what) in refused where text.range(of: pattern, options: .regularExpression) != nil {
       throw BenchFailure.refused("\(name) holds what looks like \(what), and it goes in the pull request. Take it out.")

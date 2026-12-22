@@ -117,7 +117,7 @@ struct BenchRecordTests {
   }
 
   @Test("text that would put an address, a host or a path in the pull request is refused", arguments: [
-    "1A.2B.3C", "left 1a:2b:3c alone", "1A2B3C", "at 192.168.1.20", "http://hub", "hub.local", "/Users/someone/x", "see ~/bench/out", "`/Users/someone/x`", "log:/tmp", "example.com", "hub:25105", "fe80::1", "0x1A2B3C", "ABCDEF", "1A 2B 3C", "0x1A 0x2B 0x3C", "1A, 2B, 3C", "1A/2B/3C", "1A_2B_3C", "bench/kitchen/out", #"C:\Users\x"#, "2hub.local", "two\nlines"
+    "1A.2B.3C", "left 1a:2b:3c alone", "1A2B3C", "at 192.168.1.20", "http://hub", "hub.local", "/Users/someone/x", "see ~/bench/out", "`/Users/someone/x`", "log:/tmp", "example.com", "hub:25105", "fe80::1", "0x1A2B3C", "ABCDEF", "1A 2B 3C", "0x1A 0x2B 0x3C", "1A, 2B, 3C", "1A/2B/3C", "1A_2B_3C", "bench/kitchen/out", #"C:\Users\x"#, "2hub.local", "two\nlines", "two\r\nlines"
   ])
   func privateText(text: String) throws {
     var record = try BenchCatalog.record()
