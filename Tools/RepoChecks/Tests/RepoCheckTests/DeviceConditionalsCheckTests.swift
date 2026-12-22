@@ -429,6 +429,27 @@ struct DeviceConditionalsCheckTests {
     #expect(try fixture.found().map(\.rule) == ["device-kind-enum", "identity-comparison"])
   }
 
+  @Test("holds the demo network to the branching rules, but not its invented identities")
+  func holdsDemoToBranching() throws {
+    let demo = "Packages/InsteonDemo/Sources/InsteonDemo"
+    let fixture = Fixture()
+    try fixture.write(
+      "\(demo)/DemoCatalog.swift",
+      """
+      static let dimmer = ReportedIdentity(category: 0x01, subcategory: 0x7C, firmwareVersion: 0x45)
+      let key = ProductKey(0x00, 0xAB, 0xCE)
+
+      """)
+
+    #expect(try fixture.found().isEmpty)
+
+    try fixture.write("\(demo)/DemoModem.swift", "if engine == .i2cs || info.category == 0x01 || kind == .relay {}\n")
+    #expect(try fixture.found().map(\.rule).sorted() == ["device-kind", "engine-literal", "identity-comparison"])
+
+    try fixture.write("Packages/InsteonService/Sources/InsteonService/S.swift", "let d = Description(category: 0x01, subcategory: 0x0D)\n")
+    #expect(try fixture.found().map(\.rule).contains("identity-literal"))
+  }
+
   // exemptions
 
   @Test("an exemption comment with a reason, on the line or the line above, excuses it")

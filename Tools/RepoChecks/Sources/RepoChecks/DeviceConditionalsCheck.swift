@@ -33,7 +33,10 @@ public struct DeviceConditionalViolation: Equatable {
 ///
 /// A test's assertions (`#expect`, `#require`, `XCTAssert`) state what the code did, so they
 /// are left out, and a test's invented fixture data isn't read by the literal rules. A test's
-/// branching, and an enumeration of kinds in a test, are read like any other code.
+/// branching, and an enumeration of kinds in a test, are read like any other code. The demo
+/// network (`Packages/InsteonDemo`) is invented fixture data too, shipped for an app to run on
+/// with no Hub: its own catalog gives its made-up devices their identities, so `identity-literal`
+/// leaves it out, and every other rule reads it.
 ///
 /// The rules, each on one line of code (a line breaks a rule once however often it matches):
 ///
@@ -102,6 +105,11 @@ public struct DeviceConditionalsCheck: RepoCheck {
     "Packages/InsteonCore/", "Packages/InsteonLinking/", "Packages/InsteonModem/",
     "Packages/InsteonHubClient/", "Packages/InsteonHubPro/"
   ]
+
+  /// The packages whose products are invented, like a test's fixture data: the demo network,
+  /// whose own catalog gives made-up devices the identities they report. Only the
+  /// `identity-literal` rule leaves them out; they branch by the same rules as any other code.
+  static let fixturePackages = ["Packages/InsteonDemo/"]
 
   static let rules: [Rule] = {
     let comparison = #"(?:==|!=|<=|>=|~=|\s<\s|\s>\s)"#
@@ -382,7 +390,10 @@ public struct DeviceConditionalsCheck: RepoCheck {
         }
 
         let isTest = entry.components.contains("Tests")
-        let skipped: Set<String> = protocolPackages.contains(where: { relative.hasPrefix($0) }) ? ["engine-literal"] : []
+        var skipped: Set<String> = protocolPackages.contains(where: { relative.hasPrefix($0) }) ? ["engine-literal"] : []
+        if fixturePackages.contains(where: { relative.hasPrefix($0) }) {
+          skipped.insert("identity-literal")
+        }
         let file = violations(in: try TextFile.read(entry.url(under: base)), path: relative, isTest: isTest, skipping: skipped)
         scan.violations += file.violations
         scan.exemptions += file.exemptions
