@@ -13,8 +13,16 @@ public enum PluginError: Error, Equatable, Sendable, CustomStringConvertible {
   /// The service answered something that isn't the contract's JSON.
   case malformedResponse
 
+  /// Whether the service's address answered that it has moved for good, with 301 or 308. No request
+  /// follows a redirect, so asking the same address again can't succeed. Another redirect may pass.
+  public var isPermanentRedirect: Bool {
+    if case let .rejected(status, _) = self { return Redirect.isPermanent(status) }
+    return false
+  }
+
   public var description: String {
     switch self {
+    case let .rejected(status, _) where Redirect.isRedirect(status): Redirect.description(of: "The service's address", status: status)
     case let .rejected(status, code): "The service answered \(status)" + (code.map { " (\($0))" } ?? "") + "."
     case let .unauthorized(status, code): "The service refused the credential with \(status)" + (code.map { " (\($0))" } ?? "") + "."
     case .unreachable: "The service didn't answer."

@@ -198,3 +198,11 @@ struct HealthPingTests {
     }
   }
 }
+
+@Suite(.timeLimit(.minutes(1)))
+struct PingRedirectTests {
+  @Test func aRedirectingMonitorAddressSaysItWasNotFollowed() {
+    #expect(PingError.rejected(status: 301).description == "The monitor's address answered with a redirect (301), which is never followed. Use the address it redirects to.")
+    #expect(PingError.rejected(status: 302).description == "The monitor's address answered with a redirect (302), which is never followed.")
+  }
+}

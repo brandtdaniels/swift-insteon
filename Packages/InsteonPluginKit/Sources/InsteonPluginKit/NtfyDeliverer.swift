@@ -10,7 +10,8 @@ public protocol HTTPSending: Sendable {
   func send(_ request: URLRequest) async throws -> Int
 }
 
-/// Sends requests with an ephemeral `URLSession`.
+/// Sends requests with an ephemeral `URLSession`. It follows no redirect, so an answer can't send a
+/// request's token on to another address, and the redirect's status is the answer.
 public struct URLSessionSender: HTTPSending {
   private let session: URLSession
 
@@ -21,7 +22,7 @@ public struct URLSessionSender: HTTPSending {
     let seconds = Double(timeout.components.seconds) + Double(timeout.components.attoseconds) / 1e18
     configuration.timeoutIntervalForRequest = seconds
     configuration.timeoutIntervalForResource = seconds
-    session = URLSession(configuration: configuration)
+    session = URLSession(configuration: configuration, delegate: RefusingRedirects(), delegateQueue: nil)
   }
 
   public func send(_ request: URLRequest) async throws -> Int {
@@ -59,6 +60,7 @@ public enum DeliveryError: Error, Equatable, Sendable, CustomStringConvertible {
 
   public var description: String {
     switch self {
+    case let .rejected(status) where Redirect.isRedirect(status): Redirect.description(of: "The channel's address", status: status)
     case let .rejected(status): "The channel answered \(status)."
     case .unreachable: "The channel didn't answer."
     case let .mailFailed(status): "Sending the mail failed with exit status \(status)."

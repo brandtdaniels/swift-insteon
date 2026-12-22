@@ -68,6 +68,11 @@ public struct ServiceEventSource: NotificationStreaming {
       self.continuation = continuation
     }
 
+    // The request carries the token, so a redirect is an answer and not followed.
+    func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest, completionHandler: @escaping @Sendable (URLRequest?) -> Void) {
+      completionHandler(nil)
+    }
+
     func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
       if !reportRefusal(of: dataTask) { continuation.yield(.data(data)) }
     }

@@ -76,6 +76,7 @@ public enum PingError: Error, Equatable, Sendable, CustomStringConvertible {
 
   public var description: String {
     switch self {
+    case let .rejected(status) where Redirect.isRedirect(status): Redirect.description(of: "The monitor's address", status: status)
     case let .rejected(status): "The monitor answered \(status)."
     case .unreachable: "The monitor didn't answer."
     }
@@ -101,13 +102,6 @@ public struct HTTPPinger: PingSending, CustomStringConvertible, CustomDebugStrin
     configuration.timeoutIntervalForRequest = seconds
     configuration.timeoutIntervalForResource = seconds
     session = URLSession(configuration: configuration, delegate: RefusingRedirects(), delegateQueue: nil)
-  }
-
-  /// Answers every redirect by not following it, so the redirect itself is the answer.
-  private final class RefusingRedirects: NSObject, URLSessionTaskDelegate, Sendable {
-    func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest, completionHandler: @escaping @Sendable (URLRequest?) -> Void) {
-      completionHandler(nil)
-    }
   }
 
   public var description: String { "HTTPPinger" }

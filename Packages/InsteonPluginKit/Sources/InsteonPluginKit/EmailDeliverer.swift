@@ -178,7 +178,8 @@ public struct EmailDeliverer: Deliverer, CustomStringConvertible, CustomDebugStr
   }
 
   public func deliver(_ payload: DeliveryPayload) async throws {
-    // curl reads its settings from standard input (-K -), so the password is never on a command line
+    // curl reads no .curlrc (-q, which counts only as the first argument), where a setting such as
+    // `insecure` would turn off the certificate check. It reads its settings from standard input (-K -), so the password is never on a command line
     // or in a file. The message, which holds no secret, goes in a file readable only by this user.
     let file = FileManager.default.temporaryDirectory.appendingPathComponent("insteon-mail-" + UUID().uuidString + ".eml")
     // Created new and 0600 in one step, so no other user can open it before it holds the message.
@@ -193,7 +194,7 @@ public struct EmailDeliverer: Deliverer, CustomStringConvertible, CustomDebugStr
       throw DeliveryError.mailFailed(status: 74)
     }
     let input = configuration() + "upload-file = " + Self.quoted(file.path) + "\n"
-    let status = try await runner.run(curl, arguments: ["-K", "-"], input: Data(input.utf8))
+    let status = try await runner.run(curl, arguments: ["-q", "-K", "-"], input: Data(input.utf8))
     guard status == 0 else { throw DeliveryError.mailFailed(status: status) }
   }
 }

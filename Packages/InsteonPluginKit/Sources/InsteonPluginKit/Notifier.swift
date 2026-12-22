@@ -97,8 +97,9 @@ public struct Notifier<Source: NotificationStreaming>: Sendable {
   ///
   /// A stream that ends or fails is followed again from the notifier's place, with backoff after a failure.
   ///
-  /// - Throws: ``PluginError/unauthorized(status:code:)`` when the service refuses the token, because
-  ///   waiting can't fix it; a ``NotifierStateError`` when the id can't be kept, because delivering
+  /// - Throws: ``PluginError/unauthorized(status:code:)`` when the service refuses the token, and
+  ///   ``PluginError/rejected(status:code:)`` when its address answers that it has moved for good (301 or
+  ///   308), because waiting fixes neither; a ``NotifierStateError`` when the id can't be kept, because delivering
   ///   without it could repeat notifications; or `CancellationError`.
   public func run() async throws {
     var cursor = try state.lastEventID()
@@ -134,6 +135,7 @@ public struct Notifier<Source: NotificationStreaming>: Sendable {
         }
       } catch let error as PluginError {
         if case .unauthorized = error { throw error }
+        if error.isPermanentRedirect { throw error }
         failures += 1
         report(.disconnected)
         try await clock.sleep(for: retry.delay(afterFailures: failures))

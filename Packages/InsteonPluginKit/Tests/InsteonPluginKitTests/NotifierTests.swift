@@ -260,6 +260,24 @@ struct NotifierTests {
     #expect(source.cursors.count == 1 && clock.sleeps.isEmpty)
   }
 
+  @Test func aRedirectEndsTheRunAndSaysToUseTheFinalAddress() async throws {
+    let source = ScriptedSource([.init(items: [], ending: .fails(.rejected(status: 308, code: nil)))])
+    let clock = RecordingClock()
+    let error = await run(notifier(source, ScriptedDeliverer(), clock: clock))
+    #expect(error as? PluginError == .rejected(status: 308, code: nil))
+    #expect(String(describing: try #require(error)) == "The service's address answered with a redirect (308), which is never followed. Use the address it redirects to.")
+    #expect(source.cursors.count == 1 && clock.sleeps.isEmpty)
+  }
+
+  @Test(arguments: [302, 303, 307])
+  func aPassingRedirectIsWaitedOutLikeADroppedConnection(status: Int) async throws {
+    let source = ScriptedSource([.init(items: [], ending: .fails(.rejected(status: status, code: nil)))])
+    let clock = RecordingClock()
+    let error = await run(notifier(source, ScriptedDeliverer(), clock: clock))
+    #expect(error as? PluginError == .unauthorized(status: 401, code: nil))
+    #expect(source.cursors.count == 2 && clock.sleeps == [.seconds(1)])
+  }
+
   // MARK: Gaps
 
   @Test func aGapRelistsTheRulesReportsThatMissedNotificationsCannotBeReplayedAndContinuesFromThere() async throws {
