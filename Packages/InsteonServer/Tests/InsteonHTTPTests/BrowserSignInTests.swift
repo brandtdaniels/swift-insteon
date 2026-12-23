@@ -64,6 +64,16 @@ struct BrowserSignInTests {
     }
   }
 
+  /// A bookmark or a restored tab often points at the form itself.
+  @Test func openingTheFormWhileSignedInGoesToThePage() async throws {
+    let cookie = try await cookie()
+    try await app().test(.router) { client in
+      let response = try await client.execute(uri: "/login", method: .get, headers: [.cookie: cookie])
+      #expect(response.status == .seeOther)
+      #expect(response.headers[.location] == "/")
+    }
+  }
+
   @Test func aWrongPasswordGivesNoSession() async throws {
     try await app().test(.router) { client in
       let response = try await client.execute(uri: "/login", method: .post, headers: formType, body: form("wrong"))

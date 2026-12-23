@@ -37,6 +37,7 @@ struct BrowserSignIn: Sendable {
   }
 
   func page(_ request: Request) -> Response {
+    if isSignedIn(request) { return Response(status: .seeOther, headers: [.location: "/"]) }
     let failed = request.uri.queryParameters["error"] != nil
     return Response(status: .ok, headers: [.contentType: "text/html; charset=utf-8"], body: .init(byteBuffer: ByteBuffer(string: HTMLRenderer.signIn(failed: failed))))
   }
