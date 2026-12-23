@@ -6,16 +6,6 @@ Read [CONVENTIONS.md](CONVENTIONS.md) first. It sets the names, spelling and sty
 These instructions are for any agent. `CLAUDE.md` only imports this file, and `.claude/skills` only
 links to the skills in `.agents/skills`. `repo-check agent-instructions` holds both to that.
 
-## Objectives
-
-Every change serves one of these, and its pull request's Why section says which and what goes
-wrong without it. CI fails a description that names none.
-
-1. The most robust Insteon device catalog.
-2. Very thin interfaces: the app and the `insteon` command call libraries and present results.
-3. A core that knows the protocol and no device.
-4. Remote monitoring and notifications.
-
 ## What the packages know
 
 - **The catalog describes the protocol; the code reads it.** What a device is and does comes from
@@ -107,8 +97,8 @@ then apply:
    carry no attribution lines.
 5. Open a draft pull request from `.github/pull_request_template.md`, keeping its five sections in order:
    Why, What changes, Checks, Hardware test, Open decisions. Put detail under `###` headings. The
-   Why job fails a description that drops, renames, reorders or adds a section, whose Why names no
-   objective, or whose Hardware test doesn't open with "Needed: yes" or "Needed: no" and why not.
+   Why job fails a description that drops, renames, reorders or adds a section, leaves one empty,
+   or whose Hardware test doesn't open with "Needed: yes" or "Needed: no" and why not.
    CI runs Terms, macOS, Linux, iOS and Why. All must pass on the head commit.
 6. A change that can alter what a device does needs a hardware test on the pull request's head
    before it is marked ready. Its Hardware test section says "Needed: yes", and the Why job fails a
