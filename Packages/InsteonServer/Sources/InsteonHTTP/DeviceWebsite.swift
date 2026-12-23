@@ -6,10 +6,13 @@ import InsteonService
 /// Browser presentation needs only queries and commands, not an event source or modem type.
 actor DeviceWebsite<Service: DeviceQuerying & DeviceCommanding & HealthReporting & DeviceNaming> {
   let service: Service
-  private let forms = BrowserFormProtection()
+  private let forms: BrowserFormProtection
   private var cachedDevices: [ServiceDevice] = []
 
-  init(service: Service) { self.service = service }
+  init(service: Service, forms: BrowserFormProtection) {
+    self.service = service
+    self.forms = forms
+  }
 
   /// Live refreshes read the service cache only. Busy responses must remain errors so a
   /// client retries its safe GET instead of accepting a stale card as a successful update.

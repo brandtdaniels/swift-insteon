@@ -124,6 +124,13 @@ an absent or empty field removes it. Names are kept in `gateway-names.json` besi
 (mode 600); a file the server can't read stops it before it listens, and is left as it is. A backup
 carries each name, not the room.
 
+## Schedules page
+
+`/schedules`, linked from the page, lists the schedules with their next runs, adds one (on or off,
+at a clock time or around sunset or sunrise, on chosen days) and removes one. It makes the same
+schedules the API does (see Schedules and timers), with a run the service was stopped for still
+happening up to 15 minutes late. Its times are on the clock of the computer that runs the service.
+
 ## Browser controls
 
 With browser scripting enabled, Identify, Read status, On and Off update only their device
@@ -186,6 +193,8 @@ scope, command all devices known by this service. Per-device permissions aren't 
 | GET | `/` | Swift-generated HTML, with cached values and explicit POST controls |
 | GET, POST | `/login` | The sign-in form, and signing in with it (no credential needed) |
 | POST | `/logout` | Forget this browser's session |
+| GET, POST | `/schedules` | The browser's schedules page, and adding a schedule from its form |
+| POST | `/schedules/{id}/delete` | Remove a schedule from its form |
 | GET | `/api/v1/devices` | `{ "version": 1, "devices": [...], "stale": false, "cause": null }`; doesn't poll hardware. `stale` is `true`, with the `cause`, while the Hub or modem is away. The list holds every address the service knows, including each one the modem's records name; a modem that kept records from an earlier network names devices that answer nothing. Each device has `isIdentified`, whether the service holds the identity it reported. `?answered=true` lists only the devices the service has identified or had an answer from, and `?answered=false`, like no parameter, lists them all; any other value, or the parameter given twice, is `invalidQuery` (400) |
 | GET | `/api/v1/health` | Readiness, modem state, ages; sends nothing to hardware (see Staying up) |
 | POST | `/api/v1/devices/1A.2B.3C/commands` | Identify, read status, On or Off for a known device's main group |

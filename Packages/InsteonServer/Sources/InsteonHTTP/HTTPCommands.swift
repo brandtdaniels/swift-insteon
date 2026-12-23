@@ -80,6 +80,15 @@ struct BrowserFormProtection: Sendable {
     return fields
   }
 
+  /// The fields of a form that carries this run's form key and no field besides the ones allowed.
+  func fields(_ request: Request, allowing names: [String]) async throws -> [String: String] {
+    guard HTTPBody.mediaType(request) == "application/x-www-form-urlencoded" else { throw HTTPInputError.unsupportedMedia }
+    guard let fields = Self.fields(try await HTTPBody.read(request)) else { throw HTTPInputError.invalid }
+    guard let supplied = fields["formKey"], SecureDigest.matches(SecureDigest.of(supplied), SecureDigest.of(key)) else { throw HTTPInputError.invalidFormKey }
+    guard Set(fields.keys).isSubset(of: names + ["formKey"]) else { throw HTTPInputError.invalid }
+    return fields
+  }
+
   func label(_ request: Request) async throws -> DeviceLabel {
     guard HTTPBody.mediaType(request) == "application/x-www-form-urlencoded" else { throw HTTPInputError.unsupportedMedia }
     guard let fields = Self.fields(try await HTTPBody.read(request)) else { throw HTTPInputError.invalid }
