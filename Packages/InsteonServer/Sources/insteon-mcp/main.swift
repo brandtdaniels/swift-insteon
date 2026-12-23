@@ -45,7 +45,7 @@ if let tokenFile {
 token = token.trimmingCharacters(in: .whitespacesAndNewlines)
 guard !token.isEmpty else { fail("Give --token-file, or set INSTEON_PLUGIN_TOKEN to a client's token.") }
 
-let server = MCPServer(tools: HomeTools(service: ServiceClient(baseURL: url, token: token)))
+let server = MCPServer(tools: DeviceTools(service: ServiceClient(baseURL: url, token: token)))
 while let line = readLine() {
   if let answer = await server.answer(line) {
     try FileHandle.standardOutput.write(contentsOf: Data((answer + "\n").utf8))

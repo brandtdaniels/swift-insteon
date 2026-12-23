@@ -28,7 +28,7 @@ struct MCPServeTests: ServingTests {
     _ = await server.code("modem_connected")
     _ = try await server.request("/api/v1/devices/1A.2B.3C/label", method: "PUT", body: #"{"name":"Lamp","room":"Den"}"#, password: gatewayPassword)
     let token = try await server.token(named: "Assistant", scope: scope, password: gatewayPassword)
-    return (server, link, MCPServer(tools: HomeTools(service: server.plugin(token: token))))
+    return (server, link, MCPServer(tools: DeviceTools(service: server.plugin(token: token))))
   }
 
   private func object(_ line: String?) throws -> [String: Any] {
@@ -83,6 +83,8 @@ struct MCPServeTests: ServingTests {
     let (server, link, mcp) = try await connected()
     let unknown = try await call(mcp, "turn_on", #"{"device":"Porch"}"#)
     let level = try await call(mcp, "turn_on", #"{"device":"Lamp","level":0}"#)
+    let misspelled = try await call(mcp, "turn_on", #"{"device":"Lamp","brightness":10}"#)
+    #expect(misspelled.isError && misspelled.text.hasSuffix("Nothing was sent."))
     #expect(unknown.isError && unknown.text.hasSuffix("Nothing was sent."))
     #expect(level.isError && level.text.hasSuffix("Nothing was sent."))
     #expect(await link.modem.requestCounts[device] == nil)
@@ -93,7 +95,7 @@ struct MCPServeTests: ServingTests {
     let (server, link, mcp) = try await connected(scope: "read")
     #expect(try await call(mcp, "list_devices").isError == false)
     let refused = try await call(mcp, "turn_on", #"{"device":"Lamp"}"#)
-    #expect(refused.isError && refused.text.hasSuffix("Nothing was sent."))
+    #expect(refused.isError && !refused.text.contains("may have reached"))
     #expect(await link.modem.requestCounts[device] == nil)
     await server.stop()
   }

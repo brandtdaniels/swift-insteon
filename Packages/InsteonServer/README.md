@@ -398,8 +398,12 @@ Build it, and give it a client of its own, which can be revoked without touching
 swift build -c release --package-path Packages/InsteonServer --product insteon-mcp
 mkdir -p ~/.local/bin
 cp Packages/InsteonServer/.build/release/insteon-mcp ~/.local/bin/
-(umask 077; insteon-server pair --name Assistant --scope control --no-qr | jq -r .credential > ~/.config/insteon/mcp.token)
+(umask 077; swift run -c release --package-path Packages/InsteonServer insteon-server pair \
+  --name Assistant --scope control --no-qr | jq -r .credential > ~/.config/insteon/mcp.token)
 ```
+
+The last line needs `jq`. Give `pair` the same `--state` as the server, if the server has one, and
+check that the token file is not empty.
 
 For Claude Desktop, add this to `claude_desktop_config.json` (Settings, Developer, Edit Config), with
 your own user name in the paths, and restart the app:

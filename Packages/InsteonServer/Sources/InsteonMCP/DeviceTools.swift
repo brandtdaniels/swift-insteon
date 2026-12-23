@@ -5,7 +5,7 @@ import InsteonPluginKit
 ///
 /// It holds no device logic: what a device is, what it can do and whether a command is allowed
 /// are all the service's answers. It sends a command once and never repeats one.
-public struct HomeTools: Sendable {
+public struct DeviceTools: Sendable {
   private let service: ServiceClient
 
   /// Creates the tools over a service.
@@ -33,6 +33,11 @@ public struct HomeTools: Sendable {
   ]
 
   func call(_ name: String, arguments: [String: Any]) async -> MCPToolResult {
+    // A misspelled argument must not be dropped: "brightness" ignored would turn a device fully on.
+    let accepted: Set<String> = name == "list_devices" ? [] : name == "turn_on" ? ["device", "level"] : ["device"]
+    if let other = arguments.keys.filter({ !accepted.contains($0) }).sorted().first {
+      return MCPToolResult("\(name) takes no argument \"\(other)\". Nothing was sent.", isError: true)
+    }
     do {
       switch name {
       case "list_devices": return try await list()
@@ -101,8 +106,9 @@ public struct HomeTools: Sendable {
       return MCPToolResult("No device is called \"\(wanted)\". Use list_devices for the names. Nothing was sent.", isError: true)
     }
     guard matches.count == 1 else {
-      let choices = matches.map { [$0.room, $0.name].compactMap { $0 }.joined(separator: " ") + " (\($0.address))" }
-      return MCPToolResult("\"\(wanted)\" names more than one device: \(choices.joined(separator: ", ")). Ask which one. Nothing was sent.", isError: true)
+      // No address in error text: list_devices has them.
+      let choices = matches.map { [$0.room, $0.name].compactMap { $0 }.joined(separator: " ") }
+      return MCPToolResult("\"\(wanted)\" names more than one device: \(choices.joined(separator: ", ")). Ask which one, and give its room and name, or its address from list_devices. Nothing was sent.", isError: true)
     }
     let reads = body["action"] as? String == "status"
     let response: ServiceClient.Response
@@ -114,8 +120,9 @@ public struct HomeTools: Sendable {
     let answer = (try? JSONSerialization.jsonObject(with: response.body)) as? [String: Any]
     if let failure = response.failure {
       let message = answer?["message"] as? String ?? failure.description
-      // Only the service's own word that nothing was sent is taken for it.
-      let ending = answer?["sent"] as? Bool == false ? " Nothing was sent." : (reads ? "" : Self.unknownOutcome)
+      // `sent: false` means a repeat is safe, not that the radio stayed quiet, so the service's
+      // message stands as it is.
+      let ending = answer?["sent"] as? Bool == false || reads ? "" : Self.unknownOutcome
       return MCPToolResult(message + ending, isError: true)
     }
     guard let answer else { return MCPToolResult("The service's answer couldn't be read." + (reads ? "" : Self.unknownOutcome), isError: true) }

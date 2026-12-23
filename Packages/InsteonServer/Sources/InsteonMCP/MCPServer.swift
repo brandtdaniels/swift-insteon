@@ -27,13 +27,14 @@ public struct MCPToolResult: Sendable, Equatable {
 /// It answers the `initialize` handshake, `ping`, `tools/list` and `tools/call`. A client of a newer
 /// revision, which has no handshake, is told a method is unknown and falls back to it.
 public struct MCPServer: Sendable {
-  /// The protocol revisions this server answers to, newest first.
-  static let versions = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"]
+  /// The protocol revisions this server answers to, newest first. 2025-03-26 is not one: it asks a
+  /// server to take batches.
+  static let versions = ["2025-11-25", "2025-06-18", "2024-11-05"]
 
-  private let tools: HomeTools
+  private let tools: DeviceTools
 
   /// Creates a server over the tools.
-  public init(tools: HomeTools) {
+  public init(tools: DeviceTools) {
     self.tools = tools
   }
 
@@ -58,9 +59,9 @@ public struct MCPServer: Sendable {
     case "ping":
       return Self.success(id: id, result: [:])
     case "tools/list":
-      return Self.success(id: id, result: ["tools": HomeTools.all.map(Self.description)])
+      return Self.success(id: id, result: ["tools": DeviceTools.all.map(Self.description)])
     case "tools/call":
-      guard let name = parameters["name"] as? String, HomeTools.all.contains(where: { $0.name == name }) else {
+      guard let name = parameters["name"] as? String, DeviceTools.all.contains(where: { $0.name == name }) else {
         return Self.failure(id: id, code: -32602, message: "Unknown tool")
       }
       let result = await tools.call(name, arguments: parameters["arguments"] as? [String: Any] ?? [:])
