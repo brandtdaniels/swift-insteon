@@ -139,6 +139,27 @@ struct BrowserSignInTests {
     }
   }
 
+  /// A page from before a restart has a stale key, and must not look signed out.
+  @Test func signingOutFromAnOldPageReturnsToThePage() async throws {
+    try await app().test(.router) { client in
+      let response = try await client.execute(uri: "/logout", method: .post, headers: formType, body: ByteBuffer(string: "formKey=old"))
+      #expect(response.headers[.location] == "/")
+      #expect(response.headers[.setCookie] == nil)
+    }
+  }
+
+  /// A sign-out that could never be undone, or that the browser's password would undo, is not offered.
+  @Test func signingOutChangesNothingWhereABrowserCannotSignIn() async throws {
+    let router = makeInsteonRouter(service: FakeService(), authentication: PasswordOnly())
+    try await Application(responder: router.buildResponder()).test(.router) { client in
+      let response = try await client.execute(uri: "/logout", method: .post, headers: [.cookie: "insteon_session=signed-out"])
+      #expect(response.headers[.location] == "/")
+      #expect(response.headers[.setCookie] == nil)
+      let later = try await client.execute(uri: "/", method: .get, headers: [.cookie: "insteon_session=signed-out", .authorization: "Basic yes"])
+      #expect(later.status == .ok)
+    }
+  }
+
   @Test func anotherSitesSignOutChangesNothing() async throws {
     try await app().test(.router) { client in
       let response = try await client.execute(uri: "/logout", method: .post)
@@ -162,4 +183,10 @@ struct BrowserSignInTests {
       #expect(response.status == .unauthorized)
     }
   }
+}
+
+/// An authentication that takes a password and can't sign a browser in.
+private struct PasswordOnly: HTTPAuthenticating {
+  func authorizes(_ header: String?) -> Bool { header == "Basic yes" }
+  var challenge: String { "Basic" }
 }
