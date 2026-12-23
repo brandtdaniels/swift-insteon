@@ -597,7 +597,7 @@ computer. So a phone needs no route to the service. The button carries the reply
 can read your alert topic can also stop an outage's reminders, and can do nothing else: the notifier acts on
 no other message, and ignores one more than 10 minutes old. A tap while the notifier is down can be lost, and
 the next reminder carries the button again. Make the control client for this alone
-(`insteon-server pair --name "Alert button" --scope control --no-qr`; the token is the `token` field of the
+(`insteon-server pair --name "Alert button" --scope control --no-qr`; the token is the `credential` field of the
 document). The button is unverified on a phone.
 
 Keep these in a protected environment file that only your service manager reads (for example systemd's
