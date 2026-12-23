@@ -485,8 +485,9 @@ an Acknowledge button (below). The tests drive the reminders and the
 acknowledgment with an injected clock and a scripted Hub. One run (December 2026, main at 25aa5f4) checked
 them with a real Hub 2 whose connection to the server was cut: with `forSeconds` and `repeatSeconds` at 300 the
 notice came 8 minutes 37 seconds into the outage and the reminders 5 minutes apart. After the acknowledgment
-nothing more came in the 13 minutes the outage went on. A Hub that loses power, and an acknowledgment sent
-from a phone, are unverified.
+nothing more came in the 13 minutes the outage went on. A later run that month unplugged the Hub 2: the push
+and the email arrived, a tap on an iPhone acknowledged the outage, and a server restart during it notified
+again.
 
 ### The event
 
@@ -552,9 +553,23 @@ INSTEON_PLUGIN_TOKEN=$(cat health-ping.token) INSTEON_HEALTH_PING_URL=https://mo
 
 The ping is an empty `GET` and carries nothing about the network: no device, rule or Hub detail.
 The log (standard error) says each check's result and never includes the token or the address.
-The tests run the health ping against the real server's health route with a scripted Hub; no run has
-pinged a real monitor, so treat the monitor side as unverified until you see your monitor record a
-ping and alert on a stopped service.
+The tests run the health ping against the real server's health route with a scripted Hub. One run (December
+2026) used `https://ntfy.sh` as the monitor and got its alert after the server was stopped. Check yours the
+same way: see your monitor record a ping, then stop the service and wait for the alert.
+
+#### ntfy as the monitor
+
+A scheduled ntfy message needs no account: each ping replaces the message waiting under one sequence ID
+(`sid`), so it is delivered only when the pings stop.
+
+```dotenv
+INSTEON_HEALTH_PING_URL=https://ntfy.sh/YOUR_TOPIC/publish?sid=insteon-health&delay=35m&title=Insteon+health+ping+stopped
+```
+
+Quote the value if a shell reads the file. Use `--interval 900` with that delay: each ping counts against
+ntfy.sh's daily message limit (250 a day per address in December 2026), which your alerts share. ntfy.sh
+holds the message, so this doesn't cover an outage of ntfy.sh itself. Before you stop the health ping for
+good, cancel the waiting message with `curl -X DELETE https://ntfy.sh/YOUR_TOPIC/insteon-health`.
 
 ### Getting notifications on your phone
 
@@ -628,7 +643,7 @@ the log for those lines: they mean a setting is wrong.
 The tests check each request and message against fakes, and the mail settings were checked by hand with
 `curl` against a local mail server that required STARTTLS and a password. One run
 (December 2026) published a notice and two reminders to a topic on `https://ntfy.sh`, and the ntfy app on an
-iPhone listed all three. Nothing has been sent through a real mail provider, so email is unverified. Check your
+iPhone listed all three. Another delivered an outage notice through Gmail with an app password. Check your
 own setup the same way: add a rule, make it fire, and look for it on each channel.
 
 ### Versioning
