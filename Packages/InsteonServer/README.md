@@ -593,7 +593,8 @@ INSTEON_MAIL_TO=you@example.org
 With `INSTEON_NTFY_REPLY_TOPIC` and `INSTEON_ACK_TOKEN` set, a push for a rule that repeats until
 acknowledged carries an **Acknowledge** button. Tapping it publishes `ack <rule id>` to the reply topic; the
 notifier follows that topic and acknowledges the rule with the control token, which never leaves its
-computer. So a phone needs no route to the service. The button carries the reply topic's address, so whoever
+computer. So a phone needs no route to the service. The notifier then pushes
+"Acknowledged", since the button itself shows nothing when tapped. The button carries the reply topic's address, so whoever
 can read your alert topic can also stop an outage's reminders, and can do nothing else: the notifier acts on
 no other message, and ignores one more than 10 minutes old. A tap while the notifier is down can be lost, and
 the next reminder carries the button again. Make the control client for this alone

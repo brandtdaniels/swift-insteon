@@ -78,6 +78,16 @@ struct AcknowledgmentTests {
     #expect(try actions(of: request) == nil)
   }
 
+  @Test func theConfirmationGoesToTheAlertTopicWithNoButton() async throws {
+    let sender = RecordingSender()
+    try await NtfyDeliverer(server: server, topic: alertTopic, sender: sender, button: AcknowledgmentButton(replyTopic: replyTopic)).confirmAcknowledgment()
+    let request = try #require(sender.requests.first)
+    let data = try #require(request.httpBody)
+    let body = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
+    #expect(body["topic"] as? String == alertTopic)
+    #expect(body["actions"] == nil)
+  }
+
   @Test func aTapIsAcknowledgedAndTheNextConnectionAsksFromIt() async {
     let source = ScriptedReplies([[reply("a1", "ack hub-down")], []])
     let service = RecordingAcknowledger()

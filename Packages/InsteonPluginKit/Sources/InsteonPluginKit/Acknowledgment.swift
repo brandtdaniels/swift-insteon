@@ -168,8 +168,9 @@ public struct AcknowledgmentListener: Sendable {
   private let staleAfter: TimeInterval
   private let now: @Sendable () -> Date
   private let report: @Sendable (AcknowledgmentReport) -> Void
+  private let confirm: @Sendable () async -> Void
 
-  /// Creates a listener.
+  /// Creates a listener. `confirm` runs after each acknowledgment the service takes, to tell the person.
   public init(
     source: any ReplyStreaming,
     service: any Acknowledging,
@@ -177,7 +178,8 @@ public struct AcknowledgmentListener: Sendable {
     retry: RetryPolicy = .standard,
     staleAfter: TimeInterval = 600,
     now: @escaping @Sendable () -> Date = { Date() },
-    report: @escaping @Sendable (AcknowledgmentReport) -> Void = { _ in }
+    report: @escaping @Sendable (AcknowledgmentReport) -> Void = { _ in },
+    confirm: @escaping @Sendable () async -> Void = {}
   ) {
     self.source = source
     self.service = service
@@ -186,6 +188,7 @@ public struct AcknowledgmentListener: Sendable {
     self.staleAfter = staleAfter
     self.now = now
     self.report = report
+    self.confirm = confirm
   }
 
   /// Follows the reply topic until the task is canceled.
@@ -214,7 +217,9 @@ public struct AcknowledgmentListener: Sendable {
   private func handle(_ reply: Reply) async {
     guard now().timeIntervalSince(reply.sentAt) <= staleAfter, let id = AcknowledgmentReply.ruleID(in: reply.message) else { return }
     do {
-      report(try await service.acknowledge(ruleID: id) ? .acknowledged(ruleID: id) : .nothingToAcknowledge(ruleID: id))
+      let taken = try await service.acknowledge(ruleID: id)
+      report(taken ? .acknowledged(ruleID: id) : .nothingToAcknowledge(ruleID: id))
+      if taken { await confirm() }
     } catch {
       report(.failed(ruleID: id, reason: (error as? PluginError).map { "\($0)" } ?? "The service didn't answer."))
     }

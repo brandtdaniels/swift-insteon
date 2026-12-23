@@ -162,12 +162,24 @@ public struct NtfyDeliverer: Deliverer, CustomStringConvertible, CustomDebugStri
         "url": server.appendingPathComponent(button.replyTopic).absoluteString, "body": AcknowledgmentReply.body(ruleID: ruleID)
       ] as [String: Any]]
     }
+    return try publishing(message)
+  }
+
+  private func publishing(_ message: [String: Any]) throws -> URLRequest {
     var request = URLRequest(url: server)
     request.httpMethod = "POST"
     request.httpBody = try JSONSerialization.data(withJSONObject: message, options: [.sortedKeys])
     request.setValue("application/json", forHTTPHeaderField: "Content-Type")
     if let accessToken { request.setValue("Bearer " + accessToken, forHTTPHeaderField: "Authorization") }
     return request
+  }
+
+  /// Publishes that a rule's reminders stopped, since the button itself shows nothing when tapped. It carries
+  /// no button.
+  public func confirmAcknowledgment() async throws {
+    let message: [String: Any] = ["topic": topic, "title": "Acknowledged", "message": "The reminders are stopped until the next outage.", "priority": 3]
+    let status = try await sender.send(publishing(message))
+    guard (200..<300).contains(status) else { throw DeliveryError.rejected(status: status) }
   }
 
   public func deliver(_ payload: DeliveryPayload) async throws {

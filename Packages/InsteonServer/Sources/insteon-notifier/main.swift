@@ -98,6 +98,7 @@ do {
 var listener: AcknowledgmentListener?
 if !replyTopic.isEmpty, channels.contains(where: { $0.name == "ntfy" }) {
   let server = URL(string: environment["INSTEON_NTFY_SERVER"]?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "") ?? URL(string: "https://ntfy.sh")!
+  let confirmer = channels.lazy.compactMap { $0.deliverer as? NtfyDeliverer }.first
   listener = AcknowledgmentListener(
     source: NtfyReplySource(server: server, topic: replyTopic, accessToken: environment["INSTEON_NTFY_TOKEN"]),
     service: ServiceAcknowledger(service: ServiceClient(baseURL: url, token: ackToken)),
@@ -109,7 +110,8 @@ if !replyTopic.isEmpty, channels.contains(where: { $0.name == "ntfy" }) {
       case .disconnected: "disconnected; reconnecting"
       }
       FileHandle.standardError.write(Data(("acknowledgments: " + text + "\n").utf8))
-    }
+    },
+    confirm: { try? await confirmer?.confirmAcknowledgment() }
   )
 }
 let directory = URL(fileURLWithPath: stateDirectory, isDirectory: true)
