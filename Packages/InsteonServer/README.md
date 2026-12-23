@@ -99,6 +99,39 @@ A cached catalog has not been run against hardware: no bench run has checked a d
 the server from a newer cached copy. A newer copy passes the same guard check as the bundled one,
 and until a run checks it, treat what the server writes from a cached copy as unverified.
 
+## Signing in
+
+Opening the page in a browser shows a sign-in form. The user name is `insteon` and the password
+is the gateway password, so Safari and password managers can save both. Signing in sets a cookie
+that keeps that browser signed in for a year, across restarts of the service. Sign out on the
+page makes that browser forget it, and until it signs in again the service ignores a password that
+browser still sends from its own password box. Changing the gateway password ends every session; the service
+keeps no list of sessions, so that is the only way to end a copied one.
+
+The cookie opens the browser pages and the two API reads the page makes, the device list and the
+event stream. Every other API route still takes its credential in the `Authorization` header. The
+cookie carries no `Secure` attribute, because the service itself speaks plain HTTP, so keep it on
+loopback or a private network as described below. A browser also sends it to other web servers on
+the same host, whatever their port, so don't run one you don't trust there. A browser that asks
+for a browser page without signing in is sent to the form; any other request is answered 401.
+
+## Device names
+
+Each card has a form to name the device and say which room it is in. The names are the service's
+own: the device list and the browser page give them to every client, nothing is sent to the
+device, and no name comes from the Hub or from an Insteon account. `PUT
+/api/v1/devices/1A.2B.3C/label` with `{"name":"Tree lights","room":"Living room"}` does the same;
+an absent or empty field removes it. Names are kept in `gateway-names.json` beside the state file
+(mode 600); a file the server can't read stops it before it listens, and is left as it is. A backup
+carries each name, not the room.
+
+## Schedules page
+
+`/schedules`, linked from the page, lists the schedules with their next runs, adds one (on or off,
+at a clock time or around sunset or sunrise, on chosen days) and removes one. It makes the same
+schedules the API does (see Schedules and timers), with a run the service was stopped for still
+happening up to 15 minutes late. Its times are in the service's time zone, which the page names.
+
 ## Browser controls
 
 With browser scripting enabled, Identify, Read status, On and Off update only their device
@@ -150,7 +183,8 @@ also supplies a secure browser origin and an address suitable for password-manag
 ## API
 
 Authenticate every endpoint with the gateway password (HTTP Basic, as the website does) or, on
-the API routes, with a client token (see Clients, scopes and pairing). There is no public health,
+the API routes, with a client token (see Clients, scopes and pairing). A browser that signed in is also accepted (see Signing
+in). Only the sign-in form answers with no credential. There is no public health,
 discovery or device endpoint: even the health report is authenticated, because when the Hub is
 away is itself information about the household. A credential may list and, with the `control`
 scope, command all devices known by this service. Per-device permissions aren't implemented.
@@ -158,9 +192,14 @@ scope, command all devices known by this service. Per-device permissions aren't 
 | Method | Path | Behavior |
 | --- | --- | --- |
 | GET | `/` | Swift-generated HTML, with cached values and explicit POST controls |
+| GET, POST | `/login` | The sign-in form, and signing in with it (no credential needed) |
+| POST | `/logout` | Forget this browser's session |
+| GET, POST | `/schedules` | The browser's schedules page, and adding a schedule from its form |
+| POST | `/schedules/{id}/delete` | Remove a schedule from its form |
 | GET | `/api/v1/devices` | `{ "version": 1, "devices": [...], "stale": false, "cause": null }`; doesn't poll hardware. `stale` is `true`, with the `cause`, while the Hub or modem is away. The list holds every address the service knows, including each one the modem's records name; a modem that kept records from an earlier network names devices that answer nothing. Each device has `isIdentified`, whether the service holds the identity it reported. `?answered=true` lists only the devices the service has identified or had an answer from, and `?answered=false`, like no parameter, lists them all; any other value, or the parameter given twice, is `invalidQuery` (400) |
 | GET | `/api/v1/health` | Readiness, modem state, ages; sends nothing to hardware (see Staying up) |
 | POST | `/api/v1/devices/1A.2B.3C/commands` | Identify, read status, On or Off for a known device's main group |
+| PUT | `/api/v1/devices/1A.2B.3C/label` | Name a device and say its room (`admin`; see Device names) |
 | GET | `/api/v1/devices/1A.2B.3C/settings` | The settings the catalog lists for a device, with the values the device reports (`control`; see Device settings) |
 | PUT | `/api/v1/devices/1A.2B.3C/settings/{key}` | Change one setting and read it back (`admin`; see Device settings) |
 | GET | `/api/v1/events` | Server-sent JSON events, numbered; resumes from `Last-Event-ID` (see Event ids and resuming) |
@@ -252,8 +291,8 @@ A `routes` token can still replace any route, so it can point every later pairin
 
 The gateway password acts as `admin`, so nothing that works with it changes. A client token goes
 in `Authorization: Bearer <token>`, on the API routes only. The browser routes (`/`,
-`/controls.js`, `/devices/{address}`) take the gateway password only and keep their form key
-protection. Each operation in the OpenAPI description lists the least scope it needs, so the route
+`/controls.js`, `/devices/{address}`) take the gateway password or a signed-in browser's cookie, not
+a client token, and keep their form key protection. Each operation in the OpenAPI description lists the least scope it needs, so the route
 table is the one place a scope is decided: an operation can't be added without one. A client
 whose scope is too low gets `forbidden` (403, `sent` false) and nothing reaches a device. A
 token that is wrong, altered or revoked gets `authenticationFailed`, the same as a wrong password.
@@ -1137,7 +1176,7 @@ every error code with its HTTP status and `sent` value, and the event stream's f
 The description is generated from the Swift types that implement the server, so it can't drift:
 the router registers its routes from the same table the description is built from, the error codes
 come from the enumeration the errors use, and the tests encode the real response types and check
-that they satisfy the schemas. A browser route (`/`, `/controls.js`, `/devices/{address}`) is listed
+that they satisfy the schemas. A browser route (`/`, `/login`, `/logout`, `/controls.js`, `/devices/{address}`) is listed
 under the `browser` tag and isn't part of the versioned contract.
 
 A client app:
@@ -1221,6 +1260,8 @@ same status for the same failure.
 | `locationNotConfigured` | 409 | false | A sunrise or sunset schedule needs the server's `--latitude` and `--longitude`. |
 | `timeZoneUnavailable` | 409 | false | The configured time zone isn't in the host's time zone database, so a time of day can't be worked out. |
 | `schedulesNotSaved` | 500 | false | The schedules file couldn't be read or written, so nothing changed. |
+| `invalidDeviceName` | 400 | false | A name or room is over 64 characters or has a control character, or the body has another field. |
+| `deviceNamesNotSaved` | 500 | false | The device names file couldn't be read or written, so nothing changed. |
 | `invalidRouteRegistration` | 400 | false | A route needs a `kind` of 1 through 32 lowercase letters, digits and `-` that starts with a letter and isn't `lan`, a `ticket` of 1 through 1024 printable ASCII characters without spaces, and no other field. |
 | `unknownRouteRegistration` | 404 | false | No route is registered for that kind. |
 | `routeRegistrationLimitReached` | 409 | false | The service keeps at most 8 routes. |

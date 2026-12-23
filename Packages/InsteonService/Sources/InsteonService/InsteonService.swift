@@ -41,6 +41,11 @@ public actor InsteonService: InsteonServiceAPI {
   private var attemptConnected = false
   private let notificationPersistence: (any NotificationRulePersisting)?
   private var ruleBook: NotificationRuleBook?
+  private let namePersistence: (any DeviceNamePersisting)?
+  /// The names, once read from where they are kept.
+  private var storedLabels: [InsteonAddress: DeviceLabel]?
+  private var namesAreBeingEdited = false
+  private var waitingToEditNames: [CheckedContinuation<Void, Never>] = []
   private var rulesAreBeingEdited = false
   private var waitingToEditRules: [CheckedContinuation<Void, Never>] = []
   private let scheduling: ScheduleConfiguration
@@ -93,9 +98,9 @@ public actor InsteonService: InsteonServiceAPI {
 
   /// Creates a service for a network whose connection the host keeps open, and an optional
   /// persistence policy. The run ends if that connection does. `tuning` and `tuningSources` are as for
-  /// ``init(network:opener:persistence:snapshotSavedAt:reconnect:clock:now:jitter:throughHub:runID:notificationRules:scheduling:tuning:tuningSources:silenceClock:)``.
-  public init(network: DeviceNetwork, persistence: (any SnapshotPersisting)? = nil, clock: any Clock<Duration> = ContinuousClock(), now: @escaping @Sendable () -> Date = { Date() }, runID: String? = nil, scheduling: ScheduleConfiguration = ScheduleConfiguration(), tuning: ServiceTuning = .standard, tuningSources: [String: TuningSource] = [:], silenceClock: any Clock<Duration> = ContinuousClock()) {
-    self.init(network: network, opener: FixedNetworkOpener(network: network), persistence: persistence, snapshotSavedAt: nil, reconnect: .never, clock: clock, now: now, jitter: { 0 }, isConnected: true, runID: runID, scheduling: scheduling, tuning: tuning, tuningSources: tuningSources, silenceClock: silenceClock)
+  /// ``init(network:opener:persistence:snapshotSavedAt:reconnect:clock:now:jitter:throughHub:runID:notificationRules:scheduling:tuning:tuningSources:silenceClock:names:)``.
+  public init(network: DeviceNetwork, persistence: (any SnapshotPersisting)? = nil, clock: any Clock<Duration> = ContinuousClock(), now: @escaping @Sendable () -> Date = { Date() }, runID: String? = nil, scheduling: ScheduleConfiguration = ScheduleConfiguration(), tuning: ServiceTuning = .standard, tuningSources: [String: TuningSource] = [:], silenceClock: any Clock<Duration> = ContinuousClock(), names: (any DeviceNamePersisting)? = nil) {
+    self.init(network: network, opener: FixedNetworkOpener(network: network), persistence: persistence, snapshotSavedAt: nil, reconnect: .never, clock: clock, now: now, jitter: { 0 }, isConnected: true, runID: runID, scheduling: scheduling, tuning: tuning, tuningSources: tuningSources, silenceClock: silenceClock, names: names)
   }
 
   /// Creates a service that opens and reopens its own modem connection.
@@ -118,6 +123,7 @@ public actor InsteonService: InsteonServiceAPI {
   ///   - tuning: How long scene runs wait. Check it with ``ServiceTuning/validated()`` first; the service uses it as given.
   ///   - tuningSources: Where each tuning value came from, by name such as `scenes.echoWaitMs`, for health. A value with no entry is a default.
   ///   - silenceClock: Times the checks for devices that have gone silent. It is its own clock so a test that moves `clock` to drive reconnects doesn't also drive these.
+  ///   - names: Where device names are kept, if anywhere. Without it they last as long as the service.
   public init(
     network: DeviceNetwork,
     opener: any ServedNetworkOpening,
@@ -133,9 +139,10 @@ public actor InsteonService: InsteonServiceAPI {
     scheduling: ScheduleConfiguration = ScheduleConfiguration(),
     tuning: ServiceTuning = .standard,
     tuningSources: [String: TuningSource] = [:],
-    silenceClock: any Clock<Duration> = ContinuousClock()
+    silenceClock: any Clock<Duration> = ContinuousClock(),
+    names: (any DeviceNamePersisting)? = nil
   ) {
-    self.init(network: network, opener: opener, persistence: persistence, snapshotSavedAt: snapshotSavedAt, reconnect: reconnect, clock: clock, now: now, jitter: jitter, isConnected: false, throughHub: throughHub, runID: runID, notificationRules: notificationRules, scheduling: scheduling, tuning: tuning, tuningSources: tuningSources, silenceClock: silenceClock)
+    self.init(network: network, opener: opener, persistence: persistence, snapshotSavedAt: snapshotSavedAt, reconnect: reconnect, clock: clock, now: now, jitter: jitter, isConnected: false, throughHub: throughHub, runID: runID, notificationRules: notificationRules, scheduling: scheduling, tuning: tuning, tuningSources: tuningSources, silenceClock: silenceClock, names: names)
   }
 
   private init(
@@ -154,8 +161,10 @@ public actor InsteonService: InsteonServiceAPI {
     scheduling: ScheduleConfiguration = ScheduleConfiguration(),
     tuning: ServiceTuning = .standard,
     tuningSources: [String: TuningSource] = [:],
-    silenceClock: any Clock<Duration> = ContinuousClock()
+    silenceClock: any Clock<Duration> = ContinuousClock(),
+    names: (any DeviceNamePersisting)? = nil
   ) {
+    self.namePersistence = names
     self.silenceClock = silenceClock
     self.tuning = tuning
     self.tuningSources = tuningSources
@@ -184,20 +193,57 @@ public actor InsteonService: InsteonServiceAPI {
   public func devices() async throws -> [ServiceDevice] {
     let network = network
     let snapshot = await network.snapshot()
+    // Names that can't be read leave the list without them; naming a device reports the failure.
+    let labels = (try? await labels()) ?? [:]
     var result: [ServiceDevice] = []
     for address in Self.addresses(in: snapshot) {
       let known = await network.registeredDevice(address)
       let capabilities = known == nil ? nil : try await network.operations(of: address).capabilities()
-      result.append(ServiceDevice(address: address, productName: capabilities?.productName, canTurnOnAndOff: capabilities?.canTurnOnAndOff ?? false, canDim: capabilities?.canDim ?? false, value: snapshot.devices[address]?.level, lastAnsweredAt: snapshot.devices[address]?.lastSeen, isIdentified: known != nil))
+      result.append(ServiceDevice(address: address, productName: capabilities?.productName, canTurnOnAndOff: capabilities?.canTurnOnAndOff ?? false, canDim: capabilities?.canDim ?? false, value: snapshot.devices[address]?.level, lastAnsweredAt: snapshot.devices[address]?.lastSeen, isIdentified: known != nil, name: labels[address]?.name, room: labels[address]?.room))
     }
     return result
+  }
+
+  /// Names a known device. See ``DeviceNaming/setLabel(_:for:)``. It never takes the admission gate,
+  /// because nothing goes to hardware.
+  public func setLabel(_ label: DeviceLabel, for address: InsteonAddress) async throws {
+    let network = network
+    guard Self.addresses(in: await network.snapshot()).contains(address) else { throw ServiceControlError.unknownDevice }
+    // One rename at a time: each save writes every name, so two at once could lose one.
+    if namesAreBeingEdited { await withCheckedContinuation { waitingToEditNames.append($0) } } else { namesAreBeingEdited = true }
+    // The next waiter inherits the turn, so a new caller can't slip in between.
+    defer { if waitingToEditNames.isEmpty { namesAreBeingEdited = false } else { waitingToEditNames.removeFirst().resume() } }
+    var changed = try await labels()
+    changed[address] = label.isEmpty ? nil : label
+    do { try await namePersistence?.save(changed) }
+    catch { throw DeviceNameError.notSaved }
+    storedLabels = changed
+  }
+
+  private func labels() async throws -> [InsteonAddress: DeviceLabel] {
+    if let storedLabels { return storedLabels }
+    let loaded: [InsteonAddress: DeviceLabel]
+    do { loaded = try await namePersistence?.load() ?? [:] }
+    catch { throw DeviceNameError.notSaved }
+    // Another call may have read and changed them while this one waited.
+    if let storedLabels { return storedLabels }
+    storedLabels = loaded
+    return loaded
   }
 
   /// A backup of what the service has cached, without asking hardware and without taking the
   /// admission gate, whether or not the modem is connected.
   public func networkBackup() async -> NetworkBackup {
     let network = network
-    return await NetworkBackupReader.backup(from: await network.snapshot(), modem: await network.modemIdentity(), catalog: await network.catalog(), createdAt: now())
+    let backup = await NetworkBackupReader.backup(from: await network.snapshot(), modem: await network.modemIdentity(), catalog: await network.catalog(), createdAt: now())
+    // The names a person gave, so a backup doesn't lose them. The format has no field for a room.
+    let labels = (try? await labels()) ?? [:]
+    let devices = backup.devices.map { device in
+      var device = device
+      if let address = InsteonAddress(device.address.description), let name = labels[address]?.name { device.name = name }
+      return device
+    }
+    return NetworkBackup(createdAt: backup.createdAt, source: backup.source, modem: backup.modem, devices: devices)
   }
 
   /// The scenes of the network, from the ALL-Link databases the service has cached, without asking
@@ -982,6 +1028,14 @@ public actor InsteonService: InsteonServiceAPI {
   /// - Throws: ``ScheduleError/unknownTimer`` when no timer has the identifier.
   public func removeTimer(id: String) async throws {
     try await schedulerInstance().removeTimer(id: id)
+  }
+
+  /// The time zone clock times are read in. See ``ScheduleManaging/scheduleTimeZone()``.
+  public func scheduleTimeZone() async -> TimeZone? {
+    let scheduler = schedulerInstance()
+    // Reading the schedules loads the stored settings, which may name the zone.
+    _ = try? await scheduler.schedules()
+    return await scheduler.homeTimeZone
   }
 
   private func publishSchedule(_ run: ScheduleRun) {

@@ -14,6 +14,9 @@ enum APIOperation: String, CaseIterable, Sendable {
   case listSchedules, putSchedule, deleteSchedule
   case listTimers, putTimer, deleteTimer
   case browserIndex, browserControls, browserCard, browserCommand
+  case browserSignInPage, browserSignIn, browserSignOut
+  case setDeviceLabel, browserLabel
+  case browserSchedules, browserAddSchedule, browserRemoveSchedule
 
   struct Parameter: Sendable {
     let name: String
@@ -46,16 +49,16 @@ enum APIOperation: String, CaseIterable, Sendable {
   /// A browser route answers HTML and plain text for a person; the rest answer machines.
   var isAPI: Bool {
     switch self {
-    case .listDevices, .health, .executeCommand, .getDeviceSettings, .putDeviceSetting, .streamEvents, .openAPI, .listClients, .createClient, .revokeClient, .createPairing, .listNotificationRules, .putNotificationRule, .deleteNotificationRule, .acknowledgeNotificationRule, .listRoutes, .putRoute, .deleteRoute, .listSchedules, .putSchedule, .deleteSchedule, .listTimers, .putTimer, .deleteTimer, .getBackup, .listScenes, .refreshScenes, .runScene, .planSceneMembership, .applySceneMembership, .planLink, .applyLink: true
-    case .browserIndex, .browserControls, .browserCard, .browserCommand: false
+    case .listDevices, .health, .executeCommand, .getDeviceSettings, .putDeviceSetting, .streamEvents, .openAPI, .listClients, .createClient, .revokeClient, .createPairing, .listNotificationRules, .putNotificationRule, .deleteNotificationRule, .acknowledgeNotificationRule, .listRoutes, .putRoute, .deleteRoute, .listSchedules, .putSchedule, .deleteSchedule, .listTimers, .putTimer, .deleteTimer, .getBackup, .listScenes, .refreshScenes, .runScene, .planSceneMembership, .applySceneMembership, .planLink, .applyLink, .setDeviceLabel: true
+    case .browserIndex, .browserControls, .browserCard, .browserCommand, .browserSignInPage, .browserSignIn, .browserSignOut, .browserLabel, .browserSchedules, .browserAddSchedule, .browserRemoveSchedule: false
     }
   }
 
   var method: HTTPRequest.Method {
     switch self {
-    case .executeCommand, .browserCommand, .createClient, .createPairing, .acknowledgeNotificationRule, .refreshScenes, .runScene, .planSceneMembership, .applySceneMembership, .planLink, .applyLink: .post
+    case .executeCommand, .browserCommand, .browserLabel, .browserAddSchedule, .browserRemoveSchedule, .browserSignIn, .browserSignOut, .createClient, .createPairing, .acknowledgeNotificationRule, .refreshScenes, .runScene, .planSceneMembership, .applySceneMembership, .planLink, .applyLink: .post
     case .revokeClient, .deleteNotificationRule, .deleteRoute, .deleteSchedule, .deleteTimer: .delete
-    case .putNotificationRule, .putRoute, .putSchedule, .putTimer, .putDeviceSetting: .put
+    case .putNotificationRule, .putRoute, .putSchedule, .putTimer, .putDeviceSetting, .setDeviceLabel: .put
     default: .get
     }
   }
@@ -93,6 +96,12 @@ enum APIOperation: String, CaseIterable, Sendable {
     case .browserIndex: "/"
     case .browserControls: "/controls.js"
     case .browserCard, .browserCommand: "/devices/{address}"
+    case .browserSignInPage, .browserSignIn: "/login"
+    case .browserSignOut: "/logout"
+    case .setDeviceLabel: "/api/v1/devices/{address}/label"
+    case .browserLabel: "/devices/{address}/label"
+    case .browserSchedules, .browserAddSchedule: "/schedules"
+    case .browserRemoveSchedule: "/schedules/{id}/delete"
     }
   }
 
@@ -134,6 +143,14 @@ enum APIOperation: String, CaseIterable, Sendable {
     case .browserControls: "The browser page's script"
     case .browserCard: "One device's card, from cached state"
     case .browserCommand: "Send a command from a browser form"
+    case .browserSignInPage: "The browser's sign-in page"
+    case .browserSignIn: "Sign a browser in"
+    case .browserSignOut: "Sign a browser out"
+    case .setDeviceLabel: "Name a device and say its room"
+    case .browserLabel: "Name a device from a browser form"
+    case .browserSchedules: "The browser's schedules page"
+    case .browserAddSchedule: "Add a schedule from a browser form"
+    case .browserRemoveSchedule: "Remove a schedule from a browser form"
     }
   }
 
@@ -171,7 +188,9 @@ enum APIOperation: String, CaseIterable, Sendable {
     case .listTimers: "The timers that haven't fired, in the order they were started. Needs the `read` scope."
     case .putTimer: "Starts the timer, or restarts the timer with that identifier. It counts elapsed time, so a change of the clock neither lengthens nor shortens it, fires once, and is then removed. A restart keeps the time the timer had left. Its run publishes a `schedule` event with `source` `timer`. Needs the `admin` scope."
     case .deleteTimer: "Cancels the timer. Needs the `admin` scope."
-    case .browserIndex, .browserControls, .browserCard, .browserCommand: "Part of the browser page, not of the versioned API contract."
+    case .setDeviceLabel: "Stores what a person calls the device and the room it is in, which the device list then gives. Nothing is sent to the device. An empty body removes both. Needs the `admin` scope."
+    case .browserIndex, .browserControls, .browserCard, .browserCommand, .browserLabel, .browserSchedules, .browserAddSchedule, .browserRemoveSchedule: "Part of the browser page, not of the versioned API contract. A browser that signed in is accepted by its session cookie."
+    case .browserSignInPage, .browserSignIn, .browserSignOut: "Part of the browser page, not of the versioned API contract. It needs no credential."
     }
   }
 
@@ -196,6 +215,9 @@ enum APIOperation: String, CaseIterable, Sendable {
     case .listDevices:
       [Parameter(name: "answered", location: "query", required: false, schema: Schema.string(enum: ["true", "false"]), description: "`true` lists only the devices the service has identified or has had an answer from, leaving out the addresses the modem's records name and nothing else tells of, such as devices left from an earlier network. `false`, the default, lists every address. Give the parameter once: a repeat is `invalidQuery`.")]
     case .getDeviceSettings: [Self.addressParameter]
+    case .setDeviceLabel: [Self.addressParameter, Self.markerParameter]
+    case .browserLabel: [Self.addressParameter]
+    case .browserRemoveSchedule: [Self.scheduleParameter]
     case .putDeviceSetting:
       [
         Self.addressParameter,
@@ -257,6 +279,12 @@ enum APIOperation: String, CaseIterable, Sendable {
     case .runScene: Body(contentType: "application/json", schema: Schema.ref("SceneCommand"), description: "The command: `action` is `on` or `off`. Unknown fields, including a level, are refused. The body is at most 8 KiB.")
     case .putRoute: Body(contentType: "application/json", schema: Schema.ref("RouteRequest"), description: "The route's ticket. Unknown fields are refused. The body is at most 8 KiB.")
     case .browserCommand: Body(contentType: "application/x-www-form-urlencoded", schema: Schema.string(), description: "The page's form: `action`, optional `levelPercent`, and the page's `formKey`.")
+    case .setDeviceLabel: Body(contentType: "application/json", schema: Schema.ref("DeviceLabelRequest"), description: "The name and room. The body is at most 8 KiB.")
+    case .browserLabel: Body(contentType: "application/x-www-form-urlencoded", schema: Schema.string(), description: "The card's form: `name`, `room` and the page's `formKey`.")
+    case .browserAddSchedule: Body(contentType: "application/x-www-form-urlencoded", schema: Schema.string(), description: "The page's form: `device`, `action`, optional `levelPercent`, `kind` (`clock`, `sunset` or `sunrise`), `time`, `offsetMinutes`, a field for each day and the page's `formKey`.")
+    case .browserSignOut: Body(contentType: "application/x-www-form-urlencoded", schema: Schema.string(), description: "The page's `formKey`, which lets a browser with no session cookie sign out.")
+    case .browserRemoveSchedule: Body(contentType: "application/x-www-form-urlencoded", schema: Schema.string(), description: "The page's `formKey`.")
+    case .browserSignIn: Body(contentType: "application/x-www-form-urlencoded", schema: Schema.string(), description: "The sign-in form: `username` and `password`.")
     default: nil
     }
   }
@@ -267,9 +295,17 @@ enum APIOperation: String, CaseIterable, Sendable {
     switch self {
     case .listDevices, .health, .streamEvents, .openAPI, .listNotificationRules, .listRoutes, .listSchedules, .listTimers, .listScenes: .read
     case .executeCommand, .getDeviceSettings, .refreshScenes, .runScene, .acknowledgeNotificationRule: .control
-    case .listClients, .createClient, .revokeClient, .createPairing, .putNotificationRule, .deleteNotificationRule, .putSchedule, .deleteSchedule, .putTimer, .deleteTimer, .getBackup, .planSceneMembership, .applySceneMembership, .planLink, .applyLink, .putDeviceSetting: .admin
+    case .listClients, .createClient, .revokeClient, .createPairing, .putNotificationRule, .deleteNotificationRule, .putSchedule, .deleteSchedule, .putTimer, .deleteTimer, .getBackup, .planSceneMembership, .applySceneMembership, .planLink, .applyLink, .putDeviceSetting, .setDeviceLabel: .admin
     case .putRoute, .deleteRoute: .routes
-    case .browserIndex, .browserControls, .browserCard, .browserCommand: .admin
+    case .browserIndex, .browserControls, .browserCard, .browserCommand, .browserSignInPage, .browserSignIn, .browserSignOut, .browserLabel, .browserSchedules, .browserAddSchedule, .browserRemoveSchedule: .admin
+    }
+  }
+
+  /// Whether the operation is answered with no credential: signing in and out.
+  var isPublic: Bool {
+    switch self {
+    case .browserSignInPage, .browserSignIn, .browserSignOut: true
+    default: false
     }
   }
 
@@ -278,6 +314,7 @@ enum APIOperation: String, CaseIterable, Sendable {
 
   /// The failures the operation can answer with, besides the ones every authenticated route has.
   var errorCodes: [APIErrorCode] {
+    if isPublic { return self == .browserSignIn ? [.unsupportedMediaType, .bodyTooLarge] : self == .browserSignOut ? [.bodyTooLarge] : [] }
     var codes: [APIErrorCode] = [.authenticationRequired, .authenticationFailed]
     if isAPI, requiredScope != .read { codes.append(.forbidden) }
     switch self {
@@ -308,6 +345,10 @@ enum APIOperation: String, CaseIterable, Sendable {
     case .planLink: codes += [.invalidLinkRequest, .invalidAddress, .apiMarkerMissing, .unsupportedMediaType, .bodyTooLarge, .requestRejected, .databasesUnavailable, .canceled]
     case .refreshScenes: codes += [.apiMarkerMissing, .busy, .modemUnavailable, .modemRejected, .databasesUnavailable, .canceled, .deviceNotAnswering]
     case .getBackup: codes += [.notificationRulesNotSaved, .routeRegistrationsNotSaved, .schedulesNotSaved]
+    case .setDeviceLabel: codes += [.invalidAddress, .invalidDeviceName, .unknownDevice, .deviceNamesNotSaved, .apiMarkerMissing, .unsupportedMediaType, .bodyTooLarge, .requestRejected]
+    case .browserLabel: codes += [.invalidAddress, .invalidCommand, .invalidDeviceName, .formKeyInvalid, .unsupportedMediaType, .bodyTooLarge, .unknownDevice, .deviceNamesNotSaved]
+    case .browserSchedules: break
+    case .browserAddSchedule, .browserRemoveSchedule: codes += [.bodyTooLarge]
     case .browserCard:
       codes += [.invalidAddress, .unknownDevice, .busy]
     case .browserCommand:
@@ -359,6 +400,19 @@ enum APIOperation: String, CaseIterable, Sendable {
       Reply(status: 200, description: "With `X-Insteon-Fragment: device`, the device's card, with the failure on it when the command failed.", contentType: "text/html", schema: nil, headers: [:]),
       Reply(status: 303, description: "Without it, a redirect to the page, with the failure in the query when the command failed.", contentType: nil, schema: nil, headers: ["Location": ["description": "The page.", "schema": ["type": "string"]]])
     ]
+    case .setDeviceLabel: [Reply(status: 200, description: "The names were stored.", contentType: "application/json", schema: Schema.ref("DeviceLabelStored"), headers: [:])]
+    case .browserLabel: [
+      Reply(status: 200, description: "With `X-Insteon-Fragment: device`, the device's card, with the failure on it when nothing was stored.", contentType: "text/html", schema: nil, headers: [:]),
+      Reply(status: 303, description: "Without it, a redirect to the page, with the failure in the query when nothing was stored.", contentType: nil, schema: nil, headers: ["Location": ["description": "The page.", "schema": ["type": "string"]]])
+    ]
+    case .browserSchedules: [Reply(status: 200, description: "The schedules and the form for a new one, with a failure from the query shown on it.", contentType: "text/html", schema: nil, headers: [:])]
+    case .browserAddSchedule, .browserRemoveSchedule: [Reply(status: 303, description: "To the schedules page, with the failure's code in the query when nothing changed.", contentType: nil, schema: nil, headers: ["Location": ["description": "The page.", "schema": ["type": "string"]]])]
+    case .browserSignInPage: [
+      Reply(status: 200, description: "The sign-in form.", contentType: "text/html", schema: nil, headers: [:]),
+      Reply(status: 303, description: "To the page, when the browser is already signed in.", contentType: nil, schema: nil, headers: ["Location": ["description": "The page.", "schema": ["type": "string"]]])
+    ]
+    case .browserSignIn: [Reply(status: 303, description: "To the page with a session cookie, or back to the form when the user name or password is wrong.", contentType: nil, schema: nil, headers: ["Location": ["description": "The page.", "schema": ["type": "string"]]])]
+    case .browserSignOut: [Reply(status: 303, description: "To the sign-in form, with the session cookie cleared.", contentType: nil, schema: nil, headers: ["Location": ["description": "The page.", "schema": ["type": "string"]]])]
     }
   }
 

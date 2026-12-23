@@ -54,10 +54,10 @@ enum OpenAPIDocument {
       "summary": .string(operation.summary),
       "description": .string(operation.details),
       "tags": [operation.isAPI ? "api" : "browser"],
-      "x-required-scope": .string(operation.requiredScope.rawValue),
-      "security": operation.acceptsClientTokens ? [["bearerAuth": [.string(operation.requiredScope.rawValue)]], ["basicAuth": []]] : [["basicAuth": []]],
+      "security": operation.isPublic ? [] : operation.acceptsClientTokens ? [["bearerAuth": [.string(operation.requiredScope.rawValue)]], ["basicAuth": []]] : [["basicAuth": []]],
       "responses": .object(Dictionary(uniqueKeysWithValues: operation.replies.map { (String($0.status), describe($0)) }))
     ]
+    if !operation.isPublic { members["x-required-scope"] = .string(operation.requiredScope.rawValue) }
     if !operation.parameters.isEmpty {
       members["parameters"] = .array(operation.parameters.map { parameter in
         ["name": .string(parameter.name), "in": .string(parameter.location), "required": .bool(parameter.required), "description": .string(parameter.description), "schema": parameter.schema]
@@ -411,8 +411,15 @@ enum OpenAPIDocument {
         "canDim": Schema.boolean,
         "value": Schema.nullable(Schema.integer(minimum: 0, maximum: 255)),
         "lastAnsweredAt": Schema.nullable(["type": "string", "format": "date-time"]),
-        "isIdentified": Schema.boolean
+        "isIdentified": Schema.boolean,
+        "name": Schema.nullable(Schema.string(description: "What a person calls the device. Absent when it has no name.")),
+        "room": Schema.nullable(Schema.string(description: "The room a person put it in. Absent when none was said."))
       ], required: ["address", "canTurnOnAndOff", "canDim", "isIdentified"]),
+      "DeviceLabelRequest": Schema.object([
+        "name": Schema.nullable(Schema.string(description: "What to call the device, at most \(DeviceLabel.longestLength) characters.")),
+        "room": Schema.nullable(Schema.string(description: "The room it is in, at most \(DeviceLabel.longestLength) characters."))
+      ], required: [], description: "An absent or empty field removes it. Any other field is refused."),
+      "DeviceLabelStored": Schema.object(["version": version, "address": address], required: ["version", "address"]),
       "DeviceList": Schema.object([
         "version": version,
         "devices": Schema.array(of: Schema.ref("Device")),

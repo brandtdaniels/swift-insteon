@@ -231,6 +231,13 @@ public protocol ScheduleManaging: Sendable {
   func putTimer(_ timer: ServiceTimer) async throws -> TimerEntry
   /// Cancels a timer.
   func removeTimer(id: String) async throws
+  /// The time zone clock times are read in, or `nil` when the service can't say.
+  func scheduleTimeZone() async -> TimeZone?
+}
+
+extension ScheduleManaging {
+  /// A service that doesn't say.
+  public func scheduleTimeZone() async -> TimeZone? { nil }
 }
 
 /// Where the network's place and time zone come from, and what the service remembers of them.

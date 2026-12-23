@@ -9,15 +9,34 @@ import Logging
 struct AuthenticationMiddleware<Context: RequestContext>: RouterMiddleware {
   let authentication: any HTTPAuthenticating
   let clients: any ClientStoring
+  let signIn: BrowserSignIn
 
   func handle(_ request: Request, context: Context, next: (Request, Context) async throws -> Response) async throws -> Response {
     let header = request.headers[.authorization]
     let operation = APIOperation(method: request.method, template: context.endpointPath)
-    guard let principal = await principal(for: header, operation: operation) else {
-      throw AuthenticationFailure(challenge: authentication.challenge, presentedCredentials: header != nil)
+    if operation?.isPublic == true { return try await next(request, context) }
+    // After a sign-out, a password the browser still sends by itself is not accepted. A token is unaffected.
+    var accepted = BearerToken(header) == nil && signIn.isSignedOut(request) ? nil : await principal(for: header, operation: operation)
+    // A browser may still send an old password by itself, so a good session counts beside a Basic header.
+    if accepted == nil, BearerToken(header) == nil, let operation, signIn.isSignedIn(request) { accepted = Self.signedIn(for: operation) }
+    guard let principal = accepted else {
+      // A person is shown the form. The browser's own password box can't save it, so a browser that
+      // has been here gets no challenge to open it with.
+      if signIn.isAvailable, operation?.isAPI == false, request.headers[.accept]?.contains("text/html") == true {
+        return Response(status: .seeOther, headers: [.location: "/login"])
+      }
+      let fromPage = signIn.session(request) != nil || request.headers[HTTPField.Name("X-Insteon-Fragment")!] != nil
+      throw AuthenticationFailure(challenge: fromPage ? nil : authentication.challenge, presentedCredentials: header != nil)
     }
     if let operation, !principal.scope.allows(operation.requiredScope) { throw ScopeRefusal() }
     return try await RequestPrincipal.$current.withValue(principal) { try await next(request, context) }
+  }
+
+  /// What a signed-in browser may do: its pages, and the two reads the page's script makes. The rest of
+  /// the API still needs a credential in its header, so a cookie alone never carries one out.
+  private static func signedIn(for operation: APIOperation) -> RequestPrincipal? {
+    if !operation.isAPI { return RequestPrincipal(scope: .admin, clientID: nil) }
+    return operation == .listDevices || operation == .streamEvents ? RequestPrincipal(scope: .read, clientID: nil) : nil
   }
 
   /// A client token if the header is a Bearer one, otherwise the gateway password acting as `admin`.
@@ -55,7 +74,8 @@ struct ScopeRefusal: Error {}
 
 /// A request that the authentication policy refused, turned into a 401 by ``ErrorMappingMiddleware``.
 struct AuthenticationFailure: Error {
-  let challenge: String
+  /// `nil` for a browser, which would answer a challenge with its own password box.
+  let challenge: String?
   /// Whether the request carried an Authorization header, so a browser's first visit differs from a wrong password.
   let presentedCredentials: Bool
 }
@@ -146,6 +166,8 @@ struct HTTPFailure: Sendable {
     case ServiceControlError.busy: self.init(.busy)
     case ServiceControlError.databasesUnavailable: self.init(.databasesUnavailable)
     case ServiceControlError.unknownDevice: self.init(.unknownDevice)
+    case DeviceNameError.notSaved: self.init(.deviceNamesNotSaved)
+    case HTTPInputError.invalidName: self.init(.invalidDeviceName)
     case ServiceControlError.unknownScene: self.init(.unknownScene)
     case ServiceControlError.sceneEmpty: self.init(.sceneEmpty)
     case ServiceControlError.unknownPlan: self.init(.unknownPlan)
@@ -256,7 +278,12 @@ struct RequestLogMiddleware<Context: RequestContext>: RouterMiddleware {
     let outcome: Outcome
     do {
       let response = try await next(request, context)
-      outcome = Outcome(status: response.status, code: response.status.code < 400 ? "ok" : "errorResponse", level: Self.level(for: response.status), cause: nil)
+      if response.headers[.location] == BrowserSignIn.failed {
+        // A wrong password on the form is redirected, and is still a failed sign-in.
+        outcome = Outcome(status: response.status, code: APIErrorCode.authenticationFailed.rawValue, level: .warning, cause: nil)
+      } else {
+        outcome = Outcome(status: response.status, code: response.status.code < 400 ? "ok" : "errorResponse", level: Self.level(for: response.status), cause: nil)
+      }
       log(outcome, request, context, since: start)
       return response
     } catch let failure as AuthenticationFailure {

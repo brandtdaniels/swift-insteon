@@ -179,6 +179,7 @@ private actor ScriptedService: InsteonServiceAPI {
   func putNotificationRule(_ rule: ServiceNotificationRule) async throws {}
   func removeNotificationRule(id: String) async throws {}
   func acknowledgeNotificationRule(id: String) async throws -> Bool { false }
+  func setLabel(_ label: DeviceLabel, for address: InsteonAddress) async throws {}
   func scenes() async -> SceneListing { SceneListing(scenes: []) }
   func refreshScenes() async throws -> SceneListing { SceneListing(scenes: []) }
   func runScene(_ command: SceneCommand) async throws -> SceneReceipt { SceneReceipt(scene: command.number, action: command.action, acknowledged: [], unacknowledged: [], isComplete: true, responderCount: 0, persistence: .notConfigured) }

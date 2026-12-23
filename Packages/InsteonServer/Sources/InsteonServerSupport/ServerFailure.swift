@@ -52,6 +52,7 @@ public struct ServerFailure: Error, Equatable, Sendable {
     case sceneCleanupCapInvalid = "scene_cleanup_cap_invalid"
     case hubPollIntervalInvalid = "hub_poll_interval_invalid"
     case schedulesFileUnusable = "schedules_file_unusable"
+    case namesFileUnusable = "names_file_unusable"
     case pairingOptionsInvalid = "pairing_options_invalid"
     case modemConnectionEnded = "modem_connection_ended"
     case modemUnreachable = "modem_unreachable"
@@ -203,6 +204,8 @@ public struct ServerFailure: Error, Equatable, Sendable {
       ServerFailure(.notificationRulesFileUnusable, "The notification rules file \(path) couldn't be read or isn't in a format this server reads, so it was left as it is. Move it aside to start with no rules.", configurationStatus)
     case let .schedulesFileUnusable(path):
       ServerFailure(.schedulesFileUnusable, "The schedules file \(path) couldn't be read or isn't in a format this server reads, so it was left as it is. Move it aside to start with no schedules or timers.", configurationStatus)
+    case let .namesFileUnusable(path):
+      ServerFailure(.namesFileUnusable, "The device names file \(path) couldn't be read or isn't in a format this server reads, so it was left as it is. Move it aside to start with no names.", configurationStatus)
     case let .routesFileUnusable(path):
       ServerFailure(.routesFileUnusable, "The routes file \(path) couldn't be read or isn't in a format this server reads, so it was left as it is. Move it aside to start with no registered routes; each transport registers again when it starts.", configurationStatus)
     case let .stateFileUnusable(path, reason):

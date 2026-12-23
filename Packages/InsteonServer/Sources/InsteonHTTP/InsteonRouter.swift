@@ -26,7 +26,8 @@ func makeRegisteredRouter<Service: InsteonServiceAPI>(service: Service, authenti
   router.add(middleware: SecurityHeadersMiddleware<BasicRequestContext>())
   router.add(middleware: ErrorMappingMiddleware<BasicRequestContext>())
   router.add(middleware: RequestLogMiddleware<BasicRequestContext>(logger: logger))
-  router.add(middleware: AuthenticationMiddleware<BasicRequestContext>(authentication: authentication, clients: clients))
+  let signIn = BrowserSignIn(authentication: authentication, now: now)
+  router.add(middleware: AuthenticationMiddleware<BasicRequestContext>(authentication: authentication, clients: clients, signIn: signIn))
   router.add(middleware: RequestBodyLimitMiddleware<BasicRequestContext>())
   let streams = EventStreamRegistry(limit: EventStreamPolicy.standard.maximumStreams)
   let idempotency = IdempotencyStore(now: now)
@@ -39,7 +40,9 @@ func makeRegisteredRouter<Service: InsteonServiceAPI>(service: Service, authenti
   let linkAPI = LinkAPI(service: service, logger: logger, idempotency: idempotency, now: now)
   let sceneAPI = SceneAPI(service: service, logger: logger, idempotency: idempotency, now: now)
   let settingsAPI = SettingsAPI(service: service, logger: logger, idempotency: idempotency, now: now)
-  let website = DeviceWebsite(service: service)
+  let forms = BrowserFormProtection()
+  let website = DeviceWebsite(service: service, forms: forms)
+  let scheduleSite = ScheduleWebsite(service: service, forms: forms)
 
   // The one place a route is registered. The switch is exhaustive, so an operation without a handler doesn't compile.
   func handler(for operation: APIOperation) -> @Sendable (Request, BasicRequestContext) async throws -> Response {
@@ -80,6 +83,14 @@ func makeRegisteredRouter<Service: InsteonServiceAPI>(service: Service, authenti
     case .browserControls: { _, _ in Response(status: .ok, headers: [.contentType: "text/javascript; charset=utf-8"], body: .init(byteBuffer: ByteBuffer(string: BrowserControls.source))) }
     case .browserCard: { _, context in try await website.device(address: context.parameters.get("address")) }
     case .browserCommand: { request, context in try await website.command(request, address: context.parameters.get("address")) }
+    case .setDeviceLabel: { request, context in try await api.setLabel(request, address: context.parameters.get("address")) }
+    case .browserSchedules: { request, _ in try await scheduleSite.page(request) }
+    case .browserAddSchedule: { request, _ in try await scheduleSite.add(request) }
+    case .browserRemoveSchedule: { request, context in try await scheduleSite.remove(request, id: context.parameters.get("id")) }
+    case .browserLabel: { request, context in try await website.name(request, address: context.parameters.get("address")) }
+    case .browserSignInPage: { request, _ in signIn.page(request) }
+    case .browserSignIn: { request, _ in try await signIn.signIn(request) }
+    case .browserSignOut: { request, _ in signIn.signOut(request, fromPage: (try? await forms.fields(request, allowing: [])) != nil) }
     }
   }
   var registered: [APIOperation] = []
