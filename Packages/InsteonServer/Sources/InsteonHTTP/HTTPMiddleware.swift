@@ -9,15 +9,28 @@ import Logging
 struct AuthenticationMiddleware<Context: RequestContext>: RouterMiddleware {
   let authentication: any HTTPAuthenticating
   let clients: any ClientStoring
+  let signIn: BrowserSignIn
 
   func handle(_ request: Request, context: Context, next: (Request, Context) async throws -> Response) async throws -> Response {
     let header = request.headers[.authorization]
     let operation = APIOperation(method: request.method, template: context.endpointPath)
-    guard let principal = await principal(for: header, operation: operation) else {
+    if operation?.isPublic == true { return try await next(request, context) }
+    var accepted = await principal(for: header, operation: operation)
+    if header == nil, let operation, signIn.isSignedIn(request) { accepted = Self.signedIn(for: operation) }
+    guard let principal = accepted else {
+      // A person who opens the page is shown the form; the browser's own password box can't save it.
+      if header == nil, operation == .browserIndex, request.headers[.accept]?.contains("text/html") == true { return Response(status: .seeOther, headers: [.location: "/login"]) }
       throw AuthenticationFailure(challenge: authentication.challenge, presentedCredentials: header != nil)
     }
     if let operation, !principal.scope.allows(operation.requiredScope) { throw ScopeRefusal() }
     return try await RequestPrincipal.$current.withValue(principal) { try await next(request, context) }
+  }
+
+  /// What a signed-in browser may do: its pages, and the reads the page's script makes. A write through
+  /// the API still needs a credential in its header, so a cookie alone never carries one out.
+  private static func signedIn(for operation: APIOperation) -> RequestPrincipal? {
+    if !operation.isAPI { return RequestPrincipal(scope: .admin, clientID: nil) }
+    return operation.method == .get && operation.requiredScope == .read ? RequestPrincipal(scope: .read, clientID: nil) : nil
   }
 
   /// A client token if the header is a Bearer one, otherwise the gateway password acting as `admin`.

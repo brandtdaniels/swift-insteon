@@ -99,6 +99,19 @@ A cached catalog has not been run against hardware: no bench run has checked a d
 the server from a newer cached copy. A newer copy passes the same guard check as the bundled one,
 and until a run checks it, treat what the server writes from a cached copy as unverified.
 
+## Signing in
+
+Opening the page in a browser shows a sign-in form. The user name is `insteon` and the password
+is the gateway password, so Safari and password managers can save both. Signing in sets a cookie
+that keeps that browser signed in for a year, across restarts of the service. Sign out on the
+page makes that browser forget it. Changing the gateway password ends every session; the service
+keeps no list of sessions, so that is the only way to end a copied one.
+
+The cookie opens the browser pages and the API's `read` routes that the page uses. Every other
+API route still takes its credential in the `Authorization` header. The cookie carries no `Secure`
+attribute, because the service itself speaks plain HTTP, so keep it on loopback or a private
+network as described below. A tool that sends no `Accept: text/html` is answered 401, as before.
+
 ## Browser controls
 
 With browser scripting enabled, Identify, Read status, On and Off update only their device
@@ -150,7 +163,8 @@ also supplies a secure browser origin and an address suitable for password-manag
 ## API
 
 Authenticate every endpoint with the gateway password (HTTP Basic, as the website does) or, on
-the API routes, with a client token (see Clients, scopes and pairing). There is no public health,
+the API routes, with a client token (see Clients, scopes and pairing). A browser that signed in is also accepted (see Signing
+in). Only the sign-in form answers with no credential. There is no public health,
 discovery or device endpoint: even the health report is authenticated, because when the Hub is
 away is itself information about the household. A credential may list and, with the `control`
 scope, command all devices known by this service. Per-device permissions aren't implemented.
@@ -158,6 +172,8 @@ scope, command all devices known by this service. Per-device permissions aren't 
 | Method | Path | Behavior |
 | --- | --- | --- |
 | GET | `/` | Swift-generated HTML, with cached values and explicit POST controls |
+| GET, POST | `/login` | The sign-in form, and signing in with it (no credential needed) |
+| POST | `/logout` | Forget this browser's session |
 | GET | `/api/v1/devices` | `{ "version": 1, "devices": [...], "stale": false, "cause": null }`; doesn't poll hardware. `stale` is `true`, with the `cause`, while the Hub or modem is away. The list holds every address the service knows, including each one the modem's records name; a modem that kept records from an earlier network names devices that answer nothing. Each device has `isIdentified`, whether the service holds the identity it reported. `?answered=true` lists only the devices the service has identified or had an answer from, and `?answered=false`, like no parameter, lists them all; any other value, or the parameter given twice, is `invalidQuery` (400) |
 | GET | `/api/v1/health` | Readiness, modem state, ages; sends nothing to hardware (see Staying up) |
 | POST | `/api/v1/devices/1A.2B.3C/commands` | Identify, read status, On or Off for a known device's main group |
@@ -252,8 +268,8 @@ A `routes` token can still replace any route, so it can point every later pairin
 
 The gateway password acts as `admin`, so nothing that works with it changes. A client token goes
 in `Authorization: Bearer <token>`, on the API routes only. The browser routes (`/`,
-`/controls.js`, `/devices/{address}`) take the gateway password only and keep their form key
-protection. Each operation in the OpenAPI description lists the least scope it needs, so the route
+`/controls.js`, `/devices/{address}`) take the gateway password or a signed-in browser's cookie, not
+a client token, and keep their form key protection. Each operation in the OpenAPI description lists the least scope it needs, so the route
 table is the one place a scope is decided: an operation can't be added without one. A client
 whose scope is too low gets `forbidden` (403, `sent` false) and nothing reaches a device. A
 token that is wrong, altered or revoked gets `authenticationFailed`, the same as a wrong password.
@@ -1105,7 +1121,7 @@ every error code with its HTTP status and `sent` value, and the event stream's f
 The description is generated from the Swift types that implement the server, so it can't drift:
 the router registers its routes from the same table the description is built from, the error codes
 come from the enumeration the errors use, and the tests encode the real response types and check
-that they satisfy the schemas. A browser route (`/`, `/controls.js`, `/devices/{address}`) is listed
+that they satisfy the schemas. A browser route (`/`, `/login`, `/logout`, `/controls.js`, `/devices/{address}`) is listed
 under the `browser` tag and isn't part of the versioned contract.
 
 A client app:

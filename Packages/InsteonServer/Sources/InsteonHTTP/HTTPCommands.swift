@@ -51,19 +51,24 @@ struct HTTPCommand: Decodable {
 struct BrowserFormProtection: Sendable {
   let key = UUID().uuidString + UUID().uuidString
 
-  func command(_ request: Request) async throws -> HTTPCommand {
-    guard HTTPBody.mediaType(request) == "application/x-www-form-urlencoded" else { throw HTTPInputError.unsupportedMedia }
-    let data = try await HTTPBody.read(request)
-    guard let text = String(data: data, encoding: .utf8) else { throw HTTPInputError.invalid }
+  /// A form's fields, or `nil` when the body isn't a form or names a field twice.
+  static func fields(_ data: Data) -> [String: String]? {
+    guard let text = String(data: data, encoding: .utf8) else { return nil }
     var fields: [String: String] = [:]
     for pair in text.split(separator: "&", omittingEmptySubsequences: false) {
       let parts = pair.split(separator: "=", maxSplits: 1, omittingEmptySubsequences: false)
       guard parts.count == 2,
             let name = String(parts[0]).replacingOccurrences(of: "+", with: " ").removingPercentEncoding,
             let value = String(parts[1]).replacingOccurrences(of: "+", with: " ").removingPercentEncoding,
-            fields[name] == nil else { throw HTTPInputError.invalid }
+            fields[name] == nil else { return nil }
       fields[name] = value
     }
+    return fields
+  }
+
+  func command(_ request: Request) async throws -> HTTPCommand {
+    guard HTTPBody.mediaType(request) == "application/x-www-form-urlencoded" else { throw HTTPInputError.unsupportedMedia }
+    guard let fields = Self.fields(try await HTTPBody.read(request)) else { throw HTTPInputError.invalid }
     guard let supplied = fields["formKey"], SecureDigest.matches(SecureDigest.of(supplied), SecureDigest.of(key)) else { throw HTTPInputError.invalidFormKey }
     guard Set(fields.keys).isSubset(of: ["action", "levelPercent", "formKey"]), let action = fields["action"].flatMap(HTTPCommand.Action.init(rawValue:)) else { throw HTTPInputError.invalid }
     let levelText = fields["levelPercent"].flatMap { $0.isEmpty ? nil : $0 }

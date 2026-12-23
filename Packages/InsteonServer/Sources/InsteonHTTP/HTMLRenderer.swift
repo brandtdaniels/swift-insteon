@@ -25,8 +25,24 @@ enum HTMLRenderer {
     form{display:inline-flex;align-items:center;gap:.5rem;flex-wrap:wrap;margin:.3rem .3rem .3rem 0}button,input{font:inherit;min-height:2.8rem;border-radius:.4rem}
     button{padding:.4rem 1rem;cursor:pointer}input[type=number]{width:5rem;padding:0 .5rem}a{color:LinkText}footer{margin-top:2rem}
     </style></head><body><header><h1>Insteon network</h1><p>Your Insteon service</p>
-    <p>Cached values can be stale. Use Read status to ask a device. An acknowledged control is not a verified status reading.</p><a href="/">Refresh page</a><p id="live-updates" role="status"></p><p id="hub-status" role="status">\(hubNotice.map(escape) ?? "")</p></header>
+    <p>Cached values can be stale. Use Read status to ask a device. An acknowledged control is not a verified status reading.</p><a href="/">Refresh page</a><form method="post" action="/logout"><button type="submit">Sign out</button></form><p id="live-updates" role="status"></p><p id="hub-status" role="status">\(hubNotice.map(escape) ?? "")</p></header>
     \(banner)\(alert)\(empty)<main class="devices">\(cards)</main><footer><small>Local or encrypted private access. This service does not use the Hub's cloud connection.</small></footer></body></html>
+    """
+  }
+
+  /// The sign-in form. Its field names and `autocomplete` values are what password managers look for.
+  static func signIn(failed: Bool) -> String {
+    let alert = failed ? "<p role=\"alert\">The user name or password is wrong.</p>" : ""
+    return """
+    <!doctype html>
+    <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Sign in to Insteon</title><style>
+    :root{color-scheme:light dark;font-family:system-ui,sans-serif}body{max-width:22rem;margin:auto;padding:3rem 1.5rem;background:Canvas;color:CanvasText}
+    label{display:block;margin:0 0 1rem}input,button{display:block;box-sizing:border-box;width:100%;font:inherit;min-height:2.8rem;border-radius:.4rem;padding:0 .6rem}button{cursor:pointer}
+    </style></head><body><h1>Sign in</h1>\(alert)<form method="post" action="/login">
+    <label>User name <input name="username" autocomplete="username" autocapitalize="none" value="insteon" required></label>
+    <label>Password <input type="password" name="password" autocomplete="current-password" required autofocus></label>
+    <button type="submit">Sign in</button></form></body></html>
     """
   }
 

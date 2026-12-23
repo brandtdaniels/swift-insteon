@@ -26,7 +26,8 @@ func makeRegisteredRouter<Service: InsteonServiceAPI>(service: Service, authenti
   router.add(middleware: SecurityHeadersMiddleware<BasicRequestContext>())
   router.add(middleware: ErrorMappingMiddleware<BasicRequestContext>())
   router.add(middleware: RequestLogMiddleware<BasicRequestContext>(logger: logger))
-  router.add(middleware: AuthenticationMiddleware<BasicRequestContext>(authentication: authentication, clients: clients))
+  let signIn = BrowserSignIn(authentication: authentication, now: now)
+  router.add(middleware: AuthenticationMiddleware<BasicRequestContext>(authentication: authentication, clients: clients, signIn: signIn))
   router.add(middleware: RequestBodyLimitMiddleware<BasicRequestContext>())
   let streams = EventStreamRegistry(limit: EventStreamPolicy.standard.maximumStreams)
   let idempotency = IdempotencyStore(now: now)
@@ -80,6 +81,9 @@ func makeRegisteredRouter<Service: InsteonServiceAPI>(service: Service, authenti
     case .browserControls: { _, _ in Response(status: .ok, headers: [.contentType: "text/javascript; charset=utf-8"], body: .init(byteBuffer: ByteBuffer(string: BrowserControls.source))) }
     case .browserCard: { _, context in try await website.device(address: context.parameters.get("address")) }
     case .browserCommand: { request, context in try await website.command(request, address: context.parameters.get("address")) }
+    case .browserSignInPage: { request, _ in signIn.page(request) }
+    case .browserSignIn: { request, _ in try await signIn.signIn(request) }
+    case .browserSignOut: { _, _ in signIn.signOut() }
     }
   }
   var registered: [APIOperation] = []

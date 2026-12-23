@@ -55,7 +55,7 @@ enum OpenAPIDocument {
       "description": .string(operation.details),
       "tags": [operation.isAPI ? "api" : "browser"],
       "x-required-scope": .string(operation.requiredScope.rawValue),
-      "security": operation.acceptsClientTokens ? [["bearerAuth": [.string(operation.requiredScope.rawValue)]], ["basicAuth": []]] : [["basicAuth": []]],
+      "security": operation.isPublic ? [] : operation.acceptsClientTokens ? [["bearerAuth": [.string(operation.requiredScope.rawValue)]], ["basicAuth": []]] : [["basicAuth": []]],
       "responses": .object(Dictionary(uniqueKeysWithValues: operation.replies.map { (String($0.status), describe($0)) }))
     ]
     if !operation.parameters.isEmpty {

@@ -155,6 +155,10 @@ struct ClientAuthenticationTests {
     for operation in APIOperation.allCases {
       let described = try #require(document["paths"]?[operation.path]?[operation.method.rawValue.lowercased()])
       guard case let .array(security) = try #require(described["security"]) else { Issue.record("no security"); continue }
+      if operation.isPublic {
+        #expect(security.isEmpty, "\(operation) needs no credential")
+        continue
+      }
       let clientRequirement = security.first { $0["bearerAuth"] != nil }
       if operation.isAPI {
         #expect(clientRequirement?["bearerAuth"] == .array([.string(operation.requiredScope.rawValue)]), "\(operation)")
