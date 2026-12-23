@@ -123,6 +123,7 @@ public struct NtfyDeliverer: Deliverer, CustomStringConvertible, CustomDebugStri
   private let priority: Int
   private let timeZone: TimeZone
   private let sender: any HTTPSending
+  private let button: AcknowledgmentButton?
 
   /// Creates a deliverer.
   /// - Parameters:
@@ -132,13 +133,15 @@ public struct NtfyDeliverer: Deliverer, CustomStringConvertible, CustomDebugStri
   ///   - priority: 1 through 5; 4 (high) by default, which ntfy shows as a heads-up notification.
   ///   - timeZone: The time zone a message's time is shown in; the computer's own by default.
   ///   - sender: What sends the request.
-  public init(server: URL, topic: String, accessToken: String? = nil, priority: Int = 4, timeZone: TimeZone = .current, sender: any HTTPSending = URLSessionSender()) {
+  ///   - button: The Acknowledge button to put on a notice, or `nil` for none.
+  public init(server: URL, topic: String, accessToken: String? = nil, priority: Int = 4, timeZone: TimeZone = .current, sender: any HTTPSending = URLSessionSender(), button: AcknowledgmentButton? = nil) {
     self.server = server
     self.topic = topic
     self.accessToken = accessToken
     self.priority = min(max(priority, Self.priorities.lowerBound), Self.priorities.upperBound)
     self.timeZone = timeZone
     self.sender = sender
+    self.button = button
   }
 
   /// Whether a topic name is one ntfy takes: 1 through 64 letters, digits, `-` and `_`.
@@ -150,9 +153,19 @@ public struct NtfyDeliverer: Deliverer, CustomStringConvertible, CustomDebugStri
   public var debugDescription: String { description }
 
   /// The request for one payload.
-  func request(for payload: DeliveryPayload) throws -> URLRequest {
+  func request(for payload: DeliveryPayload, acknowledgeable: Bool = false) throws -> URLRequest {
     let text = NotificationText(payload, timeZone: timeZone)
-    let message: [String: Any] = ["topic": topic, "title": text.title, "message": text.body, "priority": priority, "tags": ["bell"]]
+    var message: [String: Any] = ["topic": topic, "title": text.title, "message": text.body, "priority": priority, "tags": ["bell"]]
+    if acknowledgeable, let button, let ruleID = payload.acknowledgmentRuleID, AcknowledgmentReply.isRuleID(ruleID) {
+      message["actions"] = [[
+        "action": "http", "label": "Acknowledge", "method": "POST",
+        "url": server.appendingPathComponent(button.replyTopic).absoluteString, "body": AcknowledgmentReply.body(ruleID: ruleID)
+      ] as [String: Any]]
+    }
+    return try publishing(message)
+  }
+
+  private func publishing(_ message: [String: Any]) throws -> URLRequest {
     var request = URLRequest(url: server)
     request.httpMethod = "POST"
     request.httpBody = try JSONSerialization.data(withJSONObject: message, options: [.sortedKeys])
@@ -161,8 +174,17 @@ public struct NtfyDeliverer: Deliverer, CustomStringConvertible, CustomDebugStri
     return request
   }
 
+  /// Publishes what came of a tap, since the button itself shows nothing. It carries no button.
+  public func confirm(_ answer: AcknowledgmentAnswer) async throws {
+    let message: [String: Any] = ["topic": topic, "title": answer.title, "message": answer.message, "priority": 3]
+    let status = try await sender.send(publishing(message))
+    guard (200..<300).contains(status) else { throw DeliveryError.rejected(status: status) }
+  }
+
   public func deliver(_ payload: DeliveryPayload) async throws {
-    let status = try await sender.send(request(for: payload))
+    var acknowledgeable = false
+    if let button, let ruleID = payload.acknowledgmentRuleID { acknowledgeable = await button.offers(ruleID) }
+    let status = try await sender.send(request(for: payload, acknowledgeable: acknowledgeable))
     guard (200..<300).contains(status) else { throw DeliveryError.rejected(status: status) }
   }
 }

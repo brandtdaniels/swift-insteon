@@ -19,15 +19,19 @@ public struct DeliveryPayload: Sendable, Equatable {
   /// The rule's identifier, which a reminder names so the person knows what to acknowledge; only when the notifier
   /// includes detail.
   public let ruleID: String?
+  /// The rule's identifier for a channel that offers a way to acknowledge the notice. No channel writes it in a
+  /// message's text.
+  public let acknowledgmentRuleID: String?
 
   /// Creates a payload.
-  public init(ruleName: String, firedAt: String, address: String? = nil, event: String? = nil, reminder: Int = 0, ruleID: String? = nil) {
+  public init(ruleName: String, firedAt: String, address: String? = nil, event: String? = nil, reminder: Int = 0, ruleID: String? = nil, acknowledgmentRuleID: String? = nil) {
     self.ruleName = ruleName
     self.firedAt = firedAt
     self.address = address
     self.event = event
     self.reminder = reminder
     self.ruleID = ruleID
+    self.acknowledgmentRuleID = acknowledgmentRuleID
   }
 
   /// The payload as one line of text: the time, the name, and the detail when there is any, separated by tabs.

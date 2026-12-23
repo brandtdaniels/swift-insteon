@@ -300,18 +300,18 @@ struct NotifierTests {
 
   // MARK: Content
 
-  @Test func aPayloadCarriesOnlyTheRuleNameAndTheTimeByDefault() async throws {
+  @Test func byDefaultAPayloadsTextCarriesOnlyTheRuleNameAndTheTime() async throws {
     let source = ScriptedSource([.init(items: [note("r-1", event: "wet")])])
     let deliverer = ScriptedDeliverer()
     _ = await run(notifier(source, deliverer))
-    #expect(deliverer.delivered == [DeliveryPayload(ruleName: "Basement leak", firedAt: "2027-01-15T08:00:00Z")])
+    #expect(deliverer.delivered == [DeliveryPayload(ruleName: "Basement leak", firedAt: "2027-01-15T08:00:00Z", acknowledgmentRuleID: "basement-leak")])
   }
 
   @Test func detailIsIncludedOnlyWhenTheNotifierWasToldTo() async throws {
     let source = ScriptedSource([.init(items: [note("r-1", event: "wet")])])
     let deliverer = ScriptedDeliverer()
     _ = await run(notifier(source, deliverer, includesDetail: true))
-    #expect(deliverer.delivered == [DeliveryPayload(ruleName: "Basement leak", firedAt: "2027-01-15T08:00:00Z", address: "1A.2B.3C", event: "wet")])
+    #expect(deliverer.delivered == [DeliveryPayload(ruleName: "Basement leak", firedAt: "2027-01-15T08:00:00Z", address: "1A.2B.3C", event: "wet", acknowledgmentRuleID: "basement-leak")])
   }
 
   // MARK: Its own state

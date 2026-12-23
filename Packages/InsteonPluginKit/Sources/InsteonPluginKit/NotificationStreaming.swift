@@ -43,12 +43,12 @@ public struct ServiceEventSource: NotificationStreaming {
     return rules.count
   }
 
-  fileprivate enum Chunk: Sendable {
+  enum Chunk: Sendable {
     case refused(status: Int)
     case data(Data)
   }
 
-  private static func chunks(of request: URLRequest) -> AsyncThrowingStream<Chunk, any Error> {
+  static func chunks(of request: URLRequest) -> AsyncThrowingStream<Chunk, any Error> {
     AsyncThrowingStream { continuation in
       let session = URLSession(configuration: .ephemeral, delegate: StreamDelegate(continuation: continuation), delegateQueue: nil)
       let task = session.dataTask(with: request)
