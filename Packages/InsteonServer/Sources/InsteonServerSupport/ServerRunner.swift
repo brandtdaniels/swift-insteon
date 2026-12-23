@@ -246,6 +246,10 @@ public enum ServerRunner {
     let schedulePersistence = FileSchedulePersistence(url: schedulesFile)
     do { _ = try await schedulePersistence.load() }
     catch { throw ServerRunError.schedulesFileUnusable(path: schedulesFile.path) }
+    let namesFile = FileDeviceNamePersistence.url(besideState: options.statePath)
+    let names = FileDeviceNamePersistence(url: namesFile)
+    do { _ = try await names.load() }
+    catch { throw ServerRunError.namesFileUnusable(path: namesFile.path) }
     let routesFile = FileRoutePersistence.url(besideState: options.statePath)
     let routes = RouteStore(persistence: FileRoutePersistence(url: routesFile))
     do { _ = try await routes.routes() }
@@ -293,6 +297,7 @@ public enum ServerRunner {
       pairing: pairingConfiguration(for: options),
       routes: routes,
       notificationRules: notificationRules,
+      names: names,
       scheduling: ScheduleConfiguration(settings: ScheduleSettings(timeZoneIdentifier: options.timeZone, location: options.location), store: schedulePersistence),
       logger: logger,
       timing: timing
@@ -323,11 +328,12 @@ public enum ServerRunner {
     pairing: PairingConfiguration,
     routes: any RouteStoring,
     notificationRules: any NotificationRulePersisting,
+    names: (any DeviceNamePersisting)? = nil,
     scheduling: ScheduleConfiguration,
     logger: Logger,
     timing: Timing
   ) async throws {
-    let service = InsteonService(network: network, opener: opener, persistence: persistence, snapshotSavedAt: snapshotSavedAt, reconnect: timing.reconnect, clock: timing.clock, now: timing.now, jitter: timing.jitter, throughHub: hub != nil, notificationRules: notificationRules, scheduling: scheduling, tuning: options.tuning, tuningSources: options.tuningSources)
+    let service = InsteonService(network: network, opener: opener, persistence: persistence, snapshotSavedAt: snapshotSavedAt, reconnect: timing.reconnect, clock: timing.clock, now: timing.now, jitter: timing.jitter, throughHub: hub != nil, notificationRules: notificationRules, scheduling: scheduling, tuning: options.tuning, tuningSources: options.tuningSources, names: names)
     let router = makeInsteonRouter(service: service, authentication: authentication, clients: clients, pairing: pairing, routes: routes, logger: logger, now: timing.now)
     let app = Application(
       responder: router.buildResponder(),
@@ -491,6 +497,8 @@ public enum ServerRunError: Error, CustomStringConvertible, Equatable {
   case schedulesFileUnusable(path: String)
   /// The notification rules file exists but can't be used.
   case notificationRulesFileUnusable(path: String)
+  /// The device names file exists but can't be used.
+  case namesFileUnusable(path: String)
   /// The routes file exists but can't be used.
   case routesFileUnusable(path: String)
   /// The service already keeps the most clients it allows.

@@ -1,5 +1,6 @@
 import Foundation
 import Hummingbird
+import InsteonCore
 import InsteonService
 import ServiceLifecycle
 
@@ -30,6 +31,14 @@ struct DeviceAPI<Service: InsteonServiceAPI>: Sendable {
     // Read the list before the state: a modem that goes away in between marks it stale.
     let devices = try await service.devices().filter { !answeredOnly || $0.hasAnswered }
     return try json(DeviceListDTO(devices, modem: await service.health().modem))
+  }
+
+  /// Stores a device's name and room. Nothing is sent to the device.
+  func setLabel(_ request: Request, address: String?) async throws -> Response {
+    let label = try await HTTPDeviceLabel.json(request)
+    guard let address = address.flatMap(InsteonAddress.init) else { throw HTTPInputError.invalidAddress }
+    try await service.setLabel(label, for: address)
+    return try json(DeviceLabelStoredDTO(address: address.description))
   }
 
   func health() async throws -> Response {
@@ -182,6 +191,11 @@ struct DeviceAPI<Service: InsteonServiceAPI>: Sendable {
     encoder.dateEncodingStrategy = .iso8601
     return Response(status: .ok, headers: [.contentType: "application/json"], body: .init(byteBuffer: ByteBuffer(bytes: try encoder.encode(value))))
   }
+}
+
+private struct DeviceLabelStoredDTO: Encodable {
+  let version = 1
+  let address: String
 }
 
 private struct EventStreamFailure: Error {}

@@ -20,6 +20,10 @@ public struct ServiceDevice: Equatable, Sendable {
   /// Whether the service holds the identity the device reported, even when the catalog has no
   /// product for it. The service's list carries it, so a client reads the same answer.
   public let isIdentified: Bool
+  /// What a person calls the device, if they named it.
+  public let name: String?
+  /// The room a person put it in, if they said.
+  public let room: String?
 
   /// Whether the service has identified the device or has had an answer from it. A device the
   /// modem's records name and nothing else tells of, such as one left from an earlier network,
@@ -36,7 +40,11 @@ public struct ServiceDevice: Equatable, Sendable {
   ///   - value: The last cached byte.
   ///   - lastAnsweredAt: When the device last answered a command.
   ///   - isIdentified: Whether the service holds the identity the device reported.
-  public init(address: InsteonAddress, productName: String?, canTurnOnAndOff: Bool, canDim: Bool, value: UInt8?, lastAnsweredAt: Date?, isIdentified: Bool) {
+  ///   - name: What a person calls the device.
+  ///   - room: The room a person put it in.
+  public init(address: InsteonAddress, productName: String?, canTurnOnAndOff: Bool, canDim: Bool, value: UInt8?, lastAnsweredAt: Date?, isIdentified: Bool, name: String? = nil, room: String? = nil) {
+    self.name = name
+    self.room = room
     self.isIdentified = isIdentified
     self.address = address
     self.productName = productName
@@ -527,7 +535,7 @@ public protocol LinkManaging: Sendable {
 
 /// The cohesive API consumed by an adapter that needs queries, commands, events and health.
 /// A single instance supplies all four roles, preventing mismatched device networks.
-public protocol InsteonServiceAPI: DeviceQuerying, DeviceCommanding, DeviceEventSource, HealthReporting, NotificationRuleManaging, ScheduleManaging, NetworkBackupProviding, SceneProviding, LinkManaging, DeviceSettingsManaging {}
+public protocol InsteonServiceAPI: DeviceQuerying, DeviceCommanding, DeviceEventSource, HealthReporting, NotificationRuleManaging, ScheduleManaging, NetworkBackupProviding, SceneProviding, LinkManaging, DeviceSettingsManaging, DeviceNaming {}
 
 /// A refused operation, independent of HTTP status codes or display wording.
 public enum ServiceControlError: Error, Equatable {

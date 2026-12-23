@@ -4,7 +4,7 @@ import HTTPTypes
 import InsteonCore
 import InsteonService
 
-enum HTTPInputError: Error { case invalid, invalidAddress, unsupportedMedia, missingAPIMarker, invalidFormKey }
+enum HTTPInputError: Error { case invalid, invalidAddress, unsupportedMedia, missingAPIMarker, invalidFormKey, invalidName }
 
 enum HTTPBody {
   static let limit = 8192
@@ -47,6 +47,20 @@ struct HTTPCommand: Decodable {
   }
 }
 
+/// A device's name and room as a request gives them.
+enum HTTPDeviceLabel {
+  private struct Input: Decodable { let name: String?; let room: String? }
+
+  static func json(_ request: Request) async throws -> DeviceLabel {
+    guard HTTPBody.mediaType(request) == "application/json" else { throw HTTPInputError.unsupportedMedia }
+    try HTTPBody.requireMarker(request)
+    let data = try await HTTPBody.read(request)
+    guard let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any], Set(object.keys).isSubset(of: ["name", "room"]),
+          let input = try? JSONDecoder().decode(Input.self, from: data), let label = DeviceLabel(name: input.name, room: input.room) else { throw HTTPInputError.invalidName }
+    return label
+  }
+}
+
 /// Browser form parsing and cross-origin request protection, separate from authentication.
 struct BrowserFormProtection: Sendable {
   let key = UUID().uuidString + UUID().uuidString
@@ -64,6 +78,14 @@ struct BrowserFormProtection: Sendable {
       fields[name] = value
     }
     return fields
+  }
+
+  func label(_ request: Request) async throws -> DeviceLabel {
+    guard HTTPBody.mediaType(request) == "application/x-www-form-urlencoded" else { throw HTTPInputError.unsupportedMedia }
+    guard let fields = Self.fields(try await HTTPBody.read(request)) else { throw HTTPInputError.invalid }
+    guard let supplied = fields["formKey"], SecureDigest.matches(SecureDigest.of(supplied), SecureDigest.of(key)) else { throw HTTPInputError.invalidFormKey }
+    guard Set(fields.keys).isSubset(of: ["name", "room", "formKey"]), let label = DeviceLabel(name: fields["name"], room: fields["room"]) else { throw HTTPInputError.invalidName }
+    return label
   }
 
   func command(_ request: Request) async throws -> HTTPCommand {

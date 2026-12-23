@@ -411,8 +411,15 @@ enum OpenAPIDocument {
         "canDim": Schema.boolean,
         "value": Schema.nullable(Schema.integer(minimum: 0, maximum: 255)),
         "lastAnsweredAt": Schema.nullable(["type": "string", "format": "date-time"]),
-        "isIdentified": Schema.boolean
+        "isIdentified": Schema.boolean,
+        "name": Schema.nullable(Schema.string(description: "What a person calls the device. Absent when it has no name.")),
+        "room": Schema.nullable(Schema.string(description: "The room a person put it in. Absent when none was said."))
       ], required: ["address", "canTurnOnAndOff", "canDim", "isIdentified"]),
+      "DeviceLabelRequest": Schema.object([
+        "name": Schema.nullable(Schema.string(description: "What to call the device, at most \(DeviceLabel.longestLength) characters.")),
+        "room": Schema.nullable(Schema.string(description: "The room it is in, at most \(DeviceLabel.longestLength) characters."))
+      ], required: [], description: "An absent or empty field removes it. Any other field is refused."),
+      "DeviceLabelStored": Schema.object(["version": version, "address": address], required: ["version", "address"]),
       "DeviceList": Schema.object([
         "version": version,
         "devices": Schema.array(of: Schema.ref("Device")),

@@ -4,7 +4,7 @@ import InsteonCore
 import InsteonService
 
 /// Browser presentation needs only queries and commands, not an event source or modem type.
-actor DeviceWebsite<Service: DeviceQuerying & DeviceCommanding & HealthReporting> {
+actor DeviceWebsite<Service: DeviceQuerying & DeviceCommanding & HealthReporting & DeviceNaming> {
   let service: Service
   private let forms = BrowserFormProtection()
   private var cachedDevices: [ServiceDevice] = []
@@ -34,6 +34,29 @@ actor DeviceWebsite<Service: DeviceQuerying & DeviceCommanding & HealthReporting
     let hubNotice = await service.health().modem.cause?.notice
     let page = HTMLRenderer.page(devices: cachedDevices, formKey: forms.key, notice: notice, error: failure?.message, failedAddress: failedAddress, hubNotice: hubNotice)
     return Response(status: .ok, headers: [.contentType: "text/html; charset=utf-8"], body: .init(byteBuffer: ByteBuffer(string: page)))
+  }
+
+  /// Names a device from its card's form. Nothing is sent to the device.
+  func name(_ request: Request, address: String?) async throws -> Response {
+    let fragment = request.headers[HTTPField.Name("X-Insteon-Fragment")!] == "device"
+    let address = address.flatMap(InsteonAddress.init)
+    do {
+      let label = try await forms.label(request)
+      guard let address else { throw HTTPInputError.invalidAddress }
+      try await service.setLabel(label, for: address)
+      if fragment { return await cardResponse(address: address) }
+      return Response(status: .seeOther, headers: [.location: "/#device-" + address.description])
+    } catch is CancellationError {
+      throw CancellationError()
+    } catch HTTPInputError.invalidFormKey {
+      return await rejection(.expiredForm, address: address?.description, fragment: fragment)
+    } catch HTTPInputError.invalidName {
+      return await rejection(.invalidName, address: address?.description, fragment: fragment)
+    } catch DeviceNameError.notSaved {
+      return await rejection(.nameNotSaved, address: address?.description, fragment: fragment)
+    } catch ServiceControlError.unknownDevice {
+      return await rejection(.unknownDevice, address: address?.description, fragment: fragment)
+    }
   }
 
   func command(_ request: Request, address: String?) async throws -> Response {
@@ -94,6 +117,7 @@ actor DeviceWebsite<Service: DeviceQuerying & DeviceCommanding & HealthReporting
 private enum BrowserCommandFailure: String {
   case busy, unknownDevice, invalidLevel, unsupportedControl, notIdentified, notLinked, deviceRejected, modemRejected
   case statusFailed, identifyFailed, controlFailed, expiredForm, invalidForm
+  case invalidName, nameNotSaved
   case modemConnecting, hubUnreachable, credentialsRejected, hubErrorStatus, modemUnreachable, connectionLost
 
   init(_ error: any Error, action: ServiceCommand.Action) {
@@ -145,6 +169,8 @@ private enum BrowserCommandFailure: String {
     case .modemUnreachable: ModemUnavailability.modemUnreachable.refusal
     case .connectionLost: ModemUnavailability.connectionLost.refusal
     case .expiredForm: "This form expired. No command was sent. Use the controls on this refreshed page to try again."
+    case .invalidName: APIErrorCode.invalidDeviceName.message
+    case .nameNotSaved: APIErrorCode.deviceNamesNotSaved.message
     case .invalidForm: "The form could not be read. No command was sent. Check the values and use the controls on this refreshed page to try again."
     }
   }
@@ -155,6 +181,8 @@ private enum BrowserCommandFailure: String {
     case .unknownDevice: .unknownDevice
     case .invalidLevel: .invalidLevel
     case .invalidForm: .invalidCommand
+    case .invalidName: .invalidDeviceName
+    case .nameNotSaved: .deviceNamesNotSaved
     case .unsupportedControl: .unsupportedControl
     case .notIdentified: .notIdentified
     case .notLinked: .notLinked

@@ -81,6 +81,8 @@ func makeRegisteredRouter<Service: InsteonServiceAPI>(service: Service, authenti
     case .browserControls: { _, _ in Response(status: .ok, headers: [.contentType: "text/javascript; charset=utf-8"], body: .init(byteBuffer: ByteBuffer(string: BrowserControls.source))) }
     case .browserCard: { _, context in try await website.device(address: context.parameters.get("address")) }
     case .browserCommand: { request, context in try await website.command(request, address: context.parameters.get("address")) }
+    case .setDeviceLabel: { request, context in try await api.setLabel(request, address: context.parameters.get("address")) }
+    case .browserLabel: { request, context in try await website.name(request, address: context.parameters.get("address")) }
     case .browserSignInPage: { request, _ in signIn.page(request) }
     case .browserSignIn: { request, _ in try await signIn.signIn(request) }
     case .browserSignOut: { request, _ in signIn.signOut(request) }

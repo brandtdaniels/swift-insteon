@@ -582,6 +582,12 @@ actor FakeService: InsteonServiceAPI {
     if queriesBusy { throw ServiceControlError.busy }
     return [ServiceDevice(address: address, productName: "<script>Example</script>", canTurnOnAndOff: true, canDim: true, value: 128, lastAnsweredAt: nil, isIdentified: true)]
   }
+  /// The labels the service was asked to keep.
+  private(set) var labels: [DeviceLabel] = []
+  func setLabel(_ label: DeviceLabel, for address: InsteonAddress) async throws {
+    guard address == self.address else { throw ServiceControlError.unknownDevice }
+    labels.append(label)
+  }
   func notificationRules() async throws -> [ServiceNotificationRule] {
     if let ruleFailure { throw ruleFailure }
     return rules

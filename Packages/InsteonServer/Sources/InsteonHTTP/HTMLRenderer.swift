@@ -66,9 +66,16 @@ enum HTMLRenderer {
     let answered = device.lastAnsweredAt.map { ISO8601DateFormatter().string(from: $0) } ?? "unknown"
     let alert = error.map { "<p role=\"alert\" class=\"error\">" + escape($0) + "</p>" } ?? ""
     let status = notice.map { "<p role=\"status\">" + escape($0) + "</p>" } ?? ""
+    func field(_ label: String, _ name: String, _ text: String?) -> String {
+      "<label>" + label + " <input name=\"" + name + "\" maxlength=\"" + String(DeviceLabel.longestLength) + "\" value=\"" + escape(text ?? "") + "\" autocomplete=\"off\"></label>"
+    }
+    let naming = "<details><summary>" + (device.name == nil ? "Name this device" : "Rename") + "</summary><form method=\"post\" action=\"" + path + "/label\">" + hidden + field("Name", "name", device.name) + field("Room", "room", device.room) + "<button type=\"submit\">Save</button></form></details>"
+    // A named device still says what it is.
+    let product = device.name == nil ? "" : escape(title(of: device)) + " "
+    let room = device.room.map { "<p>" + escape($0) + "</p>" } ?? ""
     return """
-    <article id="device-\(escape(device.address.description))" data-device-card><h2>\(escape(title(of: device)))</h2><code>\(escape(device.address.description))</code>
-    <p>Cached: \(escape(value))</p><small>Last answered: \(escape(answered))</small>\(controls)<div data-feedback>\(alert)\(status)</div></article>
+    <article id="device-\(escape(device.address.description))" data-device-card><h2>\(escape(device.name ?? title(of: device)))</h2>\(room)\(product)<code>\(escape(device.address.description))</code>
+    <p>Cached: \(escape(value))</p><small>Last answered: \(escape(answered))</small>\(controls)\(naming)<div data-feedback>\(alert)\(status)</div></article>
     """
   }
 

@@ -16,6 +16,8 @@ enum APIErrorCode: String, CaseIterable, Sendable {
   case clientLimitReached
   case clientsNotSaved
   case invalidNotificationRule
+  case invalidDeviceName
+  case deviceNamesNotSaved
   case unknownNotificationRule
   case notificationRuleLimitReached
   case notificationRulesNotSaved
@@ -80,7 +82,7 @@ enum APIErrorCode: String, CaseIterable, Sendable {
   var status: HTTPResponse.Status {
     switch self {
     case .authenticationRequired, .authenticationFailed: .unauthorized
-    case .invalidAddress, .invalidCommand, .invalidIdempotencyKey, .invalidLevel, .invalidQuery, .invalidClient, .invalidNotificationRule, .invalidRouteRegistration, .invalidSchedule, .invalidTimer, .invalidScene, .invalidMembership, .invalidLinkRequest, .invalidBody, .invalidSetting: .badRequest
+    case .invalidAddress, .invalidCommand, .invalidIdempotencyKey, .invalidLevel, .invalidQuery, .invalidClient, .invalidNotificationRule, .invalidRouteRegistration, .invalidSchedule, .invalidTimer, .invalidScene, .invalidMembership, .invalidLinkRequest, .invalidBody, .invalidSetting, .invalidDeviceName: .badRequest
     case .unknownPlan, .unknownSetting: .notFound
     case .planExpired: .gone
     case .unknownDevice, .routeNotFound, .unknownClient, .unknownNotificationRule, .unknownRouteRegistration, .unknownSchedule, .unknownTimer, .unknownScene: .notFound
@@ -89,7 +91,7 @@ enum APIErrorCode: String, CaseIterable, Sendable {
     case .unsupportedMediaType: .unsupportedMediaType
     case .requestRejected: .badRequest
     case .busy, .planAlreadyApplied, .planStale, .notIdentified, .notLinked, .clientLimitReached, .notificationRuleLimitReached, .routeRegistrationLimitReached, .scheduleLimitReached, .timerLimitReached, .locationNotConfigured, .timeZoneUnavailable: .conflict
-    case .clientsNotSaved, .notificationRulesNotSaved, .routeRegistrationsNotSaved, .schedulesNotSaved: .internalServerError
+    case .clientsNotSaved, .notificationRulesNotSaved, .routeRegistrationsNotSaved, .schedulesNotSaved, .deviceNamesNotSaved: .internalServerError
     case .unsupportedControl, .deviceRejected, .idempotencyKeyReused, .databasesUnavailable, .sceneEmpty, .planNotApplicable, .consentRequired, .consentMismatch, .settingNotWritable, .settingValueRefused, .settingsUnavailable: .unprocessableContent
     case .modemRejected, .modemUnavailable, .canceled: .serviceUnavailable
     case .deviceNotAnswering: .gatewayTimeout
@@ -122,6 +124,8 @@ enum APIErrorCode: String, CaseIterable, Sendable {
     case .notificationRulesNotSaved: "The notification rules could not be read or saved. Nothing changed."
     case .invalidSchedule: "A schedule needs a name of 1 through \(ServiceSchedule.longestTextLength) characters without control characters, at least one weekday, a time of day that is a clock time or an offset of at most 12 hours from sunrise or sunset, an action to turn a device on (with a percentage from 0 through 100 for a device that dims) or off, and no other field."
     case .invalidTimer: "A timer needs a name of 1 through \(ServiceSchedule.longestTextLength) characters without control characters, a delay of 1 through \(ServiceTimer.longestDelaySeconds) seconds, an action to turn a device on (with a percentage from 0 through 100 for a device that dims) or off, and no other field."
+    case .invalidDeviceName: "A name and a room are each at most \(DeviceLabel.longestLength) characters without control characters, and the body has no other field."
+    case .deviceNamesNotSaved: "The device names could not be read or saved. Nothing changed."
     case .unknownSchedule: "Unknown schedule."
     case .unknownTimer: "Unknown timer."
     case .scheduleLimitReached: "The service keeps at most \(ServiceSchedule.maximumCount) schedules. Remove one first."

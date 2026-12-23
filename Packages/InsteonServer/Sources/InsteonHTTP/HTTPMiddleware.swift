@@ -165,6 +165,8 @@ struct HTTPFailure: Sendable {
     case ServiceControlError.busy: self.init(.busy)
     case ServiceControlError.databasesUnavailable: self.init(.databasesUnavailable)
     case ServiceControlError.unknownDevice: self.init(.unknownDevice)
+    case DeviceNameError.notSaved: self.init(.deviceNamesNotSaved)
+    case HTTPInputError.invalidName: self.init(.invalidDeviceName)
     case ServiceControlError.unknownScene: self.init(.unknownScene)
     case ServiceControlError.sceneEmpty: self.init(.sceneEmpty)
     case ServiceControlError.unknownPlan: self.init(.unknownPlan)

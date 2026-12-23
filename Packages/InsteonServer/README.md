@@ -114,6 +114,15 @@ loopback or a private network as described below. A browser also sends it to oth
 the same host, whatever their port, so don't run one you don't trust there. A browser that asks
 for a browser page without signing in is sent to the form; any other request is answered 401.
 
+## Device names
+
+Each card has a form to name the device and say which room it is in. The names are the service's
+own: the device list and the browser page give them to every client, nothing is sent to the
+device, and no name comes from the Hub or from an Insteon account. `PUT
+/api/v1/devices/1A.2B.3C/label` with `{"name":"Tree lights","room":"Living room"}` does the same;
+an absent or empty field removes it. Names are kept in `gateway-names.json` beside the state file
+(mode 600); a file the server can't read stops it before it listens, and is left as it is.
+
 ## Browser controls
 
 With browser scripting enabled, Identify, Read status, On and Off update only their device
@@ -179,6 +188,7 @@ scope, command all devices known by this service. Per-device permissions aren't 
 | GET | `/api/v1/devices` | `{ "version": 1, "devices": [...], "stale": false, "cause": null }`; doesn't poll hardware. `stale` is `true`, with the `cause`, while the Hub or modem is away. The list holds every address the service knows, including each one the modem's records name; a modem that kept records from an earlier network names devices that answer nothing. Each device has `isIdentified`, whether the service holds the identity it reported. `?answered=true` lists only the devices the service has identified or had an answer from, and `?answered=false`, like no parameter, lists them all; any other value, or the parameter given twice, is `invalidQuery` (400) |
 | GET | `/api/v1/health` | Readiness, modem state, ages; sends nothing to hardware (see Staying up) |
 | POST | `/api/v1/devices/1A.2B.3C/commands` | Identify, read status, On or Off for a known device's main group |
+| PUT | `/api/v1/devices/1A.2B.3C/label` | Name a device and say its room (`admin`; see Device names) |
 | GET | `/api/v1/devices/1A.2B.3C/settings` | The settings the catalog lists for a device, with the values the device reports (`control`; see Device settings) |
 | PUT | `/api/v1/devices/1A.2B.3C/settings/{key}` | Change one setting and read it back (`admin`; see Device settings) |
 | GET | `/api/v1/events` | Server-sent JSON events, numbered; resumes from `Last-Event-ID` (see Event ids and resuming) |
@@ -1239,6 +1249,8 @@ same status for the same failure.
 | `locationNotConfigured` | 409 | false | A sunrise or sunset schedule needs the server's `--latitude` and `--longitude`. |
 | `timeZoneUnavailable` | 409 | false | The configured time zone isn't in the host's time zone database, so a time of day can't be worked out. |
 | `schedulesNotSaved` | 500 | false | The schedules file couldn't be read or written, so nothing changed. |
+| `invalidDeviceName` | 400 | false | A name or room is over 64 characters or has a control character, or the body has another field. |
+| `deviceNamesNotSaved` | 500 | false | The device names file couldn't be read or written, so nothing changed. |
 | `invalidRouteRegistration` | 400 | false | A route needs a `kind` of 1 through 32 lowercase letters, digits and `-` that starts with a letter and isn't `lan`, a `ticket` of 1 through 1024 printable ASCII characters without spaces, and no other field. |
 | `unknownRouteRegistration` | 404 | false | No route is registered for that kind. |
 | `routeRegistrationLimitReached` | 409 | false | The service keeps at most 8 routes. |

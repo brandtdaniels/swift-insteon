@@ -443,6 +443,9 @@ private struct ServiceCalls: ConnectionCalls {
       let lastAnsweredAt: Date?
       /// Absent from a list a service older than the field gave.
       let isIdentified: Bool?
+      /// Absent for a device with no name or room, and from a service older than the fields.
+      let name: String?
+      let room: String?
 
       func device() throws -> ServiceDevice {
         guard let address = InsteonAddress(address) else { throw ConnectionPathError.badResponse }
@@ -450,7 +453,7 @@ private struct ServiceCalls: ConnectionCalls {
         // device. One identified with no product and never heard from reads as unidentified. A newer
         // service sends the field, and it is used as sent.
         let identified = isIdentified ?? (productName != nil || lastAnsweredAt != nil)
-        return ServiceDevice(address: address, productName: productName, canTurnOnAndOff: canTurnOnAndOff, canDim: canDim, value: value, lastAnsweredAt: lastAnsweredAt, isIdentified: identified)
+        return ServiceDevice(address: address, productName: productName, canTurnOnAndOff: canTurnOnAndOff, canDim: canDim, value: value, lastAnsweredAt: lastAnsweredAt, isIdentified: identified, name: name, room: room)
       }
     }
   }
