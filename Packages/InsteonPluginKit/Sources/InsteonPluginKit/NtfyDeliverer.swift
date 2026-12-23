@@ -174,10 +174,9 @@ public struct NtfyDeliverer: Deliverer, CustomStringConvertible, CustomDebugStri
     return request
   }
 
-  /// Publishes that a rule's reminders stopped, since the button itself shows nothing when tapped. It carries
-  /// no button.
-  public func confirmAcknowledgment() async throws {
-    let message: [String: Any] = ["topic": topic, "title": "Acknowledged", "message": "The reminders are stopped until the next outage.", "priority": 3]
+  /// Publishes what came of a tap, since the button itself shows nothing. It carries no button.
+  public func confirm(_ answer: AcknowledgmentAnswer) async throws {
+    let message: [String: Any] = ["topic": topic, "title": answer.title, "message": answer.message, "priority": 3]
     let status = try await sender.send(publishing(message))
     guard (200..<300).contains(status) else { throw DeliveryError.rejected(status: status) }
   }

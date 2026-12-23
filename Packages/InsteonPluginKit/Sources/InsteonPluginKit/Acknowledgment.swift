@@ -68,7 +68,7 @@ public struct Reply: Sendable, Equatable {
 
 /// Where a notifier reads the reply topic.
 public protocol ReplyStreaming: Sendable {
-  /// Hands each reply after the one with `id` to `receive`, or the live ones when `id` is `nil`, until the
+  /// Hands each reply after the one with `id` to `receive`, or the recent ones when `id` is `nil`, until the
   /// connection ends.
   func replies(after id: String?, receive: @Sendable (Reply) async -> Void) async throws
 }
@@ -91,7 +91,9 @@ public struct NtfyReplySource: ReplyStreaming, CustomStringConvertible, CustomDe
 
   public func replies(after id: String?, receive: @Sendable (Reply) async -> Void) async throws {
     var url = server.appendingPathComponent(topic).appendingPathComponent("json")
-    if let id { url = URL(string: url.absoluteString + "?since=" + (id.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? "")) ?? url }
+    // With no reply seen yet, ask for the window a reply stays good for, so a tap made while reconnecting arrives.
+    let since = id.flatMap { $0.addingPercentEncoding(withAllowedCharacters: .alphanumerics) } ?? "10m"
+    url = URL(string: url.absoluteString + "?since=" + since) ?? url
     var request = URLRequest(url: url)
     request.timeoutInterval = 120
     if let accessToken { request.setValue("Bearer " + accessToken, forHTTPHeaderField: "Authorization") }
@@ -146,6 +148,32 @@ public struct ServiceAcknowledger: Acknowledging {
   }
 }
 
+/// What came of a tap, for the person who tapped.
+public enum AcknowledgmentAnswer: Sendable, Equatable {
+  /// The reminders stop.
+  case acknowledged
+  /// There was nothing to stop.
+  case nothingToAcknowledge
+  /// The service didn't take it.
+  case failed
+
+  var title: String {
+    switch self {
+    case .acknowledged: "Acknowledged"
+    case .nothingToAcknowledge: "Nothing to acknowledge"
+    case .failed: "Not acknowledged"
+    }
+  }
+
+  var message: String {
+    switch self {
+    case .acknowledged: "The reminders are stopped until the next outage."
+    case .nothingToAcknowledge: "No alert is waiting to be acknowledged."
+    case .failed: "The server didn't take it. Try the next reminder."
+    }
+  }
+}
+
 /// What a listener tells its host. It never carries a token or a topic.
 public enum AcknowledgmentReport: Sendable, Equatable {
   /// The rule's reminders stop until the next outage.
@@ -154,8 +182,10 @@ public enum AcknowledgmentReport: Sendable, Equatable {
   case nothingToAcknowledge(ruleID: String)
   /// The service didn't take it. The next reminder carries the button again.
   case failed(ruleID: String, reason: String)
+  /// A tap was older than the listener takes, which also shows a clock that runs ahead.
+  case stale(ruleID: String)
   /// The reply stream ended with an error. The listener waits, then reconnects.
-  case disconnected
+  case disconnected(reason: String)
 }
 
 /// Follows the reply topic and acknowledges what the button says. A reply older than `staleAfter` is ignored,
@@ -168,9 +198,9 @@ public struct AcknowledgmentListener: Sendable {
   private let staleAfter: TimeInterval
   private let now: @Sendable () -> Date
   private let report: @Sendable (AcknowledgmentReport) -> Void
-  private let confirm: @Sendable () async -> Void
+  private let answer: @Sendable (AcknowledgmentAnswer) async -> Void
 
-  /// Creates a listener. `confirm` runs after each acknowledgment the service takes, to tell the person.
+  /// Creates a listener. `answer` runs after each tap it acts on, to tell the person what came of it.
   public init(
     source: any ReplyStreaming,
     service: any Acknowledging,
@@ -179,7 +209,7 @@ public struct AcknowledgmentListener: Sendable {
     staleAfter: TimeInterval = 600,
     now: @escaping @Sendable () -> Date = { Date() },
     report: @escaping @Sendable (AcknowledgmentReport) -> Void = { _ in },
-    confirm: @escaping @Sendable () async -> Void = {}
+    answer: @escaping @Sendable (AcknowledgmentAnswer) async -> Void = { _ in }
   ) {
     self.source = source
     self.service = service
@@ -188,7 +218,7 @@ public struct AcknowledgmentListener: Sendable {
     self.staleAfter = staleAfter
     self.now = now
     self.report = report
-    self.confirm = confirm
+    self.answer = answer
   }
 
   /// Follows the reply topic until the task is canceled.
@@ -208,20 +238,22 @@ public struct AcknowledgmentListener: Sendable {
         throw CancellationError()
       } catch {
         failures = await last.id == before ? failures + 1 : 1
-        report(.disconnected)
+        report(.disconnected(reason: (error as? DeliveryError)?.description ?? "The reply topic didn't answer."))
       }
       try await clock.sleep(for: retry.delay(afterFailures: max(failures, 1)))
     }
   }
 
   private func handle(_ reply: Reply) async {
-    guard now().timeIntervalSince(reply.sentAt) <= staleAfter, let id = AcknowledgmentReply.ruleID(in: reply.message) else { return }
+    guard let id = AcknowledgmentReply.ruleID(in: reply.message) else { return }
+    guard now().timeIntervalSince(reply.sentAt) <= staleAfter else { return report(.stale(ruleID: id)) }
     do {
       let taken = try await service.acknowledge(ruleID: id)
       report(taken ? .acknowledged(ruleID: id) : .nothingToAcknowledge(ruleID: id))
-      if taken { await confirm() }
+      await answer(taken ? .acknowledged : .nothingToAcknowledge)
     } catch {
       report(.failed(ruleID: id, reason: (error as? PluginError).map { "\($0)" } ?? "The service didn't answer."))
+      await answer(.failed)
     }
   }
 }

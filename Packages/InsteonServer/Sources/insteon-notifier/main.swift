@@ -73,7 +73,8 @@ guard let token = environment["INSTEON_PLUGIN_TOKEN"], !token.isEmpty else {
 }
 let service = ServiceClient(baseURL: url, token: token)
 let replyTopic = environment["INSTEON_NTFY_REPLY_TOPIC"]?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-let ackToken = environment["INSTEON_ACK_TOKEN"] ?? ""
+let ackToken = environment["INSTEON_ACK_TOKEN"]?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+let ntfyToken = environment["INSTEON_NTFY_TOKEN"]?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
 guard replyTopic.isEmpty == ackToken.isEmpty else { fail("Set INSTEON_NTFY_REPLY_TOPIC and INSTEON_ACK_TOKEN together, or neither.") }
 let channels: [DeliveryChannel]
 do {
@@ -95,23 +96,31 @@ do {
   FileHandle.standardError.write(Data((channel + ": " + text + "\n").utf8))
 }
 
+if !replyTopic.isEmpty, !channels.contains(where: { $0.name == "ntfy" }) { fail("INSTEON_NTFY_REPLY_TOPIC needs INSTEON_NTFY_TOPIC.") }
 var listener: AcknowledgmentListener?
-if !replyTopic.isEmpty, channels.contains(where: { $0.name == "ntfy" }) {
+if !replyTopic.isEmpty {
   let server = URL(string: environment["INSTEON_NTFY_SERVER"]?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "") ?? URL(string: "https://ntfy.sh")!
   let confirmer = channels.lazy.compactMap { $0.deliverer as? NtfyDeliverer }.first
   listener = AcknowledgmentListener(
-    source: NtfyReplySource(server: server, topic: replyTopic, accessToken: environment["INSTEON_NTFY_TOKEN"]),
+    source: NtfyReplySource(server: server, topic: replyTopic, accessToken: ntfyToken.isEmpty ? nil : ntfyToken),
     service: ServiceAcknowledger(service: ServiceClient(baseURL: url, token: ackToken)),
     report: { report in
       let text = switch report {
       case let .acknowledged(id): "acknowledged \(id)"
       case let .nothingToAcknowledge(id): "nothing to acknowledge for \(id)"
       case let .failed(id, reason): "could not acknowledge \(id): \(reason)"
-      case .disconnected: "disconnected; reconnecting"
+      case let .stale(id): "ignored an old tap for \(id); check this computer's clock if the tap was just now"
+      case let .disconnected(reason): "disconnected: \(reason) Reconnecting."
       }
       FileHandle.standardError.write(Data(("acknowledgments: " + text + "\n").utf8))
     },
-    confirm: { try? await confirmer?.confirmAcknowledgment() }
+    answer: { answer in
+      do {
+        try await confirmer?.confirm(answer)
+      } catch {
+        FileHandle.standardError.write(Data("acknowledgments: the answer push failed\n".utf8))
+      }
+    }
   )
 }
 let directory = URL(fileURLWithPath: stateDirectory, isDirectory: true)

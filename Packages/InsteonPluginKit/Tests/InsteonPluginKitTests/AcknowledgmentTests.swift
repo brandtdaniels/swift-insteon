@@ -80,7 +80,7 @@ struct AcknowledgmentTests {
 
   @Test func theConfirmationGoesToTheAlertTopicWithNoButton() async throws {
     let sender = RecordingSender()
-    try await NtfyDeliverer(server: server, topic: alertTopic, sender: sender, button: AcknowledgmentButton(replyTopic: replyTopic)).confirmAcknowledgment()
+    try await NtfyDeliverer(server: server, topic: alertTopic, sender: sender, button: AcknowledgmentButton(replyTopic: replyTopic)).confirm(.acknowledged)
     let request = try #require(sender.requests.first)
     let data = try #require(request.httpBody)
     let body = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
