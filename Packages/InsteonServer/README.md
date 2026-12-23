@@ -129,7 +129,7 @@ carries each name, not the room.
 `/schedules`, linked from the page, lists the schedules with their next runs, adds one (on or off,
 at a clock time or around sunset or sunrise, on chosen days) and removes one. It makes the same
 schedules the API does (see Schedules and timers), with a run the service was stopped for still
-happening up to 15 minutes late. Its times are on the clock of the computer that runs the service.
+happening up to 15 minutes late. Its times are in the service's time zone, which the page names.
 
 ## Browser controls
 

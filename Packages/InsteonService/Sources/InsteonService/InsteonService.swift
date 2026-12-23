@@ -1030,6 +1030,14 @@ public actor InsteonService: InsteonServiceAPI {
     try await schedulerInstance().removeTimer(id: id)
   }
 
+  /// The time zone clock times are read in. See ``ScheduleManaging/scheduleTimeZone()``.
+  public func scheduleTimeZone() async -> TimeZone? {
+    let scheduler = schedulerInstance()
+    // Reading the schedules loads the stored settings, which may name the zone.
+    _ = try? await scheduler.schedules()
+    return await scheduler.homeTimeZone
+  }
+
   private func publishSchedule(_ run: ScheduleRun) {
     publish(.schedule(run))
   }

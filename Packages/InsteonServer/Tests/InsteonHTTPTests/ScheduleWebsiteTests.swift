@@ -30,9 +30,12 @@ struct ScheduleWebsiteTests {
       let empty = String(buffer: try await client.execute(uri: "/schedules", method: .get, headers: [.authorization: basic]).body)
       #expect(empty.contains("No schedules yet."))
       let key = try formKey(empty)
-      let added = try await client.execute(uri: "/schedules", method: .post, headers: form, body: ByteBuffer(string: "device=1A.2B.3C&action=on&kind=sunset&offsetMinutes=-15&time=&levelPercent=&mon=1&tue=1&formKey=" + key))
+      let added = try await client.execute(uri: "/schedules", method: .post, headers: form, body: ByteBuffer(string: "id=web-1&device=1A.2B.3C&action=on&kind=sunset&offsetMinutes=-15&time=&levelPercent=&mon=1&tue=1&formKey=" + key))
       #expect(added.status == .seeOther)
       #expect(added.headers[.location] == "/schedules")
+      let again = try await client.execute(uri: "/schedules", method: .post, headers: form, body: ByteBuffer(string: "id=web-1&device=1A.2B.3C&action=on&kind=sunset&offsetMinutes=-15&mon=1&tue=1&formKey=" + key))
+      #expect(again.headers[.location] == "/schedules")
+      #expect(await service.storedSchedules.count == 1)
       let schedule = try #require(await service.storedSchedules.first)
       #expect(schedule.when.time == .sunset(offset: .seconds(-900)))
       #expect(schedule.when.weekdays == [.monday, .tuesday])
@@ -62,7 +65,7 @@ struct ScheduleWebsiteTests {
     #expect(schedule.action.kind == .off)
   }
 
-  @Test(arguments: [["action": "off", "kind": "clock", "time": "23:00"], ["device": "1A.2B.3C", "action": "off", "kind": "clock"], ["device": "1A.2B.3C", "action": "on", "kind": "sunset", "offsetMinutes": "9000000000000000000"]])
+  @Test(arguments: [["action": "off", "kind": "clock", "time": "23:00"], ["device": "1A.2B.3C", "action": "off", "kind": "clock"], ["device": "1A.2B.3C", "action": "on", "kind": "sunset", "offsetMinutes": "-9223372036854775808"], ["device": "1A.2B.3C", "action": "on", "kind": "sunset", "time": "23:00"]])
   func anIncompleteOrImpossibleFormIsNoSchedule(fields: [String: String]) {
     #expect(throws: (any Error).self) { try ScheduleWebsite<FakeService>.schedule(fields, id: "web-1") }
   }

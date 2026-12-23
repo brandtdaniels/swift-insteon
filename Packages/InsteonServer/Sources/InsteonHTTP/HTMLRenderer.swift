@@ -32,7 +32,7 @@ enum HTMLRenderer {
   }
 
   /// The schedules page. Times are on the clock of the computer that runs the service.
-  static func schedules(_ entries: [ScheduleEntry], devices: [ServiceDevice], formKey: String, error: String?) -> String {
+  static func schedules(_ entries: [ScheduleEntry], devices: [ServiceDevice], formKey: String, newID: String, timeZone: TimeZone, loaded: Bool, error: String?) -> String {
     let hidden = "<input type=\"hidden\" name=\"formKey\" value=\"" + escape(formKey) + "\">"
     func deviceName(_ address: InsteonAddress) -> String {
       guard let device = devices.first(where: { $0.address == address }) else { return address.description }
@@ -41,6 +41,7 @@ enum HTMLRenderer {
     let formatter = DateFormatter()
     formatter.locale = Locale(identifier: "en_US_POSIX")
     formatter.dateFormat = "EEE MMM d, h:mm a"
+    formatter.timeZone = timeZone
     let rows = entries.map { entry in
       let schedule = entry.schedule
       let action: String
@@ -49,14 +50,15 @@ enum HTMLRenderer {
       case .off: action = "Turn off " + deviceName(schedule.action.device)
       }
       let chosen = schedule.when.weekdays.count == scheduleDays.count ? "every day" : scheduleDays.filter { schedule.when.weekdays.contains($0.day) }.map(\.label).joined(separator: ", ")
-      let next = entry.nextRun.map { "Next: " + formatter.string(from: $0) } ?? "No run to come"
-      return "<article><h2>" + escape(action) + "</h2><p>" + escape(describe(schedule.when.time) + ", " + chosen) + "</p><small>" + escape(next) + "</small>"
+      let next = !schedule.isEnabled ? "Disabled" : entry.nextRun.map { "Next: " + formatter.string(from: $0) } ?? "No run to come"
+      let name = schedule.name == ScheduleWebsiteName.standard ? "" : "<p>" + escape(schedule.name) + "</p>"
+      return "<article><h2>" + escape(action) + "</h2>" + name + "<p>" + escape(describe(schedule.when.time) + ", " + chosen) + "</p><small>" + escape(next) + "</small>"
         + "<form method=\"post\" action=\"/schedules/" + escape(schedule.id) + "/delete\">" + hidden + "<button type=\"submit\">Remove</button></form></article>"
     }.joined(separator: "\n")
     let options = devices.filter(\.canTurnOnAndOff).map { "<option value=\"" + escape($0.address.description) + "\">" + escape(deviceName($0.address)) + "</option>" }.joined()
     let boxes = scheduleDays.map { "<label><input type=\"checkbox\" name=\"" + $0.field + "\" value=\"1\" checked> " + $0.label + "</label>" }.joined(separator: " ")
     let form = options.isEmpty ? "<p>No device can be switched yet. Press Identify on a device first.</p>" : """
-    <form method="post" action="/schedules">\(hidden)
+    <form method="post" action="/schedules">\(hidden)<input type="hidden" name="id" value="\(escape(newID))">
     <p><label>Turn <select name="action"><option value="on">on</option><option value="off">off</option></select></label> <label>device <select name="device">\(options)</select></label></p>
     <p><label>At <select name="kind"><option value="sunset">sunset</option><option value="sunrise">sunrise</option><option value="clock">a clock time</option></select></label> <label>Clock time <input type="time" name="time"></label> <label>Minutes after sunset or sunrise <input type="number" name="offsetMinutes" min="-720" max="720" step="1" placeholder="0"></label></p>
     <p><label>Level % (dimmers, on only) <input type="number" name="levelPercent" min="0" max="100" step="1"></label></p>
@@ -71,9 +73,9 @@ enum HTMLRenderer {
     article{border:1px solid GrayText;border-radius:.8rem;padding:1.2rem;margin:0 0 1rem}h2{margin-top:0;font-size:1.15rem}small{display:block;margin:.6rem 0;color:GrayText}
     button,input,select{font:inherit;min-height:2.6rem;border-radius:.4rem}input[type=number]{width:6rem}input[type=checkbox]{min-height:0}a{color:LinkText}
     </style></head><body><h1>Schedules</h1><p><a href="/">Devices</a></p>\(alert)
-    \(entries.isEmpty ? "<p>No schedules yet.</p>" : rows)
+    \(entries.isEmpty && loaded ? "<p>No schedules yet.</p>" : rows)
     <h2>New schedule</h2>\(form)
-    <p><small>Times are on the clock of the computer that runs the service. A run it was stopped for still happens up to 15 minutes late.</small></p></body></html>
+    <p><small>Times are in \(escape(timeZone.identifier)). A run it was stopped for still happens up to 15 minutes late.</small></p></body></html>
     """
   }
 
