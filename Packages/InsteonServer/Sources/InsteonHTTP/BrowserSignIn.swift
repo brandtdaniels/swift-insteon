@@ -66,9 +66,10 @@ struct BrowserSignIn: Sendable {
   /// Makes this browser forget its session. The cookie stays, holding no session, so later requests
   /// still say a browser sent them. Another site's form has neither the cookie nor the page's form key,
   /// and changes nothing. So does a page from before a restart, whose key is stale: it goes back
-  /// to the page, which carries a new one.
+  /// to the page, which carries a new one. Where a browser can't sign in, it has no session to forget, and
+  /// goes back to the page too.
   func signOut(_ request: Request, fromPage: Bool) -> Response {
-    guard fromPage || session(request) != nil else { return Response(status: .seeOther, headers: [.location: "/"]) }
+    guard isAvailable, fromPage || session(request) != nil else { return Response(status: .seeOther, headers: [.location: "/"]) }
     return redirect("/login", setting: Self.signedOut, for: request)
   }
 

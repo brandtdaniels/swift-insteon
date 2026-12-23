@@ -412,7 +412,7 @@ enum APIOperation: String, CaseIterable, Sendable {
       Reply(status: 303, description: "To the page, when the browser is already signed in.", contentType: nil, schema: nil, headers: ["Location": ["description": "The page.", "schema": ["type": "string"]]])
     ]
     case .browserSignIn: [Reply(status: 303, description: "To the page with a session cookie, or back to the form when the user name or password is wrong.", contentType: nil, schema: nil, headers: ["Location": ["description": "The page.", "schema": ["type": "string"]]])]
-    case .browserSignOut: [Reply(status: 303, description: "To the sign-in form, with the session cookie cleared.", contentType: nil, schema: nil, headers: ["Location": ["description": "The page.", "schema": ["type": "string"]]])]
+    case .browserSignOut: [Reply(status: 303, description: "To the sign-in form, with the session cookie cleared, or back to the page with nothing changed.", contentType: nil, schema: nil, headers: ["Location": ["description": "The page.", "schema": ["type": "string"]]])]
     }
   }
 
