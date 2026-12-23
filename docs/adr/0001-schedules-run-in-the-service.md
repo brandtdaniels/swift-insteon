@@ -11,8 +11,8 @@ The service that stays running at home runs schedules and timers and sends the s
 ## Consequences
 
 - Routines keep running with the internet down and after a Hub is replaced.
-- A Hub with no computer beside it has no schedules from this project.
-- `InsteonHubClient` can write a Hub 2242's own timers. Those requests are unverified on a Hub.
+- The service needs a computer that stays on, so without one it runs no schedules.
+- A Hub 2242's own timers are outside this decision: `InsteonHubClient` can write them, and those requests are unverified on a Hub.
 
 ## Sources
 

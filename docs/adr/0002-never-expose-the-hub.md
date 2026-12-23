@@ -6,7 +6,7 @@ A Hub's local interface is plain HTTP, so its password and every command cross t
 
 ## Decision
 
-The Hub stays on the local network. Away from home, a device reaches an always-on service at home, which talks to the Hub locally and offers its own authenticated interface, or joins the local network through a VPN or tunnel. No port is forwarded to the Hub, and the libraries don't use Insteon's cloud.
+The Hub stays on the local network. Away from home, a device reaches an always-on service at home, which talks to the Hub locally and offers its own authenticated interface, or joins the local network through a VPN or tunnel. No port is forwarded to the Hub, and no device is controlled through Insteon's cloud. `insteon discover` asks Insteon's services to find a Hub only when a person passes the option that says so.
 
 ## Consequences
 
