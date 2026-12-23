@@ -10,8 +10,8 @@ Read AGENTS.md and CONVENTIONS.md first. AGENTS.md has the layers, the flow rule
 
 ## The loop
 
-1. Name the objective the change serves and what goes wrong without it; it opens the pull
-   request's Why section. Write the behavior as Given/When/Then. Name the layers it crosses.
+1. Say what goes wrong without the change; it opens the pull request's Why section.
+   Write the behavior as Given/When/Then. Name the layers it crosses.
 2. Write failing tests from the outside in: the API route or client call, then the service,
    then core. No test waits on time; inject the clock. Invented devices and catalogs only.
 3. Make them pass, then refactor green.
