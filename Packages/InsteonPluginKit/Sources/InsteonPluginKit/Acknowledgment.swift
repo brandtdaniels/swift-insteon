@@ -68,7 +68,7 @@ public struct Reply: Sendable, Equatable {
 
 /// Where a notifier reads the reply topic.
 public protocol ReplyStreaming: Sendable {
-  /// Hands each reply after the one with `id` to `receive`, or the recent ones when `id` is `nil`, until the
+  /// Hands each reply after the one with `id` to `receive`, or those since the source was made when `id` is `nil`, until the
   /// connection ends.
   func replies(after id: String?, receive: @Sendable (Reply) async -> Void) async throws
 }
@@ -78,6 +78,7 @@ public struct NtfyReplySource: ReplyStreaming, CustomStringConvertible, CustomDe
   private let server: URL
   private let topic: String
   private let accessToken: String?
+  private let startedAt = Int(Date().timeIntervalSince1970)
 
   /// Creates a source.
   public init(server: URL, topic: String, accessToken: String? = nil) {
@@ -91,8 +92,9 @@ public struct NtfyReplySource: ReplyStreaming, CustomStringConvertible, CustomDe
 
   public func replies(after id: String?, receive: @Sendable (Reply) async -> Void) async throws {
     var url = server.appendingPathComponent(topic).appendingPathComponent("json")
-    // With no reply seen yet, ask for the window a reply stays good for, so a tap made while reconnecting arrives.
-    let since = id.flatMap { $0.addingPercentEncoding(withAllowedCharacters: .alphanumerics) } ?? "10m"
+    // With no reply seen yet, ask from when this source was made, so a tap made while reconnecting arrives and
+    // one answered before a restart isn't answered again.
+    let since = id.flatMap { $0.addingPercentEncoding(withAllowedCharacters: .alphanumerics) } ?? String(startedAt)
     url = URL(string: url.absoluteString + "?since=" + since) ?? url
     var request = URLRequest(url: url)
     request.timeoutInterval = 120
