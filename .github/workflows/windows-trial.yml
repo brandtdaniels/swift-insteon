@@ -1,0 +1,38 @@
+# Throwaway: finds out what builds on Windows. Removed once read.
+name: Windows trial
+on:
+  push:
+    branches: [ claude/project-thread-orsa16 ]
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      - name: Install Swift
+        shell: pwsh
+        run: |
+          $u = "https://download.swift.org/swift-6.3.3-release/windows10/swift-6.3.3-RELEASE/swift-6.3.3-RELEASE-windows10.exe"
+          Invoke-WebRequest $u -OutFile swift.exe
+          Start-Process .\swift.exe -ArgumentList "/quiet","/norestart" -Wait
+      - name: Build each target
+        shell: pwsh
+        run: |
+          $env:Path = [Environment]::GetEnvironmentVariable("Path","Machine") + ";" + [Environment]::GetEnvironmentVariable("Path","User")
+          foreach ($n in "SDKROOT","DEVELOPER_DIR") { $v = [Environment]::GetEnvironmentVariable($n,"User"); if (-not $v) { $v = [Environment]::GetEnvironmentVariable($n,"Machine") }; if ($v) { Set-Item "env:$n" $v } }
+          swift --version
+          $results = @()
+          $targets = "InsteonProtocol InsteonNetworking InsteonModem InsteonLinking InsteonHubClient InsteonHubPro InsteonHubDiscovery InsteonDeviceCatalog InsteonScheduling InsteonNotifications InsteonConfiguration InsteonCore InsteonPluginKit InsteonService InsteonClient insteon" -split " "
+          foreach ($t in $targets) {
+            Write-Host "::group::$t"
+            swift build --target $t
+            $results += "$t exit=$LASTEXITCODE"
+            Write-Host "::endgroup::"
+          }
+          Write-Host "::group::server"
+          swift build --package-path Packages/InsteonServer
+          $results += "insteon-server exit=$LASTEXITCODE"
+          Write-Host "::endgroup::"
+          $results | ForEach-Object { Write-Host "RESULT $_" }
