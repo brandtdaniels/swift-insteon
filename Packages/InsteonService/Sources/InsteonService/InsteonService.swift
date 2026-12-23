@@ -44,6 +44,8 @@ public actor InsteonService: InsteonServiceAPI {
   private let namePersistence: (any DeviceNamePersisting)?
   /// The names, once read from where they are kept.
   private var storedLabels: [InsteonAddress: DeviceLabel]?
+  private var namesAreBeingEdited = false
+  private var waitingToEditNames: [CheckedContinuation<Void, Never>] = []
   private var rulesAreBeingEdited = false
   private var waitingToEditRules: [CheckedContinuation<Void, Never>] = []
   private let scheduling: ScheduleConfiguration
@@ -207,14 +209,15 @@ public actor InsteonService: InsteonServiceAPI {
   public func setLabel(_ label: DeviceLabel, for address: InsteonAddress) async throws {
     let network = network
     guard Self.addresses(in: await network.snapshot()).contains(address) else { throw ServiceControlError.unknownDevice }
-    _ = try await labels()
-    let previous = storedLabels?[address]
-    storedLabels?[address] = label.isEmpty ? nil : label
-    do { try await namePersistence?.save(storedLabels ?? [:]) }
-    catch {
-      storedLabels?[address] = previous
-      throw DeviceNameError.notSaved
-    }
+    // One rename at a time: each save writes every name, so two at once could lose one.
+    if namesAreBeingEdited { await withCheckedContinuation { waitingToEditNames.append($0) } } else { namesAreBeingEdited = true }
+    // The next waiter inherits the turn, so a new caller can't slip in between.
+    defer { if waitingToEditNames.isEmpty { namesAreBeingEdited = false } else { waitingToEditNames.removeFirst().resume() } }
+    var changed = try await labels()
+    changed[address] = label.isEmpty ? nil : label
+    do { try await namePersistence?.save(changed) }
+    catch { throw DeviceNameError.notSaved }
+    storedLabels = changed
   }
 
   private func labels() async throws -> [InsteonAddress: DeviceLabel] {
@@ -232,7 +235,15 @@ public actor InsteonService: InsteonServiceAPI {
   /// admission gate, whether or not the modem is connected.
   public func networkBackup() async -> NetworkBackup {
     let network = network
-    return await NetworkBackupReader.backup(from: await network.snapshot(), modem: await network.modemIdentity(), catalog: await network.catalog(), createdAt: now())
+    let backup = await NetworkBackupReader.backup(from: await network.snapshot(), modem: await network.modemIdentity(), catalog: await network.catalog(), createdAt: now())
+    // The names a person gave, so a backup doesn't lose them. The format has no field for a room.
+    let labels = (try? await labels()) ?? [:]
+    let devices = backup.devices.map { device in
+      var device = device
+      if let address = InsteonAddress(device.address.description), let name = labels[address]?.name { device.name = name }
+      return device
+    }
+    return NetworkBackup(createdAt: backup.createdAt, source: backup.source, modem: backup.modem, devices: devices)
   }
 
   /// The scenes of the network, from the ALL-Link databases the service has cached, without asking

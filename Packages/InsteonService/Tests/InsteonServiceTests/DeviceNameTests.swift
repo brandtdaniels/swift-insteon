@@ -59,6 +59,16 @@ struct DeviceNameTests {
     #expect(try await service.devices().first?.name == "Tree")
   }
 
+  @Test func aBackupCarriesTheNames() async throws {
+    let service = service(Store())
+    try await service.setLabel(try #require(DeviceLabel(name: "Tree", room: "Den")), for: lamp)
+    #expect(await service.networkBackup().devices.first?.name == "Tree")
+  }
+
+  @Test func anEmojiMadeOfSeveralCharactersIsAName() {
+    #expect(DeviceLabel(name: "\u{1F468}\u{200D}\u{1F469} room", room: nil) != nil)
+  }
+
   @Test func aNameTooLongOrWithAControlCharacterIsNoLabel() {
     #expect(DeviceLabel(name: String(repeating: "a", count: 65), room: nil) == nil)
     #expect(DeviceLabel(name: nil, room: "a\nb") == nil)

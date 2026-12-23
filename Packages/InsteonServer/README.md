@@ -121,7 +121,8 @@ own: the device list and the browser page give them to every client, nothing is 
 device, and no name comes from the Hub or from an Insteon account. `PUT
 /api/v1/devices/1A.2B.3C/label` with `{"name":"Tree lights","room":"Living room"}` does the same;
 an absent or empty field removes it. Names are kept in `gateway-names.json` beside the state file
-(mode 600); a file the server can't read stops it before it listens, and is left as it is.
+(mode 600); a file the server can't read stops it before it listens, and is left as it is. A backup
+carries each name, not the room.
 
 ## Browser controls
 

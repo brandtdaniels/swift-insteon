@@ -16,7 +16,7 @@ public struct DeviceLabel: Equatable, Sendable {
   public init?(name: String?, room: String?) {
     func clean(_ text: String?) -> String?? {
       guard let text = text?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else { return .some(nil) }
-      guard text.count <= Self.longestLength, !text.unicodeScalars.contains(where: CharacterSet.controlCharacters.contains) else { return nil }
+      guard text.count <= Self.longestLength, !text.unicodeScalars.contains(where: { $0.properties.generalCategory == .control }) else { return nil }
       return text
     }
     guard let name = clean(name), let room = clean(room) else { return nil }

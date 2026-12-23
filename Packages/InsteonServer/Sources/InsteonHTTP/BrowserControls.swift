@@ -37,6 +37,14 @@ enum BrowserControls {
         const oldLevel = card.querySelector('input[name="levelPercent"]');
         const newLevel = replacement.querySelector('input[name="levelPercent"]');
         if (oldLevel && newLevel) newLevel.value = oldLevel.value;
+        // Keep what a person is typing: a name or room not yet saved, and the open panel.
+        for (const field of ['name', 'room']) {
+          const old = card.querySelector('input[name="' + field + '"]');
+          const next = replacement.querySelector('input[name="' + field + '"]');
+          if (old && next && old.value !== old.defaultValue) next.value = old.value;
+        }
+        const panel = replacement.querySelector('details');
+        if (panel && card.querySelector('details')?.open) panel.open = true;
         if (preserveFeedback) {
           const feedback = card.querySelector('[data-feedback]');
           const target = replacement.querySelector('[data-feedback]');
@@ -214,6 +222,7 @@ enum BrowserControls {
       card.dataset.pending = 'true';
       card.setAttribute('aria-busy', 'true');
       buttons.forEach(([button]) => { button.disabled = true; });
+      const naming = form.getAttribute('action').endsWith('/label');
       message(card, 'Working…');
       try {
         // The hidden input named action shadows form.action in the browser DOM.
@@ -222,9 +231,11 @@ enum BrowserControls {
           headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'X-Insteon-Fragment': 'device' }, body
         });
         if (response.status === 401) { authenticate(); message(card, 'Authentication is required. Reload this page to sign in.', true); return; }
-        install(card, await parseCard(response, card.id), focus);
+        const replacement = await parseCard(response, card.id);
+        if (naming && response.ok) { form.reset(); form.closest('details').open = false; }
+        install(card, replacement, focus);
       } catch {
-        message(card, 'Could not update this card. The command may have reached the device. Read status before repeating a control.', true);
+        message(card, naming ? 'Could not confirm the name was saved. Refresh the page to check.' : 'Could not update this card. The command may have reached the device. Read status before repeating a control.', true);
       } finally {
         if (card.isConnected) {
           delete card.dataset.pending;

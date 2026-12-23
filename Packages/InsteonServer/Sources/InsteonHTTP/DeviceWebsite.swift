@@ -50,6 +50,8 @@ actor DeviceWebsite<Service: DeviceQuerying & DeviceCommanding & HealthReporting
       throw CancellationError()
     } catch HTTPInputError.invalidFormKey {
       return await rejection(.expiredForm, address: address?.description, fragment: fragment)
+    } catch HTTPInputError.invalid {
+      return await rejection(.invalidForm, address: address?.description, fragment: fragment)
     } catch HTTPInputError.invalidName {
       return await rejection(.invalidName, address: address?.description, fragment: fragment)
     } catch DeviceNameError.notSaved {
