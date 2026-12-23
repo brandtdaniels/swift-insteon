@@ -55,11 +55,19 @@ struct BrowserSignIn: Sendable {
   /// Where a wrong user name or password is sent.
   static let failed = "/login?error=1"
 
+  /// What the cookie holds once this browser signed out. A browser that typed the password into its own
+  /// password box before may keep sending it, so while this is held that header counts for nothing.
+  static let signedOut = "signed-out"
+
+  /// Whether this browser signed out and has not signed in since.
+  func isSignedOut(_ request: Request) -> Bool { session(request) == Self.signedOut }
+
   /// Makes this browser forget its session. The cookie stays, holding no session, so later requests
-  /// still say a browser sent them. A request with no cookie, as another site's form is, changes nothing.
-  func signOut(_ request: Request) -> Response {
-    guard session(request) != nil else { return Response(status: .seeOther, headers: [.location: "/login"]) }
-    return redirect("/login", setting: "signed-out", for: request)
+  /// still say a browser sent them. Another site's form has neither the cookie nor the page's form key,
+  /// and changes nothing.
+  func signOut(_ request: Request, fromPage: Bool) -> Response {
+    guard fromPage || session(request) != nil else { return Response(status: .seeOther, headers: [.location: "/login"]) }
+    return redirect("/login", setting: Self.signedOut, for: request)
   }
 
   /// No `Secure` attribute: the service speaks plain HTTP on this computer or over a private network.

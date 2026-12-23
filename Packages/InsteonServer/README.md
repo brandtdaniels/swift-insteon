@@ -104,7 +104,8 @@ and until a run checks it, treat what the server writes from a cached copy as un
 Opening the page in a browser shows a sign-in form. The user name is `insteon` and the password
 is the gateway password, so Safari and password managers can save both. Signing in sets a cookie
 that keeps that browser signed in for a year, across restarts of the service. Sign out on the
-page makes that browser forget it. Changing the gateway password ends every session; the service
+page makes that browser forget it, and until it signs in again the service ignores a password that
+browser still sends from its own password box. Changing the gateway password ends every session; the service
 keeps no list of sessions, so that is the only way to end a copied one.
 
 The cookie opens the browser pages and the two API reads the page makes, the device list and the

@@ -119,6 +119,26 @@ struct BrowserSignInTests {
     }
   }
 
+  /// A browser that used its own password box keeps sending the password after it signs out.
+  @Test func signingOutStopsAPasswordTheBrowserStillSends() async throws {
+    let basic = "Basic " + Data(("insteon:" + password).utf8).base64EncodedString()
+    try await app().test(.router) { client in
+      let page = String(buffer: try await client.execute(uri: "/", method: .get, headers: [.authorization: basic]).body)
+      let start = try #require(page.range(of: "name=\"formKey\" value=\""))
+      let key = String(page[start.upperBound...].prefix { $0 != "\"" })
+      var headers = formType
+      headers[.authorization] = basic
+      let out = try await client.execute(uri: "/logout", method: .post, headers: headers, body: ByteBuffer(string: "formKey=" + key))
+      let left = String(try #require(out.headers[.setCookie]).prefix { $0 != ";" })
+      let later = try await client.execute(uri: "/", method: .get, headers: [.cookie: left, .authorization: basic, .accept: "text/html"])
+      #expect(later.headers[.location] == "/login")
+      let signedIn = try await client.execute(uri: "/login", method: .post, headers: formType, body: form(password))
+      let fresh = String(try #require(signedIn.headers[.setCookie]).prefix { $0 != ";" })
+      let again = try await client.execute(uri: "/", method: .get, headers: [.cookie: fresh, .authorization: basic])
+      #expect(again.status == .ok)
+    }
+  }
+
   @Test func anotherSitesSignOutChangesNothing() async throws {
     try await app().test(.router) { client in
       let response = try await client.execute(uri: "/logout", method: .post)

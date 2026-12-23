@@ -15,7 +15,8 @@ struct AuthenticationMiddleware<Context: RequestContext>: RouterMiddleware {
     let header = request.headers[.authorization]
     let operation = APIOperation(method: request.method, template: context.endpointPath)
     if operation?.isPublic == true { return try await next(request, context) }
-    var accepted = await principal(for: header, operation: operation)
+    // After a sign-out, a password the browser still sends by itself is not accepted. A token is unaffected.
+    var accepted = BearerToken(header) == nil && signIn.isSignedOut(request) ? nil : await principal(for: header, operation: operation)
     // A browser may still send an old password by itself, so a good session counts beside a Basic header.
     if accepted == nil, BearerToken(header) == nil, let operation, signIn.isSignedIn(request) { accepted = Self.signedIn(for: operation) }
     guard let principal = accepted else {

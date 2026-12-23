@@ -282,6 +282,7 @@ enum APIOperation: String, CaseIterable, Sendable {
     case .setDeviceLabel: Body(contentType: "application/json", schema: Schema.ref("DeviceLabelRequest"), description: "The name and room. The body is at most 8 KiB.")
     case .browserLabel: Body(contentType: "application/x-www-form-urlencoded", schema: Schema.string(), description: "The card's form: `name`, `room` and the page's `formKey`.")
     case .browserAddSchedule: Body(contentType: "application/x-www-form-urlencoded", schema: Schema.string(), description: "The page's form: `device`, `action`, optional `levelPercent`, `kind` (`clock`, `sunset` or `sunrise`), `time`, `offsetMinutes`, a field for each day and the page's `formKey`.")
+    case .browserSignOut: Body(contentType: "application/x-www-form-urlencoded", schema: Schema.string(), description: "The page's `formKey`, which lets a browser with no session cookie sign out.")
     case .browserRemoveSchedule: Body(contentType: "application/x-www-form-urlencoded", schema: Schema.string(), description: "The page's `formKey`.")
     case .browserSignIn: Body(contentType: "application/x-www-form-urlencoded", schema: Schema.string(), description: "The sign-in form: `username` and `password`.")
     default: nil
@@ -313,7 +314,7 @@ enum APIOperation: String, CaseIterable, Sendable {
 
   /// The failures the operation can answer with, besides the ones every authenticated route has.
   var errorCodes: [APIErrorCode] {
-    if isPublic { return self == .browserSignIn ? [.unsupportedMediaType, .bodyTooLarge] : [] }
+    if isPublic { return self == .browserSignIn ? [.unsupportedMediaType, .bodyTooLarge] : self == .browserSignOut ? [.bodyTooLarge] : [] }
     var codes: [APIErrorCode] = [.authenticationRequired, .authenticationFailed]
     if isAPI, requiredScope != .read { codes.append(.forbidden) }
     switch self {
