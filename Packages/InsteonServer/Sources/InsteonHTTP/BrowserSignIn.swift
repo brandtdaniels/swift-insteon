@@ -5,22 +5,35 @@ import HTTPTypes
 /// The sign-in page and the session cookie it hands a browser, so a password manager can save the
 /// password and the browser stays signed in.
 struct BrowserSignIn: Sendable {
-  /// The cookie that carries the session.
-  static let cookie = "insteon_session"
+  /// The cookie that carries the session, named for the port the browser asked: a browser keeps one
+  /// set of cookies for a host, whatever the port, so two services on a host mustn't share a name.
+  static func cookie(_ request: Request) -> String {
+    let port = request.head.authority?.split(separator: ":").last.flatMap { Int($0) }
+    return "insteon_session" + (port.map { "_" + String($0) } ?? "")
+  }
   /// How long a session lasts: one year.
   static let lifetime: TimeInterval = 365 * 86_400
 
   let authentication: any HTTPAuthenticating
   let now: @Sendable () -> Date
 
+  /// Whether a browser can sign in at all with this service's authentication.
+  var isAvailable: Bool { authentication is any HTTPSigningIn }
+
+  /// The value of this service's cookie, good or not. A browser that sends one has been here before.
+  func session(_ request: Request) -> String? {
+    guard let header = request.headers[.cookie] else { return nil }
+    let prefix = Self.cookie(request) + "="
+    return header.split(separator: ";").lazy
+      .map { $0.trimmingCharacters(in: .whitespaces) }
+      .first { $0.hasPrefix(prefix) }
+      .map { String($0.dropFirst(prefix.count)) }
+  }
+
   /// Whether the request carries a session that is still good.
   func isSignedIn(_ request: Request) -> Bool {
-    guard let signing = authentication as? any HTTPSigningIn, let header = request.headers[.cookie] else { return false }
-    let prefix = Self.cookie + "="
-    return header.split(separator: ";").contains { pair in
-      let pair = pair.trimmingCharacters(in: .whitespaces)
-      return pair.hasPrefix(prefix) && signing.accepts(session: String(pair.dropFirst(prefix.count)), at: now())
-    }
+    guard let signing = authentication as? any HTTPSigningIn, let session = session(request) else { return false }
+    return signing.accepts(session: session, at: now())
   }
 
   func page(_ request: Request) -> Response {
@@ -33,20 +46,25 @@ struct BrowserSignIn: Sendable {
     let fields = BrowserFormProtection.fields(try await HTTPBody.read(request)) ?? [:]
     guard let signing = authentication as? any HTTPSigningIn,
           let session = signing.session(username: fields["username"] ?? "", password: fields["password"] ?? "", expires: now().addingTimeInterval(Self.lifetime)) else {
-      return Response(status: .seeOther, headers: [.location: "/login?error=1"])
+      return Response(status: .seeOther, headers: [.location: Self.failed])
     }
-    return redirect("/", cookie: session, maxAge: Int(Self.lifetime))
+    return redirect("/", setting: session, for: request)
   }
 
-  /// Makes this browser forget its session.
-  func signOut() -> Response {
-    redirect("/login", cookie: "", maxAge: 0)
+  /// Where a wrong user name or password is sent.
+  static let failed = "/login?error=1"
+
+  /// Makes this browser forget its session. The cookie stays, holding no session, so later requests
+  /// still say a browser sent them. A request with no cookie, as another site's form is, changes nothing.
+  func signOut(_ request: Request) -> Response {
+    guard session(request) != nil else { return Response(status: .seeOther, headers: [.location: "/login"]) }
+    return redirect("/login", setting: "signed-out", for: request)
   }
 
   /// No `Secure` attribute: the service speaks plain HTTP on this computer or over a private network.
-  private func redirect(_ location: String, cookie: String, maxAge: Int) -> Response {
+  private func redirect(_ location: String, setting value: String, for request: Request) -> Response {
     var headers: HTTPFields = [.location: location]
-    headers[.setCookie] = Self.cookie + "=" + cookie + "; Path=/; Max-Age=" + String(maxAge) + "; HttpOnly; SameSite=Strict"
+    headers[.setCookie] = Self.cookie(request) + "=" + value + "; Path=/; Max-Age=" + String(Int(Self.lifetime)) + "; HttpOnly; SameSite=Lax"
     return Response(status: .seeOther, headers: headers)
   }
 }

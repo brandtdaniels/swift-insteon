@@ -107,10 +107,12 @@ that keeps that browser signed in for a year, across restarts of the service. Si
 page makes that browser forget it. Changing the gateway password ends every session; the service
 keeps no list of sessions, so that is the only way to end a copied one.
 
-The cookie opens the browser pages and the API's `read` routes that the page uses. Every other
-API route still takes its credential in the `Authorization` header. The cookie carries no `Secure`
-attribute, because the service itself speaks plain HTTP, so keep it on loopback or a private
-network as described below. A tool that sends no `Accept: text/html` is answered 401, as before.
+The cookie opens the browser pages and the two API reads the page makes, the device list and the
+event stream. Every other API route still takes its credential in the `Authorization` header. The
+cookie carries no `Secure` attribute, because the service itself speaks plain HTTP, so keep it on
+loopback or a private network as described below. A browser also sends it to other web servers on
+the same host, whatever their port, so don't run one you don't trust there. A browser that asks
+for a browser page without signing in is sent to the form; any other request is answered 401.
 
 ## Browser controls
 

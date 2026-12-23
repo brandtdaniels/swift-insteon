@@ -83,7 +83,7 @@ func makeRegisteredRouter<Service: InsteonServiceAPI>(service: Service, authenti
     case .browserCommand: { request, context in try await website.command(request, address: context.parameters.get("address")) }
     case .browserSignInPage: { request, _ in signIn.page(request) }
     case .browserSignIn: { request, _ in try await signIn.signIn(request) }
-    case .browserSignOut: { _, _ in signIn.signOut() }
+    case .browserSignOut: { request, _ in signIn.signOut(request) }
     }
   }
   var registered: [APIOperation] = []

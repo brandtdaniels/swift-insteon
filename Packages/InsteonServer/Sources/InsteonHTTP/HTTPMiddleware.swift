@@ -16,21 +16,26 @@ struct AuthenticationMiddleware<Context: RequestContext>: RouterMiddleware {
     let operation = APIOperation(method: request.method, template: context.endpointPath)
     if operation?.isPublic == true { return try await next(request, context) }
     var accepted = await principal(for: header, operation: operation)
-    if header == nil, let operation, signIn.isSignedIn(request) { accepted = Self.signedIn(for: operation) }
+    // A browser may still send an old password by itself, so a good session counts beside a Basic header.
+    if accepted == nil, BearerToken(header) == nil, let operation, signIn.isSignedIn(request) { accepted = Self.signedIn(for: operation) }
     guard let principal = accepted else {
-      // A person who opens the page is shown the form; the browser's own password box can't save it.
-      if header == nil, operation == .browserIndex, request.headers[.accept]?.contains("text/html") == true { return Response(status: .seeOther, headers: [.location: "/login"]) }
-      throw AuthenticationFailure(challenge: authentication.challenge, presentedCredentials: header != nil)
+      // A person is shown the form. The browser's own password box can't save it, so a browser that
+      // has been here gets no challenge to open it with.
+      if signIn.isAvailable, operation?.isAPI == false, request.headers[.accept]?.contains("text/html") == true {
+        return Response(status: .seeOther, headers: [.location: "/login"])
+      }
+      let fromPage = signIn.session(request) != nil || request.headers[HTTPField.Name("X-Insteon-Fragment")!] != nil
+      throw AuthenticationFailure(challenge: fromPage ? nil : authentication.challenge, presentedCredentials: header != nil)
     }
     if let operation, !principal.scope.allows(operation.requiredScope) { throw ScopeRefusal() }
     return try await RequestPrincipal.$current.withValue(principal) { try await next(request, context) }
   }
 
-  /// What a signed-in browser may do: its pages, and the reads the page's script makes. A write through
+  /// What a signed-in browser may do: its pages, and the two reads the page's script makes. The rest of
   /// the API still needs a credential in its header, so a cookie alone never carries one out.
   private static func signedIn(for operation: APIOperation) -> RequestPrincipal? {
     if !operation.isAPI { return RequestPrincipal(scope: .admin, clientID: nil) }
-    return operation.method == .get && operation.requiredScope == .read ? RequestPrincipal(scope: .read, clientID: nil) : nil
+    return operation == .listDevices || operation == .streamEvents ? RequestPrincipal(scope: .read, clientID: nil) : nil
   }
 
   /// A client token if the header is a Bearer one, otherwise the gateway password acting as `admin`.
@@ -68,7 +73,8 @@ struct ScopeRefusal: Error {}
 
 /// A request that the authentication policy refused, turned into a 401 by ``ErrorMappingMiddleware``.
 struct AuthenticationFailure: Error {
-  let challenge: String
+  /// `nil` for a browser, which would answer a challenge with its own password box.
+  let challenge: String?
   /// Whether the request carried an Authorization header, so a browser's first visit differs from a wrong password.
   let presentedCredentials: Bool
 }
@@ -269,7 +275,12 @@ struct RequestLogMiddleware<Context: RequestContext>: RouterMiddleware {
     let outcome: Outcome
     do {
       let response = try await next(request, context)
-      outcome = Outcome(status: response.status, code: response.status.code < 400 ? "ok" : "errorResponse", level: Self.level(for: response.status), cause: nil)
+      if response.headers[.location] == BrowserSignIn.failed {
+        // A wrong password on the form is redirected, and is still a failed sign-in.
+        outcome = Outcome(status: response.status, code: APIErrorCode.authenticationFailed.rawValue, level: .warning, cause: nil)
+      } else {
+        outcome = Outcome(status: response.status, code: response.status.code < 400 ? "ok" : "errorResponse", level: Self.level(for: response.status), cause: nil)
+      }
       log(outcome, request, context, since: start)
       return response
     } catch let failure as AuthenticationFailure {

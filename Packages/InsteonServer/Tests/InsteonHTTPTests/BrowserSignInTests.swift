@@ -52,7 +52,7 @@ struct BrowserSignInTests {
       #expect(response.status == .seeOther)
       #expect(response.headers[.location] == "/")
       let set = try #require(response.headers[.setCookie])
-      #expect(set.contains("HttpOnly") && set.contains("SameSite=Strict") && set.contains("Max-Age=31536000"))
+      #expect(set.hasPrefix("insteon_session") && set.contains("HttpOnly") && set.contains("SameSite=Lax") && set.contains("Max-Age=31536000"))
       #expect(!set.contains(password))
     }
     let cookie = try await cookie()
@@ -88,18 +88,48 @@ struct BrowserSignInTests {
       #expect(response.headers[.location] == "/login")
     }
     let parts = cookie.split(separator: ".")
-    let longer = "insteon_session=9999999999." + String(parts[1])
+    let longer = String(cookie.prefix { $0 != "=" }) + "=9999999999." + String(parts[1])
     try await app().test(.router) { client in
       let response = try await client.execute(uri: "/", method: .get, headers: [.cookie: longer, .accept: "text/html"])
       #expect(response.headers[.location] == "/login")
     }
   }
 
-  @Test func signingOutClearsTheCookie() async throws {
+  @Test func signingOutLeavesNoSessionAndNoPasswordBox() async throws {
+    let cookie = try await cookie()
+    try await app().test(.router) { client in
+      let response = try await client.execute(uri: "/logout", method: .post, headers: [.cookie: cookie])
+      #expect(response.status == .seeOther)
+      let left = String(try #require(response.headers[.setCookie]).prefix { $0 != ";" })
+      for path in ["/", "/api/v1/devices"] {
+        let later = try await client.execute(uri: path, method: .get, headers: [.cookie: left])
+        #expect(later.status == .unauthorized, "\(path)")
+        #expect(later.headers[.wwwAuthenticate] == nil, "\(path)")
+      }
+    }
+  }
+
+  @Test func anotherSitesSignOutChangesNothing() async throws {
     try await app().test(.router) { client in
       let response = try await client.execute(uri: "/logout", method: .post)
-      #expect(response.status == .seeOther)
-      #expect(response.headers[.setCookie]?.contains("Max-Age=0") == true)
+      #expect(response.headers[.setCookie] == nil)
+    }
+  }
+
+  @Test func aSessionCountsBesideAnOldPasswordTheBrowserStillSends() async throws {
+    let cookie = try await cookie()
+    try await app().test(.router) { client in
+      let old = "Basic " + Data("insteon:old".utf8).base64EncodedString()
+      let response = try await client.execute(uri: "/", method: .get, headers: [.cookie: cookie, .authorization: old])
+      #expect(response.status == .ok)
+    }
+  }
+
+  @Test func aSessionOpensOnlyTheReadsThePageMakes() async throws {
+    let cookie = try await cookie()
+    try await app().test(.router) { client in
+      let response = try await client.execute(uri: "/api/v1/schedules", method: .get, headers: [.cookie: cookie])
+      #expect(response.status == .unauthorized)
     }
   }
 }
