@@ -24,6 +24,11 @@ INSTEON_NTFY_TOPIC      The topic your phone's ntfy app subscribes to. On a publ
 INSTEON_NTFY_SERVER     https://ntfy.sh by default, or a server you host.
 INSTEON_NTFY_TOKEN      An access token, for a server or topic that needs one.
 INSTEON_NTFY_PRIORITY   1 through 5 (default 4, high).
+INSTEON_NTFY_REPLY_TOPIC
+                        A second long random topic. A notice that repeats then carries an Acknowledge
+                        button, which publishes there. Needs INSTEON_ACK_TOKEN. Whoever knows the alert
+                        topic can read this one from the button and stop an outage's reminders.
+INSTEON_ACK_TOKEN       A control client's token, used only to acknowledge.
 
 email (on when INSTEON_MAIL_SERVER is set; sent with curl):
 INSTEON_MAIL_SERVER     smtps://host:465, or smtp://host:587 (STARTTLS is required).
@@ -66,9 +71,14 @@ let environment = ProcessInfo.processInfo.environment
 guard let token = environment["INSTEON_PLUGIN_TOKEN"], !token.isEmpty else {
   fail("Set INSTEON_PLUGIN_TOKEN to a read client's token.")
 }
+let service = ServiceClient(baseURL: url, token: token)
+let replyTopic = environment["INSTEON_NTFY_REPLY_TOPIC"]?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+let ackToken = environment["INSTEON_ACK_TOKEN"]?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+let ntfyToken = environment["INSTEON_NTFY_TOKEN"]?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+guard replyTopic.isEmpty == ackToken.isEmpty else { fail("Set INSTEON_NTFY_REPLY_TOPIC and INSTEON_ACK_TOKEN together, or neither.") }
 let channels: [DeliveryChannel]
 do {
-  channels = try DeliveryChannels.configured(by: environment)
+  channels = try DeliveryChannels.configured(by: environment, offersAcknowledgment: { await ServiceAcknowledger.repeats(ruleID: $0, asking: service) })
 } catch {
   fail(error.description)
 }
@@ -86,7 +96,33 @@ do {
   FileHandle.standardError.write(Data((channel + ": " + text + "\n").utf8))
 }
 
-let service = ServiceClient(baseURL: url, token: token)
+if !replyTopic.isEmpty, !channels.contains(where: { $0.name == "ntfy" }) { fail("INSTEON_NTFY_REPLY_TOPIC needs INSTEON_NTFY_TOPIC.") }
+var listener: AcknowledgmentListener?
+if !replyTopic.isEmpty {
+  let server = URL(string: environment["INSTEON_NTFY_SERVER"]?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "") ?? URL(string: "https://ntfy.sh")!
+  let confirmer = channels.lazy.compactMap { $0.deliverer as? NtfyDeliverer }.first
+  listener = AcknowledgmentListener(
+    source: NtfyReplySource(server: server, topic: replyTopic, accessToken: ntfyToken.isEmpty ? nil : ntfyToken),
+    service: ServiceAcknowledger(service: ServiceClient(baseURL: url, token: ackToken)),
+    report: { report in
+      let text = switch report {
+      case let .acknowledged(id): "acknowledged \(id)"
+      case let .nothingToAcknowledge(id): "nothing to acknowledge for \(id)"
+      case let .failed(id, reason): "could not acknowledge \(id): \(reason)"
+      case let .stale(id): "ignored an old tap for \(id); check this computer's clock if the tap was just now"
+      case let .disconnected(reason): "disconnected: \(reason) Reconnecting."
+      }
+      FileHandle.standardError.write(Data(("acknowledgments: " + text + "\n").utf8))
+    },
+    answer: { answer in
+      do {
+        try await confirmer?.confirm(answer)
+      } catch {
+        FileHandle.standardError.write(Data("acknowledgments: the answer push failed\n".utf8))
+      }
+    }
+  )
+}
 let directory = URL(fileURLWithPath: stateDirectory, isDirectory: true)
 let status: Int32 = await withTaskGroup(of: Int32.self) { group in
   for channel in channels {
@@ -107,6 +143,12 @@ let status: Int32 = await withTaskGroup(of: Int32.self) { group in
         FileHandle.standardError.write(Data((channel.name + ": the notifier stopped: \(error)\n").utf8))
         return 1
       }
+    }
+  }
+  if let listener {
+    group.addTask {
+      try? await listener.run()
+      return 0
     }
   }
   group.addTask {

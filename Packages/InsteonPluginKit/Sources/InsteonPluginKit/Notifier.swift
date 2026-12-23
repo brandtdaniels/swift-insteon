@@ -151,7 +151,8 @@ public struct Notifier<Source: NotificationStreaming>: Sendable {
       event: includesDetail ? notification.event : nil,
       reminder: notification.reminder,
       // The rule's identifier names the route to acknowledge it, and is detail like the device.
-      ruleID: includesDetail && notification.reminder > 0 ? notification.ruleID : nil
+      ruleID: includesDetail && notification.reminder > 0 ? notification.ruleID : nil,
+      acknowledgmentRuleID: notification.ruleID
     )
     var attempt = 0
     while true {

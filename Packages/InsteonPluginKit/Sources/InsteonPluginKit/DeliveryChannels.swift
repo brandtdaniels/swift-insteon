@@ -15,7 +15,8 @@ public struct DeliveryChannel: Sendable {
 /// notification. Nothing here is paid for or needs an account with this project:
 ///
 /// - ntfy: `INSTEON_NTFY_TOPIC` (required), `INSTEON_NTFY_SERVER` (`https://ntfy.sh` by default),
-///   `INSTEON_NTFY_TOKEN` (for a server or topic that needs one), `INSTEON_NTFY_PRIORITY` (1 through 5, 4 by default).
+///   `INSTEON_NTFY_TOKEN` (for a server or topic that needs one), `INSTEON_NTFY_PRIORITY` (1 through 5, 4 by default),
+///   `INSTEON_NTFY_REPLY_TOPIC` (a second topic, which puts an Acknowledge button on a notice that repeats).
 /// - email: `INSTEON_MAIL_SERVER` (`smtps://host:465` or `smtp://host:587`), `INSTEON_MAIL_USERNAME`,
 ///   `INSTEON_MAIL_PASSWORD`, `INSTEON_MAIL_FROM`, `INSTEON_MAIL_TO` (addresses separated by commas),
 ///   and `INSTEON_CURL` (`/usr/bin/curl` by default).
@@ -39,7 +40,8 @@ public enum DeliveryChannels {
   public static func configured(
     by environment: [String: String],
     sender: any HTTPSending = URLSessionSender(),
-    runner: any ProgramRunning = ProcessRunner()
+    runner: any ProgramRunning = ProcessRunner(),
+    offersAcknowledgment: @escaping @Sendable (String) async -> Bool = { _ in true }
   ) throws(Problem) -> [DeliveryChannel] {
     var channels: [DeliveryChannel] = []
     if let topic = value("INSTEON_NTFY_TOPIC", environment) {
@@ -61,7 +63,14 @@ public enum DeliveryChannels {
       if let accessToken, accessToken.unicodeScalars.contains(where: { CharacterSet.controlCharacters.union(.whitespaces).contains($0) }) {
         throw .invalid(variable: "INSTEON_NTFY_TOKEN", reason: "must hold no spaces or control characters.")
       }
-      let deliverer = NtfyDeliverer(server: server, topic: topic, accessToken: accessToken, priority: priority, sender: sender)
+      var button: AcknowledgmentButton?
+      if let replyTopic = value("INSTEON_NTFY_REPLY_TOPIC", environment) {
+        guard NtfyDeliverer.isValidTopic(replyTopic), replyTopic != topic else {
+          throw .invalid(variable: "INSTEON_NTFY_REPLY_TOPIC", reason: "use a second long random name of letters, digits, - and _, not the alert topic.")
+        }
+        button = AcknowledgmentButton(replyTopic: replyTopic, offers: offersAcknowledgment)
+      }
+      let deliverer = NtfyDeliverer(server: server, topic: topic, accessToken: accessToken, priority: priority, sender: sender, button: button)
       channels.append(DeliveryChannel(name: "ntfy", deliverer: deliverer))
     }
     if let serverText = value("INSTEON_MAIL_SERVER", environment) {
