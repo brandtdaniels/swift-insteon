@@ -12,9 +12,7 @@ Every change serves one of these, and its pull request's Why section says which 
 wrong without it. CI fails a description that names none.
 
 1. The most robust Insteon device catalog.
-2. Very thin interfaces: the app and the `insteon` command call libraries and present results.
-3. A core that knows the protocol and no device.
-4. Remote monitoring and notifications.
+2. Remote control, monitoring and notifications.
 
 ## What the packages know
 

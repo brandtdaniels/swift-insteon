@@ -40,8 +40,8 @@ jobs:
           for title in order:
               if title in sections and not sections[title]:
                   problems.append(f'The "{title}" section is empty.')
-          if sections.get("Why") and not re.search(r"\bObjective [1-4]\b", sections["Why"], flags=re.I):
-              problems.append('The Why section names no objective. Write "Objective N", N from 1 to 4, as AGENTS.md lists them.')
+          if sections.get("Why") and not re.search(r"\bObjective [12]\b", sections["Why"], flags=re.I):
+              problems.append('The Why section names no objective. Write "Objective N", N 1 or 2, as AGENTS.md lists them.')
           if sections.get("Hardware test"):
               needed = re.match(r"Needed:[ \t]*[*_]*(yes|no)[*_]*(?=[\s,.;:)]|$)(.*)", sections["Hardware test"], flags=re.I)
               if not needed:
