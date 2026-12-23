@@ -365,8 +365,8 @@ struct ReminderDeliveryTests {
     let deliverer = ScriptedDeliverer()
     _ = try? await Notifier(source: source, deliverer: deliverer, state: RecordingState(), clock: RecordingClock(), includesDetail: true).run()
     #expect(deliverer.delivered == [
-      DeliveryPayload(ruleName: "Hub down", firedAt: "t1"),
-      DeliveryPayload(ruleName: "Hub down", firedAt: "t2", reminder: 1, ruleID: "hub-down")
+      DeliveryPayload(ruleName: "Hub down", firedAt: "t1", acknowledgmentRuleID: "hub-down"),
+      DeliveryPayload(ruleName: "Hub down", firedAt: "t2", reminder: 1, ruleID: "hub-down", acknowledgmentRuleID: "hub-down")
     ])
   }
 
@@ -376,7 +376,7 @@ struct ReminderDeliveryTests {
     ])])
     let deliverer = ScriptedDeliverer()
     _ = try? await Notifier(source: source, deliverer: deliverer, state: RecordingState(), clock: RecordingClock()).run()
-    #expect(deliverer.delivered == [DeliveryPayload(ruleName: "Hub down", firedAt: "t2", reminder: 1)])
+    #expect(deliverer.delivered == [DeliveryPayload(ruleName: "Hub down", firedAt: "t2", reminder: 1, acknowledgmentRuleID: "hub-down")])
     #expect(NotificationText(deliverer.delivered[0]).body == "Fired at t2.\nReminder 1: still going on. Acknowledge it to stop the reminders.")
   }
 }

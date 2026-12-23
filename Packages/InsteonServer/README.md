@@ -480,7 +480,8 @@ curl -s -X POST -H "Authorization: Bearer $(cat phone.token)" -H 'X-Insteon-Requ
 
 A reminder sent by `insteon-notifier` says which reminder it is and that acknowledging stops it; with
 `--include-detail` it also names this route for the rule, since the rule's identifier is detail. Reaching the
-route from a phone takes the same private VPN as any other client. The tests drive the reminders and the
+route from a phone takes the same private VPN as any other client, unless the notifier's ntfy push carries
+an Acknowledge button (below). The tests drive the reminders and the
 acknowledgment with an injected clock and a scripted Hub. One run (December 2026, main at 25aa5f4) checked
 them with a real Hub 2 whose connection to the server was cut: with `forSeconds` and `repeatSeconds` at 300 the
 notice came 8 minutes 37 seconds into the outage and the reminders 5 minutes apart. After the acknowledgment
@@ -579,6 +580,8 @@ INSTEON_NTFY_TOPIC=a-long-random-topic-name
 # INSTEON_NTFY_SERVER=https://ntfy.sh
 # INSTEON_NTFY_TOKEN=an-access-token
 # INSTEON_NTFY_PRIORITY=4
+# INSTEON_NTFY_REPLY_TOPIC=a-second-long-random-topic-name
+# INSTEON_ACK_TOKEN=a-control-clients-token
 INSTEON_MAIL_SERVER=smtps://smtp.example.org:465
 INSTEON_MAIL_USERNAME=you@example.org
 INSTEON_MAIL_PASSWORD=an-app-password
@@ -586,6 +589,16 @@ INSTEON_MAIL_FROM=you@example.org
 INSTEON_MAIL_TO=you@example.org
 # INSTEON_CURL=/usr/bin/curl
 ```
+
+With `INSTEON_NTFY_REPLY_TOPIC` and `INSTEON_ACK_TOKEN` set, a push for a rule that repeats until
+acknowledged carries an **Acknowledge** button. Tapping it publishes `ack <rule id>` to the reply topic; the
+notifier follows that topic and acknowledges the rule with the control token, which never leaves its
+computer. So a phone needs no route to the service. The button carries the reply topic's address, so whoever
+can read your alert topic can also stop an outage's reminders, and can do nothing else: the notifier acts on
+no other message, and ignores one more than 10 minutes old. A tap while the notifier is down can be lost, and
+the next reminder carries the button again. Make the control client for this alone
+(`insteon-server pair --name "Alert button" --scope control --no-qr`; the token is the `token` field of the
+document). The button is unverified on a phone.
 
 Keep these in a protected environment file that only your service manager reads (for example systemd's
 `EnvironmentFile=`, mode 600), never in the repository or on a command line. Then:
