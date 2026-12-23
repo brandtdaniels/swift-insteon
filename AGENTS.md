@@ -6,6 +6,9 @@ Read [CONVENTIONS.md](CONVENTIONS.md) first. It sets the names, spelling and sty
 These instructions are for any agent. `CLAUDE.md` only imports this file, and `.claude/skills` only
 links to the skills in `.agents/skills`. `repo-check agent-instructions` holds both to that.
 
+A decision that outlives its pull request gets a record in [docs/adr](docs/adr/README.md), in the
+same pull request.
+
 ## What the packages know
 
 - **The catalog describes the protocol; the code reads it.** What a device is and does comes from

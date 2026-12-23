@@ -1,0 +1,14 @@
+# Decision records
+
+One record for each decision that outlives its pull request. A record says what holds, why, what follows and where that comes from. A decision that changes gets its record rewritten, and the history keeps the old one. What isn't known is said to be unknown.
+
+- [Schedules and timers run in the service, not in the Hub](0001-schedules-run-in-the-service.md)
+- [Reach a Hub only through something at home](0002-never-expose-the-hub.md)
+- [One service owns the hardware, and interfaces stay thin](0003-one-service-owns-the-hardware.md)
+- [Device writes are planned, consented to, then applied, and never resent blind](0004-plan-then-apply.md)
+- [Each client has its own revocable, scoped token](0005-scoped-client-tokens.md)
+- [Transports and notifiers are plugins outside the service](0006-plugins-outside-the-service.md)
+- [The catalog describes devices, and the code names none](0007-catalog-decides-device-behavior.md)
+- [The first interface is the web pages the server serves](0008-web-pages-first.md)
+- [A change that reaches a device needs a bench run](0009-hardware-gate.md)
+- [Agent rules live in the repository and are checked](0010-agent-rules-live-in-the-repository.md)
