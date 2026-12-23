@@ -60,13 +60,15 @@ struct BrowserSignIn: Sendable {
   static let signedOut = "signed-out"
 
   /// Whether this browser signed out and has not signed in since.
-  func isSignedOut(_ request: Request) -> Bool { session(request) == Self.signedOut }
+  /// Never so where a browser can't sign in again, or it could not come back.
+  func isSignedOut(_ request: Request) -> Bool { isAvailable && session(request) == Self.signedOut }
 
   /// Makes this browser forget its session. The cookie stays, holding no session, so later requests
   /// still say a browser sent them. Another site's form has neither the cookie nor the page's form key,
-  /// and changes nothing.
+  /// and changes nothing. So does a page from before a restart, whose key is stale: it goes back
+  /// to the page, which carries a new one.
   func signOut(_ request: Request, fromPage: Bool) -> Response {
-    guard fromPage || session(request) != nil else { return Response(status: .seeOther, headers: [.location: "/login"]) }
+    guard fromPage || session(request) != nil else { return Response(status: .seeOther, headers: [.location: "/"]) }
     return redirect("/login", setting: Self.signedOut, for: request)
   }
 

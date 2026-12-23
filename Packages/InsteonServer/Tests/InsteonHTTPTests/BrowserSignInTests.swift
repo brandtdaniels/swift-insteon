@@ -139,6 +139,15 @@ struct BrowserSignInTests {
     }
   }
 
+  /// A page from before a restart has a stale key, and must not look signed out.
+  @Test func signingOutFromAnOldPageReturnsToThePage() async throws {
+    try await app().test(.router) { client in
+      let response = try await client.execute(uri: "/logout", method: .post, headers: formType, body: ByteBuffer(string: "formKey=old"))
+      #expect(response.headers[.location] == "/")
+      #expect(response.headers[.setCookie] == nil)
+    }
+  }
+
   @Test func anotherSitesSignOutChangesNothing() async throws {
     try await app().test(.router) { client in
       let response = try await client.execute(uri: "/logout", method: .post)
