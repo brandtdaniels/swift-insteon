@@ -74,8 +74,11 @@ struct DeviceNameTests {
     try await service.setLabel(label, for: lamp)
     try await service.setLabel(try #require(DeviceLabel(name: "Porch", room: nil)), for: lamp)
     try await service.setLabel(try #require(DeviceLabel(name: nil, room: nil)), for: lamp)
-    // Three changes, so the repeat published nothing.
     for _ in 0..<3 { #expect(try await events.next() == .labelChanged(lamp)) }
+    // Three changes and no more: the run has numbered three events, so the repeat published none.
+    var after = await service.sequencedEvents(after: nil).makeAsyncIterator()
+    guard case let .position(cursor)? = try await after.next() else { Issue.record("no position"); return }
+    #expect(cursor.sequence == 3)
   }
 
   @Test func anEmojiMadeOfSeveralCharactersIsAName() {

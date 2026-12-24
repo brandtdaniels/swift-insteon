@@ -88,7 +88,9 @@ actor DeviceWebsite<Service: DeviceQuerying & DeviceCommanding & HealthReporting
       return Response(status: .seeOther, headers: [.location: location + "#device-" + address])
     } catch {
       let failure = BrowserCommandFailure(error, action: command.action)
+      // The page words several failures alike; the log keeps the code the API would answer.
       return await rejection(failure, address: command.address.description, fragment: fragment)
+        .logged(as: HTTPFailure(CommandFailure(action: command.action, underlying: error)).code)
     }
   }
 

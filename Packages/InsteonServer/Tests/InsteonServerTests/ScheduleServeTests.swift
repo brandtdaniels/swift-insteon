@@ -147,7 +147,7 @@ struct ScheduleServeTests: ServingTests {
     #expect(!record.rendered.contains("1A.2B.3C") && !record.rendered.contains("Morning"))
   }
 
-  @Test(arguments: [("morning", "morning"), ("web-1a2b3c4d-5e6f-7081-92a3-b4c5d6e7f809", "web-1a2b3c4d-5e6f-7081-92a3-b4c5d6e7f809"), ("porch-1A.2B.3C", "porch-@"), ("1a2b3c", "@"), ("lamp_1A-2B-3C_on", "lamp_@_on")])
+  @Test(arguments: [("morning", "morning"), ("web-1a2b3c4d-5e6f-7081-92a3-b4c5d6e7f809", "web-1a2b3c4d-5e6f-7081-92a3-b4c5d6e7f809"), ("porch-1A.2B.3C", "porch-@"), ("1a2b3c", "@"), ("lamp_1A-2B-3C_on", "lamp_@_on"), ("porch1A.2B.3C", "porch@"), ("kitchen1a2b3c", "kitchen@"), ("1A.2B.3Cx", "@x")])
   func aLoggedScheduleIdShowsNoAddressAClientPutInIt(id: String, logged: String) {
     #expect(ScheduleRunLog.withoutAddresses(id) == logged)
   }

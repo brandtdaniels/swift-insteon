@@ -358,12 +358,20 @@ public enum ServerRunner {
       let persisted = try await service.run {
         try await withThrowingTaskGroup(of: Bool.self) { group in
           group.addTask {
-            do {
-              for try await event in events {
-                ScheduleRunLog.log(event, to: logger)
-                await outage.handle(event)
-              }
-            } catch {}
+            var events = events
+            while !Task.isCancelled {
+              do {
+                for try await event in events {
+                  ScheduleRunLog.log(event, to: logger)
+                  await outage.handle(event)
+                }
+                break
+              } catch ServiceEventError.slowConsumer {
+                // A burst filled the buffer and ended the subscription. A new one carries on.
+                logger.warning("The log fell behind the service's events, so some scheduled runs may be missing from it.")
+                events = await service.events()
+              } catch { break }
+            }
             return false
           }
           group.addTask {

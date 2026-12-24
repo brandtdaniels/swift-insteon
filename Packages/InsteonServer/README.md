@@ -1317,7 +1317,7 @@ same status for the same failure.
 
 | Code | Status | `sent` | When |
 | --- | --- | --- | --- |
-| `authenticationRequired` | 401 | false | No Authorization header. `WWW-Authenticate` is set. |
+| `authenticationRequired` | 401 | false | No Authorization header, or a password a signed-out browser still sends, which is ignored. |
 | `authenticationFailed` | 401 | false | The password or token is wrong, altered or revoked. |
 | `forbidden` | 403 | false | The credential's scope doesn't allow the operation. Nothing was sent. |
 | `invalidClient` | 400 | false | A client needs a name of 1 through 64 characters and a scope of `read`, `control`, `routes` or `admin`, and no other field. |

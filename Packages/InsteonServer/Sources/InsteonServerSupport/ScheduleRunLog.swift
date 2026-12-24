@@ -29,8 +29,14 @@ enum ScheduleRunLog {
     logger.log(level: run.outcome == .acknowledged ? .info : .warning, "scheduled run", metadata: metadata)
   }
 
-  /// A client chooses the identifier, so anything in it shaped like a device's address is taken out.
+  /// A client chooses the identifier, so anything in it shaped like a device's address is taken out:
+  /// three bytes with a separator wherever they appear, and six hex digits that stand alone or between
+  /// characters that aren't hex.
   static func withoutAddresses(_ id: String) -> String {
-    id.replacingOccurrences(of: "(?<![0-9A-Za-z])[0-9A-Fa-f]{2}([.\\-_]?[0-9A-Fa-f]{2}){2}(?![0-9A-Za-z])", with: "@", options: .regularExpression)
+    let separated = "[0-9A-Fa-f]{2}([.\\-_][0-9A-Fa-f]{2}){2}"
+    let bare = "(?<![0-9A-Fa-f])[0-9A-Fa-f]{6}(?![0-9A-Fa-f])"
+    // A page's identifier is a UUID, which holds no address.
+    if id.hasPrefix("web-"), UUID(uuidString: String(id.dropFirst(4))) != nil { return id }
+    return id.replacingOccurrences(of: separated + "|" + bare, with: "@", options: .regularExpression)
   }
 }
