@@ -16,17 +16,22 @@ struct AuthenticationMiddleware<Context: RequestContext>: RouterMiddleware {
     let operation = APIOperation(method: request.method, template: context.endpointPath)
     if operation?.isPublic == true { return try await next(request, context) }
     // After a sign-out, a password the browser still sends by itself is not accepted. A token is unaffected.
-    var accepted = BearerToken(header) == nil && signIn.isSignedOut(request) ? nil : await principal(for: header, operation: operation)
+    let isIgnored = BearerToken(header) == nil && signIn.isSignedOut(request)
+    var accepted = isIgnored ? nil : await principal(for: header, operation: operation)
     // A browser may still send an old password by itself, so a good session counts beside a Basic header.
-    if accepted == nil, BearerToken(header) == nil, let operation, signIn.isSignedIn(request) { accepted = Self.signedIn(for: operation) }
+    if accepted == nil, BearerToken(header) == nil, signIn.isSignedIn(request) {
+      // An address with no route has nothing to guard, so a signed-in browser is told it isn't found.
+      accepted = operation.map(Self.signedIn(for:)) ?? RequestPrincipal(scope: .read, clientID: nil)
+    }
     guard let principal = accepted else {
       // A person is shown the form. The browser's own password box can't save it, so a browser that
       // has been here gets no challenge to open it with.
       if signIn.isAvailable, operation?.isAPI == false, request.headers[.accept]?.contains("text/html") == true {
-        return Response(status: .seeOther, headers: [.location: "/login"])
+        let code: APIErrorCode = header != nil && !isIgnored ? .authenticationFailed : .authenticationRequired
+        return Response(status: .seeOther, headers: [.location: "/login"]).logged(as: code)
       }
       let fromPage = signIn.session(request) != nil || request.headers[HTTPField.Name("X-Insteon-Fragment")!] != nil
-      throw AuthenticationFailure(challenge: fromPage ? nil : authentication.challenge, presentedCredentials: header != nil)
+      throw AuthenticationFailure(challenge: fromPage ? nil : authentication.challenge, presentedCredentials: header != nil && !isIgnored)
     }
     if let operation, !principal.scope.allows(operation.requiredScope) { throw ScopeRefusal() }
     return try await RequestPrincipal.$current.withValue(principal) { try await next(request, context) }
@@ -263,6 +268,21 @@ struct HTTPFailure: Sendable {
   }
 }
 
+extension HTTPField.Name {
+  /// How a handler that answers a failure with a redirect or a card tells ``RequestLogMiddleware`` its
+  /// code. The log takes it off the response, so no client sees it.
+  static let loggedFailure = HTTPField.Name("X-Insteon-Logged-Failure")!
+}
+
+extension Response {
+  /// This response, to be logged as the failure `code` rather than by its status.
+  func logged(as code: APIErrorCode) -> Response {
+    var response = self
+    response.headers[.loggedFailure] = code.rawValue
+    return response
+  }
+}
+
 /// Logs one record per request: its method, route template, status, duration and a stable outcome code.
 ///
 /// The record never carries the request's path, query, headers or body, because they hold what a
@@ -277,10 +297,12 @@ struct RequestLogMiddleware<Context: RequestContext>: RouterMiddleware {
     let start = ContinuousClock.now
     let outcome: Outcome
     do {
-      let response = try await next(request, context)
-      if response.headers[.location] == BrowserSignIn.failed {
-        // A wrong password on the form is redirected, and is still a failed sign-in.
-        outcome = Outcome(status: response.status, code: APIErrorCode.authenticationFailed.rawValue, level: .warning, cause: nil)
+      var response = try await next(request, context)
+      if let code = response.headers[.loggedFailure].flatMap(APIErrorCode.init(rawValue:)) {
+        response.headers[.loggedFailure] = nil
+        // Asking a browser to sign in is how a visit begins, not a fault.
+        let level = code == .authenticationRequired ? .info : Self.level(for: code.status)
+        outcome = Outcome(status: response.status, code: code.rawValue, level: level, cause: nil)
       } else {
         outcome = Outcome(status: response.status, code: response.status.code < 400 ? "ok" : "errorResponse", level: Self.level(for: response.status), cause: nil)
       }

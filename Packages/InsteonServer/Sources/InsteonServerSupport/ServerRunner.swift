@@ -358,7 +358,12 @@ public enum ServerRunner {
       let persisted = try await service.run {
         try await withThrowingTaskGroup(of: Bool.self) { group in
           group.addTask {
-            do { for try await event in events { await outage.handle(event) } } catch {}
+            do {
+              for try await event in events {
+                ScheduleRunLog.log(event, to: logger)
+                await outage.handle(event)
+              }
+            } catch {}
             return false
           }
           group.addTask {

@@ -43,6 +43,10 @@ public protocol DeviceNaming: Sendable {
   /// - Throws: ``ServiceControlError/unknownDevice``, or ``DeviceNameError/notSaved`` when the names
   ///   can't be read or stored, which changes nothing.
   func setLabel(_ label: DeviceLabel, for address: InsteonAddress) async throws
+  /// Every device's name and room.
+  ///
+  /// - Throws: ``DeviceNameError/notSaved`` when the stored names can't be read.
+  func deviceLabels() async throws -> [InsteonAddress: DeviceLabel]
 }
 
 /// Why a name wasn't kept.

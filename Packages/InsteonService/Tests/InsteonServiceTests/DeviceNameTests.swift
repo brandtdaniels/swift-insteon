@@ -65,6 +65,19 @@ struct DeviceNameTests {
     #expect(await service.networkBackup().devices.first?.name == "Tree")
   }
 
+  /// A page left open elsewhere would show the old name and could write it back.
+  @Test func aChangedNameIsPublishedAndOneThatChangesNothingIsNot() async throws {
+    let service = service(Store())
+    var events = await service.events().makeAsyncIterator()
+    let label = try #require(DeviceLabel(name: "Tree", room: nil))
+    try await service.setLabel(label, for: lamp)
+    try await service.setLabel(label, for: lamp)
+    try await service.setLabel(try #require(DeviceLabel(name: "Porch", room: nil)), for: lamp)
+    try await service.setLabel(try #require(DeviceLabel(name: nil, room: nil)), for: lamp)
+    // Three changes, so the repeat published nothing.
+    for _ in 0..<3 { #expect(try await events.next() == .labelChanged(lamp)) }
+  }
+
   @Test func anEmojiMadeOfSeveralCharactersIsAName() {
     #expect(DeviceLabel(name: "\u{1F468}\u{200D}\u{1F469} room", room: nil) != nil)
   }

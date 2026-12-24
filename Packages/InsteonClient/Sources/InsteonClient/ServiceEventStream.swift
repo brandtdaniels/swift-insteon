@@ -183,6 +183,7 @@ enum ServiceEventFrame {
         guard let group, let device = try device() else { return nil }
         return .groupCommand(device, group: group, name: name)
       case "heartbeat": return try device().map { .heartbeat($0, group: group) }
+      case "labelChanged": return try device().map { .labelChanged($0) }
       case "statusChanged": return try device().map { .statusChanged($0) }
       case "modemUnavailable": return Self.unavailability(cause).map { .modemUnavailable($0) }
       case "reconnected": return .modemReconnected

@@ -220,10 +220,17 @@ public actor InsteonService: InsteonServiceAPI {
     // The next waiter inherits the turn, so a new caller can't slip in between.
     defer { if waitingToEditNames.isEmpty { namesAreBeingEdited = false } else { waitingToEditNames.removeFirst().resume() } }
     var changed = try await labels()
+    let previous = changed[address]
     changed[address] = label.isEmpty ? nil : label
     do { try await namePersistence?.save(changed) }
     catch { throw DeviceNameError.notSaved }
     storedLabels = changed
+    if changed[address] != previous { publish(.labelChanged(address)) }
+  }
+
+  /// The names a person gave. See ``DeviceNaming/deviceLabels()``.
+  public func deviceLabels() async throws -> [InsteonAddress: DeviceLabel] {
+    try await labels()
   }
 
   private func labels() async throws -> [InsteonAddress: DeviceLabel] {

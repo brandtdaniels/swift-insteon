@@ -27,7 +27,7 @@ struct ScheduleWebsite<Service: DeviceQuerying & ScheduleManaging>: Sendable {
     catch ServiceControlError.busy { devices = []; failure = .busy }
     // The API's words for a refused schedule name its JSON, so the page has its own.
     let message = failure == .invalidSchedule ? "Nothing was stored. Choose at least one day. A clock time goes with \"a clock time\", minutes with sunset or sunrise, and a level only with \"on\"." : failure?.message
-    let zone = await service.scheduleTimeZone() ?? .current
+    let zone = await service.scheduleTimeZone()
     let html = HTMLRenderer.schedules(schedules, devices: devices, formKey: forms.key, newID: "web-" + UUID().uuidString.lowercased(), timeZone: zone, loaded: failure != .schedulesNotSaved, error: message)
     return Response(status: .ok, headers: [.contentType: "text/html; charset=utf-8"], body: .init(byteBuffer: ByteBuffer(string: html)))
   }
@@ -51,10 +51,12 @@ struct ScheduleWebsite<Service: DeviceQuerying & ScheduleManaging>: Sendable {
 
   /// Every answer to a form returns to the page, with the failure's code when nothing was stored.
   private func redirecting(_ work: () async throws -> Void) async -> Response {
-    var location = "/schedules"
     do { try await work() }
-    catch { location += "?error=" + HTTPFailure(error).code.rawValue }
-    return Response(status: .seeOther, headers: [.location: location])
+    catch {
+      let code = HTTPFailure(error).code
+      return Response(status: .seeOther, headers: [.location: "/schedules?error=" + code.rawValue]).logged(as: code)
+    }
+    return Response(status: .seeOther, headers: [.location: "/schedules"])
   }
 
   /// The schedule a filled form asks for. A run the service was stopped for still happens up to

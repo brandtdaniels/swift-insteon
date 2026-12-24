@@ -47,7 +47,7 @@ struct BrowserSignIn: Sendable {
     let fields = BrowserFormProtection.fields(try await HTTPBody.read(request)) ?? [:]
     guard let signing = authentication as? any HTTPSigningIn,
           let session = signing.session(username: fields["username"] ?? "", password: fields["password"] ?? "", expires: now().addingTimeInterval(Self.lifetime)) else {
-      return Response(status: .seeOther, headers: [.location: Self.failed])
+      return Response(status: .seeOther, headers: [.location: Self.failed]).logged(as: .authenticationFailed)
     }
     return redirect("/", setting: session, for: request)
   }

@@ -353,6 +353,8 @@ struct EventDTO: Encodable {
       kind = EventKind.groupCommand.rawValue; self.address = address.description; self.group = group; self.name = name; productName = nil
     case let .heartbeat(address, group):
       kind = EventKind.heartbeat.rawValue; self.address = address.description; self.group = group; name = nil; productName = nil
+    case let .labelChanged(address):
+      kind = EventKind.labelChanged.rawValue; self.address = address.description; group = nil; name = nil; productName = nil
     case let .statusChanged(address):
       kind = EventKind.statusChanged.rawValue; self.address = address.description; group = nil; name = nil; productName = nil
     case .modemUnavailable:

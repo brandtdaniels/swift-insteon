@@ -614,6 +614,8 @@ public enum ServiceEvent: Equatable, Sendable {
   case heartbeat(InsteonAddress, group: Int?)
   /// A device reported that its status changed; consumers can explicitly request status.
   case statusChanged(InsteonAddress)
+  /// A person changed a device's name or room. Read the list of devices again. Numbered and retained like every other event.
+  case labelChanged(InsteonAddress)
   /// The modem isn't reachable. Events and device changes may be missed until the next
   /// ``modemReconnected``, and commands are refused.
   case modemUnavailable(ModemUnavailability)
