@@ -22,6 +22,31 @@ trap 'rm -rf "$staging"' EXIT
 root="$staging/$name"
 mkdir -p "$root/bin" "$root/service" "$root/licenses"
 
+# Puts the Swift libraries a Mac program needs, and an older macOS doesn't have, beside it, such
+# as the ones that bring newer language features back. Takes the program. The system's own copy
+# is still found first where there is one.
+bring_libraries() {
+  local program="$1" toolchain library name found
+
+  toolchain="$(dirname "$(dirname "$(xcrun --find swiftc)")")/lib"
+
+  for library in $(otool -L "$program" | awk '$1 ~ /^@rpath\// { print $1 }'); do
+    name="${library#@rpath/}"
+    found="$(find "$toolchain" -path "*/macosx/$name" | sort | head -n 1)"
+
+    if [ -z "$found" ]; then
+      echo "package-server: $(basename "$program") needs $name, which isn't in $toolchain" >&2
+      exit 1
+    fi
+
+    install -m 755 "$found" "$root/bin/$name"
+
+    if [[ "$(otool -l "$program")" != *"path @executable_path "* ]]; then
+      install_name_tool -add_rpath @executable_path "$program"
+    fi
+  done
+}
+
 # Copies the programs named after the package path, with the catalog's bundle beside them.
 add() {
   local package="$1" build program bundle
@@ -36,8 +61,12 @@ add() {
   for program in "$@"; do
     install -m 755 "$build/$program" "$root/bin/$program"
     strip "$root/bin/$program"
-    # Stripping breaks the signature macOS on Apple silicon needs to run a program at all.
-    [ "$(uname)" != Darwin ] || codesign --force --sign - "$root/bin/$program"
+
+    if [ "$(uname)" = Darwin ]; then
+      bring_libraries "$root/bin/$program"
+      # Changing a program breaks the signature macOS on Apple silicon needs to run it at all.
+      codesign --force --sign - "$root/bin/$program"
+    fi
   done
 
   # The Swift Package Manager names the bundle .bundle on macOS and .resources on Linux.

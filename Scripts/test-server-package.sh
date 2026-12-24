@@ -42,10 +42,15 @@ done
 for program in insteon insteon-server insteon-notifier insteon-health-ping insteon-mcp; do
   HOME="$work" "$root/bin/$program" --help > /dev/null || fail "$program --help failed"
 
-  # A Mac without Xcode has only the system's libraries.
+  # A Mac without Xcode has only the system's libraries and the ones the package brings.
   if [ "$(uname)" = Darwin ]; then
-    others="$(otool -L "$root/bin/$program" | tail -n +2 | grep -vE '^[[:space:]]+(/usr/lib|/System)/' || true)"
-    [ -z "$others" ] || fail "$program needs a library macOS doesn't have: $others"
+    while read -r library _; do
+      case "$library" in
+        /usr/lib/* | /System/*) ;;
+        @rpath/*) [ -f "$root/bin/${library#@rpath/}" ] || fail "$program needs $library, which isn't in the package" ;;
+        *) fail "$program needs a library from the machine that built it: $library" ;;
+      esac
+    done < <(otool -L "$root/bin/$program" | tail -n +2)
   fi
 done
 
