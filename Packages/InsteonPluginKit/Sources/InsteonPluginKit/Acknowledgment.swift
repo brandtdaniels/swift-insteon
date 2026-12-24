@@ -273,9 +273,10 @@ public struct AcknowledgmentListener: Sendable {
   private let staleAfter: TimeInterval
   private let now: @Sendable () -> Date
   private let report: @Sendable (AcknowledgmentReport) -> Void
-  private let answer: @Sendable (AcknowledgmentAnswer) async -> Void
+  private let answer: @Sendable (AcknowledgmentAnswer) async throws -> Void
 
-  /// Creates a listener. `answer` runs after each tap it acts on, to tell the person what came of it.
+  /// Creates a listener. `answer` tells the person what came of a tap, or what the check found; it throws when they
+  /// couldn't be told, and a finding of the check is then given again.
   public init(
     source: any ReplyStreaming,
     service: any Acknowledging,
@@ -284,7 +285,7 @@ public struct AcknowledgmentListener: Sendable {
     staleAfter: TimeInterval = 600,
     now: @escaping @Sendable () -> Date = { Date() },
     report: @escaping @Sendable (AcknowledgmentReport) -> Void = { _ in },
-    answer: @escaping @Sendable (AcknowledgmentAnswer) async -> Void = { _ in }
+    answer: @escaping @Sendable (AcknowledgmentAnswer) async throws -> Void = { _ in }
   ) {
     self.source = source
     self.service = service
@@ -308,14 +309,27 @@ public struct AcknowledgmentListener: Sendable {
   private func checkToken() async throws {
     if try await !ask({ try await service.isUsable() }) {
       report(.tokenRefused)
-      await answer(.tokenRefused)
+      try await warn(.tokenRefused)
     }
   }
 
   private func checkReplyTopic() async throws {
     if try await !ask({ try await source.isReadable() }) {
       report(.replyTopicUnreadable)
-      await answer(.replyTopicUnreadable)
+      try await warn(.replyTopicUnreadable)
+    }
+  }
+
+  /// Gives a warning of the check until it is taken, since nothing else would give it again. It can be ready before
+  /// the network is, such as at boot. A refusal that waiting can't fix ends it.
+  private func warn(_ warning: AcknowledgmentAnswer) async throws {
+    _ = try await ask {
+      do {
+        try await answer(warning)
+      } catch let error as DeliveryError where error.isPermanent {
+        return false
+      }
+      return true
     }
   }
 
@@ -363,15 +377,16 @@ public struct AcknowledgmentListener: Sendable {
     let id = tap.ruleID
     guard now().timeIntervalSince(reply.sentAt) <= staleAfter else {
       report(.stale(ruleID: id))
-      return await answer(.tooLate)
+      try? await answer(.tooLate)
+      return
     }
     do {
       let taken = try await service.acknowledge(ruleID: id, noticedAt: tap.noticedAt)
       report(taken ? .acknowledged(ruleID: id) : .nothingToAcknowledge(ruleID: id))
-      await answer(taken ? .acknowledged : .nothingToAcknowledge)
+      try? await answer(taken ? .acknowledged : .nothingToAcknowledge)
     } catch {
       report(.failed(ruleID: id, reason: (error as? PluginError).map { "\($0)" } ?? "The service didn't answer."))
-      await answer(.failed)
+      try? await answer(.failed)
     }
   }
 }

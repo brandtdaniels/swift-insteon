@@ -178,6 +178,18 @@ struct AcknowledgmentTests {
     #expect(answers.values.count == expected.count && expected.allSatisfy(answers.values.contains))
   }
 
+  @Test func aWarningThatCouldNotBeSentIsSentAgain() async throws {
+    let answers = Recorder<AcknowledgmentAnswer>()
+    let clock = RecordingClock()
+    let listener = AcknowledgmentListener(source: ScriptedReplies([]), service: RecordingAcknowledger(usable: false), clock: clock, answer: {
+      answers.append($0)
+      if answers.values.count < 3 { throw DeliveryError.unreachable }
+    })
+    try await listener.check()
+    #expect(answers.values == [.tokenRefused, .tokenRefused, .tokenRefused])
+    #expect(clock.sleeps == [.seconds(1), .seconds(2)])
+  }
+
   @Test(arguments: [(404, "unknownNotificationRule", true), (401, "unauthorized", false), (403, "forbidden", false)])
   func theTokenIsUsableWhenTheServiceGetsAsFarAsTheRule(status: Int, code: String, usable: Bool) throws {
     let response = ServiceClient.Response(status: status, body: Data("{\"code\":\"\(code)\"}".utf8))

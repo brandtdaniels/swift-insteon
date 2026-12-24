@@ -122,6 +122,7 @@ if !replyTopic.isEmpty {
         try await confirmer?.confirm(answer)
       } catch {
         FileHandle.standardError.write(Data("acknowledgments: the answer push failed\n".utf8))
+        throw error
       }
     }
   )

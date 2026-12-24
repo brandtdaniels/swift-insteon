@@ -667,7 +667,7 @@ notifier then pushes what came of it. The button carries the reply topic's addre
 can read your alert topic can also stop an outage's reminders, and can do nothing else: the notifier acts on
 no other message. It also carries the rule's identifier through ntfy, with or without `--include-detail`, so
 choose identifiers you don't mind ntfy seeing. A tap that arrives more than 10 minutes late is ignored, and a
-push says so. A tap on a button from an earlier outage acknowledges nothing. A tap while the notifier is down can
+push says so. A tap on a button from an earlier outage acknowledges nothing, except on a button an earlier version sent, which names no time. A tap while the notifier is down can
 be lost, and the next reminder carries the button again.
 
 Make the control client for this alone
