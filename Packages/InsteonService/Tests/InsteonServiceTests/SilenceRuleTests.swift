@@ -135,7 +135,7 @@ struct SilenceRuleTests {
     let stop: AsyncStream<Void>.Continuation
     let finished: Task<Void, any Error>
 
-    init(start: Date, sensor: InsteonAddress, sensorIdentity: ReportedIdentity) {
+    init(start: Date, sensor: InsteonAddress, sensorIdentity: ReportedIdentity, state: (any NotificationStatePersisting)? = nil) {
       let catalog = DeviceCatalog(profiles: [SilenceRuleTests.beating, NotificationRuleTests.profile])
       let link = ScriptedLink(modem: InMemoryModem())
       let clock = TestClock()
@@ -143,7 +143,7 @@ struct SilenceRuleTests {
       let opener = ScriptedOpener([.connect(link)], catalog: catalog, clock: TestClock())
       let snapshot = NetworkSnapshot(registry: DeviceRegistrySnapshot(identities: [sensor: sensorIdentity]))
       let network = DeviceNetwork(modem: InMemoryModem(), catalog: catalog, snapshot: snapshot)
-      let service = InsteonService(network: network, opener: opener, reconnect: .never, now: { now.now }, silenceClock: clock)
+      let service = InsteonService(network: network, opener: opener, reconnect: .never, now: { now.now }, silenceClock: clock, notificationState: state)
       let (hostStopped, stop) = AsyncStream<Void>.makeStream()
       self.service = service
       self.clock = clock
@@ -181,6 +181,30 @@ struct SilenceRuleTests {
     await harness.shutDown()
   }
 
+  /// A server that is killed has only what it wrote while it ran.
+  @Test func eachCheckKeepsHowLongTheServiceHasListened() async throws {
+    let store = RecordedNotificationState()
+    let harness = Harness(start: start, sensor: sensor, sensorIdentity: Self.beatingIdentity, state: store)
+    var iterator = await harness.service.sequencedEvents(after: nil).makeAsyncIterator()
+    if case let .position(cursor)? = try await iterator.next(), cursor.sequence == 0 {
+      var connected = false
+      while !connected, let item = try await iterator.next() {
+        if case .event(.modemReconnected, _) = item { connected = true }
+      }
+    }
+    try await harness.service.putNotificationRule(silence(device: sensor))
+    await harness.clock.waitForSleeper(until: .seconds(300))
+    let checked = start.addingTimeInterval(hour)
+    harness.now.advance(by: hour)
+    harness.clock.advance(by: .seconds(300))
+    var saved = store.saves.makeAsyncIterator()
+    var latest: NotificationState?
+    while latest?.listenedUntil != checked, let state = await saved.next() { latest = state }
+    #expect(latest?.listenedUntil == checked)
+    #expect(latest?.lastHeard == [sensor: start])
+    await harness.shutDown()
+  }
+
   @Test func aSilenceRuleForADeviceWhoseProductSendsNoHeartbeatIsRefused() async throws {
     let harness = Harness(start: start, sensor: sensor, sensorIdentity: NotificationRuleTests.identity)
     await #expect(throws: NotificationRuleError.invalidRule) {
@@ -196,4 +220,15 @@ struct SilenceRuleTests {
     }
     await harness.shutDown()
   }
+}
+
+/// Hands a test each state the service saves.
+private final class RecordedNotificationState: NotificationStatePersisting {
+  let saves: AsyncStream<NotificationState>
+  private let continuation: AsyncStream<NotificationState>.Continuation
+
+  init() { (saves, continuation) = AsyncStream.makeStream() }
+
+  func load() async throws -> NotificationState? { nil }
+  func save(_ state: NotificationState) throws { continuation.yield(state) }
 }

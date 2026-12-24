@@ -27,6 +27,9 @@ struct NotificationRuleBook: Sendable {
 
   /// When the modem became unavailable, or `nil` while it is connected.
   private var outageStart: Date?
+  /// Since when nothing could be heard. It differs from `outageStart` after a restart during an outage, whose
+  /// time before the restart has already been given back to the watched devices.
+  private var deafSince: Date?
   /// The outage rules that have fired in this outage, and when each rule last fired.
   private var firedInOutage: Set<String> = []
   private var lastOutageFiring: [String: Date] = [:]
@@ -115,13 +118,14 @@ struct NotificationRuleBook: Sendable {
   /// Notes that the modem is unavailable. The first note of an outage starts it.
   mutating func noteModemUnavailable(at date: Date) {
     if outageStart == nil { outageStart = date }
+    if deafSince == nil { deafSince = date }
   }
 
   /// Notes that the modem is connected, which ends the outage. Nothing could be heard while it was away, so each
   /// watched device is given back the time it was away while watched: its silence is counted over the time the
   /// service could listen.
   mutating func noteModemConnected(at date: Date) {
-    if let start = outageStart {
+    if let start = deafSince {
       for (device, monitor) in heartbeats {
         guard let last = monitor.lastHeard(from: device) else { continue }
         let away = date.timeIntervalSince(max(start, last.date))
@@ -129,9 +133,55 @@ struct NotificationRuleBook: Sendable {
       }
     }
     outageStart = nil
+    deafSince = nil
     firedInOutage = []
     notifiedInOutage = [:]
     acknowledgedInOutage = []
+  }
+
+  /// What to keep for the next run, as of `date`.
+  func state(at date: Date) -> NotificationState {
+    var kept: [String: NotificationState.Rule] = [:]
+    for rule in rules {
+      let id = NotificationRuleID(rawValue: rule.id)
+      let notified = notifiedInOutage[rule.id]
+      let memory = NotificationState.Rule(
+        lastFired: set.lastFired(id)?.date,
+        silenceNotified: set.hasNotifiedSilence(id),
+        lastOutageFiring: lastOutageFiring[rule.id],
+        firedInOutage: firedInOutage.contains(rule.id),
+        lastNotified: notified?.last,
+        reminders: notified?.reminders ?? 0,
+        acknowledged: acknowledgedInOutage.contains(rule.id)
+      )
+      if memory != NotificationState.Rule() { kept[rule.id] = memory }
+    }
+    var lastHeard: [InsteonAddress: Date] = [:]
+    for (device, monitor) in heartbeats { lastHeard[device] = monitor.lastHeard(from: device)?.date }
+    return NotificationState(savedAt: date, listenedUntil: deafSince ?? date, outageStart: outageStart, rules: kept, lastHeard: lastHeard)
+  }
+
+  /// Takes back what an earlier run kept, at `date`, once the rules and their silence watches are in place.
+  /// The time since that run could last hear is not counted against a watched device, and the time since it saved
+  /// is not counted toward the outage's length: the service can't say the modem was away then.
+  mutating func restore(_ state: NotificationState, at date: Date) {
+    for rule in rules {
+      guard let memory = state.rules[rule.id] else { continue }
+      set.restore(NotificationRuleID(rawValue: rule.id), lastFired: memory.lastFired.map { ServiceInstant(date: $0) }, silenceNotified: memory.silenceNotified)
+      lastOutageFiring[rule.id] = memory.lastOutageFiring
+      if memory.firedInOutage { firedInOutage.insert(rule.id) }
+      if let last = memory.lastNotified { notifiedInOutage[rule.id] = (last, memory.reminders) }
+      if memory.acknowledged { acknowledgedInOutage.insert(rule.id) }
+    }
+    for (device, monitor) in heartbeats {
+      guard let last = state.lastHeard[device] else { continue }
+      let away = max(0, date.timeIntervalSince(max(state.listenedUntil, last)))
+      var restored = HeartbeatMonitor<ServiceInstant>(allowance: monitor.allowance)
+      restored.watch(device, since: ServiceInstant(date: last.addingTimeInterval(away)))
+      heartbeats[device] = restored
+    }
+    outageStart = state.outageStart.map { date.addingTimeInterval(-max(0, state.savedAt.timeIntervalSince($0))) }
+    deafSince = state.outageStart == nil ? nil : date
   }
 
   private mutating func forgetOutage(_ id: String) {

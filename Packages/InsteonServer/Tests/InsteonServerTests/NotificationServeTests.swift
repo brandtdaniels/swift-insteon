@@ -113,6 +113,78 @@ struct NotificationServeTests: ServingTests {
     await second.stop()
   }
 
+  /// A server whose Hub never answers, so its outage rules run.
+  private func away(_ directory: URL, at now: ManualNow) async throws -> RunningServer {
+    try await start(directory, now: { now.now }, openModem: opener(ScriptedHubOpener([])))
+  }
+
+  /// The ids of the rules notified by one check, up to and including `through`.
+  private func notified(_ server: RunningServer, bearer: String, through: String) async -> [String] {
+    let reader = await stream(server, bearer: bearer)
+    var frames = reader.frames.makeAsyncIterator()
+    server.silence.release()
+    var ids: [String] = []
+    while ids.last != through, let frame = await frames.next() {
+      if frame.json["kind"] as? String == "notification", let id = frame.json["ruleId"] as? String { ids.append(id) }
+    }
+    reader.close()
+    return ids
+  }
+
+  @Test func anAcknowledgedOutageStaysAcknowledgedAcrossARestart() async throws {
+    let directory = try scratch()
+    let now = ManualNow(Date(timeIntervalSince1970: 1_800_000_000))
+    let first = try await away(directory, at: now)
+    let token = try await readClient(first)
+    let repeating = #"{"name":"Down","trigger":{"kind":"modemUnavailable","forSeconds":300},"repeatSeconds":300}"#
+    // A rule due later, whose notice after the restart shows that the check ran.
+    let later = #"{"name":"Still down","trigger":{"kind":"modemUnavailable","forSeconds":3600}}"#
+    _ = try await first.request("/api/v1/notification-rules/a-down", method: "PUT", body: repeating, password: gatewayPassword)
+    _ = try await first.request("/api/v1/notification-rules/b-later", method: "PUT", body: later, password: gatewayPassword)
+    now.advance(by: 400)
+    #expect(await notified(first, bearer: token, through: "a-down") == ["a-down"])
+    let taken = try await first.request("/api/v1/notification-rules/a-down/acknowledgment", method: "POST", password: gatewayPassword)
+    #expect(taken.json["acknowledged"] as? Bool == true)
+    await first.stop()
+
+    let second = try await away(directory, at: now)
+    // The rules are read and the outage taken back once a request is answered.
+    _ = try await second.request("/api/v1/notification-rules", password: gatewayPassword)
+    now.advance(by: 4_000)
+    #expect(await notified(second, bearer: token, through: "b-later") == ["b-later"])
+    await second.stop()
+
+    let url = FileNotificationStatePersistence.url(besideState: directory.appendingPathComponent("state.json").path)
+    #expect(url.lastPathComponent == "state-notification-state.json")
+    #expect(try FileManager.default.attributesOfItem(atPath: url.path)[.posixPermissions] as? Int == 0o600)
+  }
+
+  @Test func anAlertMemoryThatCannotBeReadIsSetAsideAndTheServerServes() async throws {
+    let directory = try scratch()
+    let url = FileNotificationStatePersistence.url(besideState: directory.appendingPathComponent("state.json").path)
+    try Data("garbage".utf8).write(to: url)
+    let (server, _) = try await connected(directory)
+    let listed = try await server.request("/api/v1/notification-rules", password: gatewayPassword)
+    #expect(listed.status == 200)
+    await server.stop()
+    let kept = try FileManager.default.contentsOfDirectory(atPath: directory.path).filter { $0.hasPrefix(url.lastPathComponent + ".unreadable-") }
+    #expect(kept.count == 1)
+    #expect(try kept.first.map { try String(contentsOf: directory.appendingPathComponent($0), encoding: .utf8) } == "garbage")
+    #expect(server.capture.records.map(\.rendered).contains { $0.contains("couldn't be read, so it was moved to") })
+  }
+
+  @Test func anAlertMemoryDamagedWhileServingIsSetAsideAtTheNextSave() async throws {
+    let directory = try scratch()
+    let url = FileNotificationStatePersistence.url(besideState: directory.appendingPathComponent("state.json").path)
+    let (server, _) = try await connected(directory)
+    try Data("garbage".utf8).write(to: url)
+    _ = try await server.request("/api/v1/notification-rules/basement-leak", method: "PUT", body: Self.rule, password: gatewayPassword)
+    await server.stop()
+    let kept = try FileManager.default.contentsOfDirectory(atPath: directory.path).filter { $0.hasPrefix(url.lastPathComponent + ".unreadable-") }
+    #expect(kept.count == 1)
+    #expect((try? JSONSerialization.jsonObject(with: Data(contentsOf: url))) != nil)
+  }
+
   @Test func aRuleForADeviceTheServiceDoesNotKnowIsRefusedWithATypedError() async throws {
     let (server, _) = try await connected()
     let body = #"{"name":"Nobody","trigger":{"kind":"event","event":"wet","device":"77.77.77"}}"#
