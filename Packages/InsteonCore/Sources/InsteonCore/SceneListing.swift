@@ -1,8 +1,12 @@
 import InsteonLinking
 import InsteonProtocol
 
-/// The scenes of a network as a client sees them: each ALL-Link group some controller has members
-/// for, listed from a reading of the modem's and the devices' ALL-Link databases.
+/// The scenes of a network as a client sees them: each ALL-Link group from 1 through 254 that some
+/// controller has members for, listed from a reading of the modem's and the devices' ALL-Link databases.
+///
+/// Groups 0 and 255 are not scenes and are not listed. The modem's group 0 is the one a Hub and
+/// `insteon link` link devices in by default, and 255 is `AllLinkGroupNumber.all`, which addresses
+/// every group. A record of either whose other half is missing is in ``looseHalfLinks``.
 ///
 /// A scene is a group the modem controls. A group a device controls, such as a button of a remote,
 /// is listed too but can't be changed or run through the modem, so it is read only. The listing says
@@ -57,9 +61,7 @@ public struct SceneListing: Hashable, Sendable {
     public var halfLinks: [AllLinkGroupReading.HalfLink]
 
     /// Whether the modem can change and run the scene: the modem controls it, and it is a group
-    /// from 1 through 254. Group 0 is the group `insteon link` uses by default, and 255 is
-    /// `AllLinkGroupNumber.all`, which addresses every group, so neither is a scene the modem
-    /// is asked to change or run.
+    /// from 1 through 254.
     public var isWritable: Bool {
 
       controller == .modem && (1...254).contains(number)
@@ -87,8 +89,8 @@ public struct SceneListing: Hashable, Sendable {
   /// The scenes: the modem's in order of number, then each device's in address and number order.
   public var scenes: [Scene]
 
-  /// Records whose other half is missing and that no scene of their group number holds, such as a
-  /// device's responder record for a group nothing lists.
+  /// Records whose other half is missing and that no listed scene holds, such as a device's
+  /// responder record for a group nothing lists, or any record of group 0 or 255.
   public var looseHalfLinks: [AllLinkGroupReading.HalfLink]
 
   /// Devices whose ALL-Link database could not be read, so any scene they belong to may be missing them.
@@ -180,6 +182,9 @@ public struct SceneListing: Hashable, Sendable {
       }
 
     }
+
+    // Groups 0 and 255 are not scenes. They go last, so their half links are left loose.
+    scenes.removeAll { (scene: Scene) -> Bool in !(1...254).contains(scene.number) }
 
     let ordered: [Scene] = scenes.sorted(by: Self.ordered)
 

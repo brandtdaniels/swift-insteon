@@ -52,23 +52,31 @@ struct SceneListingTests {
 
   }
 
-  @Test func listsGroupZeroOfTheModemAsReadOnlyBecauseTheAPINeverCreatesIt() {
+  @Test func listsGroups1Through254AsScenesAndNotGroupZeroOr255() {
 
-    let reading = AllLinkGroupReading(groups: [AllLinkGroup(controller: .modem, number: Self.group(0), responders: [AllLinkGroup.Responder(.device(Self.lamp))])], halfLinks: [], unreadable: [], unlisted: [])
+    for (number, listed) in [(UInt8(0), false), (1, true), (254, true), (255, false)] {
 
-    #expect(!SceneListing(reading).scenes[0].isWritable)
+      for controller in [LinkEndpoint.modem, .device(Self.remote)] {
+
+        let reading = AllLinkGroupReading(groups: [AllLinkGroup(controller: controller, number: Self.group(number), responders: [AllLinkGroup.Responder(.device(Self.lamp))])], halfLinks: [], unreadable: [], unlisted: [])
+
+        #expect(SceneListing(reading).scenes.map(\.number) == (listed ? [number] : []))
+
+      }
+
+    }
 
   }
 
-  @Test func listsGroups1Through254OfTheModemAsWritableAndNoOther() {
+  @Test func keepsAHalfLinkOfGroupZeroAsLooseSoTheListingIsNotWhole() {
 
-    for (number, writable) in [(UInt8(0), false), (1, true), (254, true), (255, false)] {
+    let ofModem = AllLinkGroupReading.HalfLink(endpoint: .modem, record: Self.record([.inUse, .usedBefore, .controller], group: 0, Self.plug))
+    let ofDevice = AllLinkGroupReading.HalfLink(endpoint: .device(Self.lamp), record: Self.record([.inUse, .usedBefore], group: 0, Self.remote))
+    let listing = SceneListing(AllLinkGroupReading(groups: [], halfLinks: [ofModem, ofDevice], unreadable: [], unlisted: []))
 
-      let reading = AllLinkGroupReading(groups: [AllLinkGroup(controller: .modem, number: Self.group(number), responders: [AllLinkGroup.Responder(.device(Self.lamp))])], halfLinks: [], unreadable: [], unlisted: [])
-
-      #expect(SceneListing(reading).scenes[0].isWritable == writable)
-
-    }
+    #expect(listing.scenes.isEmpty)
+    #expect(listing.looseHalfLinks == [ofModem, ofDevice])
+    #expect(!listing.isWhole)
 
   }
 
