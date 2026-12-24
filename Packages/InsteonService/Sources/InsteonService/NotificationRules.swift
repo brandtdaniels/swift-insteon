@@ -144,8 +144,12 @@ public protocol NotificationRuleManaging: Sendable {
   /// Removes a rule. It stops firing at once.
   func removeNotificationRule(id: String) async throws
   /// Acknowledges a rule that repeats until acknowledged, which stops its reminders until the next occurrence.
+  /// - Parameters:
+  ///   - id: The rule's identifier.
+  ///   - noticedAt: When the notice being answered fired, if the caller knows. A notice from before the
+  ///     occurrence under way acknowledges nothing.
   /// - Returns: Whether the rule had notified of an occurrence that is still going on, which this acknowledges.
   ///   `false` when there is nothing to acknowledge, which changes nothing: a later occurrence still notifies.
   /// - Throws: ``NotificationRuleError/unknownRule`` when no rule has the identifier.
-  func acknowledgeNotificationRule(id: String) async throws -> Bool
+  func acknowledgeNotificationRule(id: String, noticedAt: Date?) async throws -> Bool
 }

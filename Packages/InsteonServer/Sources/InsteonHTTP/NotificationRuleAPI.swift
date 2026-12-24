@@ -33,7 +33,16 @@ struct NotificationRuleAPI<Service: NotificationRuleManaging>: Sendable {
   func acknowledge(_ request: Request, id: String?) async throws -> Response {
     try HTTPBody.requireMarker(request)
     guard let id else { throw NotificationRuleError.unknownRule }
-    return try json(NotificationAcknowledgmentDTO(acknowledged: try await service.acknowledgeNotificationRule(id: id)))
+    let noticedAt = try Self.noticeTime(of: request)
+    return try json(NotificationAcknowledgmentDTO(acknowledged: try await service.acknowledgeNotificationRule(id: id, noticedAt: noticedAt)))
+  }
+
+  /// The `noticedAt` parameter, `nil` when the request leaves it out.
+  private static func noticeTime(of request: Request) throws -> Date? {
+    let values = request.uri.queryParameters.getAll("noticedAt")
+    guard !values.isEmpty else { return nil }
+    guard values.count == 1, let date = ISO8601DateFormatter().date(from: String(values[0])) else { throw QueryInputError.invalidQuery }
+    return date
   }
 
   private func json(_ value: some Encodable) throws -> Response {

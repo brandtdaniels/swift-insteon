@@ -573,6 +573,8 @@ doesn't know is `unknownDevice`. See Errors.
 the reminders of a rule that repeats, until the next outage. It answers `{"version":1,"acknowledged":true}` when the
 rule had notified of the outage under way, and `false` when there is nothing to acknowledge (the modem is
 connected, or the rule hasn't notified yet), which changes nothing: the notice still goes out when it is due.
+A client that answers one notice may add `?noticedAt=` with that event's `firedAt`: a notice from before the outage
+under way then acknowledges nothing, and a value that isn't a time is `invalidQuery`.
 Acknowledging again is harmless, and a rule the service doesn't have is `unknownNotificationRule`. The
 acknowledgment holds across a server restart during the outage, if it could be saved; the log says when it
 couldn't. An outage that ends and begins again while the server is stopped can't be told apart from one that
@@ -712,18 +714,23 @@ INSTEON_MAIL_TO=you@example.org
 ```
 
 With `INSTEON_NTFY_REPLY_TOPIC` and `INSTEON_ACK_TOKEN` set, a push for a rule that repeats until
-acknowledged carries an **Acknowledge** button. Tapping it publishes `ack <rule id>` to the reply topic; the
-notifier follows that topic and acknowledges the rule with the control token, which never leaves its
+acknowledged carries an **Acknowledge** button. Tapping it publishes `ack <rule id> <notice time>` to the reply
+topic; the notifier follows that topic and acknowledges the rule with the control token, which never leaves its
 computer. So a phone needs no route to the service. The button itself shows nothing when tapped, so the
 notifier then pushes what came of it. The button carries the reply topic's address, so whoever
 can read your alert topic can also stop an outage's reminders, and can do nothing else: the notifier acts on
-no other message, and ignores one more than 10 minutes old. A tap while the notifier is down can be lost, and
-the next reminder carries the button again. Make the control client for this alone
+no other message. It also carries the rule's identifier through ntfy, with or without `--include-detail`, so
+choose identifiers you don't mind ntfy seeing. A tap that arrives more than 10 minutes late is ignored, and a
+push says so. A tap on a button from an earlier outage acknowledges nothing, except on a button an earlier version sent, which names no time. A tap while the notifier is down can
+be lost, and the next reminder carries the button again.
+
+Make the control client for this alone
 (`insteon-server pair --name "Alert button" --scope control --no-qr`; the token is the `credential` field of the
 document). The phone publishes without a credential, so on an ntfy server that needs a token the reply topic must
-also accept anonymous writes. A button names its rule and not one outage: tapping it on an old alert
-acknowledges the outage under way. One run (December 2026) acknowledged a real outage from an iPhone on
-`https://ntfy.sh`.
+also accept anonymous writes. At startup the notifier asks the service whether it takes the token, and ntfy
+whether the reply topic can be read; if either says no, it logs that and pushes a warning, and goes on delivering
+alerts. It can't check that anonymous writes are accepted. One run (December 2026) acknowledged a real outage from
+an iPhone on `https://ntfy.sh`.
 
 Keep these in a protected environment file that only your service manager reads (for example systemd's
 `EnvironmentFile=`, mode 600), never in the repository or on a command line. Then:

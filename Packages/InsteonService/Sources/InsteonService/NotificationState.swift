@@ -40,15 +40,18 @@ public struct NotificationState: Equatable, Sendable {
   public var listenedUntil: Date
   /// When the outage under way began, or `nil` while the modem was connected.
   public var outageStart: Date?
+  /// When the outage under way was first noted. Unlike `outageStart`, a restart doesn't move it.
+  public var outageBegan: Date?
   /// What each rule remembers, by its identifier.
   public var rules: [String: Rule]
   /// When each device a silence rule watches was last heard from.
   public var lastHeard: [InsteonAddress: Date]
 
-  public init(savedAt: Date, listenedUntil: Date, outageStart: Date? = nil, rules: [String: Rule] = [:], lastHeard: [InsteonAddress: Date] = [:]) {
+  public init(savedAt: Date, listenedUntil: Date, outageStart: Date? = nil, outageBegan: Date? = nil, rules: [String: Rule] = [:], lastHeard: [InsteonAddress: Date] = [:]) {
     self.savedAt = savedAt
     self.listenedUntil = listenedUntil
     self.outageStart = outageStart
+    self.outageBegan = outageBegan
     self.rules = rules
     self.lastHeard = lastHeard
   }

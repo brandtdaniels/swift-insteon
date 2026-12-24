@@ -109,6 +109,20 @@ struct OutageRuleTests {
     #expect(book.notificationsForOutage(at: start.addingTimeInterval(700)).count == 1)
   }
 
+  @Test func aNoticeFromAnEarlierOutageAcknowledgesNothing() {
+    var book = NotificationRuleBook(rules: [outage(after: 600, repeating: 1_800)])
+    book.noteModemUnavailable(at: start)
+    let earlier = book.notificationsForOutage(at: start.addingTimeInterval(700)).map(\.firedAt)
+    book.noteModemConnected(at: start.addingTimeInterval(800))
+    book.noteModemUnavailable(at: start.addingTimeInterval(10_000))
+    let now = book.notificationsForOutage(at: start.addingTimeInterval(10_700)).map(\.firedAt)
+    let old = book.acknowledge("hub-down", noticedAt: earlier.first)
+    #expect(!old)
+    #expect(book.notificationsForOutage(at: start.addingTimeInterval(12_600)).map(\.reminder) == [1])
+    let current = book.acknowledge("hub-down", noticedAt: now.first)
+    #expect(current)
+  }
+
   @Test func aReconnectEndsTheReminders() {
     var book = NotificationRuleBook(rules: [outage(after: 600, repeating: 1_800)])
     book.noteModemUnavailable(at: start)
@@ -195,6 +209,15 @@ struct OutageRuleTests {
     let service = InsteonService(network: network, opener: ScriptedOpener([]), now: { start })
     await #expect(throws: NotificationRuleError.invalidRule) {
       try await service.putNotificationRule(ServiceNotificationRule(id: "door", name: "Door", trigger: .event("opened", device: device), repeatSeconds: 1_800))
+    }
+  }
+
+  /// The notifier checks its token by acknowledging a rule with this identifier, which no one can store.
+  @Test func noRuleCanHaveTheIdentifierTheNotifierAsksWith() async throws {
+    let network = DeviceNetwork.offline(catalog: nil, snapshot: NetworkSnapshot(registry: DeviceRegistrySnapshot(identities: [:])), hub: nil)
+    let service = InsteonService(network: network, opener: ScriptedOpener([]), now: { start })
+    await #expect(throws: NotificationRuleError.invalidRule) {
+      try await service.putNotificationRule(ServiceNotificationRule(id: "~", name: "Hub down", trigger: .modemUnavailable(forSeconds: 600)))
     }
   }
 

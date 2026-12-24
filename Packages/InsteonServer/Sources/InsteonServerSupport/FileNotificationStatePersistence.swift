@@ -70,6 +70,8 @@ struct NotificationStateDocument: Codable, Sendable {
   var savedAt: Date
   var listenedUntil: Date
   var outageStart: Date?
+  /// Absent from a file an earlier server wrote.
+  var outageBegan: Date?
   var rules: [String: Rule]
   var lastHeard: [String: Date]
 
@@ -77,6 +79,7 @@ struct NotificationStateDocument: Codable, Sendable {
     savedAt = state.savedAt
     listenedUntil = state.listenedUntil
     outageStart = state.outageStart
+    outageBegan = state.outageBegan
     rules = state.rules.mapValues { Rule(lastFired: $0.lastFired, silenceNotified: $0.silenceNotified, lastOutageFiring: $0.lastOutageFiring, firedInOutage: $0.firedInOutage, lastNotified: $0.lastNotified, reminders: $0.reminders, acknowledged: $0.acknowledged) }
     lastHeard = Dictionary(uniqueKeysWithValues: state.lastHeard.map { ($0.key.description, $0.value) })
   }
@@ -91,6 +94,7 @@ struct NotificationStateDocument: Codable, Sendable {
       savedAt: savedAt,
       listenedUntil: listenedUntil,
       outageStart: outageStart,
+      outageBegan: outageBegan,
       rules: rules.mapValues { NotificationState.Rule(lastFired: $0.lastFired, silenceNotified: $0.silenceNotified, lastOutageFiring: $0.lastOutageFiring, firedInOutage: $0.firedInOutage, lastNotified: $0.lastNotified, reminders: $0.reminders, acknowledged: $0.acknowledged) },
       lastHeard: heard
     )

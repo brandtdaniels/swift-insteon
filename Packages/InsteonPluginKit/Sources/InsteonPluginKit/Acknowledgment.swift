@@ -19,7 +19,8 @@ public struct AcknowledgmentButton: Sendable {
   }
 }
 
-/// The message the button publishes, the only one a notifier acts on.
+/// The message the button publishes, the only one a notifier acts on: `ack`, the rule's identifier and, from a
+/// button that knows it, the time of its notice.
 public enum AcknowledgmentReply {
   private static let prefix = "ack "
 
@@ -29,14 +30,23 @@ public enum AcknowledgmentReply {
       && text.unicodeScalars.allSatisfy { $0.isASCII && (CharacterSet.alphanumerics.contains($0) || "-_.".unicodeScalars.contains($0)) }
   }
 
-  /// The message that acknowledges a rule.
-  static func body(ruleID: String) -> String { prefix + ruleID }
+  /// Whether `text` is a time as the service writes one.
+  private static func isTime(_ text: String) -> Bool {
+    (try? Date(text, strategy: .iso8601)) != nil && !text.contains(" ")
+  }
 
-  /// The rule a message acknowledges, or `nil` for any other message.
-  static func ruleID(in message: String) -> String? {
+  /// The message that acknowledges a rule's notice of `noticedAt`, when that is a time.
+  static func body(ruleID: String, noticedAt: String? = nil) -> String {
+    prefix + ruleID + (noticedAt.flatMap { isTime($0) ? " " + $0 : nil } ?? "")
+  }
+
+  /// What a message acknowledges, or `nil` for any other message.
+  static func tap(in message: String) -> (ruleID: String, noticedAt: String?)? {
     guard message.hasPrefix(prefix) else { return nil }
-    let id = String(message.dropFirst(prefix.count))
-    return isRuleID(id) ? id : nil
+    let words = message.dropFirst(prefix.count).split(separator: " ", omittingEmptySubsequences: false).map(String.init)
+    guard (1...2).contains(words.count), isRuleID(words[0]) else { return nil }
+    guard words.count == 2 else { return (words[0], nil) }
+    return isTime(words[1]) ? (words[0], words[1]) : nil
   }
 }
 
@@ -69,8 +79,12 @@ public struct Reply: Sendable, Equatable {
 /// Where a notifier reads the reply topic.
 public protocol ReplyStreaming: Sendable {
   /// Hands each reply after the one with `id` to `receive`, or those since the source was made when `id` is `nil`, until the
-  /// connection ends.
-  func replies(after id: String?, receive: @Sendable (Reply) async -> Void) async throws
+  /// connection ends. Calls `opened` once the server has accepted the connection.
+  func replies(after id: String?, opened: @Sendable () async -> Void, receive: @Sendable (Reply) async -> Void) async throws
+
+  /// Whether the server lets the topic be read.
+  /// - Throws: When the answer doesn't say, such as when nothing answers.
+  func isReadable() async throws -> Bool
 }
 
 /// Reads an ntfy topic's JSON stream.
@@ -78,32 +92,59 @@ public struct NtfyReplySource: ReplyStreaming, CustomStringConvertible, CustomDe
   private let server: URL
   private let topic: String
   private let accessToken: String?
-  private let startedAt = Int(Date().timeIntervalSince1970)
+  private let sender: any HTTPSending
+  private let startedAt = ContinuousClock.now
 
-  /// Creates a source.
-  public init(server: URL, topic: String, accessToken: String? = nil) {
+  /// Creates a source. `sender` sends the one request that checks the topic can be read.
+  public init(server: URL, topic: String, accessToken: String? = nil, sender: any HTTPSending = URLSessionSender()) {
     self.server = server
     self.topic = topic
     self.accessToken = accessToken
+    self.sender = sender
   }
 
   public var description: String { "NtfyReplySource" }
   public var debugDescription: String { description }
 
-  public func replies(after id: String?, receive: @Sendable (Reply) async -> Void) async throws {
-    var url = server.appendingPathComponent(topic).appendingPathComponent("json")
-    // With no reply seen yet, ask from when this source was made, so a tap made while reconnecting arrives and
-    // one answered before a restart isn't answered again.
-    let since = id.flatMap { $0.addingPercentEncoding(withAllowedCharacters: .alphanumerics) } ?? String(startedAt)
-    url = URL(string: url.absoluteString + "?since=" + since) ?? url
+  /// The stream's address. With no reply seen yet it asks for as long as this source has run, so a tap made while
+  /// reconnecting arrives and one answered before a restart isn't answered again. ntfy counts that back on its own
+  /// clock, so this computer's clock can't skip a tap. The seconds are rounded up, with one to spare.
+  func url(after id: String?, running: Duration) -> URL {
+    let seconds = running.components.seconds + (running.components.attoseconds > 0 ? 2 : 1)
+    let since = id.flatMap { $0.addingPercentEncoding(withAllowedCharacters: .alphanumerics) } ?? "\(seconds)s"
+    return address("since=" + since)
+  }
+
+  private func address(_ query: String) -> URL {
+    let url = server.appendingPathComponent(topic).appendingPathComponent("json")
+    return URL(string: url.absoluteString + "?" + query) ?? url
+  }
+
+  private func request(_ url: URL) -> URLRequest {
     var request = URLRequest(url: url)
     request.timeoutInterval = 120
     if let accessToken { request.setValue("Bearer " + accessToken, forHTTPHeaderField: "Authorization") }
+    return request
+  }
+
+  public func isReadable() async throws -> Bool {
+    // A poll answers and closes. A refusal that waiting can't fix says the topic can't be read.
+    let status = try await sender.send(request(address("poll=1&since=1s")))
+    if (200..<300).contains(status) { return true }
+    let refusal = DeliveryError.rejected(status: status)
+    guard refusal.isPermanent else { throw refusal }
+    return false
+  }
+
+  public func replies(after id: String?, opened: @Sendable () async -> Void, receive: @Sendable (Reply) async -> Void) async throws {
+    let request = request(url(after: id, running: startedAt.duration(to: .now)))
     var buffer = Data()
     for try await chunk in ServiceEventSource.chunks(of: request) {
       switch chunk {
       case let .refused(status): throw DeliveryError.rejected(status: status)
       case let .data(data):
+        // Only an accepted subscription sends anything, and ntfy sends a line at once.
+        await opened()
         buffer.append(data)
         while let end = buffer.firstIndex(of: 0x0A) {
           let line = Data(buffer[buffer.startIndex..<end])
@@ -117,8 +158,13 @@ public struct NtfyReplySource: ReplyStreaming, CustomStringConvertible, CustomDe
 
 /// Acknowledges a rule's notice on the service.
 public protocol Acknowledging: Sendable {
-  /// Whether there was a notice to acknowledge.
-  func acknowledge(ruleID: String) async throws -> Bool
+  /// Whether there was a notice to acknowledge. `noticedAt` is the time of the notice the person answered, as the
+  /// service wrote it, so that an earlier outage's notice acknowledges nothing.
+  func acknowledge(ruleID: String, noticedAt: String?) async throws -> Bool
+
+  /// Whether the credential may acknowledge.
+  /// - Throws: When the answer doesn't say, such as when nothing answers.
+  func isUsable() async throws -> Bool
 }
 
 /// `POST /api/v1/notification-rules/{id}/acknowledgment` with a `control` token, and the read of which rules
@@ -131,13 +177,26 @@ public struct ServiceAcknowledger: Acknowledging {
     self.service = service
   }
 
-  public func acknowledge(ruleID: String) async throws -> Bool {
-    let response = try await service.send("POST", "/api/v1/notification-rules/" + ruleID + "/acknowledgment")
+  public func acknowledge(ruleID: String, noticedAt: String?) async throws -> Bool {
+    let query = noticedAt?.addingPercentEncoding(withAllowedCharacters: .alphanumerics).map { "?noticedAt=" + $0 } ?? ""
+    let response = try await service.send("POST", "/api/v1/notification-rules/" + ruleID + "/acknowledgment" + query)
     if let failure = response.failure { throw failure }
     guard let acknowledged = ((try? JSONSerialization.jsonObject(with: response.body)) as? [String: Any])?["acknowledged"] as? Bool else {
       throw PluginError.malformedResponse
     }
     return acknowledged
+  }
+
+  public func isUsable() async throws -> Bool {
+    // No rule can have this identifier, so nothing is acknowledged whatever the answer.
+    try Self.isUsable(answer: await service.send("POST", "/api/v1/notification-rules/~/acknowledgment"))
+  }
+
+  /// The service judges the credential before it looks for the rule.
+  static func isUsable(answer: ServiceClient.Response) throws -> Bool {
+    if answer.status == 401 || answer.status == 403 { return false }
+    if answer.errorCode == "unknownNotificationRule" { return true }
+    throw answer.failure ?? PluginError.malformedResponse
   }
 
   /// Whether the rule repeats until acknowledged. `true` when the service can't be asked, so a button is
@@ -158,20 +217,30 @@ public enum AcknowledgmentAnswer: Sendable, Equatable {
   case nothingToAcknowledge
   /// The service didn't take it.
   case failed
+  /// The tap reached the notifier too late to act on.
+  case tooLate
+  /// The service refuses the token the button acknowledges with.
+  case tokenRefused
+  /// The server doesn't let the reply topic be read.
+  case replyTopicUnreadable
 
   var title: String {
     switch self {
     case .acknowledged: "Acknowledged"
     case .nothingToAcknowledge: "Nothing to acknowledge"
-    case .failed: "Not acknowledged"
+    case .failed, .tooLate: "Not acknowledged"
+    case .tokenRefused, .replyTopicUnreadable: "The Acknowledge button won't work"
     }
   }
 
   var message: String {
     switch self {
     case .acknowledged: "The reminders are stopped until the next outage."
-    case .nothingToAcknowledge: "No alert is waiting to be acknowledged."
+    case .nothingToAcknowledge: "No alert from that button is waiting. If one is still repeating, tap the newest."
     case .failed: "The server didn't take it. Try the next reminder."
+    case .tooLate: "The tap arrived too late to act on. If an alert is still repeating, tap the next one. If this keeps happening, check the clock of the notifier's computer."
+    case .tokenRefused: "The server refuses its token. Set INSTEON_ACK_TOKEN to a control client's token."
+    case .replyTopicUnreadable: "The notifier can't read the reply topic. Check INSTEON_NTFY_REPLY_TOPIC and INSTEON_NTFY_TOKEN."
     }
   }
 }
@@ -186,6 +255,10 @@ public enum AcknowledgmentReport: Sendable, Equatable {
   case failed(ruleID: String, reason: String)
   /// A tap was older than the listener takes, which also shows a clock that runs ahead.
   case stale(ruleID: String)
+  /// The check found the service refusing the token.
+  case tokenRefused
+  /// The check found the reply topic can't be read.
+  case replyTopicUnreadable
   /// The reply stream ended with an error. The listener waits, then reconnects.
   case disconnected(reason: String)
 }
@@ -200,9 +273,10 @@ public struct AcknowledgmentListener: Sendable {
   private let staleAfter: TimeInterval
   private let now: @Sendable () -> Date
   private let report: @Sendable (AcknowledgmentReport) -> Void
-  private let answer: @Sendable (AcknowledgmentAnswer) async -> Void
+  private let answer: @Sendable (AcknowledgmentAnswer) async throws -> Void
 
-  /// Creates a listener. `answer` runs after each tap it acts on, to tell the person what came of it.
+  /// Creates a listener. `answer` tells the person what came of a tap, or what the check found; it throws when they
+  /// couldn't be told, and a finding of the check is then given again.
   public init(
     source: any ReplyStreaming,
     service: any Acknowledging,
@@ -211,7 +285,7 @@ public struct AcknowledgmentListener: Sendable {
     staleAfter: TimeInterval = 600,
     now: @escaping @Sendable () -> Date = { Date() },
     report: @escaping @Sendable (AcknowledgmentReport) -> Void = { _ in },
-    answer: @escaping @Sendable (AcknowledgmentAnswer) async -> Void = { _ in }
+    answer: @escaping @Sendable (AcknowledgmentAnswer) async throws -> Void = { _ in }
   ) {
     self.source = source
     self.service = service
@@ -223,15 +297,66 @@ public struct AcknowledgmentListener: Sendable {
     self.answer = answer
   }
 
+  /// Asks once whether the token may acknowledge and the reply topic can be read, so a button that can't work is
+  /// known before anyone taps it. Each is asked again with backoff until it answers, and neither waits for the other.
+  public func check() async throws {
+    async let token: Void = checkToken()
+    async let topic: Void = checkReplyTopic()
+    try await token
+    try await topic
+  }
+
+  private func checkToken() async throws {
+    if try await !ask({ try await service.isUsable() }) {
+      report(.tokenRefused)
+      try await warn(.tokenRefused)
+    }
+  }
+
+  private func checkReplyTopic() async throws {
+    if try await !ask({ try await source.isReadable() }) {
+      report(.replyTopicUnreadable)
+      try await warn(.replyTopicUnreadable)
+    }
+  }
+
+  /// Gives a warning of the check until it is taken, since nothing else would give it again. It can be ready before
+  /// the network is, such as at boot. A refusal that waiting can't fix ends it.
+  private func warn(_ warning: AcknowledgmentAnswer) async throws {
+    _ = try await ask {
+      do {
+        try await answer(warning)
+      } catch let error as DeliveryError where error.isPermanent {
+        return false
+      }
+      return true
+    }
+  }
+
+  private func ask(_ question: @Sendable () async throws -> Bool) async throws -> Bool {
+    var failures = 0
+    while true {
+      try Task.checkCancellation()
+      do {
+        return try await question()
+      } catch is CancellationError {
+        throw CancellationError()
+      } catch {
+        failures += 1
+        try await clock.sleep(for: retry.delay(afterFailures: failures))
+      }
+    }
+  }
+
   /// Follows the reply topic until the task is canceled.
   public func run() async throws {
     let last = LastReply()
     var failures = 0
     while true {
       try Task.checkCancellation()
-      let before = await last.id
+      let accepted = Accepted()
       do {
-        try await source.replies(after: before) { reply in
+        try await source.replies(after: await last.id, opened: { await accepted.record() }) { reply in
           await last.record(reply.id)
           await handle(reply)
         }
@@ -239,7 +364,8 @@ public struct AcknowledgmentListener: Sendable {
       } catch is CancellationError {
         throw CancellationError()
       } catch {
-        failures = await last.id == before ? failures + 1 : 1
+        // Only drops with no accepted connection between them lengthen the wait.
+        failures = await accepted.value ? 1 : failures + 1
         report(.disconnected(reason: (error as? DeliveryError)?.description ?? "The reply topic didn't answer."))
       }
       try await clock.sleep(for: retry.delay(afterFailures: max(failures, 1)))
@@ -247,15 +373,20 @@ public struct AcknowledgmentListener: Sendable {
   }
 
   private func handle(_ reply: Reply) async {
-    guard let id = AcknowledgmentReply.ruleID(in: reply.message) else { return }
-    guard now().timeIntervalSince(reply.sentAt) <= staleAfter else { return report(.stale(ruleID: id)) }
+    guard let tap = AcknowledgmentReply.tap(in: reply.message) else { return }
+    let id = tap.ruleID
+    guard now().timeIntervalSince(reply.sentAt) <= staleAfter else {
+      report(.stale(ruleID: id))
+      try? await answer(.tooLate)
+      return
+    }
     do {
-      let taken = try await service.acknowledge(ruleID: id)
+      let taken = try await service.acknowledge(ruleID: id, noticedAt: tap.noticedAt)
       report(taken ? .acknowledged(ruleID: id) : .nothingToAcknowledge(ruleID: id))
-      await answer(taken ? .acknowledged : .nothingToAcknowledge)
+      try? await answer(taken ? .acknowledged : .nothingToAcknowledge)
     } catch {
       report(.failed(ruleID: id, reason: (error as? PluginError).map { "\($0)" } ?? "The service didn't answer."))
-      await answer(.failed)
+      try? await answer(.failed)
     }
   }
 }
@@ -263,4 +394,9 @@ public struct AcknowledgmentListener: Sendable {
 private actor LastReply {
   private(set) var id: String?
   func record(_ id: String) { self.id = id }
+}
+
+private actor Accepted {
+  private(set) var value = false
+  func record() { value = true }
 }

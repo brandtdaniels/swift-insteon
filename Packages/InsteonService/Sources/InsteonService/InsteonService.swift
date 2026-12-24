@@ -848,10 +848,10 @@ public actor InsteonService: InsteonServiceAPI {
   /// - Returns: Whether the rule had notified of the current outage. `false`, when the modem is connected or the
   ///   rule hasn't notified yet, changes nothing.
   /// - Throws: ``NotificationRuleError/unknownRule`` when no rule has the identifier.
-  public func acknowledgeNotificationRule(id: String) async throws -> Bool {
+  public func acknowledgeNotificationRule(id: String, noticedAt: Date? = nil) async throws -> Bool {
     try await loadNotificationRules()
     guard ruleBook?.contains(id) == true else { throw NotificationRuleError.unknownRule }
-    let acknowledged = ruleBook?.acknowledge(id) ?? false
+    let acknowledged = ruleBook?.acknowledge(id, noticedAt: noticedAt) ?? false
     if acknowledged {
       // Kept before the answer, so a server stopped right after it still knows.
       saveNotificationState()

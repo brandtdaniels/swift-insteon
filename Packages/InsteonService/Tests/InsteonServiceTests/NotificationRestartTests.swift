@@ -73,6 +73,17 @@ struct NotificationRestartTests {
     #expect(second.notifications(for: event, at: start.addingTimeInterval(3_700)).count == 1)
   }
 
+  @Test func aNoticeSentBeforeALongStopStillAcknowledgesTheSameOutage() {
+    var first = book([outage], at: start)
+    first.noteModemUnavailable(at: start)
+    let notice = first.notificationsForOutage(at: start.addingTimeInterval(300)).map(\.firedAt).first
+    // Stopped for longer than the notice came into the outage, and restarted twice.
+    var second = book([outage], restoring: first.state(at: start.addingTimeInterval(310)), at: start.addingTimeInterval(hour))
+    second = book([outage], restoring: second.state(at: start.addingTimeInterval(hour + 10)), at: start.addingTimeInterval(2 * hour))
+    let acknowledged = second.acknowledge("down", noticedAt: notice)
+    #expect(acknowledged)
+  }
+
   @Test func anAcknowledgedOutageStaysAcknowledged() {
     var first = book([outage], at: start)
     first.noteModemUnavailable(at: start)

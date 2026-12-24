@@ -30,6 +30,9 @@ struct NotificationRuleBook: Sendable {
   /// Since when nothing could be heard. It differs from `outageStart` after a restart during an outage, whose
   /// time before the restart has already been given back to the watched devices.
   private var deafSince: Date?
+  /// When the outage under way was first noted, by this run or an earlier one. A restart moves `outageStart` on by
+  /// the time the server was stopped, and this stays, so an earlier notice of the same outage is still of it.
+  private var outageBegan: Date?
   /// The outage rules that have fired in this outage, and when each rule last fired.
   private var firedInOutage: Set<String> = []
   private var lastOutageFiring: [String: Date] = [:]
@@ -119,6 +122,7 @@ struct NotificationRuleBook: Sendable {
   mutating func noteModemUnavailable(at date: Date) {
     if outageStart == nil { outageStart = date }
     if deafSince == nil { deafSince = date }
+    if outageBegan == nil { outageBegan = date }
   }
 
   /// Notes that the modem is connected, which ends the outage. Nothing could be heard while it was away, so each
@@ -134,6 +138,7 @@ struct NotificationRuleBook: Sendable {
     }
     outageStart = nil
     deafSince = nil
+    outageBegan = nil
     firedInOutage = []
     notifiedInOutage = [:]
     acknowledgedInOutage = []
@@ -158,7 +163,7 @@ struct NotificationRuleBook: Sendable {
     }
     var lastHeard: [InsteonAddress: Date] = [:]
     for (device, monitor) in heartbeats { lastHeard[device] = monitor.lastHeard(from: device)?.date }
-    return NotificationState(savedAt: date, listenedUntil: deafSince ?? date, outageStart: outageStart, rules: kept, lastHeard: lastHeard)
+    return NotificationState(savedAt: date, listenedUntil: deafSince ?? date, outageStart: outageStart, outageBegan: outageBegan, rules: kept, lastHeard: lastHeard)
   }
 
   /// Takes back what an earlier run kept, at `date`, once the rules and their silence watches are in place.
@@ -182,6 +187,7 @@ struct NotificationRuleBook: Sendable {
     }
     outageStart = state.outageStart.map { date.addingTimeInterval(-max(0, state.savedAt.timeIntervalSince($0))) }
     deafSince = state.outageStart == nil ? nil : date
+    outageBegan = state.outageBegan ?? state.outageStart
   }
 
   private mutating func forgetOutage(_ id: String) {
@@ -191,9 +197,15 @@ struct NotificationRuleBook: Sendable {
   }
 
   /// Acknowledges a rule's notice of the current outage, which stops its reminders until the next outage.
-  /// - Returns: Whether the rule had notified of the current outage.
-  mutating func acknowledge(_ id: String) -> Bool {
+  /// - Parameters:
+  ///   - id: The rule's identifier.
+  ///   - noticedAt: When the notice the person answered fired, if they said. One from before the current
+  ///     outage acknowledges nothing.
+  /// - Returns: Whether the rule had notified of the current outage and this acknowledged it.
+  mutating func acknowledge(_ id: String, noticedAt: Date? = nil) -> Bool {
     guard notifiedInOutage[id] != nil else { return false }
+    // A notice's time travels as whole seconds, so it can read up to a second early.
+    if let noticedAt, let outageBegan, noticedAt <= outageBegan.addingTimeInterval(-1) { return false }
     acknowledgedInOutage.insert(id)
     return true
   }
