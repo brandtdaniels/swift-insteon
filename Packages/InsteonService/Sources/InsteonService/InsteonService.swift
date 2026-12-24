@@ -41,6 +41,7 @@ public actor InsteonService: InsteonServiceAPI {
   private var attemptConnected = false
   private let notificationPersistence: (any NotificationRulePersisting)?
   private var ruleBook: NotificationRuleBook?
+  private let notificationStatePersistence: (any NotificationStatePersisting)?
   private let namePersistence: (any DeviceNamePersisting)?
   /// The names, once read from where they are kept.
   private var storedLabels: [InsteonAddress: DeviceLabel]?
@@ -98,7 +99,7 @@ public actor InsteonService: InsteonServiceAPI {
 
   /// Creates a service for a network whose connection the host keeps open, and an optional
   /// persistence policy. The run ends if that connection does. `tuning` and `tuningSources` are as for
-  /// ``init(network:opener:persistence:snapshotSavedAt:reconnect:clock:now:jitter:throughHub:runID:notificationRules:scheduling:tuning:tuningSources:silenceClock:names:)``.
+  /// ``init(network:opener:persistence:snapshotSavedAt:reconnect:clock:now:jitter:throughHub:runID:notificationRules:scheduling:tuning:tuningSources:silenceClock:names:notificationState:)``.
   public init(network: DeviceNetwork, persistence: (any SnapshotPersisting)? = nil, clock: any Clock<Duration> = ContinuousClock(), now: @escaping @Sendable () -> Date = { Date() }, runID: String? = nil, scheduling: ScheduleConfiguration = ScheduleConfiguration(), tuning: ServiceTuning = .standard, tuningSources: [String: TuningSource] = [:], silenceClock: any Clock<Duration> = ContinuousClock(), names: (any DeviceNamePersisting)? = nil) {
     self.init(network: network, opener: FixedNetworkOpener(network: network), persistence: persistence, snapshotSavedAt: nil, reconnect: .never, clock: clock, now: now, jitter: { 0 }, isConnected: true, runID: runID, scheduling: scheduling, tuning: tuning, tuningSources: tuningSources, silenceClock: silenceClock, names: names)
   }
@@ -124,6 +125,8 @@ public actor InsteonService: InsteonServiceAPI {
   ///   - tuningSources: Where each tuning value came from, by name such as `scenes.echoWaitMs`, for health. A value with no entry is a default.
   ///   - silenceClock: Times the checks for devices that have gone silent. It is its own clock so a test that moves `clock` to drive reconnects doesn't also drive these.
   ///   - names: Where device names are kept, if anywhere. Without it they last as long as the service.
+  ///   - notificationState: Where what the rules remember is kept, such as an acknowledgment and when each sensor
+  ///     was last heard from. Without it a restart forgets.
   public init(
     network: DeviceNetwork,
     opener: any ServedNetworkOpening,
@@ -140,9 +143,10 @@ public actor InsteonService: InsteonServiceAPI {
     tuning: ServiceTuning = .standard,
     tuningSources: [String: TuningSource] = [:],
     silenceClock: any Clock<Duration> = ContinuousClock(),
-    names: (any DeviceNamePersisting)? = nil
+    names: (any DeviceNamePersisting)? = nil,
+    notificationState: (any NotificationStatePersisting)? = nil
   ) {
-    self.init(network: network, opener: opener, persistence: persistence, snapshotSavedAt: snapshotSavedAt, reconnect: reconnect, clock: clock, now: now, jitter: jitter, isConnected: false, throughHub: throughHub, runID: runID, notificationRules: notificationRules, scheduling: scheduling, tuning: tuning, tuningSources: tuningSources, silenceClock: silenceClock, names: names)
+    self.init(network: network, opener: opener, persistence: persistence, snapshotSavedAt: snapshotSavedAt, reconnect: reconnect, clock: clock, now: now, jitter: jitter, isConnected: false, throughHub: throughHub, runID: runID, notificationRules: notificationRules, scheduling: scheduling, tuning: tuning, tuningSources: tuningSources, silenceClock: silenceClock, names: names, notificationState: notificationState)
   }
 
   private init(
@@ -162,7 +166,8 @@ public actor InsteonService: InsteonServiceAPI {
     tuning: ServiceTuning = .standard,
     tuningSources: [String: TuningSource] = [:],
     silenceClock: any Clock<Duration> = ContinuousClock(),
-    names: (any DeviceNamePersisting)? = nil
+    names: (any DeviceNamePersisting)? = nil,
+    notificationState: (any NotificationStatePersisting)? = nil
   ) {
     self.namePersistence = names
     self.silenceClock = silenceClock
@@ -170,6 +175,7 @@ public actor InsteonService: InsteonServiceAPI {
     self.tuningSources = tuningSources
     self.scheduling = scheduling
     self.notificationPersistence = notificationRules
+    self.notificationStatePersistence = notificationState
     self.network = ModemServedNetwork(network: network)
     self.opener = opener
     self.reconnect = reconnect
@@ -814,6 +820,7 @@ public actor InsteonService: InsteonServiceAPI {
       live.put(rule)
       live.syncSilenceWatches(at: now(), intervals: intervals)
       ruleBook = live
+      saveNotificationState()
     }
   }
 
@@ -832,6 +839,7 @@ public actor InsteonService: InsteonServiceAPI {
       live.remove(id)
       live.syncSilenceWatches(at: now(), intervals: intervals)
       ruleBook = live
+      saveNotificationState()
     }
   }
 
@@ -843,7 +851,12 @@ public actor InsteonService: InsteonServiceAPI {
   public func acknowledgeNotificationRule(id: String, noticedAt: Date? = nil) async throws -> Bool {
     try await loadNotificationRules()
     guard ruleBook?.contains(id) == true else { throw NotificationRuleError.unknownRule }
-    return ruleBook?.acknowledge(id, noticedAt: noticedAt) ?? false
+    let acknowledged = ruleBook?.acknowledge(id, noticedAt: noticedAt) ?? false
+    if acknowledged {
+      // Kept before the answer, so a server stopped right after it still knows.
+      saveNotificationState()
+    }
+    return acknowledged
   }
 
   /// Reads the stored rules once. Until it succeeds, the service has no rules and refuses to change them.
@@ -853,9 +866,21 @@ public actor InsteonService: InsteonServiceAPI {
     do { stored = try await notificationPersistence?.load() } catch { throw NotificationRuleError.notSaved }
     var book = NotificationRuleBook(rules: stored ?? [])
     book.syncSilenceWatches(at: now(), intervals: await heartbeatIntervals(for: book))
-    // An outage that began before the rules were read counts from now: the service can't say when it began.
+    // Memory that can't be read starts over: a repeated notice is better than rules that are off.
+    let state = (try? await notificationStatePersistence?.load()) ?? nil
+    if let state { book.restore(state, at: now()) }
+    // An outage that began before the rules were read, and that no earlier run kept, counts from now: the service
+    // can't say when it began. One an earlier run kept is over if the modem is connected.
     if case .unavailable = connection { book.noteModemUnavailable(at: now()) }
+    if case .connected = connection { book.noteModemConnected(at: now()) }
     if ruleBook == nil { ruleBook = book }
+  }
+
+  /// Keeps what the rules remember for the next run. The write is made here, on the actor, so writes land in the
+  /// order the rules changed and an answer that follows one means it is kept. A failure is the store's to report.
+  private func saveNotificationState() {
+    guard let store = notificationStatePersistence, let book = ruleBook else { return }
+    try? store.save(book.state(at: now()))
   }
 
   private func save(_ book: NotificationRuleBook) async throws {
@@ -943,6 +968,8 @@ public actor InsteonService: InsteonServiceAPI {
       try await silenceClock.sleep(for: Self.silenceCheckInterval)
       checkForSilence()
       checkForOutage()
+      // Even with nothing new, this moves on the time up to which the service has listened.
+      if ruleBook?.rules.isEmpty == false { saveNotificationState() }
     }
   }
 
@@ -951,6 +978,7 @@ public actor InsteonService: InsteonServiceAPI {
     guard case .connected = connection, var book = ruleBook, !book.rules.isEmpty else { return }
     let fired = book.notificationsForSilence(at: now())
     ruleBook = book
+    if !fired.isEmpty { saveNotificationState() }
     for notification in fired { publish(.notification(notification)) }
   }
 
@@ -959,6 +987,7 @@ public actor InsteonService: InsteonServiceAPI {
     guard case .unavailable = connection, var book = ruleBook, !book.rules.isEmpty else { return }
     let fired = book.notificationsForOutage(at: now())
     ruleBook = book
+    if !fired.isEmpty { saveNotificationState() }
     for notification in fired { publish(.notification(notification)) }
   }
 
@@ -966,6 +995,7 @@ public actor InsteonService: InsteonServiceAPI {
     guard var book = ruleBook, !book.rules.isEmpty, let event = DeviceEvent(event) else { return }
     let fired = book.notifications(for: event, at: now())
     ruleBook = book
+    if !fired.isEmpty { saveNotificationState() }
     for notification in fired { publish(.notification(notification)) }
   }
 
@@ -1152,9 +1182,11 @@ public actor InsteonService: InsteonServiceAPI {
         _ = try await group.next()
       }
     } catch {
+      saveNotificationState()
       _ = try? await checkpoint()
       throw error
     }
+    saveNotificationState()
     return try await checkpoint()
   }
 
@@ -1227,6 +1259,7 @@ public actor InsteonService: InsteonServiceAPI {
     hasConnected = true
     attemptConnected = true
     ruleBook?.noteModemConnected(at: now())
+    saveNotificationState()
     lastExchange = now()
     informationUpdated = now()
     publish(.modemReconnected)
@@ -1238,6 +1271,7 @@ public actor InsteonService: InsteonServiceAPI {
     ruleBook?.noteModemUnavailable(at: now())
     guard connection != state else { return }
     connection = state
+    saveNotificationState()
     publish(.modemUnavailable(cause))
   }
 

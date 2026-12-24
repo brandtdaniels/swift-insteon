@@ -175,6 +175,8 @@ public enum ServerRunner {
     /// How long a stop may take once asked: the reads in flight are canceled at once, and what is
     /// still open when the time runs out is closed.
     let shutdownGrace: Duration
+    /// Times the checks for silent devices and long outages.
+    let silenceClock: any Clock<Duration>
 
     /// Waits for SIGTERM or SIGINT.
     static let processSignals: @Sendable () async -> Void = { await TerminationRequest.received() }
@@ -189,7 +191,8 @@ public enum ServerRunner {
       onListening: @escaping @Sendable (Int) -> Void = { _ in },
       shutdownRequested: @escaping @Sendable () async -> Void = Timing.processSignals,
       shutdownClock: any Clock<Duration> = ContinuousClock(),
-      shutdownGrace: Duration = .seconds(10)
+      shutdownGrace: Duration = .seconds(10),
+      silenceClock: any Clock<Duration> = ContinuousClock()
     ) {
       self.reconnect = reconnect
       self.clock = clock
@@ -201,6 +204,7 @@ public enum ServerRunner {
       self.shutdownRequested = shutdownRequested
       self.shutdownClock = shutdownClock
       self.shutdownGrace = shutdownGrace
+      self.silenceClock = silenceClock
     }
   }
 
@@ -297,6 +301,7 @@ public enum ServerRunner {
       pairing: pairingConfiguration(for: options),
       routes: routes,
       notificationRules: notificationRules,
+      notificationState: FileNotificationStatePersistence(url: FileNotificationStatePersistence.url(besideState: options.statePath), logger: logger),
       names: names,
       scheduling: ScheduleConfiguration(settings: ScheduleSettings(timeZoneIdentifier: options.timeZone, location: options.location), store: schedulePersistence),
       logger: logger,
@@ -328,12 +333,13 @@ public enum ServerRunner {
     pairing: PairingConfiguration,
     routes: any RouteStoring,
     notificationRules: any NotificationRulePersisting,
+    notificationState: (any NotificationStatePersisting)? = nil,
     names: (any DeviceNamePersisting)? = nil,
     scheduling: ScheduleConfiguration,
     logger: Logger,
     timing: Timing
   ) async throws {
-    let service = InsteonService(network: network, opener: opener, persistence: persistence, snapshotSavedAt: snapshotSavedAt, reconnect: timing.reconnect, clock: timing.clock, now: timing.now, jitter: timing.jitter, throughHub: hub != nil, notificationRules: notificationRules, scheduling: scheduling, tuning: options.tuning, tuningSources: options.tuningSources, names: names)
+    let service = InsteonService(network: network, opener: opener, persistence: persistence, snapshotSavedAt: snapshotSavedAt, reconnect: timing.reconnect, clock: timing.clock, now: timing.now, jitter: timing.jitter, throughHub: hub != nil, notificationRules: notificationRules, scheduling: scheduling, tuning: options.tuning, tuningSources: options.tuningSources, silenceClock: timing.silenceClock, names: names, notificationState: notificationState)
     let router = makeInsteonRouter(service: service, authentication: authentication, clients: clients, pairing: pairing, routes: routes, logger: logger, now: timing.now)
     let app = Application(
       responder: router.buildResponder(),

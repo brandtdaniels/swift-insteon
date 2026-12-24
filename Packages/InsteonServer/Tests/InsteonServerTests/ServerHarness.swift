@@ -16,6 +16,8 @@ struct RunningServer {
   let capture: ServerLogCapture
   let retries: ReleasableClock
   let reminders: ReleasableClock
+  /// Releases one check for silent devices and long outages.
+  var silence = ReleasableClock()
   /// Prints what the server logged if the test is still running after 40 seconds, so a hang that
   /// can't be reproduced shows where the run stopped. Stopping the server cancels it.
   var watchdog: Task<Void, Never>? = nil
@@ -110,10 +112,11 @@ extension ServingTests {
       let port = try FreePort.unused()
       let retries = ReleasableClock()
       let reminders = ReleasableClock()
+      let silence = ReleasableClock()
       let (listening, opened) = AsyncStream<Int>.makeStream()
       let shutdownRequested: @Sendable () async -> Void = shutdown.map { trigger in { @Sendable in await trigger.requested() } } ?? ServerRunner.Timing.processSignals
       let shutdownClock: any Clock<Duration> = shutdown?.clock ?? ContinuousClock()
-      let timing = ServerRunner.Timing(clock: retries, jitter: { 0 }, reminderClock: reminders, now: now, onListening: { opened.yield($0) }, shutdownRequested: shutdownRequested, shutdownClock: shutdownClock)
+      let timing = ServerRunner.Timing(clock: retries, jitter: { 0 }, reminderClock: reminders, now: now, onListening: { opened.yield($0) }, shutdownRequested: shutdownRequested, shutdownClock: shutdownClock, silenceClock: silence)
       let arguments = ["--state", directory.appendingPathComponent("state.json").path, "--port", String(port)] + extra
       let environment = extraEnvironment ?? ["HOME": directory.path, "INSTEON_GATEWAY_PASSWORD": gatewayPassword, "INSTEON_HUB_USERNAME": "hub-user", "INSTEON_HUB_PASSWORD": "hub-secret-pass"]
       let logger = capture.logger
@@ -127,7 +130,7 @@ extension ServingTests {
           do { try await Task.sleep(for: .seconds(40)) } catch { return }
           print("WATCHDOG: a server has been up for 40 seconds on port \(bound). If its test has already ended, ignore this. Otherwise the server logged:\n" + capture.records.map(\.rendered).joined(separator: "\n"))
         }
-        return RunningServer(task: task, port: bound, capture: capture, retries: retries, reminders: reminders, watchdog: watchdog)
+        return RunningServer(task: task, port: bound, capture: capture, retries: retries, reminders: reminders, silence: silence, watchdog: watchdog)
       }
     }
     throw CancellationError()
