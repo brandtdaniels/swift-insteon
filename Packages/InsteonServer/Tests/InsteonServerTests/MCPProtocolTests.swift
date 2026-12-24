@@ -50,4 +50,17 @@ struct MCPProtocolTests {
     #expect(result["isError"] as? Bool == true)
     #expect(text == "The service didn't answer. Nothing was sent.")
   }
+
+  @Test(arguments: [(0o600, true), (0o400, true), (0o640, false), (0o604, false), (0o622, false)])
+  func aTokenFileIsReadOnlyWhenNobodyElseCanOpenIt(_ mode: Int, _ accepted: Bool) throws {
+    let file = FileManager.default.temporaryDirectory.appendingPathComponent("insteon-mcp-" + UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: file) }
+    #expect(FileManager.default.createFile(atPath: file.path, contents: Data("invented\n".utf8)))
+    try FileManager.default.setAttributes([.posixPermissions: mode], ofItemAtPath: file.path)
+    if accepted {
+      #expect(try TokenFile.read(file.path) == "invented\n")
+    } else {
+      #expect(throws: TokenFile.Problem.open) { try TokenFile.read(file.path) }
+    }
+  }
 }

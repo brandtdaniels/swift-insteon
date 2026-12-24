@@ -39,8 +39,7 @@ guard let url = URL(string: serviceText), url.scheme == "http" || url.scheme == 
 }
 var token = ProcessInfo.processInfo.environment["INSTEON_PLUGIN_TOKEN"] ?? ""
 if let tokenFile {
-  guard let contents = try? String(contentsOfFile: tokenFile, encoding: .utf8) else { fail("The token file can't be read.") }
-  token = contents
+  do { token = try TokenFile.read(tokenFile) } catch { fail("\(error)") }
 }
 token = token.trimmingCharacters(in: .whitespacesAndNewlines)
 guard !token.isEmpty else { fail("Give --token-file, or set INSTEON_PLUGIN_TOKEN to a client's token.") }

@@ -86,6 +86,8 @@ struct MCPServeTests: ServingTests {
     let misspelled = try await call(mcp, "turn_on", #"{"device":"Lamp","brightness":10}"#)
     #expect(misspelled.isError && misspelled.text.hasSuffix("Nothing was sent."))
     #expect(unknown.isError && unknown.text.hasSuffix("Nothing was sent."))
+    let address = try await call(mcp, "turn_on", #"{"device":"AA.BB.CC"}"#)
+    #expect(address.isError && !address.text.contains("AA.BB.CC"))
     #expect(level.isError && level.text.hasSuffix("Nothing was sent."))
     #expect(await link.modem.requestCounts[device] == nil)
     await server.stop()

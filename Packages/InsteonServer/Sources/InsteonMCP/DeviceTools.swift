@@ -109,7 +109,8 @@ public struct DeviceTools: Sendable {
     }
     let matches = Self.matches(wanted, in: try await devices().devices)
     guard let device = matches.first else {
-      return MCPToolResult("No device is called \"\(wanted)\". Use list_devices for the names. Nothing was sent.", isError: true)
+      // What was asked for isn't repeated: it may be an address, which error text doesn't carry.
+      return MCPToolResult("No device has that name or address. Use list_devices for them. Nothing was sent.", isError: true)
     }
     guard matches.count == 1 else {
       // No address in error text: list_devices has them.
