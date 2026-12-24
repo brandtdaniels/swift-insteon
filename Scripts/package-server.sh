@@ -1,0 +1,64 @@
+#!/usr/bin/env bash
+# Builds the server and the programs that go with it for release, and packs them into
+# OUTPUT/NAME.tar.gz, so the computer that runs them needs no Swift. On Linux the Swift runtime is
+# linked into each program, which then needs only libcurl from the system.
+#
+# Usage: Scripts/package-server.sh NAME [OUTPUT]
+set -euo pipefail
+
+name="${1:?give the package a name, such as insteon-server-linux-x86_64}"
+output="${2:-dist}"
+
+mkdir -p "$output"
+output="$(cd "$output" && pwd)"
+
+cd "$(dirname "$0")/.."
+
+flags=(-c release)
+[ "$(uname)" != Linux ] || flags+=(--static-swift-stdlib)
+
+staging="$(mktemp -d)"
+trap 'rm -rf "$staging"' EXIT
+root="$staging/$name"
+mkdir -p "$root/bin" "$root/service" "$root/licenses"
+
+# Copies the programs named after the package path, with the catalog's bundle beside them.
+add() {
+  local package="$1" build program bundle
+  shift
+
+  for program in "$@"; do
+    swift build --package-path "$package" "${flags[@]}" --product "$program"
+  done
+
+  build="$(swift build --package-path "$package" "${flags[@]}" --show-bin-path)"
+
+  for program in "$@"; do
+    install -m 755 "$build/$program" "$root/bin/$program"
+    strip "$root/bin/$program"
+    # Stripping breaks the signature macOS on Apple silicon needs to run a program at all.
+    [ "$(uname)" != Darwin ] || codesign --force --sign - "$root/bin/$program"
+  done
+
+  # The Swift Package Manager names the bundle .bundle on macOS and .resources on Linux.
+  for bundle in "$build"/swift-insteon_InsteonDeviceCatalog.{bundle,resources}; do
+    [ ! -d "$bundle" ] || cp -R "$bundle" "$root/bin/"
+  done
+
+  # The licenses of what was linked in have to travel with the programs.
+  for bundle in "$package"/.build/checkouts/*; do
+    local file
+    for file in "$bundle"/LICENSE* "$bundle"/NOTICE*; do
+      [ ! -f "$file" ] || cp "$file" "$root/licenses/$(basename "$bundle")-$(basename "$file")"
+    done
+  done
+}
+
+add . insteon
+add Packages/InsteonServer insteon-server insteon-notifier insteon-health-ping insteon-mcp
+
+cp LICENSE "$root/"
+cp Packages/InsteonServer/Deployment/* "$root/service/"
+
+tar -czf "$output/$name.tar.gz" -C "$staging" "$name"
+echo "$output/$name.tar.gz"

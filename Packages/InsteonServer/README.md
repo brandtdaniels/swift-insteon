@@ -10,6 +10,28 @@ Only the service connects to the Hub or serial modem. The Hub doesn't need to be
 remote clients. The server's dependencies are declared in this directory's `Package.swift`,
 outside the root libraries' and existing CLI's dependency graph.
 
+## Ready-built packages
+
+A release of this repository holds the server and the programs that go with it, already built, so
+the computer that runs them needs no Swift:
+
+| Package | Runs on |
+| --- | --- |
+| `insteon-server-linux-x86_64.tar.gz` | Linux on Intel or AMD: Ubuntu 22.04, Debian 12 or newer |
+| `insteon-server-linux-arm64.tar.gz` | Linux on ARM, with the same systems |
+| `insteon-server-macos-arm64.tar.gz` | macOS 14 or later on Apple silicon |
+
+Each holds `bin/` (the `insteon` command, `insteon-server`, `insteon-notifier`,
+`insteon-health-ping`, `insteon-mcp` and the device catalog), `service/` (the launchd and systemd
+files) and the licenses. On Linux, install libcurl first, such as with `sudo apt install libcurl4`.
+Copy everything in `bin/` to one directory, such as `~/.local/bin`, then set up the server as
+below. `SHA256SUMS`, published with them, checks a download.
+
+The macOS programs aren't notarized, so macOS may refuse one downloaded with a browser until you
+allow it under System Settings > Privacy & Security.
+
+`Scripts/package-server.sh NAME` builds a package from a checkout.
+
 ## Run on a computer on your network
 
 Swift 6.3 or later is required. From the repository root:

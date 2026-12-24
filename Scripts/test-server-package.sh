@@ -1,0 +1,82 @@
+#!/usr/bin/env bash
+# Unpacks a server package and runs what's in it, on a machine that needs no Swift. The server is
+# given a Hub address nothing answers and passwords made up here, so it reaches no real Hub.
+#
+# Usage: Scripts/test-server-package.sh ARCHIVE [PORT]
+set -euo pipefail
+
+fail() {
+  echo "test-server-package: $1" >&2
+  exit 1
+}
+
+archive="${1:?give the archive to test}"
+port="${2:-8931}"
+work="$(mktemp -d)"
+server=""
+
+cleanup() {
+  [ -z "$server" ] || kill "$server" 2> /dev/null || true
+  rm -rf "$work"
+}
+
+trap cleanup EXIT
+
+tar -xzf "$archive" -C "$work"
+roots=("$work"/*)
+[ "${#roots[@]}" -eq 1 ] || fail "the archive should hold one directory"
+root="${roots[0]}"
+
+for program in insteon insteon-server insteon-notifier insteon-health-ping insteon-mcp; do
+  [ -x "$root/bin/$program" ] || fail "bin/$program is missing"
+done
+
+[ -f "$root/LICENSE" ] || fail "LICENSE is missing"
+[ -d "$root/licenses" ] || fail "the dependencies' licenses are missing"
+
+HOME="$work" "$root/bin/insteon" --help > /dev/null || fail "insteon --help failed"
+
+secret="$(head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n')"
+
+(
+  umask 077
+  printf 'INSTEON_HUB_HOST=192.168.255.254\nINSTEON_HUB_USERNAME=user\nINSTEON_HUB_PASSWORD=unused\nINSTEON_GATEWAY_PASSWORD=%s\n' "$secret" > "$work/env"
+)
+
+mkfifo "$work/log"
+HOME="$work" XDG_CACHE_HOME="$work/cache" XDG_CONFIG_HOME="$work/config" XDG_STATE_HOME="$work/state" \
+  "$root/bin/insteon-server" --env-file "$work/env" --port "$port" > "$work/log" 2>&1 &
+server=$!
+
+# Held open to the end, so the server can keep writing its log.
+exec 4< "$work/log"
+
+catalog=""
+listening=""
+
+# The time limit on each read is only a ceiling: it turns a server that hangs into a failure.
+while IFS= read -r -t 60 line <&4; do
+  echo "$line"
+
+  case "$line" in
+    *"bundled Insteon device catalog"*) catalog=yes ;;
+    *"listening on"*)
+      listening=yes
+      break
+      ;;
+  esac
+done
+
+[ -n "$listening" ] || fail "the server didn't start listening"
+[ -n "$catalog" ] || fail "the server didn't read the device catalog it was packaged with"
+
+exec 3<> "/dev/tcp/127.0.0.1/$port"
+printf 'GET /api/v1/health HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n' >&3
+IFS= read -r -t 30 status <&3
+
+case "$status" in
+  *" 401 "*) ;;
+  *) fail "a request with no credential should be refused, but got: $status" ;;
+esac
+
+echo "test-server-package: the package runs"
