@@ -1317,7 +1317,7 @@ same status for the same failure.
 
 | Code | Status | `sent` | When |
 | --- | --- | --- | --- |
-| `authenticationRequired` | 401 | false | No Authorization header, or a password a signed-out browser still sends, which is ignored. |
+| `authenticationRequired` | 401 | false | No Authorization header, or a password a signed-out browser still sends, which is ignored. `WWW-Authenticate` is set, except for a browser. |
 | `authenticationFailed` | 401 | false | The password or token is wrong, altered or revoked. |
 | `forbidden` | 403 | false | The credential's scope doesn't allow the operation. Nothing was sent. |
 | `invalidClient` | 400 | false | A client needs a name of 1 through 64 characters and a scope of `read`, `control`, `routes` or `admin`, and no other field. |
@@ -1550,7 +1550,7 @@ a refused command logs a warning. The log doesn't
 summarize or rate-limit failed authentication.
 
 Each run of a schedule or a timer writes one `scheduled run` record with its identifier as
-`schedule` (anything in it shaped like a device's address is shown as `@`), `source` (`schedule` or
+`schedule` (a run of hex digits in it long enough to be a device's address is shown as `@`), `source` (`schedule` or
 `timer`) and `code`: `acknowledged` at info level, or `missed`, `unavailable`, `refused` or `unknown`
 at warning level, with a `cause` for `unavailable` and `refused`. The record never names the device.
 A request that fails but is answered with a redirect or a card on the browser's pages logs the

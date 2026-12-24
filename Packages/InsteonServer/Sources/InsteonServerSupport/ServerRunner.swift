@@ -370,6 +370,8 @@ public enum ServerRunner {
                 // A burst filled the buffer and ended the subscription. A new one carries on.
                 logger.warning("The log fell behind the service's events, so some scheduled runs may be missing from it.")
                 events = await service.events()
+                // The reconnection may be among what was lost. A modem still away is announced again.
+                if case .connected = await service.health().modem { await outage.recovered() }
               } catch { break }
             }
             return false
@@ -472,6 +474,11 @@ private actor OutageLog {
     default:
       break
     }
+  }
+
+  /// Says the modem is connected when an outage was logged and its end was never heard.
+  func recovered() {
+    if logged != nil { handle(.modemReconnected) }
   }
 
   func remind() {

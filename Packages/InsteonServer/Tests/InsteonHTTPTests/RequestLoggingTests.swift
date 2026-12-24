@@ -166,6 +166,29 @@ struct RequestLoggingTests {
     #expect(record.level == .warning)
   }
 
+  /// A card words a failure for a person; the log keeps the code the API would answer.
+  @Test func aFailedCardCommandLogsTheCodeTheAPIWouldAnswer() async throws {
+    let capture = LogCapture()
+    let app = Application(responder: try router(ScriptedService(failure: ServiceControlError.databasesUnavailable), capture).buildResponder())
+    try await app.test(.router) { client in
+      let page = String(buffer: try await client.execute(uri: "/", method: .get, headers: [.authorization: authorization]).body)
+      let start = try #require(page.range(of: "name=\"formKey\" value=\""))
+      let key = String(page[start.upperBound...].prefix { $0 != "\"" })
+      let sent: HTTPFields = [.authorization: authorization, .contentType: "application/x-www-form-urlencoded"]
+      _ = try await client.execute(uri: "/devices/1A.2B.3C", method: .post, headers: sent, body: ByteBuffer(string: "action=on&formKey=" + key))
+    }
+    #expect(capture.records.last?.metadata["code"] == "databasesUnavailable")
+  }
+
+  @Test func aRefusedSignOutLogsWhy() async throws {
+    let capture = LogCapture()
+    let app = Application(responder: try router(ScriptedService(), capture).buildResponder())
+    try await app.test(.router) { client in
+      _ = try await client.execute(uri: "/logout", method: .post, headers: [.contentType: "application/x-www-form-urlencoded"], body: ByteBuffer(string: "formKey=no"))
+    }
+    #expect(capture.records.first?.metadata["code"] == "formKeyInvalid")
+  }
+
   /// The browser still sends the password by itself. It is ignored, not wrong.
   @Test func aPasswordSentAfterSigningOutIsNotLoggedAsAFailedSignIn() async throws {
     let capture = LogCapture()

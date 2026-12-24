@@ -29,14 +29,15 @@ enum ScheduleRunLog {
     logger.log(level: run.outcome == .acknowledged ? .info : .warning, "scheduled run", metadata: metadata)
   }
 
-  /// A client chooses the identifier, so anything in it shaped like a device's address is taken out:
-  /// three bytes with a separator wherever they appear, and six hex digits that stand alone or between
-  /// characters that aren't hex.
+  /// A client chooses the identifier, so anything in it that could be a device's address is taken out:
+  /// every run of hex digits and separators that holds six digits or more. That takes a date with
+  /// it, which costs less than showing an address.
   static func withoutAddresses(_ id: String) -> String {
-    let separated = "[0-9A-Fa-f]{2}([.\\-_][0-9A-Fa-f]{2}){2}"
-    let bare = "(?<![0-9A-Fa-f])[0-9A-Fa-f]{6}(?![0-9A-Fa-f])"
     // A page's identifier is a UUID, which holds no address.
     if id.hasPrefix("web-"), UUID(uuidString: String(id.dropFirst(4))) != nil { return id }
-    return id.replacingOccurrences(of: separated + "|" + bare, with: "@", options: .regularExpression)
+    let run = /[0-9A-Fa-f]+(?:[.\-_][0-9A-Fa-f]+)*/
+    return id.replacing(run) { match in
+      match.output.filter(\.isHexDigit).count >= 6 ? "@" : String(match.output)
+    }
   }
 }
