@@ -467,10 +467,9 @@ fields are refused:
   `{ "kind": "silence", "device": "1A.2B.3C" }` fires once when a device whose product sends a heartbeat
   has not been heard from (any message counts) for three of its product's heartbeat intervals, about 71
   hours for the usual sensor. A device the catalog has no profile for counts three intervals of 23.8 hours. It fires again only after the device is heard from and goes silent anew. The server checks
-  every five minutes while the modem is connected, and counts from when it started. Time the modem was
-  away is not counted against a device, so a Hub outage does not make every sensor look silent, and a Hub that
-  reconnects often still lets a dead sensor be reported; a restart forgets what was heard, so each device is
-  counted from the start again. A rule for a device whose catalog profile does not list a heartbeat is refused as `invalidNotificationRule`.
+  every five minutes while the modem is connected, and counts from when the rule was added. Time the modem was
+  away or the server was stopped is not counted against a device, so an outage does not make every sensor look
+  silent, and a Hub or a server that restarts often still lets a dead sensor be reported. A rule for a device whose catalog profile does not list a heartbeat is refused as `invalidNotificationRule`.
   `{ "kind": "modemUnavailable", "forSeconds": 900 }` fires once when the modem (the Hub) has been unavailable
   for that long, 300 through 86400 seconds, so a reconnect that takes less is no notice. It has no device, so its
   notification carries no address. The server checks every five minutes, so it can come up to five minutes late,
@@ -496,8 +495,19 @@ Rules are kept in `<state file name>-notification-rules.json` beside the state f
 state file, `gateway-notification-rules.json`), readable only by the current user and replaced atomically
 on each change. A change is saved before it applies, so a failed save changes nothing and answers
 `notificationRulesNotSaved`. A file the server can't read, or that is in a newer format, is left as it is
-and the server refuses to start; move it aside to start with no rules. Cooldowns are kept in memory, and
-a restart forgets them.
+and the server refuses to start; move it aside to start with no rules.
+
+What the rules remember is kept in `<state file name>-notification-state.json` beside it, readable only by the
+current user and replaced atomically: the outage under way with its notices and acknowledgments, each rule's
+cooldown, which silences were already reported and when each watched device was last heard from. So a restart
+repeats no notice. It is written when one of these changes a notice and at each five-minute check, so a server
+that is killed can lose up to five minutes of what it heard. Because it is rebuilt as the server runs, a file
+that can't be read doesn't stop the server: it is renamed to end in `.unreadable-` and a random id, the log
+says so, and the memory starts over, so a notice already sent may be sent again. A save that fails is logged.
+
+A notice is remembered as sent when the server publishes it, and events are kept only in memory, so a notice no
+notifier received before the server stopped isn't sent again. A silent sensor is reported again only after it
+is heard from and goes silent anew.
 
 Four error codes are added: `invalidNotificationRule` (400), `unknownNotificationRule` (404),
 `notificationRuleLimitReached` (409) and `notificationRulesNotSaved` (500). A rule for a device the service
@@ -510,7 +520,10 @@ the reminders of a rule that repeats, until the next outage. It answers `{"versi
 rule had notified of the outage under way, and `false` when there is nothing to acknowledge (the modem is
 connected, or the rule hasn't notified yet), which changes nothing: the notice still goes out when it is due.
 Acknowledging again is harmless, and a rule the service doesn't have is `unknownNotificationRule`. The
-acknowledgment is kept in memory, so a server restart during an outage starts that rule's notices over.
+acknowledgment holds across a server restart during the outage, if it could be saved; the log says when it
+couldn't. An outage that ends and begins again while the server is stopped can't be told apart from one that
+lasted: an acknowledged one stays acknowledged, and a rule that notified once says nothing more. The time the
+server was stopped doesn't count toward an outage's length.
 
 ```sh
 curl -s -X POST -H "Authorization: Bearer $(cat phone.token)" -H 'X-Insteon-Request: 1' \
@@ -525,8 +538,8 @@ acknowledgment with an injected clock and a scripted Hub. One run (December 2026
 them with a real Hub 2 whose connection to the server was cut: with `forSeconds` and `repeatSeconds` at 300 the
 notice came 8 minutes 37 seconds into the outage and the reminders 5 minutes apart. After the acknowledgment
 nothing more came in the 13 minutes the outage went on. A later run that month unplugged the Hub 2: the push
-and the email arrived, a tap on an iPhone acknowledged the outage, and a server restart during it notified
-again.
+and the email arrived, and a tap on an iPhone acknowledged the outage. No run with real hardware has restarted
+the server since it began keeping what the rules remember.
 
 ### The event
 
