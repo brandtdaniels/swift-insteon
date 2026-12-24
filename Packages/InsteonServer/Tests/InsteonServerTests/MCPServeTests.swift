@@ -22,9 +22,9 @@ struct MCPServeTests: ServingTests {
     capabilities: [.onOff, .dimmable]
   )])
 
-  private func connected(scope: String = "control") async throws -> (server: RunningServer, link: HubLink, mcp: MCPServer) {
+  private func connected(scope: String = "control", directory: URL? = nil) async throws -> (server: RunningServer, link: HubLink, mcp: MCPServer) {
     let link = HubLink()
-    let server = try await start(try scratch(), openModem: opener(ScriptedHubOpener([.connect(link)], catalog: Self.catalog, clock: SteppingClock())))
+    let server = try await start(try directory ?? scratch(), openModem: opener(ScriptedHubOpener([.connect(link)], catalog: Self.catalog, clock: SteppingClock())))
     _ = await server.code("modem_connected")
     _ = try await server.request("/api/v1/devices/1A.2B.3C/label", method: "PUT", body: #"{"name":"Lamp","room":"Den"}"#, password: gatewayPassword)
     let token = try await server.token(named: "Assistant", scope: scope, password: gatewayPassword)
@@ -106,6 +106,62 @@ struct MCPServeTests: ServingTests {
     let answer = try await call(mcp, "turn_on", #"{"device":"Lamp"}"#)
     #expect(answer.isError && answer.text.contains("may have reached the device"))
     #expect(await link.modem.requestCounts[device] == 1)
+    await server.stop()
+  }
+
+  @Test func aLevelDimsTheDeviceToThatBrightness() async throws {
+    let (server, link, mcp) = try await connected()
+    let on = try await call(mcp, "turn_on", #"{"device":"Lamp","level":50}"#)
+    #expect(!on.isError)
+    let level = try #require(await link.modem.levels[device])
+    #expect(level > 0x70 && level < 0x90)
+    #expect(await link.modem.requestCounts[device] == 1)
+    await server.stop()
+  }
+
+  @Test func aNameTwoDevicesShareSwitchesNeitherAndNamesNoAddress() async throws {
+    let second = InsteonAddress(0x4D, 0x5E, 0x6F)
+    let directory = try scratch(savedDevice: false)
+    let identity = ReportedIdentity(category: 1, subcategory: 125, firmwareVersion: 69)
+    try JSONFileDeviceRegistryStore(fileURL: directory.appendingPathComponent("state.json"))
+      .saveNetwork(NetworkSnapshot(registry: DeviceRegistrySnapshot(identities: [device: identity, second: identity]), devices: [:]))
+    let (server, link, mcp) = try await connected(directory: directory)
+    let labeled = try await server.request("/api/v1/devices/4D.5E.6F/label", method: "PUT", body: #"{"name":"Lamp","room":"Hall"}"#, password: gatewayPassword)
+    #expect(labeled.status == 200)
+    let shared = try await call(mcp, "turn_on", #"{"device":"Lamp"}"#)
+    #expect(shared.isError && shared.text.contains("Den Lamp") && shared.text.contains("Hall Lamp") && shared.text.hasSuffix("Nothing was sent."))
+    #expect(!shared.text.contains("1A.2B.3C"))
+    #expect(await link.modem.requestCounts.isEmpty)
+    let one = try await call(mcp, "turn_on", #"{"device":"Den Lamp"}"#)
+    #expect(!one.isError)
+    #expect(await link.modem.requestCounts == [device: 1])
+    await server.stop()
+  }
+
+  @Test func aDeviceThatDoesNotAnswerAReadIsNotSaidToHaveBeenSentNothing() async throws {
+    let (server, link, mcp) = try await connected()
+    await link.modem.fail(device, with: ModemError.deviceTimedOut(device))
+    let state = try await call(mcp, "get_state", #"{"device":"Lamp"}"#)
+    #expect(state.isError && !state.text.contains("Nothing was sent") && !state.text.contains("may have reached"))
+    #expect(await link.modem.requestCounts[device] == 1)
+    await server.stop()
+  }
+
+  @Test func aTurnOffThatMayHaveArrivedIsReportedAsUnknownAndSentOnce() async throws {
+    let (server, link, mcp) = try await connected()
+    await link.modem.fail(device, with: ModemError.deviceTimedOut(device))
+    let answer = try await call(mcp, "turn_off", #"{"device":"Lamp"}"#)
+    #expect(answer.isError && answer.text.contains("may have reached the device"))
+    #expect(await link.modem.requestCounts[device] == 1)
+    await server.stop()
+  }
+
+  @Test(arguments: [#"{"device":"Lamp","level":101}"#, #"{"device":"Lamp","level":"50"}"#, #"{"device":"Lamp","level":1.5}"#, #"{"device":"Lamp","level":true}"#, "{}", #"{"device":7}"#])
+  func argumentsOutsideTheSchemaSendNothing(_ arguments: String) async throws {
+    let (server, link, mcp) = try await connected()
+    let answer = try await call(mcp, "turn_on", arguments)
+    #expect(answer.isError && answer.text.hasSuffix("Nothing was sent."))
+    #expect(await link.modem.requestCounts[device] == nil)
     await server.stop()
   }
 }

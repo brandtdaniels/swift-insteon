@@ -46,7 +46,7 @@ public struct DeviceTools: Sendable {
       default:
         var body: [String: Any] = ["action": "on"]
         if let level = arguments["level"] {
-          guard let percent = level as? Int, (1...100).contains(percent) else {
+          guard !Self.isBoolean(level), let percent = level as? Int, (1...100).contains(percent) else {
             return MCPToolResult("level must be a whole number from 1 through 100. Nothing was sent.", isError: true)
           }
           body["levelPercent"] = percent
@@ -58,6 +58,12 @@ public struct DeviceTools: Sendable {
     } catch {
       return MCPToolResult("The request failed. Nothing was sent.", isError: true)
     }
+  }
+
+  /// JSON's `true` reads as the number 1, which would dim a light to 1 percent.
+  private static func isBoolean(_ value: Any) -> Bool {
+    let data = try? JSONSerialization.data(withJSONObject: [value])
+    return data == Data("[true]".utf8) || data == Data("[false]".utf8)
   }
 
   private struct Device: Decodable {
