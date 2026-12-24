@@ -21,11 +21,8 @@ jobs:
         run: |
           foreach ($v in 'Path','SDKROOT') { $m = [Environment]::GetEnvironmentVariable($v,'Machine'); $u = [Environment]::GetEnvironmentVariable($v,'User'); if ($v -eq 'Path') { $env:Path = "$m;$u" } elseif ($u) { $env:SDKROOT = $u } else { $env:SDKROOT = $m } }
           swift --version
-          swift package resolve
-          foreach ($t in 'InsteonProtocol','InsteonNetworking','InsteonModem','InsteonLinking','InsteonScheduling','InsteonDeviceCatalog','InsteonHubClient','InsteonHubPro','InsteonHubDiscovery','InsteonNotifications','InsteonCore','InsteonService','InsteonPluginKit','InsteonConfiguration','InsteonClient','insteon') {
-            swift build --target $t *> "$t.log"
-            if ($LASTEXITCODE -eq 0) { "RESULT $t ok" } else { "RESULT $t FAILED"; Select-String -Path "$t.log" -Pattern 'error:' | Select-Object -First 6 | ForEach-Object { "  $($_.Line)" } }
+          foreach ($t in 'NIOCore','NIOPosix','Hummingbird') {
+            swift build --package-path Packages/InsteonServer --target $t *> "$t.log"
+            if ($LASTEXITCODE -eq 0) { "RESULT $t ok" } else { "RESULT $t FAILED"; Select-String -Path "$t.log" -Pattern 'error:' | Select-Object -First 12 | ForEach-Object { "  $($_.Line)" } }
           }
-          swift build --package-path Packages/InsteonServer --product insteon-server *> server.log
-          if ($LASTEXITCODE -eq 0) { "RESULT insteon-server ok" } else { "RESULT insteon-server FAILED"; Select-String -Path server.log -Pattern 'error:' | Select-Object -First 30 | ForEach-Object { "  $($_.Line)" } }
           exit 0
