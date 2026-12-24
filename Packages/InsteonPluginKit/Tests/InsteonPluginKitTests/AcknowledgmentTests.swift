@@ -175,7 +175,7 @@ struct AcknowledgmentTests {
     let answers = Recorder<AcknowledgmentAnswer>()
     let listener = AcknowledgmentListener(source: ScriptedReplies([], readable: topic), service: RecordingAcknowledger(usable: token), clock: RecordingClock(), answer: { answers.append($0) })
     try await listener.check()
-    #expect(answers.values == expected)
+    #expect(answers.values.count == expected.count && expected.allSatisfy(answers.values.contains))
   }
 
   @Test(arguments: [(404, "unknownNotificationRule", true), (401, "unauthorized", false), (403, "forbidden", false)])

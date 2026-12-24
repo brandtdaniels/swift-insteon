@@ -238,7 +238,7 @@ public enum AcknowledgmentAnswer: Sendable, Equatable {
     case .acknowledged: "The reminders are stopped until the next outage."
     case .nothingToAcknowledge: "No alert from that button is waiting. If one is still repeating, tap the newest."
     case .failed: "The server didn't take it. Try the next reminder."
-    case .tooLate: "The tap arrived too late to act on. If an alert is still repeating, tap the next one."
+    case .tooLate: "The tap arrived too late to act on. If an alert is still repeating, tap the next one. If this keeps happening, check the clock of the notifier's computer."
     case .tokenRefused: "The server refuses its token. Set INSTEON_ACK_TOKEN to a control client's token."
     case .replyTopicUnreadable: "The notifier can't read the reply topic. Check INSTEON_NTFY_REPLY_TOPIC and INSTEON_NTFY_TOKEN."
     }
@@ -297,12 +297,22 @@ public struct AcknowledgmentListener: Sendable {
   }
 
   /// Asks once whether the token may acknowledge and the reply topic can be read, so a button that can't work is
-  /// known before anyone taps it. It asks again with backoff until both answer.
+  /// known before anyone taps it. Each is asked again with backoff until it answers, and neither waits for the other.
   public func check() async throws {
+    async let token: Void = checkToken()
+    async let topic: Void = checkReplyTopic()
+    try await token
+    try await topic
+  }
+
+  private func checkToken() async throws {
     if try await !ask({ try await service.isUsable() }) {
       report(.tokenRefused)
       await answer(.tokenRefused)
     }
+  }
+
+  private func checkReplyTopic() async throws {
     if try await !ask({ try await source.isReadable() }) {
       report(.replyTopicUnreadable)
       await answer(.replyTopicUnreadable)
