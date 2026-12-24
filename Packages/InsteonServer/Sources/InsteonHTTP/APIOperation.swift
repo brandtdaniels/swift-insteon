@@ -170,7 +170,7 @@ enum APIOperation: String, CaseIterable, Sendable {
     case .listNotificationRules: "The rules the service evaluates against what devices report, in the order they were added. Needs the `read` scope."
     case .putNotificationRule: "Adds the rule, or replaces the rule with that identifier. A replacement with the same trigger keeps the rule's cooldown running. The change applies to the next device report. A rule that fires publishes a `notification` event on `/api/v1/events`, which carries the rule, the device and the time, and names the event only when `includeDetail` is true. Needs the `admin` scope."
     case .deleteNotificationRule: "Removes the rule, which stops firing at once. Needs the `admin` scope."
-    case .acknowledgeNotificationRule: "Stops the reminders of a rule that repeats until acknowledged (`repeatSeconds`), until the next outage. It takes no body. `acknowledged` is true when the rule had notified of the outage under way, which this acknowledges, and false when there is nothing to acknowledge (the modem is connected or the rule has not notified yet), which changes nothing: a later notice still goes out. Acknowledging again is harmless. The acknowledgment is kept in memory, so a restart during an outage starts the rule's notices over. Needs the `control` scope."
+    case .acknowledgeNotificationRule: "Stops the reminders of a rule that repeats until acknowledged (`repeatSeconds`), until the next outage. It takes no body. `acknowledged` is true when the rule had notified of the outage under way, which this acknowledges, and false when there is nothing to acknowledge (the modem is connected or the rule has not notified yet), which changes nothing: a later notice still goes out. With `noticedAt`, `acknowledged` is also false, and nothing changes, when that notice is from before the outage under way. Acknowledging again is harmless. The acknowledgment is kept in memory, so a restart during an outage starts the rule's notices over. Needs the `control` scope."
     case .listRoutes: "The routes that separate transport processes registered, in the order they were registered. A pairing document lists them after the `lan` route. A ticket is a locator that only its transport reads, never a secret. Needs the `read` scope."
     case .putRoute: "Registers the route, or replaces the ticket of the route with that kind, which keeps its place. Every pairing document issued afterward lists it; a document issued earlier is unchanged and keeps working, because routes are only hints. Needs the `routes` or `admin` scope."
     case .deleteRoute: "Removes the route from the pairing documents issued afterward. Needs the `routes` or `admin` scope."
@@ -253,7 +253,9 @@ enum APIOperation: String, CaseIterable, Sendable {
       ]
     case .createClient, .refreshScenes: [Self.markerParameter]
     case .revokeClient, .createPairing: [Self.clientParameter, Self.markerParameter]
-    case .putNotificationRule, .deleteNotificationRule, .acknowledgeNotificationRule: [Self.ruleParameter, Self.markerParameter]
+    case .putNotificationRule, .deleteNotificationRule: [Self.ruleParameter, Self.markerParameter]
+    case .acknowledgeNotificationRule:
+      [Self.ruleParameter, Self.markerParameter, Parameter(name: "noticedAt", location: "query", required: false, schema: Schema.string(), description: "The `firedAt` of the notice being answered. A notice from before the outage under way acknowledges nothing. Give the parameter once: a repeat, or a value that is not a time, is `invalidQuery`.")]
     case .putRoute, .deleteRoute: [Self.routeParameter, Self.markerParameter]
     case .putSchedule, .deleteSchedule: [Self.scheduleParameter, Self.markerParameter]
     case .putTimer, .deleteTimer: [Self.timerParameter, Self.markerParameter]
@@ -329,7 +331,7 @@ enum APIOperation: String, CaseIterable, Sendable {
     case .listNotificationRules: codes += [.notificationRulesNotSaved]
     case .putNotificationRule: codes += [.invalidNotificationRule, .unknownDevice, .notificationRuleLimitReached, .notificationRulesNotSaved, .apiMarkerMissing, .unsupportedMediaType, .bodyTooLarge, .requestRejected]
     case .deleteNotificationRule: codes += [.unknownNotificationRule, .notificationRulesNotSaved, .apiMarkerMissing]
-    case .acknowledgeNotificationRule: codes += [.unknownNotificationRule, .notificationRulesNotSaved, .apiMarkerMissing]
+    case .acknowledgeNotificationRule: codes += [.invalidQuery, .unknownNotificationRule, .notificationRulesNotSaved, .apiMarkerMissing]
     case .listSchedules, .listTimers: codes += [.schedulesNotSaved]
     case .putSchedule: codes += [.invalidSchedule, .unknownDevice, .unsupportedControl, .locationNotConfigured, .timeZoneUnavailable, .scheduleLimitReached, .schedulesNotSaved, .apiMarkerMissing, .unsupportedMediaType, .bodyTooLarge, .requestRejected]
     case .putTimer: codes += [.invalidTimer, .unknownDevice, .unsupportedControl, .timerLimitReached, .schedulesNotSaved, .apiMarkerMissing, .unsupportedMediaType, .bodyTooLarge, .requestRejected]

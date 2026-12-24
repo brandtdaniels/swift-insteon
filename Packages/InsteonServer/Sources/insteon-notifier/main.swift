@@ -27,7 +27,8 @@ INSTEON_NTFY_PRIORITY   1 through 5 (default 4, high).
 INSTEON_NTFY_REPLY_TOPIC
                         A second long random topic. A notice that repeats then carries an Acknowledge
                         button, which publishes there. Needs INSTEON_ACK_TOKEN. Whoever knows the alert
-                        topic can read this one from the button and stop an outage's reminders.
+                        topic can read this one from the button and stop an outage's reminders. The button also
+                        carries the rule's identifier through ntfy, with or without --include-detail.
 INSTEON_ACK_TOKEN       A control client's token, used only to acknowledge.
 
 email (on when INSTEON_MAIL_SERVER is set; sent with curl):
@@ -110,6 +111,8 @@ if !replyTopic.isEmpty {
       case let .nothingToAcknowledge(id): "nothing to acknowledge for \(id)"
       case let .failed(id, reason): "could not acknowledge \(id): \(reason)"
       case let .stale(id): "ignored an old tap for \(id); check this computer's clock if the tap was just now"
+      case .tokenRefused: "the service refuses INSTEON_ACK_TOKEN, so the Acknowledge button won't work"
+      case .replyTopicUnreadable: "the reply topic can't be read, so the Acknowledge button won't work"
       case let .disconnected(reason): "disconnected: \(reason) Reconnecting."
       }
       FileHandle.standardError.write(Data(("acknowledgments: " + text + "\n").utf8))
@@ -147,7 +150,9 @@ let status: Int32 = await withTaskGroup(of: Int32.self) { group in
   }
   if let listener {
     group.addTask {
+      async let checked: Void? = try? listener.check()
       try? await listener.run()
+      _ = await checked
       return 0
     }
   }

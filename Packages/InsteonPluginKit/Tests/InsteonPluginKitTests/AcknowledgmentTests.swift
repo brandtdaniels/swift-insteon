@@ -11,34 +11,67 @@ private let server = URL(string: "https://ntfy.example")!
 private let notice = DeliveryPayload(ruleName: "Hub unreachable", firedAt: "2027-01-15T08:00:00Z", acknowledgmentRuleID: "hub-down")
 private let start = Date(timeIntervalSince1970: 1_800_000_000)
 
-/// Hands over one script of replies per connection, and cancels the listener when the scripts are spent.
+/// One connection: whether the server accepts it, the replies it hands over and whether it then drops.
+private struct Connection {
+  var opens = true, replies: [Reply] = [], drops = false
+}
+
+/// Plays one connection at a time, and cancels the listener when the connections are spent.
 private final class ScriptedReplies: ReplyStreaming, @unchecked Sendable {
   private let lock = NSLock()
-  private var scripts: [[Reply]]
+  private var scripts: [Connection]
   private var asked: [String?] = []
+  private let readable: Bool
 
-  init(_ scripts: [[Reply]]) { self.scripts = scripts }
+  init(_ scripts: [[Reply]], readable: Bool = true) {
+    self.scripts = scripts.map { Connection(replies: $0) }
+    self.readable = readable
+  }
+
+  init(connections: [Connection]) {
+    scripts = connections
+    readable = true
+  }
+
+  func isReadable() async throws -> Bool { readable }
 
   var requestedAfter: [String?] { lock.withLock { asked } }
 
-  func replies(after id: String?, receive: @Sendable (Reply) async -> Void) async throws {
-    let script: [Reply]? = lock.withLock {
+  func replies(after id: String?, opened: @Sendable () async -> Void, receive: @Sendable (Reply) async -> Void) async throws {
+    let script: Connection? = lock.withLock {
       asked.append(id)
       return scripts.isEmpty ? nil : scripts.removeFirst()
     }
     guard let script else { throw CancellationError() }
-    for reply in script { await receive(reply) }
+    if script.opens { await opened() }
+    for reply in script.replies { await receive(reply) }
+    if script.drops { throw DeliveryError.unreachable }
   }
 }
 
 private final class RecordingAcknowledger: Acknowledging, @unchecked Sendable {
   private let lock = NSLock()
   private var ids: [String] = []
+  private var notices: [String?] = []
+  private let usable: Bool
   var acknowledged: [String] { lock.withLock { ids } }
-  func acknowledge(ruleID: String) async throws -> Bool {
-    lock.withLock { ids.append(ruleID) }
+  var noticed: [String?] { lock.withLock { notices } }
+  init(usable: Bool = true) { self.usable = usable }
+  func isUsable() async throws -> Bool { usable }
+  func acknowledge(ruleID: String, noticedAt: String?) async throws -> Bool {
+    lock.withLock {
+      ids.append(ruleID)
+      notices.append(noticedAt)
+    }
     return true
   }
+}
+
+private final class Recorder<Value: Sendable>: @unchecked Sendable {
+  private let lock = NSLock()
+  private var recorded: [Value] = []
+  var values: [Value] { lock.withLock { recorded } }
+  func append(_ value: Value) { lock.withLock { recorded.append(value) } }
 }
 
 private func reply(_ id: String, _ message: String, age: TimeInterval = 0) -> Reply {
@@ -66,7 +99,7 @@ struct AcknowledgmentTests {
     let action = try #require(try actions(of: request)?.first)
     #expect(action["action"] as? String == "http")
     #expect(action["url"] as? String == "https://ntfy.example/" + replyTopic)
-    #expect(action["body"] as? String == "ack hub-down")
+    #expect(action["body"] as? String == "ack hub-down 2027-01-15T08:00:00Z")
     #expect(action["headers"] == nil)
   }
 
@@ -109,6 +142,68 @@ struct AcknowledgmentTests {
   @Test func aLineOfTheStreamThatIsNotAMessageIsIgnored() {
     #expect(Reply(line: Data(#"{"id":"x","time":1,"event":"keepalive"}"#.utf8)) == nil)
     #expect(Reply(line: Data(#"{"id":"x","time":1,"event":"message","message":"ack hub-down"}"#.utf8))?.message == "ack hub-down")
+  }
+
+  @Test func aTapNamesTheNoticeItsButtonCameWith() async {
+    let source = ScriptedReplies([[reply("a1", "ack hub-down 2027-01-15T08:00:00Z"), reply("a2", "ack hub-down"), reply("a3", "ack hub-down soon")]])
+    let service = RecordingAcknowledger()
+    await listen(source, service)
+    #expect(service.noticed == ["2027-01-15T08:00:00Z", nil])
+  }
+
+  @Test func theBackoffStartsOverOnceAConnectionIsAccepted() async {
+    let source = ScriptedReplies(connections: [
+      Connection(opens: false, drops: true), Connection(opens: false, drops: true), Connection(drops: true), Connection(drops: true)
+    ])
+    let clock = RecordingClock()
+    let listener = AcknowledgmentListener(source: source, service: RecordingAcknowledger(), clock: clock, now: { start })
+    await #expect(throws: CancellationError.self) { try await listener.run() }
+    #expect(clock.sleeps == [.seconds(1), .seconds(2), .seconds(1), .seconds(1)])
+  }
+
+  @Test func aTapThatArrivesTooLateIsAnsweredAndNotActedOn() async {
+    let answers = Recorder<AcknowledgmentAnswer>()
+    let service = RecordingAcknowledger()
+    let listener = AcknowledgmentListener(source: ScriptedReplies([[reply("a1", "ack hub-down", age: 601)]]), service: service, clock: RecordingClock(), now: { start }, answer: { answers.append($0) })
+    await #expect(throws: CancellationError.self) { try await listener.run() }
+    #expect(service.acknowledged == [])
+    #expect(answers.values == [.tooLate])
+  }
+
+  @Test(arguments: [(true, true, []), (false, true, [AcknowledgmentAnswer.tokenRefused]), (true, false, [.replyTopicUnreadable]), (false, false, [.tokenRefused, .replyTopicUnreadable])])
+  func theCheckAtStartupSaysWhatWouldStopAButtonFromWorking(token: Bool, topic: Bool, expected: [AcknowledgmentAnswer]) async throws {
+    let answers = Recorder<AcknowledgmentAnswer>()
+    let listener = AcknowledgmentListener(source: ScriptedReplies([], readable: topic), service: RecordingAcknowledger(usable: token), clock: RecordingClock(), answer: { answers.append($0) })
+    try await listener.check()
+    #expect(answers.values == expected)
+  }
+
+  @Test(arguments: [(404, "unknownNotificationRule", true), (401, "unauthorized", false), (403, "forbidden", false)])
+  func theTokenIsUsableWhenTheServiceGetsAsFarAsTheRule(status: Int, code: String, usable: Bool) throws {
+    let response = ServiceClient.Response(status: status, body: Data("{\"code\":\"\(code)\"}".utf8))
+    #expect(try ServiceAcknowledger.isUsable(answer: response) == usable)
+  }
+
+  @Test(arguments: [404, 500])
+  func anAnswerThatSaysNothingOfTheTokenIsAskedAgain(status: Int) {
+    let response = ServiceClient.Response(status: status, body: Data())
+    #expect(throws: PluginError.self) { try ServiceAcknowledger.isUsable(answer: response) }
+  }
+
+  @Test(arguments: [(200, true), (401, false), (403, false)])
+  func theReplyTopicIsReadableWhenNtfyAnswersAPoll(status: Int, readable: Bool) async throws {
+    let sender = RecordingSender([status])
+    let source = NtfyReplySource(server: server, topic: replyTopic, accessToken: "tk_example", sender: sender)
+    #expect(try await source.isReadable() == readable)
+    let request = try #require(sender.requests.first)
+    #expect(request.url?.absoluteString == "https://ntfy.example/" + replyTopic + "/json?poll=1&since=1s")
+    #expect(request.value(forHTTPHeaderField: "Authorization") == "Bearer tk_example")
+  }
+
+  @Test func theFirstConnectionAsksByHowLongItHasRunAndNotByThisComputersClock() {
+    let source = NtfyReplySource(server: server, topic: replyTopic)
+    #expect(source.url(after: nil, running: .milliseconds(2_500)).absoluteString == "https://ntfy.example/" + replyTopic + "/json?since=4s")
+    #expect(source.url(after: "a1", running: .seconds(90)).absoluteString == "https://ntfy.example/" + replyTopic + "/json?since=a1")
   }
 
   @Test func theReplyTopicMustDifferFromTheAlertTopic() {

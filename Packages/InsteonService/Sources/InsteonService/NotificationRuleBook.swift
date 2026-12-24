@@ -141,9 +141,13 @@ struct NotificationRuleBook: Sendable {
   }
 
   /// Acknowledges a rule's notice of the current outage, which stops its reminders until the next outage.
-  /// - Returns: Whether the rule had notified of the current outage.
-  mutating func acknowledge(_ id: String) -> Bool {
+  /// - Parameter noticedAt: When the notice the person answered fired, if they said. One from before the current
+  ///   outage acknowledges nothing.
+  /// - Returns: Whether the rule had notified of the current outage and this acknowledged it.
+  mutating func acknowledge(_ id: String, noticedAt: Date? = nil) -> Bool {
     guard notifiedInOutage[id] != nil else { return false }
+    // A notice's time travels as whole seconds, so it can read up to a second early.
+    if let noticedAt, let outageStart, noticedAt <= outageStart.addingTimeInterval(-1) { return false }
     acknowledgedInOutage.insert(id)
     return true
   }

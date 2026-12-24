@@ -253,6 +253,37 @@ struct NotificationRoutesTests {
     }
   }
 
+  @Test func anAcknowledgmentMayNameTheNoticeItAnswers() async throws {
+    let setup = try Setup(password: password)
+    let controller = try await token(setup, scope: .control)
+    try await setup.app.test(.router) { client in
+      _ = try await put(client, "hub-down", body: Self.outage, as: basic)
+      let path = "/api/v1/notification-rules/hub-down/acknowledgment"
+      let named = try await client.execute(uri: path + "?noticedAt=2027-01-15T08%3A00%3A00Z", method: .post, headers: headers(controller, json: false))
+      #expect(named.status == .ok)
+      for query in ["?noticedAt=yesterday", "?noticedAt=2027-01-15T08%3A00%3A00Z&noticedAt=2027-01-15T08%3A00%3A00Z"] {
+        let bad = try await client.execute(uri: path + query, method: .post, headers: headers(controller, json: false))
+        #expect(bad.status == .badRequest)
+        #expect(try object(bad)["code"] as? String == "invalidQuery")
+      }
+    }
+    #expect(await setup.service.acknowledgedNotices == [Date(timeIntervalSince1970: 1_800_000_000)])
+  }
+
+  /// The notifier checks its token with a rule no one can store.
+  @Test func anIdentifierNoRuleCanHaveIsUnknownToAControllerAndForbiddenToAReader() async throws {
+    let setup = try Setup(password: password)
+    let controller = try await token(setup, scope: .control)
+    let reader = try await token(setup, scope: .read)
+    try await setup.app.test(.router) { client in
+      let path = "/api/v1/notification-rules/~/acknowledgment"
+      let control = try await client.execute(uri: path, method: .post, headers: headers(controller, json: false))
+      #expect(try object(control)["code"] as? String == "unknownNotificationRule")
+      let read = try await client.execute(uri: path, method: .post, headers: headers(reader, json: false))
+      #expect(read.status == .forbidden)
+    }
+  }
+
   // MARK: The event
 
   @Test func aNotificationFrameCarriesTheRuleTheDeviceAndTheTimeAndNothingElse() async throws {
