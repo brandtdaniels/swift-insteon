@@ -376,6 +376,60 @@ revoke it and create another with the other scope: a scope never changes in plac
 To rotate the gateway password itself, change `INSTEON_GATEWAY_PASSWORD` and restart the server;
 clients are unaffected.
 
+## Assistant access
+
+`insteon-mcp` lets an assistant that speaks the Model Context Protocol, such as Claude Desktop, use
+the service. The assistant starts it and talks to it on standard input and output; it asks a running
+`insteon-server` over the HTTP API, holds no Hub password and listens on no port.
+
+| Tool | Does | Needs |
+| --- | --- | --- |
+| `list_devices` | Names, rooms and addresses of the devices somebody named or the service has heard from, from the cache. | `read` |
+| `get_state` | Asks one device for its state. | `control` |
+| `turn_on`, `turn_off` | Switches one device, with an optional `level` in percent for `turn_on`. | `control` |
+
+A device is given by its name, by its room and name, or by its address. A name two devices share
+switches neither. A command is sent once: when no answer says whether it arrived, the tool says so
+and asks the assistant to read the state before anything else.
+
+Build it, and give it a client of its own, which can be revoked without touching any other:
+
+```sh
+swift build -c release --package-path Packages/InsteonServer --product insteon-mcp
+mkdir -p ~/.local/bin
+cp Packages/InsteonServer/.build/release/insteon-mcp ~/.local/bin/
+(umask 077; swift run -c release --package-path Packages/InsteonServer insteon-server pair \
+  --name Assistant --scope control --no-qr | jq -r .credential > ~/.config/insteon/mcp.token)
+```
+
+The last line needs `jq`. Give `pair` the same `--state` as the server, if the server has one, and
+check that the token file is not empty.
+
+For Claude Desktop, add this to `claude_desktop_config.json` (Settings, Developer, Edit Config), with
+your own user name in the paths, and restart the app:
+
+```json
+{
+  "mcpServers": {
+    "insteon": {
+      "command": "/Users/YOU/.local/bin/insteon-mcp",
+      "args": ["--token-file", "/Users/YOU/.config/insteon/mcp.token"]
+    }
+  }
+}
+```
+
+`--service URL` names a server on another computer. A token sent over plain HTTP is readable on the
+way, so keep such a path private (see HTTPS for remote access). A `control` client can switch any
+device, and the assistant decides which to switch, so leave its
+confirmation of tool calls turned on. What the tools return, names and rooms among it, goes to
+whoever runs the assistant's model.
+
+This is for an assistant on the same computer. An assistant on a phone can't start a program on your
+computer: it needs an MCP server it reaches over the internet, with its own sign-in, which this is
+not. No assistant application has been run against it: its tests speak the protocol to the real
+server over a scripted modem.
+
 ## Event ids and resuming
 
 Each frame of `/api/v1/events` is one event with an SSE `id:` and a JSON `data:` line:
