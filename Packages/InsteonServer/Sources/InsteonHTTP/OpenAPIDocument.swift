@@ -499,7 +499,7 @@ enum OpenAPIDocument {
           Schema.object(["kind": Schema.constant(NotificationTriggerKind.silence.rawValue), "device": address], required: ["kind", "device"]),
           Schema.object(["kind": Schema.constant(NotificationTriggerKind.modemUnavailable.rawValue), "forSeconds": Schema.integer(minimum: ServiceNotificationRule.shortestOutageSeconds, maximum: ServiceNotificationRule.longestOutageSeconds)], required: ["kind", "forSeconds"])
         ],
-        "description": "What makes a rule fire: a device reports an event its product's profile names, sends a command to one of its groups, or goes silent. A heartbeat is not a group command here. `silence` fires once when a device whose product sends a heartbeat has not been heard from for three heartbeat intervals, counted from when the server started and not while the modem is away, and again only after the device is heard from and goes silent anew. `modemUnavailable` fires once when the modem has been unavailable for `forSeconds` (300 through 86400, checked every five minutes), and its notification names no device; with the rule's `repeatSeconds` it reminds until acknowledged or the modem is back."
+        "description": "What makes a rule fire: a device reports an event its product's profile names, sends a command to one of its groups, or goes silent. A heartbeat is not a group command here. `silence` fires once when a device whose product sends a heartbeat has not been heard from for three heartbeat intervals, counted from when the rule was added, and not while the modem is away or the server is stopped, and again only after the device is heard from and goes silent anew. `modemUnavailable` fires once when the modem has been unavailable for `forSeconds` (300 through 86400, checked every five minutes), and its notification names no device; with the rule's `repeatSeconds` it reminds until acknowledged or the modem is back."
       ],
       "NotificationRule": Schema.object([
         "id": Schema.string(description: "The rule's identifier: letters, digits, `-`, `_` and `.`, at most 64 characters."),
@@ -609,7 +609,7 @@ enum OpenAPIDocument {
         "reason": Schema.string(enum: ["noAnswer", "rejectedModem", "damagedRecords", "notCached", "unavailableFromSource", "modemStoppedEchoing", "hubStoppedAnswering", "failed", "incomplete"], description: "Why the device's ALL-Link database was not read. `notCached` is a device no refresh has tried.")
       ], required: ["address", "reason"], description: "A device whose ALL-Link database the service does not hold."),
       "Scene": Schema.object([
-        "number": Schema.integer(minimum: 0, maximum: 255),
+        "number": Schema.integer(minimum: 1, maximum: 254),
         "controller": Schema.string(description: "`modem`, or the address of the device that controls the scene."),
         "writable": Schema.boolean,
         "members": Schema.array(of: Schema.ref("SceneMember")),

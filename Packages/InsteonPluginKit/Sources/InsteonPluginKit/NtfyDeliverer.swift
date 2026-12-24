@@ -159,7 +159,7 @@ public struct NtfyDeliverer: Deliverer, CustomStringConvertible, CustomDebugStri
     if acknowledgeable, let button, let ruleID = payload.acknowledgmentRuleID, AcknowledgmentReply.isRuleID(ruleID) {
       message["actions"] = [[
         "action": "http", "label": "Acknowledge", "method": "POST",
-        "url": server.appendingPathComponent(button.replyTopic).absoluteString, "body": AcknowledgmentReply.body(ruleID: ruleID)
+        "url": server.appendingPathComponent(button.replyTopic).absoluteString, "body": AcknowledgmentReply.body(ruleID: ruleID, noticedAt: payload.firedAt)
       ] as [String: Any]]
     }
     return try publishing(message)

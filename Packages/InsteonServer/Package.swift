@@ -15,7 +15,8 @@ let package = Package(
     .executable(name: "insteon-reference-transport", targets: ["insteon-reference-transport"]),
     .executable(name: "insteon-reference-notifier", targets: ["insteon-reference-notifier"]),
     .executable(name: "insteon-health-ping", targets: ["insteon-health-ping"]),
-    .executable(name: "insteon-notifier", targets: ["insteon-notifier"])
+    .executable(name: "insteon-notifier", targets: ["insteon-notifier"]),
+    .executable(name: "insteon-mcp", targets: ["insteon-mcp"])
   ],
   dependencies: [
     .package(name: "swift-insteon", path: "../.."),
@@ -78,6 +79,10 @@ let package = Package(
     .executableTarget(name: "insteon-reference-notifier", dependencies: [.product(name: "InsteonPluginKit", package: "swift-insteon")]),
     .executableTarget(name: "insteon-health-ping", dependencies: [.product(name: "InsteonPluginKit", package: "swift-insteon")]),
     .executableTarget(name: "insteon-notifier", dependencies: [.product(name: "InsteonPluginKit", package: "swift-insteon")]),
+    // A front end for an assistant, over the Model Context Protocol. Like the reference plugins it
+    // speaks only the public HTTP contract.
+    .target(name: "InsteonMCP", dependencies: [.product(name: "InsteonPluginKit", package: "swift-insteon")]),
+    .executableTarget(name: "insteon-mcp", dependencies: ["InsteonMCP", .product(name: "InsteonPluginKit", package: "swift-insteon")]),
     .executableTarget(name: "insteon-server", dependencies: ["InsteonServerSupport", .product(name: "Logging", package: "swift-log")]),
     .testTarget(
       name: "InsteonServerTests",
@@ -86,6 +91,7 @@ let package = Package(
         "InsteonHTTP",
         .product(name: "InsteonPluginKit", package: "swift-insteon"),
         "InsteonLoopbackTransport",
+        "InsteonMCP",
         .product(name: "InsteonDeviceCatalog", package: "swift-insteon"),
         .product(name: "InsteonScheduling", package: "swift-insteon"),
         .product(name: "InsteonLinking", package: "swift-insteon"),

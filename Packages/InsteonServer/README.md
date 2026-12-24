@@ -376,6 +376,60 @@ revoke it and create another with the other scope: a scope never changes in plac
 To rotate the gateway password itself, change `INSTEON_GATEWAY_PASSWORD` and restart the server;
 clients are unaffected.
 
+## Assistant access
+
+`insteon-mcp` lets an assistant that speaks the Model Context Protocol, such as Claude Desktop, use
+the service. The assistant starts it and talks to it on standard input and output; it asks a running
+`insteon-server` over the HTTP API, holds no Hub password and listens on no port.
+
+| Tool | Does | Needs |
+| --- | --- | --- |
+| `list_devices` | Names, rooms and addresses of the devices somebody named or the service has heard from, from the cache. | `read` |
+| `get_state` | Asks one device for its state. | `control` |
+| `turn_on`, `turn_off` | Switches one device, with an optional `level` in percent for `turn_on`. | `control` |
+
+A device is given by its name, by its room and name, or by its address. A name two devices share
+switches neither. A command is sent once: when no answer says whether it arrived, the tool says so
+and asks the assistant to read the state before anything else.
+
+Build it, and give it a client of its own, which can be revoked without touching any other:
+
+```sh
+swift build -c release --package-path Packages/InsteonServer --product insteon-mcp
+mkdir -p ~/.local/bin
+cp Packages/InsteonServer/.build/release/insteon-mcp ~/.local/bin/
+(umask 077; swift run -c release --package-path Packages/InsteonServer insteon-server pair \
+  --name Assistant --scope control --no-qr | jq -r .credential > ~/.config/insteon/mcp.token)
+```
+
+The last line needs `jq`. Give `pair` the same `--state` as the server, if the server has one, and
+check that the token file is not empty.
+
+For Claude Desktop, add this to `claude_desktop_config.json` (Settings, Developer, Edit Config), with
+your own user name in the paths, and restart the app:
+
+```json
+{
+  "mcpServers": {
+    "insteon": {
+      "command": "/Users/YOU/.local/bin/insteon-mcp",
+      "args": ["--token-file", "/Users/YOU/.config/insteon/mcp.token"]
+    }
+  }
+}
+```
+
+`--service URL` names a server on another computer. A token sent over plain HTTP is readable on the
+way, so keep such a path private (see HTTPS for remote access). A `control` client can switch any
+device, and the assistant decides which to switch, so leave its
+confirmation of tool calls turned on. What the tools return, names and rooms among it, goes to
+whoever runs the assistant's model.
+
+This is for an assistant on the same computer. An assistant on a phone can't start a program on your
+computer: it needs an MCP server it reaches over the internet, with its own sign-in, which this is
+not. No assistant application has been run against it: its tests speak the protocol to the real
+server over a scripted modem.
+
 ## Event ids and resuming
 
 Each frame of `/api/v1/events` is one event with an SSE `id:` and a JSON `data:` line:
@@ -467,10 +521,9 @@ fields are refused:
   `{ "kind": "silence", "device": "1A.2B.3C" }` fires once when a device whose product sends a heartbeat
   has not been heard from (any message counts) for three of its product's heartbeat intervals, about 71
   hours for the usual sensor. A device the catalog has no profile for counts three intervals of 23.8 hours. It fires again only after the device is heard from and goes silent anew. The server checks
-  every five minutes while the modem is connected, and counts from when it started. Time the modem was
-  away is not counted against a device, so a Hub outage does not make every sensor look silent, and a Hub that
-  reconnects often still lets a dead sensor be reported; a restart forgets what was heard, so each device is
-  counted from the start again. A rule for a device whose catalog profile does not list a heartbeat is refused as `invalidNotificationRule`.
+  every five minutes while the modem is connected, and counts from when the rule was added. Time the modem was
+  away or the server was stopped is not counted against a device, so an outage does not make every sensor look
+  silent, and a Hub or a server that restarts often still lets a dead sensor be reported. A rule for a device whose catalog profile does not list a heartbeat is refused as `invalidNotificationRule`.
   `{ "kind": "modemUnavailable", "forSeconds": 900 }` fires once when the modem (the Hub) has been unavailable
   for that long, 300 through 86400 seconds, so a reconnect that takes less is no notice. It has no device, so its
   notification carries no address. The server checks every five minutes, so it can come up to five minutes late,
@@ -496,8 +549,19 @@ Rules are kept in `<state file name>-notification-rules.json` beside the state f
 state file, `gateway-notification-rules.json`), readable only by the current user and replaced atomically
 on each change. A change is saved before it applies, so a failed save changes nothing and answers
 `notificationRulesNotSaved`. A file the server can't read, or that is in a newer format, is left as it is
-and the server refuses to start; move it aside to start with no rules. Cooldowns are kept in memory, and
-a restart forgets them.
+and the server refuses to start; move it aside to start with no rules.
+
+What the rules remember is kept in `<state file name>-notification-state.json` beside it, readable only by the
+current user and replaced atomically: the outage under way with its notices and acknowledgments, each rule's
+cooldown, which silences were already reported and when each watched device was last heard from. So a restart
+repeats no notice. It is written when one of these changes a notice and at each five-minute check, so a server
+that is killed can lose up to five minutes of what it heard. Because it is rebuilt as the server runs, a file
+that can't be read doesn't stop the server: it is renamed to end in `.unreadable-` and a random id, the log
+says so, and the memory starts over, so a notice already sent may be sent again. A save that fails is logged.
+
+A notice is remembered as sent when the server publishes it, and events are kept only in memory, so a notice no
+notifier received before the server stopped isn't sent again. A silent sensor is reported again only after it
+is heard from and goes silent anew.
 
 Four error codes are added: `invalidNotificationRule` (400), `unknownNotificationRule` (404),
 `notificationRuleLimitReached` (409) and `notificationRulesNotSaved` (500). A rule for a device the service
@@ -509,8 +573,13 @@ doesn't know is `unknownDevice`. See Errors.
 the reminders of a rule that repeats, until the next outage. It answers `{"version":1,"acknowledged":true}` when the
 rule had notified of the outage under way, and `false` when there is nothing to acknowledge (the modem is
 connected, or the rule hasn't notified yet), which changes nothing: the notice still goes out when it is due.
+A client that answers one notice may add `?noticedAt=` with that event's `firedAt`: a notice from before the outage
+under way then acknowledges nothing, and a value that isn't a time is `invalidQuery`.
 Acknowledging again is harmless, and a rule the service doesn't have is `unknownNotificationRule`. The
-acknowledgment is kept in memory, so a server restart during an outage starts that rule's notices over.
+acknowledgment holds across a server restart during the outage, if it could be saved; the log says when it
+couldn't. An outage that ends and begins again while the server is stopped can't be told apart from one that
+lasted: an acknowledged one stays acknowledged, and a rule that notified once says nothing more. The time the
+server was stopped doesn't count toward an outage's length.
 
 ```sh
 curl -s -X POST -H "Authorization: Bearer $(cat phone.token)" -H 'X-Insteon-Request: 1' \
@@ -525,8 +594,8 @@ acknowledgment with an injected clock and a scripted Hub. One run (December 2026
 them with a real Hub 2 whose connection to the server was cut: with `forSeconds` and `repeatSeconds` at 300 the
 notice came 8 minutes 37 seconds into the outage and the reminders 5 minutes apart. After the acknowledgment
 nothing more came in the 13 minutes the outage went on. A later run that month unplugged the Hub 2: the push
-and the email arrived, a tap on an iPhone acknowledged the outage, and a server restart during it notified
-again.
+and the email arrived, and a tap on an iPhone acknowledged the outage. No run with real hardware has restarted
+the server since it began keeping what the rules remember.
 
 ### The event
 
@@ -645,18 +714,23 @@ INSTEON_MAIL_TO=you@example.org
 ```
 
 With `INSTEON_NTFY_REPLY_TOPIC` and `INSTEON_ACK_TOKEN` set, a push for a rule that repeats until
-acknowledged carries an **Acknowledge** button. Tapping it publishes `ack <rule id>` to the reply topic; the
-notifier follows that topic and acknowledges the rule with the control token, which never leaves its
+acknowledged carries an **Acknowledge** button. Tapping it publishes `ack <rule id> <notice time>` to the reply
+topic; the notifier follows that topic and acknowledges the rule with the control token, which never leaves its
 computer. So a phone needs no route to the service. The button itself shows nothing when tapped, so the
 notifier then pushes what came of it. The button carries the reply topic's address, so whoever
 can read your alert topic can also stop an outage's reminders, and can do nothing else: the notifier acts on
-no other message, and ignores one more than 10 minutes old. A tap while the notifier is down can be lost, and
-the next reminder carries the button again. Make the control client for this alone
+no other message. It also carries the rule's identifier through ntfy, with or without `--include-detail`, so
+choose identifiers you don't mind ntfy seeing. A tap that arrives more than 10 minutes late is ignored, and a
+push says so. A tap on a button from an earlier outage acknowledges nothing, except on a button an earlier version sent, which names no time. A tap while the notifier is down can
+be lost, and the next reminder carries the button again.
+
+Make the control client for this alone
 (`insteon-server pair --name "Alert button" --scope control --no-qr`; the token is the `credential` field of the
 document). The phone publishes without a credential, so on an ntfy server that needs a token the reply topic must
-also accept anonymous writes. A button names its rule and not one outage: tapping it on an old alert
-acknowledges the outage under way. One run (December 2026) acknowledged a real outage from an iPhone on
-`https://ntfy.sh`.
+also accept anonymous writes. At startup the notifier asks the service whether it takes the token, and ntfy
+whether the reply topic can be read; if either says no, it logs that and pushes a warning, and goes on delivering
+alerts. It can't check that anonymous writes are accepted. One run (December 2026) acknowledged a real outage from
+an iPhone on `https://ntfy.sh`.
 
 Keep these in a protected environment file that only your service manager reads (for example systemd's
 `EnvironmentFile=`, mode 600), never in the repository or on a command line. Then:
@@ -948,7 +1022,7 @@ insteon backup --check network.json
 
 ## Scenes
 
-`GET /api/v1/scenes` (`read`) lists the scenes of the network: each group the modem controls (`writable`) and each group a device controls (read only, because the modem can't run or change it), with the devices that respond to it and the three link data bytes each holds. It answers from the ALL-Link databases the service has cached and sends nothing to the Hub or modem. `whole` is false, and the reason is listed, while a device's database is not held (`unreadable`, each entry an `address` and the `reason` it is not held), a record names a device with no database (`unlisted`), the modem's database is not held (`modemUnread`) or a record has no other half (`halfLinks` of a scene, `looseHalfLinks`). A listing that is not whole is never shown as complete.
+`GET /api/v1/scenes` (`read`) lists the scenes of the network: each group from 1 through 254 that the modem controls (`writable`) and each that a device controls (read only, because the modem can't run or change it), with the devices that respond to it and the three link data bytes each holds. Group 0, the modem's group a Hub links devices in, and group 255 are not scenes and are not listed; a record of either with no other half is in `looseHalfLinks`. It answers from the ALL-Link databases the service has cached and sends nothing to the Hub or modem. `whole` is false, and the reason is listed, while a device's database is not held (`unreadable`, each entry an `address` and the `reason` it is not held), a record names a device with no database (`unlisted`), the modem's database is not held (`modemUnread`) or a record has no other half (`halfLinks` of a scene, `looseHalfLinks`). A listing that is not whole is never shown as complete.
 
 Each member also carries what its three data bytes mean, as the Insteon device catalog gives them for the identity the service has recorded for that device: `bytes` lists each byte's `name`, `label`, `value`, the `valueName` where the catalog names the value, and `verification`, how sure the catalog is (`observed`, `documented`, `inferred` or `conflicting`). A member the catalog doesn't describe has `described: false` and no `bytes`; its raw `data` is always there. `undescribedMembers` lists the devices with at least one such member. `described: false` also holds while a device's identity has not been read yet or no catalog is loaded, so it can change once the service identifies the device.
 
