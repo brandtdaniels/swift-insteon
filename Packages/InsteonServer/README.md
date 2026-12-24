@@ -24,8 +24,20 @@ the computer that runs them needs no Swift:
 Each holds `bin/` (the `insteon` command, `insteon-server`, `insteon-notifier`,
 `insteon-health-ping`, `insteon-mcp` and the device catalog), `service/` (the launchd and systemd
 files) and the licenses. On Linux, install libcurl first, such as with `sudo apt install libcurl4`.
-Copy everything in `bin/` to one directory, such as `~/.local/bin`, then set up the server as
-below. `SHA256SUMS`, published with them, checks a download.
+`SHA256SUMS`, published with them, checks a download.
+
+Unpack it, then put everything in `bin/` in one directory, such as `~/.local/bin`:
+
+```sh
+tar -xzf insteon-server-linux-x86_64.tar.gz
+mkdir -p ~/.local/bin
+cp -R insteon-server-linux-x86_64/bin/. ~/.local/bin/
+```
+
+To upgrade, stop the services first and remove the old programs before copying. Then set up the
+server as below, running `insteon-server` wherever the steps say
+`swift run --package-path Packages/InsteonServer insteon-server`. The service files are in the
+package's `service/` directory, and Run under a supervisor says how to install them.
 
 The macOS programs aren't notarized, so macOS may refuse one downloaded with a browser until you
 allow it under System Settings > Privacy & Security.

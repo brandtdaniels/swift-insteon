@@ -49,13 +49,20 @@ add() {
   for bundle in "$package"/.build/checkouts/*; do
     local file
     for file in "$bundle"/LICENSE* "$bundle"/NOTICE*; do
-      [ ! -f "$file" ] || cp "$file" "$root/licenses/$(basename "$bundle")-$(basename "$file")"
+      # Not cp: some checkouts are read only, and the second package brings the same ones again.
+      [ ! -f "$file" ] || install -m 644 "$file" "$root/licenses/$(basename "$bundle")-$(basename "$file")"
     done
   done
 }
 
 add . insteon
 add Packages/InsteonServer insteon-server insteon-notifier insteon-health-ping insteon-mcp
+
+# On Linux the Swift runtime, Foundation and ICU are linked in too, not just the dependencies.
+if [ "$(uname)" = Linux ]; then
+  cp "$(dirname "$(dirname "$(command -v swift)")")/share/swift/LICENSE.txt" "$root/licenses/swift-LICENSE.txt"
+  cp Scripts/licenses/ICU-LICENSE "$root/licenses/"
+fi
 
 cp LICENSE "$root/"
 cp Packages/InsteonServer/Deployment/* "$root/service/"

@@ -10,6 +10,12 @@ on:
       - .github/workflows/server-packages.yml
       - Scripts/package-server.sh
       - Scripts/test-server-package.sh
+      - Scripts/licenses/**
+      - Package.swift
+      - Package.resolved
+      - Packages/InsteonServer/Package.swift
+      - Packages/InsteonServer/Package.resolved
+      - Packages/InsteonServer/Deployment/**
   workflow_dispatch:
 
 permissions:
@@ -94,11 +100,26 @@ jobs:
           path: dist/*.tar.gz
           if-no-files-found: error
 
+  # The runner that built it has that build's toolchain, so the package is run again on the
+  # oldest macOS it supports.
+  try-macos:
+    name: Run on macOS 14 (arm64)
+    needs: macos
+    runs-on: macos-14
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: macos-arm64
+          path: dist
+      - run: Scripts/test-server-package.sh dist/insteon-server-macos-arm64.tar.gz
+
   # Only a version tag publishes, and only once every package has run.
   publish:
     name: Publish the release
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [ try-linux, macos ]
+    needs: [ try-linux, try-macos ]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:

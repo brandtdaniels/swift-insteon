@@ -16,7 +16,12 @@ work="$(mktemp -d)"
 server=""
 
 cleanup() {
-  [ -z "$server" ] || kill "$server" 2> /dev/null || true
+  # The server saves as it stops, so wait for it before removing where it saves.
+  if [ -n "$server" ]; then
+    kill "$server" 2> /dev/null || true
+    wait "$server" 2> /dev/null || true
+  fi
+
   rm -rf "$work"
 }
 
@@ -34,7 +39,15 @@ done
 [ -f "$root/LICENSE" ] || fail "LICENSE is missing"
 [ -d "$root/licenses" ] || fail "the dependencies' licenses are missing"
 
-HOME="$work" "$root/bin/insteon" --help > /dev/null || fail "insteon --help failed"
+for program in insteon insteon-server insteon-notifier insteon-health-ping insteon-mcp; do
+  HOME="$work" "$root/bin/$program" --help > /dev/null || fail "$program --help failed"
+
+  # A Mac without Xcode has only the system's libraries.
+  if [ "$(uname)" = Darwin ]; then
+    others="$(otool -L "$root/bin/$program" | tail -n +2 | grep -vE '^[[:space:]]+(/usr/lib|/System)/' || true)"
+    [ -z "$others" ] || fail "$program needs a library macOS doesn't have: $others"
+  fi
+done
 
 secret="$(head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n')"
 
