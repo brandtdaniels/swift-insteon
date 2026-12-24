@@ -609,7 +609,7 @@ enum OpenAPIDocument {
         "reason": Schema.string(enum: ["noAnswer", "rejectedModem", "damagedRecords", "notCached", "unavailableFromSource", "modemStoppedEchoing", "hubStoppedAnswering", "failed", "incomplete"], description: "Why the device's ALL-Link database was not read. `notCached` is a device no refresh has tried.")
       ], required: ["address", "reason"], description: "A device whose ALL-Link database the service does not hold."),
       "Scene": Schema.object([
-        "number": Schema.integer(minimum: 0, maximum: 255),
+        "number": Schema.integer(minimum: 1, maximum: 254),
         "controller": Schema.string(description: "`modem`, or the address of the device that controls the scene."),
         "writable": Schema.boolean,
         "members": Schema.array(of: Schema.ref("SceneMember")),
