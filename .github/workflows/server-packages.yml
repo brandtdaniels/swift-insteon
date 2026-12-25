@@ -100,12 +100,12 @@ jobs:
           path: dist/*.tar.gz
           if-no-files-found: error
 
-  # The runner that built it has that build's toolchain, so the package is run again on the
-  # oldest macOS it supports.
+  # The runner that built it has that build's toolchain, so the package is run again on an
+  # older macOS. GitHub has no runner for macOS 14, so 14 itself is unverified.
   try-macos:
-    name: Run on macOS 14 (arm64)
+    name: Run on macOS 15 (arm64)
     needs: macos
-    runs-on: macos-14
+    runs-on: macos-15
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0

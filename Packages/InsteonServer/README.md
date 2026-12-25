@@ -19,7 +19,7 @@ the computer that runs them needs no Swift:
 | --- | --- |
 | `insteon-server-linux-x86_64.tar.gz` | Linux on Intel or AMD: Ubuntu 22.04, Debian 12 or newer |
 | `insteon-server-linux-arm64.tar.gz` | Linux on ARM, with the same systems |
-| `insteon-server-macos-arm64.tar.gz` | macOS 14 or later on Apple silicon |
+| `insteon-server-macos-arm64.tar.gz` | macOS 15 or later on Apple silicon; 14 is unverified |
 
 Each holds `bin/` (the `insteon` command, `insteon-server`, `insteon-notifier`,
 `insteon-health-ping`, `insteon-mcp` and the device catalog), `service/` (the launchd and systemd
