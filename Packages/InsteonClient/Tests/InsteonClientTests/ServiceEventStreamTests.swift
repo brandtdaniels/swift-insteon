@@ -174,6 +174,8 @@ struct ServiceEventStreamTests {
     // An outcome this library has no case for is `unknown`: the setting may not hold the value, so a client reads it again.
     Kind(name: "a setting written with an outcome nobody knows", json: #"{"version":1,"runId":"run1","sequence":1,"kind":"settingChanged","address":"1A.2B.3C","name":"glow","group":null,"source":"api","outcome":"sortOf","firedAt":"2026-11-25T10:00:00.5Z"}"#,
          event: .settingChanged(SettingChanged(device: lampAddress, key: "glow", button: nil, source: .api, outcome: .unknown, firedAt: Date(timeIntervalSince1970: 1_795_600_800.5)))),
+    Kind(name: "a device renamed", json: #"{"version":1,"runId":"run1","sequence":1,"kind":"labelChanged","address":"1A.2B.3C"}"#,
+         event: .labelChanged(lampAddress)),
     Kind(name: "a timer that was refused", json: #"{"version":1,"runId":"run1","sequence":1,"kind":"schedule","address":"1A.2B.3C","name":"Once","scheduleId":"timer-1","source":"timer","outcome":"refused","reason":"notLinked","firedAt":"2026-11-25T10:00:00Z","nextRun":null}"#,
          event: .schedule(ScheduleRun(source: .timer, id: "timer-1", name: "Once", device: lampAddress, outcome: .refused(.notLinked), firedAt: Date(timeIntervalSince1970: 1_795_600_800), nextRun: nil)))
   ]

@@ -30,6 +30,7 @@ enum APIOperation: String, CaseIterable, Sendable {
     let contentType: String
     let schema: JSONValue
     let description: String
+    var isRequired = true
   }
 
   struct Reply: Sendable {
@@ -284,7 +285,7 @@ enum APIOperation: String, CaseIterable, Sendable {
     case .setDeviceLabel: Body(contentType: "application/json", schema: Schema.ref("DeviceLabelRequest"), description: "The name and room. The body is at most 8 KiB.")
     case .browserLabel: Body(contentType: "application/x-www-form-urlencoded", schema: Schema.string(), description: "The card's form: `name`, `room` and the page's `formKey`.")
     case .browserAddSchedule: Body(contentType: "application/x-www-form-urlencoded", schema: Schema.string(), description: "The page's form: `device`, `action`, optional `levelPercent`, `kind` (`clock`, `sunset` or `sunrise`), `time`, `offsetMinutes`, a field for each day and the page's `formKey`.")
-    case .browserSignOut: Body(contentType: "application/x-www-form-urlencoded", schema: Schema.string(), description: "The page's `formKey`, which lets a browser with no session cookie sign out.")
+    case .browserSignOut: Body(contentType: "application/x-www-form-urlencoded", schema: Schema.string(), description: "The page's `formKey`, which lets a browser with no session cookie sign out.", isRequired: false)
     case .browserRemoveSchedule: Body(contentType: "application/x-www-form-urlencoded", schema: Schema.string(), description: "The page's `formKey`.")
     case .browserSignIn: Body(contentType: "application/x-www-form-urlencoded", schema: Schema.string(), description: "The sign-in form: `username` and `password`.")
     default: nil
@@ -346,7 +347,7 @@ enum APIOperation: String, CaseIterable, Sendable {
     case .applyLink: codes += [.invalidCommand, .invalidBody, .invalidIdempotencyKey, .apiMarkerMissing, .unsupportedMediaType, .bodyTooLarge, .unknownPlan, .planExpired, .planAlreadyApplied, .planNotApplicable, .planStale, .consentRequired, .consentMismatch, .idempotencyKeyReused, .busy, .modemUnavailable, .modemRejected, .databasesUnavailable, .canceled, .deviceNotAnswering, .deviceRejected, .notLinked, .outcomeUnknown]
     case .planLink: codes += [.invalidLinkRequest, .invalidAddress, .apiMarkerMissing, .unsupportedMediaType, .bodyTooLarge, .requestRejected, .databasesUnavailable, .canceled]
     case .refreshScenes: codes += [.apiMarkerMissing, .busy, .modemUnavailable, .modemRejected, .databasesUnavailable, .canceled, .deviceNotAnswering]
-    case .getBackup: codes += [.notificationRulesNotSaved, .routeRegistrationsNotSaved, .schedulesNotSaved]
+    case .getBackup: codes += [.notificationRulesNotSaved, .routeRegistrationsNotSaved, .schedulesNotSaved, .deviceNamesNotSaved]
     case .setDeviceLabel: codes += [.invalidAddress, .invalidDeviceName, .unknownDevice, .deviceNamesNotSaved, .apiMarkerMissing, .unsupportedMediaType, .bodyTooLarge, .requestRejected]
     case .browserLabel: codes += [.invalidAddress, .invalidCommand, .invalidDeviceName, .formKeyInvalid, .unsupportedMediaType, .bodyTooLarge, .unknownDevice, .deviceNamesNotSaved]
     case .browserSchedules: break

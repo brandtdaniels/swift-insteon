@@ -209,6 +209,15 @@ struct OpenAPIContractTests {
     return try JSONSerialization.jsonObject(with: try encoder.encode(value))
   }
 
+  /// Sign out takes the session from the cookie, so it needs no body.
+  @Test func signOutNeedsNoBody() async throws {
+    let (_, document) = try await fetch()
+    let logout = try #require(described(document).first { $0.path == "/logout" })
+    #expect((logout.operation["requestBody"] as? [String: Any])?["required"] as? Bool == false)
+    let login = try #require(described(document).first { $0.path == "/login" && $0.method.lowercased() == "post" })
+    #expect((login.operation["requestBody"] as? [String: Any])?["required"] as? Bool == true)
+  }
+
   @Test func theResponseTypesSatisfyTheirSchemas() async throws {
     let (_, document) = try await fetch()
     let device = ServiceDevice(address: address, productName: "Example", canTurnOnAndOff: true, canDim: true, value: 128, lastAnsweredAt: Date(timeIntervalSince1970: 1_800_000_000), isIdentified: true)
@@ -379,7 +388,7 @@ struct OpenAPIContractTests {
     let events: [ServiceEvent] = [
       .commandCompleted(command, receipt), .identified(address, productName: "Example"), .identified(address, productName: nil),
       .setButtonPressed(address), .groupCommand(address, group: 3, name: "On"), .groupCommand(address, group: 3, name: nil),
-      .heartbeat(address, group: 1), .heartbeat(address, group: nil), .statusChanged(address),
+      .heartbeat(address, group: 1), .heartbeat(address, group: nil), .statusChanged(address), .labelChanged(address),
       .modemUnavailable(.hubUnreachable), .modemUnavailable(.hubErrorStatus(503)), .modemReconnected,
       .notification(ServiceNotification(ruleID: "basement-leak", ruleName: "Basement leak", device: address, firedAt: Date(timeIntervalSince1970: 1_800_000_000), eventName: nil)),
       .notification(ServiceNotification(ruleID: "basement-leak", ruleName: "Basement leak", device: address, firedAt: Date(timeIntervalSince1970: 1_800_000_000), eventName: "wet")),

@@ -35,6 +35,15 @@ struct BackupRoutesTests {
     }
   }
 
+  /// A backup that quietly left the names out would lose them when restored.
+  @Test func namesThatCannotBeReadFailTheBackupLikeOtherStoredFiles() async throws {
+    let service = FakeService()
+    await service.failNameReads()
+    let response = try await fetch(try Setup(password: password, service: service), authorization: basic)
+    #expect(response.status == .internalServerError)
+    #expect(String(buffer: response.body).contains("\"deviceNamesNotSaved\""))
+  }
+
   @Test func givesAnAdminTheBackupAsJSONWithAValidChecksum() async throws {
     let setup = try Setup(password: password)
     let response = try await fetch(setup, authorization: basic)

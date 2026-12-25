@@ -31,8 +31,8 @@ enum HTMLRenderer {
     """
   }
 
-  /// The schedules page. Times are on the clock of the computer that runs the service.
-  static func schedules(_ entries: [ScheduleEntry], devices: [ServiceDevice], formKey: String, newID: String, timeZone: TimeZone, loaded: Bool, error: String?) -> String {
+  /// The schedules page. Times are in the network's time zone.
+  static func schedules(_ entries: [ScheduleEntry], devices: [ServiceDevice], formKey: String, newID: String, timeZone: TimeZone?, loaded: Bool, error: String?) -> String {
     let hidden = "<input type=\"hidden\" name=\"formKey\" value=\"" + escape(formKey) + "\">"
     func deviceName(_ address: InsteonAddress) -> String {
       guard let device = devices.first(where: { $0.address == address }) else { return address.description }
@@ -65,6 +65,7 @@ enum HTMLRenderer {
     <p>\(boxes)</p><button type="submit">Add schedule</button></form>
     """
     let alert = error.map { "<p role=\"alert\">" + escape($0) + "</p>" } ?? ""
+    let zoneNote = timeZone.map { "Times are in " + $0.identifier + ". A run it was stopped for still happens up to 15 minutes late." } ?? "The network's time zone isn't available on this computer, so schedules don't run."
     return """
     <!doctype html>
     <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
@@ -75,7 +76,7 @@ enum HTMLRenderer {
     </style></head><body><h1>Schedules</h1><p><a href="/">Devices</a></p>\(alert)
     \(entries.isEmpty && loaded ? "<p>No schedules yet.</p>" : rows)
     <h2>New schedule</h2>\(form)
-    <p><small>Times are in \(escape(timeZone.identifier)). A run it was stopped for still happens up to 15 minutes late.</small></p></body></html>
+    <p><small>\(escape(zoneNote))</small></p></body></html>
     """
   }
 

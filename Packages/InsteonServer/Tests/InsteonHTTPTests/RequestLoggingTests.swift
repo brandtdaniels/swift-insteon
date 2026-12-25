@@ -139,6 +139,70 @@ struct RequestLoggingTests {
     #expect(record.metadata["code"] == "authenticationRequired")
   }
 
+  /// Each of these is answered with a redirect or a card, so the status alone says nothing went wrong.
+  @Test(arguments: [
+    (uri: "/", method: HTTPRequest.Method.get, body: "", code: "authenticationFailed", wrongPassword: true),
+    (uri: "/login", method: .post, body: "username=insteon&password=no", code: "authenticationFailed", wrongPassword: false),
+    (uri: "/schedules", method: .post, body: "formKey=no", code: "formKeyInvalid", wrongPassword: false),
+    (uri: "/devices/1A.2B.3C/label", method: .post, body: "formKey=no&name=x&room=", code: "formKeyInvalid", wrongPassword: false),
+    (uri: "/devices/1A.2B.3C", method: .post, body: "formKey=no&action=on", code: "formKeyInvalid", wrongPassword: false),
+  ])
+  func aFailureAnsweredWithARedirectLogsItsCode(row: (uri: String, method: HTTPRequest.Method, body: String, code: String, wrongPassword: Bool)) async throws {
+    let capture = LogCapture()
+    let app = Application(responder: try router(ScriptedService(), capture).buildResponder())
+    var headers: HTTPFields = [.accept: "text/html", .authorization: authorization]
+    if row.wrongPassword { headers[.authorization] = "Basic " + Data("insteon:no".utf8).base64EncodedString() }
+    if row.uri == "/login" { headers[.authorization] = nil }
+    if row.method == .post { headers[.contentType] = "application/x-www-form-urlencoded" }
+    let sent = headers
+    try await app.test(.router) { client in
+      try await client.execute(uri: row.uri, method: row.method, headers: sent, body: ByteBuffer(string: row.body)) { response in
+        #expect(response.status == .seeOther)
+        #expect(!response.headers.contains { $0.name.rawName.lowercased().contains("failure") })
+      }
+    }
+    let record = try #require(capture.records.first)
+    #expect(record.metadata["code"] == .string(row.code))
+    #expect(record.level == .warning)
+  }
+
+  /// A card words a failure for a person; the log keeps the code the API would answer.
+  @Test func aFailedCardCommandLogsTheCodeTheAPIWouldAnswer() async throws {
+    let capture = LogCapture()
+    let app = Application(responder: try router(ScriptedService(failure: ServiceControlError.databasesUnavailable), capture).buildResponder())
+    try await app.test(.router) { client in
+      let page = String(buffer: try await client.execute(uri: "/", method: .get, headers: [.authorization: authorization]).body)
+      let start = try #require(page.range(of: "name=\"formKey\" value=\""))
+      let key = String(page[start.upperBound...].prefix { $0 != "\"" })
+      let sent: HTTPFields = [.authorization: authorization, .contentType: "application/x-www-form-urlencoded"]
+      _ = try await client.execute(uri: "/devices/1A.2B.3C", method: .post, headers: sent, body: ByteBuffer(string: "action=on&formKey=" + key))
+    }
+    #expect(capture.records.last?.metadata["code"] == "databasesUnavailable")
+  }
+
+  @Test func aRefusedSignOutLogsWhy() async throws {
+    let capture = LogCapture()
+    let app = Application(responder: try router(ScriptedService(), capture).buildResponder())
+    try await app.test(.router) { client in
+      _ = try await client.execute(uri: "/logout", method: .post, headers: [.contentType: "application/x-www-form-urlencoded"], body: ByteBuffer(string: "formKey=no"))
+    }
+    #expect(capture.records.first?.metadata["code"] == "formKeyInvalid")
+  }
+
+  /// The browser still sends the password by itself. It is ignored, not wrong.
+  @Test func aPasswordSentAfterSigningOutIsNotLoggedAsAFailedSignIn() async throws {
+    let capture = LogCapture()
+    let app = Application(responder: try router(ScriptedService(), capture).buildResponder())
+    try await app.test(.router) { client in
+      try await client.execute(uri: "/", method: .get, headers: [.authorization: authorization, .cookie: "insteon_session=signed-out"]) { response in
+        #expect(response.status == .unauthorized)
+      }
+    }
+    let record = try #require(capture.records.first)
+    #expect(record.metadata["code"] == "authenticationRequired")
+    #expect(record.level == .info)
+  }
+
   @Test func anUnmatchedRouteLogsAFixedRouteNameInsteadOfTheClientsPath() async throws {
     let capture = LogCapture()
     let app = Application(responder: try router(ScriptedService(), capture).buildResponder())
@@ -180,6 +244,7 @@ private actor ScriptedService: InsteonServiceAPI {
   func removeNotificationRule(id: String) async throws {}
   func acknowledgeNotificationRule(id: String, noticedAt: Date?) async throws -> Bool { false }
   func setLabel(_ label: DeviceLabel, for address: InsteonAddress) async throws {}
+  func deviceLabels() async throws -> [InsteonAddress: DeviceLabel] { [:] }
   func scenes() async -> SceneListing { SceneListing(scenes: []) }
   func refreshScenes() async throws -> SceneListing { SceneListing(scenes: []) }
   func runScene(_ command: SceneCommand) async throws -> SceneReceipt { SceneReceipt(scene: command.number, action: command.action, acknowledged: [], unacknowledged: [], isComplete: true, responderCount: 0, persistence: .notConfigured) }

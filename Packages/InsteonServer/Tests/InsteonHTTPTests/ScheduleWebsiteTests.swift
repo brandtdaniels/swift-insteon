@@ -59,6 +59,16 @@ struct ScheduleWebsiteTests {
     #expect(await service.storedSchedules.isEmpty)
   }
 
+  @Test func aMissingTimeZoneIsSaidInsteadOfNamingTheComputersOwn() async throws {
+    let service = FakeService()
+    await service.loseTimeZone()
+    try await app(service).test(.router) { client in
+      let page = String(buffer: try await client.execute(uri: "/schedules", method: .get, headers: [.authorization: basic]).body)
+      #expect(page.contains("time zone isn&#39;t available"))
+      #expect(!page.contains("Times are in"))
+    }
+  }
+
   @Test func aClockTimeIsReadFromTheTimeField() throws {
     let schedule = try ScheduleWebsite<FakeService>.schedule(["device": "1A.2B.3C", "action": "off", "kind": "clock", "time": "23:00", "fri": "1"], id: "web-1")
     #expect(schedule.when.time == .clock(hour: 23, minute: 0))
