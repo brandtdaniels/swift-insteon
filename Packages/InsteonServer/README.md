@@ -35,9 +35,10 @@ cp -R insteon-server-linux-x86_64/bin/. ~/.local/bin/
 ```
 
 To upgrade, stop the services first and remove the old programs before copying. Then set up the
-server as below, running `insteon-server` wherever the steps say
-`swift run --package-path Packages/InsteonServer insteon-server`. The service files are in the
-package's `service/` directory, and Run under a supervisor says how to install them.
+server as below. The steps are written for a checkout: with a package, skip every `swift build`
+and `cp` from `.build`, and run the program by its name wherever they say `swift run` with a
+package path, such as `insteon-server pair`. The service files are in the package's `service/`
+directory, and Run under a supervisor says how to install them.
 
 The macOS programs aren't notarized, so macOS may refuse one downloaded with a browser until you
 allow it under System Settings > Privacy & Security.

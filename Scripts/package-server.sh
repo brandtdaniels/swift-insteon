@@ -14,7 +14,8 @@ output="$(cd "$output" && pwd)"
 
 cd "$(dirname "$0")/.."
 
-flags=(-c release)
+# A release has the dependency versions the repository reviewed, never newly resolved ones.
+flags=(-c release --force-resolved-versions)
 [ "$(uname)" != Linux ] || flags+=(--static-swift-stdlib)
 
 staging="$(mktemp -d)"
@@ -75,13 +76,14 @@ add() {
   done
 
   # The licenses of what was linked in have to travel with the programs.
-  for bundle in "$package"/.build/checkouts/*; do
-    local file
-    for file in "$bundle"/LICENSE* "$bundle"/NOTICE*; do
-      # Not cp: some checkouts are read only, and the second package brings the same ones again.
-      [ ! -f "$file" ] || install -m 644 "$file" "$root/licenses/$(basename "$bundle")-$(basename "$file")"
-    done
-  done
+  # Code copied into a dependency keeps its license further down, so every one is taken, named
+  # for where it was.
+  local checkouts="$package/.build/checkouts" file relative
+  while IFS= read -r file; do
+    relative="${file#"$checkouts"/}"
+    # Not cp: some checkouts are read only, and the second package brings the same ones again.
+    install -m 644 "$file" "$root/licenses/${relative//\//-}"
+  done < <(find "$checkouts" -type f \( -iname 'LICENSE*' -o -iname 'NOTICE*' \))
 }
 
 add . insteon
@@ -89,7 +91,9 @@ add Packages/InsteonServer insteon-server insteon-notifier insteon-health-ping i
 
 # On Linux the Swift runtime, Foundation and ICU are linked in too, not just the dependencies.
 if [ "$(uname)" = Linux ]; then
-  cp "$(dirname "$(dirname "$(command -v swift)")")/share/swift/LICENSE.txt" "$root/licenses/swift-LICENSE.txt"
+  # A toolchain manager puts a link or a shim on the path, so ask Swift where its toolchain is.
+  runtime="$(swift -print-target-info | sed -n 's/.*"runtimeResourcePath": "\(.*\)\/lib\/swift".*/\1/p')"
+  cp "$runtime/share/swift/LICENSE.txt" "$root/licenses/swift-LICENSE.txt"
   cp Scripts/licenses/ICU-LICENSE "$root/licenses/"
 fi
 
