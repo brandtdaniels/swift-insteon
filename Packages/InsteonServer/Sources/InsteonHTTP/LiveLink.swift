@@ -16,7 +16,7 @@ enum LiveLink {
       if (update.kind === 'gap') return { action: 'synchronize' };
       if (update.kind === 'reconnected') return { action: 'reconnected' };
       if (!isDeviceAddress(update.address)) return { action: 'ignore' };
-      if (!['commandCompleted', 'identified', 'setButtonPressed'].includes(update.kind)) return { action: 'ignore' };
+      if (!['commandCompleted', 'identified', 'setButtonPressed', 'labelChanged'].includes(update.kind)) return { action: 'ignore' };
       return { action: 'refreshCard', address: update.address.toUpperCase() };
     } catch { return { action: 'ignore' }; }
   };

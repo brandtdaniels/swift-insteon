@@ -288,6 +288,7 @@ struct FrameActionTests {
     #expect(action(#"{"version":1,"kind":"commandCompleted","address":"1A.2B.3C"}"#) == "refreshCard")
     #expect(action(#"{"version":1,"kind":"identified","address":"1a.2b.3c"}"#) == "refreshCard")
     #expect(action(#"{"version":1,"kind":"setButtonPressed","address":"1A.2B.3C"}"#) == "refreshCard")
+    #expect(action(#"{"version":1,"kind":"labelChanged","address":"1A.2B.3C"}"#) == "refreshCard")
     #expect(action(#"{"version":1,"kind":"gap","reason":"tooOld"}"#) == "synchronize")
     #expect(action(#"{"version":1,"kind":"reconnected"}"#) == "reconnected")
     #expect(action(#"{"version":1,"kind":"modemUnavailable","message":"The Hub is away."}"#) == "hubAway")

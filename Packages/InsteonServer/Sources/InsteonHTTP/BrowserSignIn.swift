@@ -47,7 +47,7 @@ struct BrowserSignIn: Sendable {
     let fields = BrowserFormProtection.fields(try await HTTPBody.read(request)) ?? [:]
     guard let signing = authentication as? any HTTPSigningIn,
           let session = signing.session(username: fields["username"] ?? "", password: fields["password"] ?? "", expires: now().addingTimeInterval(Self.lifetime)) else {
-      return Response(status: .seeOther, headers: [.location: Self.failed])
+      return Response(status: .seeOther, headers: [.location: Self.failed]).logged(as: .authenticationFailed)
     }
     return redirect("/", setting: session, for: request)
   }
@@ -69,7 +69,10 @@ struct BrowserSignIn: Sendable {
   /// to the page, which carries a new one. Where a browser can't sign in, it has no session to forget, and
   /// goes back to the page too.
   func signOut(_ request: Request, fromPage: Bool) -> Response {
-    guard isAvailable, fromPage || session(request) != nil else { return Response(status: .seeOther, headers: [.location: "/"]) }
+    guard isAvailable, fromPage || session(request) != nil else {
+      let back = Response(status: .seeOther, headers: [.location: "/"])
+      return isAvailable ? back.logged(as: .formKeyInvalid) : back
+    }
     return redirect("/login", setting: Self.signedOut, for: request)
   }
 

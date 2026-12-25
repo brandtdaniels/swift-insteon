@@ -130,7 +130,8 @@ carries each name, not the room.
 `/schedules`, linked from the page, lists the schedules with their next runs, adds one (on or off,
 at a clock time or around sunset or sunrise, on chosen days) and removes one. It makes the same
 schedules the API does (see Schedules and timers), with a run the service was stopped for still
-happening up to 15 minutes late. Its times are in the service's time zone, which the page names.
+happening up to 15 minutes late. Its times are in the service's time zone, which the page names,
+or the page says that the computer doesn't have the configured one.
 
 ## Browser controls
 
@@ -445,7 +446,9 @@ data: {"version":1,"runId":"9f3a0c41d27e5b86","sequence":42,"kind":"commandCompl
 - The `id:` is `<runId>-<sequence>`: the run and the number together, because a number means
   something only with its run. Treat it as opaque and send it back unchanged.
 - Every kind of event is numbered: `commandCompleted`, `identified`, `setButtonPressed`,
-  `groupCommand`, `heartbeat`, `statusChanged`, `notification`, `modemUnavailable` and `reconnected`.
+  `groupCommand`, `heartbeat`, `statusChanged`, `labelChanged`, `notification`, `modemUnavailable` and
+  `reconnected`. `labelChanged` says a person changed a device's name or room: the device is
+  `address`, and a client reads the list of devices again.
 - A comment line (`: connected`, `: keepalive`) is not an event and has no id. A new stream with no
   id sent first writes a bare `id:` with the run's current position and no data, so a browser that
   sees no event before it reconnects can still resume.
@@ -1013,7 +1016,7 @@ existing response. A client or plugin written against an earlier `/api/v1` keeps
 
 ## Backups
 
-`GET /api/v1/backup` (`admin`) answers with the same document format `insteon backup` writes, as JSON with a `checksum`: the modem's address and ALL-Link database, each device's ALL-Link database, name and identity, the notification rules, the routes and the schedules (each without the time it runs next). Timers are left out, because a timer is a countdown and not configuration. It answers from the cache and sends nothing to the Hub or modem, so a device the service holds no ALL-Link database copy for is listed with the reason `notCached`; run `insteon backup` for a backup that reads each device. The document holds no gateway password, client token or Hub address. A rules, routes or schedules file that can't be read fails the request with `notificationRulesNotSaved`, `routeRegistrationsNotSaved` or `schedulesNotSaved`, rather than leaving it out.
+`GET /api/v1/backup` (`admin`) answers with the same document format `insteon backup` writes, as JSON with a `checksum`: the modem's address and ALL-Link database, each device's ALL-Link database, name and identity, the notification rules, the routes and the schedules (each without the time it runs next). Timers are left out, because a timer is a countdown and not configuration. It answers from the cache and sends nothing to the Hub or modem, so a device the service holds no ALL-Link database copy for is listed with the reason `notCached`; run `insteon backup` for a backup that reads each device. The document holds no gateway password, client token or Hub address. A rules, routes, schedules or names file that can't be read fails the request with `notificationRulesNotSaved`, `routeRegistrationsNotSaved`, `schedulesNotSaved` or `deviceNamesNotSaved`, rather than leaving it out.
 
 ```sh
 curl -s -H "Authorization: Bearer $(cat admin.token)" $BASE/api/v1/backup > network.json
@@ -1314,7 +1317,7 @@ same status for the same failure.
 
 | Code | Status | `sent` | When |
 | --- | --- | --- | --- |
-| `authenticationRequired` | 401 | false | No Authorization header. `WWW-Authenticate` is set. |
+| `authenticationRequired` | 401 | false | No Authorization header, or a password a signed-out browser still sends, which is ignored. `WWW-Authenticate` is set, except for a browser. |
 | `authenticationFailed` | 401 | false | The password or token is wrong, altered or revoked. |
 | `forbidden` | 403 | false | The credential's scope doesn't allow the operation. Nothing was sent. |
 | `invalidClient` | 400 | false | A client needs a name of 1 through 64 characters and a scope of `read`, `control`, `routes` or `admin`, and no other field. |
@@ -1545,6 +1548,13 @@ without credentials logs `authenticationRequired` at info level, a wrong passwor
 `authenticationFailed` at warning level, a credential whose scope is too low logs `forbidden`, and
 a refused command logs a warning. The log doesn't
 summarize or rate-limit failed authentication.
+
+Each run of a schedule or a timer writes one `scheduled run` record with its identifier as
+`schedule` (a run of hex digits in it long enough to be a device's address is shown as `@`), `source` (`schedule` or
+`timer`) and `code`: `acknowledged` at info level, or `missed`, `unavailable`, `refused` or `unknown`
+at warning level, with a `cause` for `unavailable` and `refused`. The record never names the device.
+A request that fails but is answered with a redirect or a card on the browser's pages logs the
+failure's `code`, not `ok`.
 
 ### Log level
 

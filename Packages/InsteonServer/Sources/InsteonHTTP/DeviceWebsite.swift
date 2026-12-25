@@ -88,17 +88,19 @@ actor DeviceWebsite<Service: DeviceQuerying & DeviceCommanding & HealthReporting
       return Response(status: .seeOther, headers: [.location: location + "#device-" + address])
     } catch {
       let failure = BrowserCommandFailure(error, action: command.action)
+      // The page words several failures alike; the log keeps the code the API would answer.
       return await rejection(failure, address: command.address.description, fragment: fragment)
+        .logged(as: HTTPFailure(CommandFailure(action: command.action, underlying: error)).code)
     }
   }
 
   private func rejection(_ failure: BrowserCommandFailure, address: String?, fragment: Bool) async -> Response {
     if fragment, let address = address.flatMap(InsteonAddress.init) {
-      return await cardResponse(address: address, failure: failure)
+      return await cardResponse(address: address, failure: failure).logged(as: failure.code)
     }
     let address = address.flatMap { InsteonAddress($0)?.description }
     let target = address.map { "&device=" + $0 + "#device-" + $0 } ?? ""
-    return Response(status: .seeOther, headers: [.location: "/?error=" + failure.rawValue + target])
+    return Response(status: .seeOther, headers: [.location: "/?error=" + failure.rawValue + target]).logged(as: failure.code)
   }
 
   private func cardResponse(address: InsteonAddress, failure: BrowserCommandFailure? = nil, notice: String? = nil) async -> Response {

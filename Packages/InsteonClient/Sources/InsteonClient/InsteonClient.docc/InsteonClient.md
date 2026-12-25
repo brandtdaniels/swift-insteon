@@ -78,6 +78,7 @@ unverified when it did not report the setting. A device that reported another va
 returned never takes a change that did not take for one that did. The connection makes one idempotency key for a
 device, setting, button and value and keeps it while the answer is lost, so asking again never writes twice. The
 `settingChanged` event arrives as `ServiceEvent.settingChanged` with no value: read the settings again.
+`ServiceEvent.labelChanged` says a person changed a device's name or room: read the list of devices again.
 
 The connection holds no user interface and no device knowledge. Each interface parses input, calls it
 and presents the answer.

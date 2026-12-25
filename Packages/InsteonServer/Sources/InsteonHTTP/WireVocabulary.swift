@@ -36,6 +36,8 @@ enum HealthStatusName: String, CaseIterable, Sendable {
 /// The kinds of frame on the event stream.
 enum EventKind: String, CaseIterable, Sendable {
   case commandCompleted, identified, setButtonPressed, groupCommand, heartbeat, statusChanged
+  /// A person changed a device's name or room.
+  case labelChanged
   case modemUnavailable, reconnected
   /// A notification rule fired.
   case notification

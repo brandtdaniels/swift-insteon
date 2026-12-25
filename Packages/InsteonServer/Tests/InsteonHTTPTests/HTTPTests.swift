@@ -584,6 +584,15 @@ actor FakeService: InsteonServiceAPI {
   }
   /// The labels the service was asked to keep.
   private(set) var labels: [DeviceLabel] = []
+  private var nameReadsFail = false
+  func failNameReads() { nameReadsFail = true }
+  func deviceLabels() async throws -> [InsteonAddress: DeviceLabel] {
+    if nameReadsFail { throw DeviceNameError.notSaved }
+    return [:]
+  }
+  private var zone: TimeZone? = TimeZone(identifier: "UTC")
+  func loseTimeZone() { zone = nil }
+  func scheduleTimeZone() async -> TimeZone? { zone }
   func setLabel(_ label: DeviceLabel, for address: InsteonAddress) async throws {
     guard address == self.address else { throw ServiceControlError.unknownDevice }
     labels.append(label)

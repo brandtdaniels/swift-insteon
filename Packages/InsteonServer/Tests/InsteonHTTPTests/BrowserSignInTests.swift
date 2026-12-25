@@ -74,6 +74,18 @@ struct BrowserSignInTests {
     }
   }
 
+  @Test func aSignedInBrowserIsToldAnAddressIsNotFoundInsteadOfBeingAskedToSignIn() async throws {
+    let cookie = try await cookie()
+    try await app().test(.router) { client in
+      for path in ["/nothing-here", "/api/v1/nothing-here"] {
+        let response = try await client.execute(uri: path, method: .get, headers: [.cookie: cookie, .accept: "text/html"])
+        #expect(response.status == .notFound, "\(path)")
+      }
+      let unknown = try await client.execute(uri: "/nothing-here", method: .get, headers: browser)
+      #expect(unknown.status == .unauthorized)
+    }
+  }
+
   @Test func aWrongPasswordGivesNoSession() async throws {
     try await app().test(.router) { client in
       let response = try await client.execute(uri: "/login", method: .post, headers: formType, body: form("wrong"))
