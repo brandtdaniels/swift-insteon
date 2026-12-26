@@ -34,11 +34,30 @@ mkdir -p ~/.local/bin
 cp -R insteon-server-linux-x86_64/bin/. ~/.local/bin/
 ```
 
-To upgrade, stop the services first and remove the old programs before copying. Then set up the
-server as below. The steps are written for a checkout: with a package, skip every `swift build`
-and `cp` from `.build`, and run the program by its name wherever they say `swift run` with a
-package path, such as `insteon-server pair`. The service files are in the package's `service/`
-directory, and Run under a supervisor says how to install them.
+Put that directory on your `PATH`, which macOS doesn't do by itself:
+
+```sh
+export PATH="$HOME/.local/bin:$PATH"
+```
+
+Write `~/.config/insteon/env` as Run on a computer on your network says, then run the programs by
+name:
+
+```sh
+insteon-server
+insteon-server pair --name Phone --advertise-url http://insteon.local:8080
+```
+
+To keep it running, use the files in the package's `service/` directory, which expect the programs
+in `~/.local/bin`. On Linux, copy `insteon-server.service` to `~/.config/systemd/user/`, then run
+`systemctl --user daemon-reload`, `systemctl --user enable --now insteon-server` and
+`loginctl enable-linger "$USER"`. On a Mac, copy `insteon-server.plist` to
+`~/Library/LaunchAgents/`, replace `YOU` with your user name, then run
+`launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/insteon-server.plist`.
+
+The rest of this document is written for a checkout. With a package, skip every `swift build`,
+`install` and `cp` from `.build`, and run the program by its name wherever it says `swift run`. To
+upgrade, stop the services first and remove the old programs before copying.
 
 The macOS programs aren't notarized, so macOS may refuse one downloaded with a browser until you
 allow it under System Settings > Privacy & Security.

@@ -37,10 +37,16 @@ for program in insteon insteon-server insteon-notifier insteon-health-ping inste
 done
 
 [ -f "$root/LICENSE" ] || fail "LICENSE is missing"
-[ -d "$root/licenses" ] || fail "the dependencies' licenses are missing"
+licenses=(hummingbird-LICENSE swift-nio-LICENSE swift-crypto-LICENSE)
+[ "$(uname)" != Linux ] || licenses+=(swift-LICENSE ICU-LICENSE)
+
+for license in "${licenses[@]}"; do
+  found=("$root/licenses/$license"*)
+  [ -f "${found[0]}" ] || fail "the license $license is missing"
+done
 
 for program in insteon insteon-server insteon-notifier insteon-health-ping insteon-mcp; do
-  HOME="$work" "$root/bin/$program" --help > /dev/null || fail "$program --help failed"
+  env -i HOME="$work" "$root/bin/$program" --help > /dev/null || fail "$program --help failed"
 
   # A Mac without Xcode has only the system's libraries and the ones the package brings.
   if [ "$(uname)" = Darwin ]; then
@@ -62,7 +68,8 @@ secret="$(head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n')"
 )
 
 mkfifo "$work/log"
-HOME="$work" XDG_CACHE_HOME="$work/cache" XDG_CONFIG_HOME="$work/config" XDG_STATE_HOME="$work/state" \
+# Nothing from the caller's environment goes in: a Hub set there would win over the made-up one.
+env -i HOME="$work" XDG_CACHE_HOME="$work/cache" XDG_CONFIG_HOME="$work/config" XDG_STATE_HOME="$work/state" \
   "$root/bin/insteon-server" --env-file "$work/env" --port "$port" > "$work/log" 2>&1 &
 server=$!
 

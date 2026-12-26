@@ -1,5 +1,5 @@
-# Builds the server downloads and runs each one on a machine with no Swift. A version tag also
-# publishes them as a release.
+# Builds the server downloads and runs each one, the Linux ones on a system with no Swift. A
+# version tag also publishes them as a release.
 name: Server packages
 
 on:
