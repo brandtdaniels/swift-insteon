@@ -10,6 +10,60 @@ Only the service connects to the Hub or serial modem. The Hub doesn't need to be
 remote clients. The server's dependencies are declared in this directory's `Package.swift`,
 outside the root libraries' and existing CLI's dependency graph.
 
+## Ready-built packages
+
+A release of this repository holds the server and the programs that go with it, already built, so
+the computer that runs them needs no Swift:
+
+| Package | Runs on |
+| --- | --- |
+| `insteon-server-linux-x86_64.tar.gz` | Linux on Intel or AMD: Ubuntu 22.04, Debian 12 or newer |
+| `insteon-server-linux-arm64.tar.gz` | Linux on ARM, with the same systems |
+| `insteon-server-macos-arm64.tar.gz` | macOS 15 or later on Apple silicon; 14 is unverified |
+
+Each holds `bin/` (the `insteon` command, `insteon-server`, `insteon-notifier`,
+`insteon-health-ping`, `insteon-mcp` and the device catalog), `service/` (the launchd and systemd
+files) and the licenses. On Linux, install libcurl first, such as with `sudo apt install libcurl4`.
+`SHA256SUMS`, published with them, checks a download.
+
+Unpack it, then put everything in `bin/` in one directory, such as `~/.local/bin`:
+
+```sh
+tar -xzf insteon-server-linux-x86_64.tar.gz
+mkdir -p ~/.local/bin
+cp -R insteon-server-linux-x86_64/bin/. ~/.local/bin/
+```
+
+Put that directory on your `PATH`, which macOS doesn't do by itself:
+
+```sh
+export PATH="$HOME/.local/bin:$PATH"
+```
+
+Write `~/.config/insteon/env` as Run on a computer on your network says, then run the programs by
+name:
+
+```sh
+insteon-server
+insteon-server pair --name Phone --advertise-url http://insteon.local:8080
+```
+
+To keep it running, use the files in the package's `service/` directory, which expect the programs
+in `~/.local/bin`. On Linux, copy `insteon-server.service` to `~/.config/systemd/user/`, then run
+`systemctl --user daemon-reload`, `systemctl --user enable --now insteon-server` and
+`loginctl enable-linger "$USER"`. On a Mac, copy `insteon-server.plist` to
+`~/Library/LaunchAgents/`, replace `YOU` with your user name, then run
+`launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/insteon-server.plist`.
+
+The rest of this document is written for a checkout. With a package, skip every `swift build`,
+`install` and `cp` from `.build`, and run the program by its name wherever it says `swift run`. To
+upgrade, stop the services first and remove the old programs before copying.
+
+The macOS programs aren't notarized, so macOS may refuse one downloaded with a browser until you
+allow it under System Settings > Privacy & Security.
+
+`Scripts/package-server.sh NAME` builds a package from a checkout.
+
 ## Run on a computer on your network
 
 Swift 6.3 or later is required. From the repository root:
