@@ -21,10 +21,40 @@ does what the code expects. AGENTS.md, "Tests and hardware", says when one is ne
 4. Back up each device's ALL-Link database and the modem's before the first write. Keep the
    backup and every output outside the repository; they hold addresses.
 
+## With the server up
+
+A Hub 2 takes one client, so the `insteon` command needs `insteon-server` stopped, and while it
+is stopped its schedules, alerts and remote access are down. Do each step through the server's
+API when it has a route. The server's README and `/api/v1/openapi.json` list the routes and the
+scope each one needs. Never print the credential.
+
+| Step | Route |
+| --- | --- |
+| Identify, read status, on and off (with a level) a main group | `POST /api/v1/devices/{address}/commands` |
+| Read and change catalog settings | `/api/v1/devices/{address}/settings` |
+| Add or remove a link by writing records, plan then apply | `/api/v1/links/plans` |
+| Change a scene's members, plan then apply | `/api/v1/scenes/{number}/plans` |
+| Run a scene the modem controls | `POST /api/v1/scenes/{number}/commands` |
+| Read the ALL-Link databases from the hardware | `POST /api/v1/scenes/refresh` |
+| Back up | `GET /api/v1/backup` |
+
+The backup and the plans come from the server's cache. Refresh, and check that the devices on
+the bench answered, before the backup and before the first plan.
+
+These have no route. Stop the server for them and start it again afterwards:
+
+- Linking and unlinking with the SET button or linking mode, cancelling linking, and factory reset
+- Ping, beep, instant change, fast on and off, self test, and other commands outside the catalog
+  settings
+- Reading one device's ALL-Link database alone (the refresh reads them all)
+- Restoring from a backup, `transfer`, `observe`, `watch` with raw messages and `modem send`
+- Facts about the modem that the backup doesn't hold
+
+The health route reports the Hub or modem only. It says ready while no device answers.
+
 ## During the run
 
-- One client per modem. Never run the `insteon` command and the server against the same Hub 2 at
-  once.
+- One client per modem. Never run the `insteon` command against a Hub 2 the server holds.
 - A Hub Pro is read only: no ALL-Link database reads or writes through it.
 - Plan, then apply. Stop at the first result that differs from the plan and report it; don't
   retry a write whose outcome is unknown. Read the state first.
