@@ -10,7 +10,13 @@ struct NotificationRuleAPI<Service: NotificationRuleManaging>: Sendable {
   let service: Service
 
   func list() async throws -> Response {
-    try json(NotificationRuleListDTO(rules: try await service.notificationRules().map(NotificationRuleRecord.init)))
+    let rules = try await service.notificationRules()
+    let unwatched = try await service.unwatchedNotificationRules()
+    return try json(NotificationRuleListDTO(rules: rules.map { rule in
+      var record = NotificationRuleRecord(rule)
+      if unwatched.contains(rule.id) { record.unwatched = true }
+      return record
+    }))
   }
 
   func put(_ request: Request, id: String?) async throws -> Response {
@@ -96,6 +102,9 @@ public struct NotificationRuleRecord: Codable, Sendable, Equatable {
   /// For a `modemUnavailable` rule that reminds until acknowledged, the seconds between reminders. Absent for a
   /// rule that notifies once, so a rule written before it existed reads the same.
   public let repeatSeconds: Int?
+  /// `true` in a listing for a silence rule that can't fire, because the catalog doesn't say how often its device
+  /// sends a heartbeat. Absent otherwise, and never stored.
+  public internal(set) var unwatched: Bool?
 
   /// Writes a rule.
   public init(_ rule: ServiceNotificationRule) {

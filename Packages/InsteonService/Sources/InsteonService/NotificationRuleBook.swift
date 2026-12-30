@@ -41,8 +41,6 @@ struct NotificationRuleBook: Sendable {
   /// The outage rules someone acknowledged in this outage, which send no more reminders.
   private var acknowledgedInOutage: Set<String> = []
 
-  /// How long a device is given when its product's heartbeat interval isn't known: the sensors' 23.8 hours.
-  static let defaultHeartbeatInterval: Duration = .seconds(85_680)
   /// How much earlier than its interval a reminder may go out, since the five-minute checks and the wall clock drift apart.
   static let reminderSlackSeconds: TimeInterval = 30
   /// How many heartbeat intervals a device may go unheard before it is silent, so one lost heartbeat is forgiven.
@@ -87,20 +85,29 @@ struct NotificationRuleBook: Sendable {
   }
 
   /// Watches the devices the silence rules name and stops watching the rest. A device may go unheard for three of
-  /// its product's heartbeat intervals, from `intervals`, or of 23.8 hours when none is given. A device already
-  /// watched keeps the time it was last heard from, even when its interval changes.
-  mutating func syncSilenceWatches(at date: Date, intervals: [InsteonAddress: Duration] = [:]) {
+  /// its product's heartbeat intervals, from `intervals`. Watching starts only for a device that has an interval there. A
+  /// device already watched keeps the time it was last heard from, even when its interval changes.
+  mutating func syncSilenceWatches(at date: Date, intervals: [InsteonAddress: Duration]) {
     var named: Set<InsteonAddress> = []
     for rule in rules { if case let .silence(device) = rule.trigger { named.insert(device) } }
     for device in heartbeats.keys where !named.contains(device) { heartbeats[device] = nil }
     for device in named {
-      let allowance = (intervals[device] ?? Self.defaultHeartbeatInterval) * Self.allowedIntervals
+      guard let interval = intervals[device] else { continue }
+      let allowance = interval * Self.allowedIntervals
       let since = heartbeats[device]?.lastHeard(from: device) ?? ServiceInstant(date: date)
       if heartbeats[device]?.allowance == allowance { continue }
       var monitor = HeartbeatMonitor<ServiceInstant>(allowance: allowance)
       monitor.watch(device, since: since)
       heartbeats[device] = monitor
     }
+  }
+
+  /// The silence rules whose device isn't watched.
+  var unwatched: Set<String> {
+    Set(rules.compactMap { rule in
+      guard case let .silence(device) = rule.trigger, heartbeats[device] == nil else { return nil }
+      return rule.id
+    })
   }
 
   /// The notifications the devices that have gone silent set off at `date`.

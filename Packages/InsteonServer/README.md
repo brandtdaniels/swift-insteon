@@ -576,11 +576,13 @@ fields are refused:
   "device": "1A.2B.3C" }` fires when the device sends that command to that group (1 through 255), for a
   product whose profile names no event for it. A heartbeat is not a group command here.
   `{ "kind": "silence", "device": "1A.2B.3C" }` fires once when a device whose product sends a heartbeat
-  has not been heard from (any message counts) for three of its product's heartbeat intervals, about 71
-  hours for the usual sensor. A device the catalog has no profile for counts three intervals of 23.8 hours. It fires again only after the device is heard from and goes silent anew. The server checks
+  has not been heard from (any message counts) for three of its product's heartbeat intervals. The device
+  catalog gives the interval. It fires again only after the device is heard from and goes silent anew. The server checks
   every five minutes while the modem is connected, and counts from when the rule was added. Time the modem was
   away or the server was stopped is not counted against a device, so an outage does not make every sensor look
-  silent, and a Hub or a server that restarts often still lets a dead sensor be reported. A rule for a device whose catalog profile does not list a heartbeat is refused as `invalidNotificationRule`.
+  silent, and a Hub or a server that restarts often still lets a dead sensor be reported. A rule for a device whose heartbeat timing the catalog doesn't give, because it has no profile for it, the
+  profile leaves it out or the device isn't identified, is refused as `silenceNotWatchable`. A stored rule for
+  such a device stays until it is removed, never fires, and is listed with `"unwatched": true`.
   `{ "kind": "modemUnavailable", "forSeconds": 900 }` fires once when the modem (the Hub) has been unavailable
   for that long, 300 through 86400 seconds, so a reconnect that takes less is no notice. It has no device, so its
   notification carries no address. The server checks every five minutes, so it can come up to five minutes late,
@@ -620,8 +622,8 @@ A notice is remembered as sent when the server publishes it, and events are kept
 notifier received before the server stopped isn't sent again. A silent sensor is reported again only after it
 is heard from and goes silent anew.
 
-Four error codes are added: `invalidNotificationRule` (400), `unknownNotificationRule` (404),
-`notificationRuleLimitReached` (409) and `notificationRulesNotSaved` (500). A rule for a device the service
+Five error codes are added: `invalidNotificationRule` (400), `silenceNotWatchable` (422),
+`unknownNotificationRule` (404), `notificationRuleLimitReached` (409) and `notificationRulesNotSaved` (500). A rule for a device the service
 doesn't know is `unknownDevice`. See Errors.
 
 ### Acknowledging a notice
@@ -1313,6 +1315,7 @@ same status for the same failure.
 | `clientLimitReached` | 409 | false | The service keeps at most 64 clients. |
 | `clientsNotSaved` | 500 | false | The client file couldn't be read or written, so nothing changed. |
 | `invalidNotificationRule` | 400 | false | A rule needs a name of 1 through 64 characters, a valid trigger and cooldown, and no other field. |
+| `silenceNotWatchable` | 422 | false | The device catalog doesn't say how often the device of a `silence` rule sends a heartbeat. |
 | `unknownNotificationRule` | 404 | false | No rule has that id. |
 | `notificationRuleLimitReached` | 409 | false | The service keeps at most 64 rules. |
 | `notificationRulesNotSaved` | 500 | false | The rules file couldn't be read or written, so nothing changed. |

@@ -240,6 +240,7 @@ private actor ScriptedService: InsteonServiceAPI {
   func events() async -> AsyncStream<ServiceEvent> { AsyncStream { $0.finish() } }
   func sequencedEvents(after cursor: EventCursor?) async -> SequencedEvents { SequencedEvents(AsyncThrowingStream { $0.finish() }) }
   func notificationRules() async throws -> [ServiceNotificationRule] { [] }
+  func unwatchedNotificationRules() async throws -> Set<String> { [] }
   func putNotificationRule(_ rule: ServiceNotificationRule) async throws {}
   func removeNotificationRule(id: String) async throws {}
   func acknowledgeNotificationRule(id: String, noticedAt: Date?) async throws -> Bool { false }

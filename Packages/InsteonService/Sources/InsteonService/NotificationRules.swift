@@ -31,7 +31,8 @@ public struct ServiceNotificationRule: Hashable, Sendable {
     /// A group is 1 through 255. A heartbeat is not a group command here.
     case groupCommand(command1: UInt8, group: Int, device: InsteonAddress)
     /// A device whose product sends a heartbeat is not heard from for three heartbeat intervals, such as a
-    /// sensor whose battery has died. It fires once per silence, and again only after the device is heard from and
+    /// sensor whose battery has died. The catalog gives the interval, and a device it gives none for can't be
+    /// watched. It fires once per silence, and again only after the device is heard from and
     /// goes silent anew. Time the modem was away is not counted against a device, so a Hub outage does not make
     /// every sensor look silent.
     case silence(device: InsteonAddress)
@@ -116,6 +117,8 @@ public struct ServiceNotification: Equatable, Sendable {
 public enum NotificationRuleError: Error, Equatable, Sendable {
   /// The rule breaks a limit: its identifier, name, cooldown or trigger isn't one the service accepts.
   case invalidRule
+  /// The catalog doesn't say how often a silence rule's device sends a heartbeat, so its silence can't be watched.
+  case silenceNotWatchable
   /// The rule's device isn't one the service knows.
   case unknownDevice
   /// No rule has that identifier.
@@ -138,6 +141,9 @@ public protocol NotificationRulePersisting: Sendable {
 public protocol NotificationRuleManaging: Sendable {
   /// The rules, in the order they were added.
   func notificationRules() async throws -> [ServiceNotificationRule]
+  /// The identifiers of the stored silence rules that can't fire, because the catalog doesn't say how often their
+  /// device sends a heartbeat. Such a rule is kept until it is removed, and watched once an interval is known.
+  func unwatchedNotificationRules() async throws -> Set<String>
   /// Adds a rule, or replaces the rule with its identifier. A replacement with the same trigger keeps the
   /// rule's cooldown running. The change applies to the next device report.
   func putNotificationRule(_ rule: ServiceNotificationRule) async throws
