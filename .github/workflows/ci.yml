@@ -28,6 +28,16 @@ jobs:
         with:
           # The whole history, so a pull request's base branch is there to compare with.
           fetch-depth: 0
+      # The container runs as another user than the checkout's owner, and git refuses that.
+      - name: Trust the workspace for git
+        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+      - name: Check who made the commits
+        env:
+          BASE: ${{ github.base_ref && format('origin/{0}', github.base_ref) || github.event.before }}
+          HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: Scripts/check-commits.sh "$BASE" "$HEAD"
+      - name: Test the commit check
+        run: Scripts/test-check-commits.sh
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: Tools/RepoChecks/.build
@@ -59,10 +69,7 @@ jobs:
         if: github.event_name == 'pull_request'
         env:
           BASE_REF: ${{ github.base_ref }}
-        run: |
-          # The container runs as another user than the checkout's owner, and git refuses that.
-          git config --global --add safe.directory "$GITHUB_WORKSPACE"
-          $REPO_CHECK allowlist-growth --base "origin/${BASE_REF}"
+        run: $REPO_CHECK allowlist-growth --base "origin/${BASE_REF}"
       - name: Test the checks
         run: swift test --package-path Tools/RepoChecks --skip-build
 
