@@ -16,7 +16,7 @@ Read AGENTS.md and CONVENTIONS.md first. AGENTS.md has the layers, the flow rule
    then core. No test waits on time; inject the clock. Invented devices and catalogs only.
 3. Make them pass, then refactor green.
 4. Update the docs, the OpenAPI description and the routes table in the same commit.
-5. One logical change per commit. No attribution lines, no dashes of any kind.
+5. One logical change per commit, one that `Scripts/check-commits.sh` accepts. No dashes of any kind.
 6. Run the checks in AGENTS.md "Before pushing", with real exit codes.
 7. Open a draft pull request from the template, its five sections in order and no others, and
    wait for Terms, macOS, Linux, iOS and Why.
