@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 import InsteonDeviceCatalog
 import InsteonProtocol
@@ -104,7 +105,22 @@ private enum MadeUp {
     role: .responder
   )
 
-  static let catalog = DeviceCatalog(profiles: [plug, keypad, remote, ioModule, lock], commandSets: [plugCommands, keypadCommands])
+  // What the catalog assumes for a lighting device whose profile names no group types.
+  static func fallback(id: CommandSetID, category: DeviceCategory, kind: GroupType.Kind) -> CommandSet {
+    CommandSet(
+      id: id,
+      name: "Made-Up Fallback",
+      summary: "A made-up fallback.",
+      standardCommands: [DeviceStandardCommand(name: "glow", summary: "Glows.", command1: 0x11, command2: .fixed(0xFF))],
+      groupTypes: [GroupType(name: "lamp", label: "Lamp", kind: kind)],
+      categoryFallback: CategoryFallbackRule(category: category, linksAtLoadLevel: true)
+    )
+  }
+
+  static let catalog = DeviceCatalog(
+    profiles: [plug, keypad, remote, ioModule, lock],
+    commandSets: [plugCommands, keypadCommands, fallback(id: "dimming", category: 0x01, kind: .dimmer), fallback(id: "switching", category: 0x02, kind: .relay)]
+  )
 
 }
 
@@ -254,40 +270,37 @@ struct DeviceDescriptionTests {
 
   }
 
-  @Test func fallsBackOnTheCategoryForAKind() {
+  @Test func takesTheFallbackForACategoryFromTheCatalog() throws {
 
-    #expect(GroupType.Kind.fallback(for: .dimmableLightingControl) == .dimmer)
-    #expect(GroupType.Kind.fallback(for: 0x01) == .dimmer)
-    #expect(GroupType.Kind.fallback(for: 0x02) == .relay)
-    #expect(GroupType.Kind.fallback(for: 0x07) == nil)
-    #expect(GroupType.Kind.fallback(for: 0x00) == nil)
+    let switched = try #require(MadeUp.catalog.categoryFallback(for: 0x02))
 
-  }
-
-  @Test func givesADimmingOrSwitchedGroupForALightingCategoryWithoutGroupTypes() throws {
-
-    let dimming = try #require(CategoryFallback(for: 0x01))
-    let switched = try #require(CategoryFallback(for: 0x02))
-
-    #expect(dimming.groupType.action(named: "on")?.value == nil)
-    #expect(switched.groupType.action(named: "on")?.value == 0xFF)
-    #expect(switched.groupType.state?.ranges.count == 2)
-    #expect(dimming.standardCommands.map(\.name) == ["lightOn", "lightOff", "readStatus"])
-    #expect(switched.standardCommands.map(\.name) == ["lightOn", "lightOff", "readStatus"])
-    #expect(CategoryFallback(for: 0x07) == nil)
-    #expect(CategoryFallback(for: 0x00) == nil)
+    #expect(switched.groupType.kind == .relay)
+    #expect(switched.standardCommands.map(\.name) == ["glow"])
+    #expect(switched.linksAtLoadLevel)
+    #expect(MadeUp.catalog.describe(category: 0x01, subcategory: 0x00, firmwareVersion: nil).categoryFallback?.groupType.kind == .dimmer)
+    #expect(MadeUp.catalog.categoryFallback(for: 0x07) == nil)
 
   }
 
-  @Test func aSwitchedGroupRecordsItsStateAndADimmingGroupDoesNot() {
+  @Test func readsAFallbackASwitchedStateAndADefaultFromTheCatalog() throws {
 
-    let switched = GroupType(name: "load", label: "Load", kind: .relay)
-    let dimming = GroupType(name: "light", label: "Light", kind: .dimmer)
-    let button = GroupType(name: "button", label: "Button", kind: .button)
+    let commands = #"{ "id": "a", "name": "A", "description": "A.", "categoryFallback": { "category": "0x02", "linksAtLoadLevel": false }, "groupTypes": [{ "name": "a", "label": "A", "kind": "relay", "recordsSwitchedState": true, "linkData": { "responder": [{ "byte": 1, "name": "a", "description": "A.", "default": "0x42" }] } }], "sources": ["A"] }"#
+    let catalog = try DeviceCatalog(json: Data(#"{ "devices": [], "commandSets": [\#(commands)] }"#.utf8))
+    let fallback = try #require(catalog.categoryFallback(for: 0x02))
 
-    #expect(switched.recordsSwitchedState)
-    #expect(!dimming.recordsSwitchedState)
-    #expect(!button.recordsSwitchedState)
+    #expect(!fallback.linksAtLoadLevel)
+    #expect(fallback.groupType.recordsSwitchedState)
+    #expect(fallback.groupType.linkData.responder.first?.defaultValue == 0x42)
+
+  }
+
+  @Test func aGroupRecordsASwitchedStateOnlyWhenItsTypeSaysSo() {
+
+    let saysSo = GroupType(name: "load", label: "Load", kind: .relay, recordsSwitchedState: true)
+    let silent = GroupType(name: "load", label: "Load", kind: .relay)
+
+    #expect(saysSo.recordsSwitchedState)
+    #expect(!silent.recordsSwitchedState)
 
   }
 

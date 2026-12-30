@@ -891,7 +891,7 @@ package enum CommandSetSafety {
 
       for flag in commands.operatingFlags where flag.on == command.command2 || flag.off == command.command2 {
 
-        matched.append((effect: .configuration, isIdempotent: true))
+        matched.append((effect: flag.effect ?? .configuration, isIdempotent: true))
 
       }
 
@@ -931,7 +931,7 @@ package enum CommandSetSafety {
 
         for write in commands.extendedSettings?.writes ?? [] where write.selector == userData[2] {
 
-          matched.append((effect: .configuration, isIdempotent: true))
+          matched.append((effect: write.effect ?? .configuration, isIdempotent: true))
 
         }
 

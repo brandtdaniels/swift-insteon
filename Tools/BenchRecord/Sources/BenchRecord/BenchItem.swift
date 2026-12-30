@@ -95,14 +95,14 @@ extension BenchDevice {
   /// Everything a run tests on the device: the standard reads, then what the catalog lists for it.
   public func items(in catalog: DeviceCatalog) -> [BenchItem] {
     let commands = commands(in: catalog)
-    let fallback = CategoryFallback(for: DeviceCategory(rawValue: category))?.standardCommands ?? []
+    let fallback = catalog.categoryFallback(for: DeviceCategory(rawValue: category))?.standardCommands ?? []
     let standard = commands?.standardCommands ?? fallback
 
     let reads = BenchItem.standardReads
       .filter { read in !standard.contains { $0.command1 == read.command1 && $0.command2 == .fixed(read.command2) } }
       .map { BenchItem(name: $0.name, kind: .test) }
-    // The fallback's commands carry no effect. They're the lighting control the package sends such a
-    // device anyway, so a run tests them.
+    // The fallback's commands are the lighting control the package sends a device without a
+    // command set, so a run tests them.
     return reads + (commands.map(BenchItem.items(of:)) ?? fallback.map { BenchItem(name: "command/\($0.name)", kind: .test) })
   }
 }

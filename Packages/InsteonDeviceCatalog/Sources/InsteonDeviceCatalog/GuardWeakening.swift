@@ -221,6 +221,25 @@ extension DeviceCatalog {
 
     }
 
+    // A category's fallback set, which no profile names, is compared by its category.
+    for old in baseline.commandSets {
+
+      guard let category = old.categoryFallback?.category else {
+
+        continue
+
+      }
+
+      let new: CommandSet? = commandSets.first { (commands: CommandSet) -> Bool in commands.categoryFallback?.category == category }
+
+      for finding in summary(of: new, in: &newSummaries).weakenings(comparedTo: summary(of: old, in: &oldSummaries)) {
+
+        weakenings.append(GuardWeakening(category: category, subcategory: DeviceSubcategory(rawValue: 0), firmwareVersion: nil, kind: finding.kind, detail: finding.detail))
+
+      }
+
+    }
+
     return weakenings
 
   }
@@ -513,6 +532,23 @@ struct SafetySummary: Hashable {
       let entry = Effect(effect: read, isIdempotent: isIdempotent == true)
 
       effects[key] = effects[key].map { (known: Effect) -> Effect in known.combined(with: entry) } ?? entry
+
+    }
+
+    // A flag's and a write's effects, so a downloaded catalog can't weaken them unnoticed.
+    for flag in commands.operatingFlags {
+
+      for command2 in [flag.on, flag.off].compactMap({ (byte: UInt8?) -> UInt8? in byte }) {
+
+        addEffect(.standard(CommandSetSafety.setOperatingFlagsCommand1, command2), effect: flag.effect ?? .configuration, isIdempotent: true)
+
+      }
+
+    }
+
+    for write in commands.extendedSettings?.writes ?? [] {
+
+      addEffect(.extended(Command(command1: 0x2E, command2: 0x00), [FixedUserDataByte(position: 2, value: write.selector)]), effect: write.effect ?? .configuration, isIdempotent: true)
 
     }
 

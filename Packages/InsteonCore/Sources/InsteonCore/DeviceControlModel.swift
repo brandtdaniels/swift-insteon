@@ -431,7 +431,7 @@ struct DeviceControlModel: Sendable {
 
     }
 
-    guard let fallback = CategoryFallback(for: description.category) else {
+    guard let fallback = description.categoryFallback else {
 
       return DeviceControlModel(description: description, source: .uncontrolled, groups: [], mainGroupNumber: nil, standardCommands: [], extendedCommands: [])
 

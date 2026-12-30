@@ -23,14 +23,16 @@ extension Device {
     case asGiven(SendConsent)
 
     /// What the purpose grants a message to do: an operation grants what its act does, a
-    /// setting's write grants configuration, and a passthrough grants what its caller gives.
+    /// setting's write grants configuration and actuation, and a passthrough grants what its caller gives.
     var consent: SendConsent {
 
       switch self {
       case let .control(operation):
         return operation.consent
       case .setting:
-        return SendConsent(effects: [.configuration])
+        // Naming a setting and its new value consents to what writing it does at once, such as
+        // disarming a siren. Nothing destructive is granted.
+        return SendConsent(effects: [.configuration, .actuation])
       case let .asGiven(consent):
         return consent
       }

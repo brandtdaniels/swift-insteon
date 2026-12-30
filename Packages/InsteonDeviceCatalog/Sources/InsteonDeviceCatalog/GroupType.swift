@@ -60,6 +60,9 @@ public struct GroupType: Hashable, Sendable {
     /// A group that arms the device in all of the group type's ``GroupType/armModes``.
     public static let arming = Kind(rawValue: "arming")
 
+    /// A lock that locks and unlocks a door.
+    public static let lock = Kind(rawValue: "lock")
+
     /// The kind as the catalog writes it.
     public var description: String { rawValue }
 
@@ -408,6 +411,13 @@ public struct GroupType: Hashable, Sendable {
   /// if the catalog doesn't say.
   public var stateHolding: StateHolding?
 
+  /// Whether a responder record for a group of this type holds, as Data 1, the state a
+  /// controller's group On switches the group to: `0x00` for off and `0xFF` for on, with a
+  /// group Off switching it to the other. A group that dims holds a level there instead.
+  ///
+  /// Code that links a group to record a state reads this rather than the group's kind.
+  public var recordsSwitchedState: Bool
+
   /// Creates a group type.
   ///
   /// - Parameters:
@@ -421,6 +431,8 @@ public struct GroupType: Hashable, Sendable {
   ///   - outputs: The parts of the group's load one action can switch together. Defaults to `nil`.
   ///   - armModes: The modes an alarm sounds in or an arming group arms. Defaults to none.
   ///   - stateHolding: How a relay holds the state it's switched to. Defaults to `nil`.
+  ///   - recordsSwitchedState: Whether Data 1 of a responder record is the switched state.
+  ///     Defaults to `false`.
   public init(
     name: SettingName,
     label: String,
@@ -431,9 +443,11 @@ public struct GroupType: Hashable, Sendable {
     verification: Verification = .documented,
     outputs: Outputs? = nil,
     armModes: [ArmMode] = [],
-    stateHolding: StateHolding? = nil
+    stateHolding: StateHolding? = nil,
+    recordsSwitchedState: Bool = false
   ) {
 
+    self.recordsSwitchedState = recordsSwitchedState
     self.name = name
     self.label = label
     self.kind = kind
@@ -477,6 +491,10 @@ public struct LinkDataByte: Hashable, Sendable {
   /// The value to write, when it's fixed, such as a fan's button number.
   public var value: UInt8?
 
+  /// What a new link's record holds in the byte when whoever makes the link names no value,
+  /// such as full on for an on-level. The catalog's JSON calls it `default`.
+  public var defaultValue: UInt8?
+
   /// The values the byte can take, if the command set gives them.
   public var range: ClosedRange<UInt8>?
 
@@ -513,6 +531,7 @@ public struct LinkDataByte: Hashable, Sendable {
   ///   - table: The value table that names each value.
   ///   - isPerGroup: Whether the byte is the responder's own group. Defaults to `false`.
   ///   - verification: How sure the catalog is of the byte. Defaults to ``Verification/documented``.
+  ///   - defaultValue: What a new link holds when nobody gives a value. Defaults to `nil`.
   public init(
     position: Int,
     name: SettingName,
@@ -524,7 +543,8 @@ public struct LinkDataByte: Hashable, Sendable {
     scale: Double = 1,
     table: SettingName? = nil,
     isPerGroup: Bool = false,
-    verification: Verification = .documented
+    verification: Verification = .documented,
+    defaultValue: UInt8? = nil
   ) {
 
     precondition((1...3).contains(position), "An ALL-Link database record's data bytes are Data 1 through Data 3.")
@@ -534,6 +554,7 @@ public struct LinkDataByte: Hashable, Sendable {
     self.label = label
     self.summary = summary
     self.value = value
+    self.defaultValue = defaultValue
     self.range = range
     self.unit = unit
     self.scale = scale
@@ -649,6 +670,7 @@ extension GroupType: Decodable {
     case outputs
     case armModes
     case stateHolding
+    case recordsSwitchedState
 
   }
 
@@ -824,7 +846,8 @@ extension GroupType: Decodable {
           verification: entry.verification ?? .documented
         )
 
-      }
+      },
+      recordsSwitchedState: try container.decodeIfPresent(Bool.self, forKey: .recordsSwitchedState) ?? false
     )
 
   }
@@ -840,6 +863,7 @@ extension LinkDataByte: Decodable {
     case label
     case summary = "description"
     case value
+    case defaultValue = "default"
     case range
     case unit
     case scale
@@ -901,7 +925,8 @@ extension LinkDataByte: Decodable {
       scale: scale,
       table: try container.decodeIfPresent(String.self, forKey: .table).map(SettingName.init(rawValue:)),
       isPerGroup: try container.decodeIfPresent(Bool.self, forKey: .perGroup) ?? false,
-      verification: try container.decodeIfPresent(Verification.self, forKey: .verification) ?? .documented
+      verification: try container.decodeIfPresent(Verification.self, forKey: .verification) ?? .documented,
+      defaultValue: try container.decodeIfPresent(ProfileByte.self, forKey: .defaultValue)?.value
     )
 
   }
@@ -960,23 +985,6 @@ extension ValueTable: Decodable {
       entries: try container.decode([EntryValue].self, forKey: .values).map(\.entry),
       verification: try container.decodeIfPresent(Verification.self, forKey: .verification) ?? .documented
     )
-
-  }
-
-}
-
-extension GroupType {
-
-  /// Whether a responder record for a group of this type holds, as Data 1, the state a
-  /// controller's group On switches the group to: `0x00` for off and `0xFF` for on, with a
-  /// group Off switching it to the other. A load switched on and off, a
-  /// ``GroupType/Kind/relay`` group, records its state so; a group that dims holds a level
-  /// there instead.
-  ///
-  /// Code that links a group to record a state reads this rather than the group's kind.
-  public var recordsSwitchedState: Bool {
-
-    kind == .relay
 
   }
 
