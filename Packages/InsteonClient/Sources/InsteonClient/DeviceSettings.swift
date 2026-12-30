@@ -114,8 +114,8 @@ public struct DeviceSettings: Equatable, Sendable {
   /// The settings the catalog describes, in the order a settings page shows them. A product the catalog describes no
   /// settings for has none.
   public let entries: [Entry]
-  /// Whether the device answered any request the read made. `false` means it is silent and every value is `nil` for
-  /// that reason. `nil` when nothing was asked of it, or the service doesn't say.
+  /// Whether the device reported anything the read asked for. `false` means it is silent, or refused every request, and
+  /// every value is `nil`. `nil` when nothing was asked of it, or the service doesn't say.
   public let deviceAnswered: Bool?
 
   /// Creates a listing.

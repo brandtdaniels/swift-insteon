@@ -330,7 +330,7 @@ enum OpenAPIDocument {
         "version": version,
         "address": address,
         "productName": Schema.nullable(Schema.string()),
-        "deviceAnswered": ["type": ["boolean", "null"], "description": "Whether the device answered any request the read made, or null when nothing was asked of it. When false, every value is null because the device is silent."],
+        "deviceAnswered": ["type": ["boolean", "null"], "description": "Whether the device reported anything the read asked for, or null when nothing was asked of it. When false, every value is null: the device is silent or refused every request."],
         "settings": Schema.array(of: Schema.ref("DeviceSettingEntry"))
       ], required: ["version", "address", "productName", "deviceAnswered", "settings"], description: "What the Insteon device catalog says the device has, with the value the device reported for each."),
       "DeviceSettingEntry": Schema.object([
@@ -435,7 +435,7 @@ enum OpenAPIDocument {
         "lastPollAgeSeconds": Schema.nullable(Schema.integer(minimum: 0)),
         "snapshotAgeSeconds": Schema.nullable(Schema.integer(minimum: 0)),
         "lastDeviceAnswerAgeSeconds": Schema.nullable(Schema.integer(minimum: 0)),
-        "unansweredDevices": Schema.integer(minimum: 0, description: "Devices that didn't answer the last command, settings read or setting write and haven't been heard from since."),
+        "unansweredDevices": Schema.integer(minimum: 0, description: "Devices that gave nothing to the last command, settings read or setting write and haven't answered or been heard from since."),
         "persistence": Schema.ref("Persistence"),
         "notes": Schema.array(of: Schema.ref("HealthNote")),
         "tuning": Schema.array(of: Schema.ref("TuningValue"))

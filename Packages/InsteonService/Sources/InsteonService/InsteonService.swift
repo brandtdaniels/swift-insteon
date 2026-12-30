@@ -378,6 +378,7 @@ public actor InsteonService: InsteonServiceAPI {
       publish(.scene(SceneRun(number: command.number, name: nil, source: .api, action: command.action, receipt: unknown, firedAt: now())))
       throw error
     }
+    for member in result.acknowledged { deviceAnswered(member) }
     lastExchange = now()
     let saved = await persist()
     let receipt = SceneReceipt(scene: command.number, action: command.action, acknowledged: result.acknowledged, unacknowledged: result.unacknowledged, isComplete: result.isComplete, responderCount: result.responderCount, persistence: saved, statusReportAfter: result.statusReportAfter, failureReportedAfter: result.failureReportedAfter)
@@ -664,13 +665,19 @@ public actor InsteonService: InsteonServiceAPI {
           status = try await device.status()
         } catch ModemError.deviceTimedOut {
           // A device that never reported what it is and doesn't answer a read has no identity to act on.
-          if await network.registeredDevice(command.address) == nil { throw ServiceControlError.notIdentified }
+          if await network.registeredDevice(command.address) == nil {
+            unanswered.insert(command.address)
+            throw ServiceControlError.notIdentified
+          }
           throw ModemError.deviceTimedOut(command.address)
         }
         outcome = .read
       case .on, .off:
         let capabilities = try await device.capabilities()
-        guard capabilities.isIdentified else { throw ServiceControlError.notIdentified }
+        guard capabilities.isIdentified else {
+          unanswered.insert(command.address)
+          throw ServiceControlError.notIdentified
+        }
         guard capabilities.canTurnOnAndOff else { throw ServiceControlError.unsupportedControl }
         if command.levelPercent != nil, !capabilities.canDim { throw ServiceControlError.invalidLevel }
         if command.action == .on { _ = try await device.turnOn(level: command.levelPercent) }
@@ -687,8 +694,12 @@ public actor InsteonService: InsteonServiceAPI {
     } catch let ModemError.deviceTimedOut(address) {
       unanswered.insert(command.address)
       throw ModemError.deviceTimedOut(address)
+    } catch let ModemError.deviceRejected(address, reason) {
+      deviceAnswered(command.address)
+      throw ModemError.deviceRejected(address, reason)
     }
-    deviceAnswered(command.address)
+    // A Hub Pro identifies a device from its own records, which says nothing about the device now.
+    if command.action != .identify || network.servesDatabases { deviceAnswered(command.address) }
     lastExchange = now()
     let saved = await persist()
     let receipt = CommandReceipt(address: command.address, outcome: outcome, status: status, persistence: saved)
@@ -769,6 +780,7 @@ public actor InsteonService: InsteonServiceAPI {
       outcome = .notChanged; before = nil; requested = asked; reported = found
     } catch {
       if case ModemError.deviceTimedOut = error { unanswered.insert(request.address) }
+      if case ModemError.deviceRejected = error { deviceAnswered(request.address) }
       if await sending.isMarked, Self.mayHaveReachedTheDevice(error) {
         // The write may have gone out and nothing says what came of it: say so, so a client reads the setting again.
         // The device answered nothing, so the exchange is not marked and nothing is saved.
@@ -1255,9 +1267,10 @@ public actor InsteonService: InsteonServiceAPI {
         heard(event)
       }
     case let .polled(events):
+      // A polled change comes from the Hub's own records, so it says nothing about whether the device answers.
       for try await event in events {
         try Task.checkCancellation()
-        heard(event)
+        heard(event, fromDevice: false)
       }
     }
     try Task.checkCancellation()
@@ -1268,10 +1281,10 @@ public actor InsteonService: InsteonServiceAPI {
     unanswered.remove(address)
   }
 
-  private func heard(_ event: DeviceMonitorEvent) {
+  private func heard(_ event: DeviceMonitorEvent, fromDevice: Bool = true) {
     lastExchange = now()
     if let sender = event.sender {
-      deviceAnswered(sender)
+      if fromDevice { deviceAnswered(sender) }
       ruleBook?.heard(from: sender, at: now())
     }
     if let event = ServiceEvent(event) { publish(event) }

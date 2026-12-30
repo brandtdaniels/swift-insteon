@@ -495,6 +495,21 @@ struct DeviceSettingsServiceTests {
     #expect(await service.health().unansweredDevices == 1)
   }
 
+  @Test func aRejectionIsAnAnswerThatClearsTheCount() async throws {
+    let modem = await modem()
+    await modem.setUnanswering(lamp)
+    let service = service(modem)
+    _ = try await service.deviceSettings(of: lamp)
+    await modem.setUnanswering(lamp, false)
+    await modem.setBeforeOperation { operation in
+      if case let .standardRequest(message) = operation { throw ModemError.deviceRejected(message.destination, NAKReason(rawValue: 0xFD)) }
+    }
+
+    await #expect(throws: ModemError.self) { try await service.execute(ServiceCommand(address: lamp, action: .status)) }
+
+    #expect(await service.health().unansweredDevices == 0)
+  }
+
   @Test func readingStampsTheExchangeAndSavesACheckpointOnlyWhenTheDeviceReportedSomething() async throws {
     let silent = await modem()
     await silent.setUnanswering(lamp)

@@ -24,11 +24,11 @@ public struct ServiceHealth: Equatable, Sendable {
   /// service started or the connection doesn't poll, as a serial modem's doesn't. A quiet house
   /// moves `lastHardwareExchange` rarely; a connection that is up keeps this one recent.
   public let lastPoll: Date?
-  /// When a device last answered the service or was heard from, or `nil` if none has since the service started. The
-  /// modem's own answers don't count.
+  /// When a device last answered a command, a settings read or write or a scene run, or was heard from, or `nil` if
+  /// none has since the service started. The modem's own answers and a Hub Pro's records don't count.
   public let lastDeviceAnswer: Date?
-  /// How many devices didn't answer the last thing the service asked them and haven't been heard from since. Only a
-  /// command, a settings read and a setting write are counted, and the count starts over with the service.
+  /// How many devices gave the service nothing the last time a command, a settings read or a setting write asked them,
+  /// and haven't answered or been heard from since. The count starts over with the service.
   public let unansweredDevices: Int
   /// When the cached device information was last confirmed against the modem's ALL-Link
   /// database. Until the first connection it is when the saved snapshot was written, or `nil`
