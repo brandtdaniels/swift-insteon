@@ -42,6 +42,7 @@ public struct AllChecks: RepoCheck {
       Entry(name: "device-conditionals", check: DeviceConditionalsCheck()),
       Entry(name: "device-vocabulary", check: DeviceVocabularyCheck()),
       Entry(name: "public-api", check: PublicAPICheck()),
+      Entry(name: "timeless-docs", check: TimelessDocsCheck()),
     ]
   }
 
