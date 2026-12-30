@@ -132,9 +132,9 @@ struct LinkPlanServiceTests {
 
     let receipt = try await service.planLink(add(lamp))
 
-    #expect(receipt.plan.refusals.map(\.code) == [.databaseNotCached])
-    // Nothing was read, so the modem's database is the first copy missing, and a finding about the modem names no device.
-    #expect(receipt.plan.refusals.first?.device == nil)
+    // Nothing was read, so both copies are missing, and a finding about the modem names no device.
+    #expect(receipt.plan.refusals.map(\.code) == [.databaseNotCached, .databaseNotCached])
+    #expect(receipt.plan.refusals.map(\.device) == [nil, lamp])
     #expect(!receipt.plan.isApplicable)
     #expect(receipt.plan.id == nil)
     #expect(receipt.plan.requiredConsent == nil)
@@ -173,7 +173,7 @@ struct LinkPlanServiceTests {
 
     let receipt = try await service.planLink(add(stranger))
 
-    #expect(receipt.plan.refusals.map(\.code) == [.notIdentified])
+    #expect(receipt.plan.refusals.map(\.code) == [.notIdentified, .databaseNotCached])
     #expect(receipt.plan.devices.map(\.address) == [stranger])
     #expect(receipt.plan.devices.first?.acceptsRemoteWrite == false)
   }

@@ -263,7 +263,8 @@ struct LinkPlanRoutesTests {
     let body = try object(try await plan(setup, body: #"{"action":"add","device":"7A.8B.9C","method":"database"}"#, authorization: basic))
     let refusals = try #require(body["refusals"] as? [[String: Any]])
 
-    #expect(refusals.map { $0["code"] as? String } == ["notIdentified"])
+    // Nothing is cached for the address either, so both reasons are answered.
+    #expect(refusals.map { $0["code"] as? String } == ["notIdentified", "databaseNotCached"])
     #expect(try #require(body["devices"] as? [[String: Any]]).first?["acceptsRemoteWrite"] as? Bool == false)
   }
 
@@ -465,7 +466,7 @@ struct LinkPlanRoutesTests {
 
   // MARK: Refusals are answers, and only real failures are errors
 
-  private static func refusedReceipts() async throws -> [(code: String, receipt: LinkPlanReceipt)] {
+  private static func refusedReceipts() async throws -> [(codes: [String], receipt: LinkPlanReceipt)] {
     let strangers: [BackupRecord] = [
       BackupRecord(state: .inUse, role: .controller, group: 1, address: LinkPlanExample.stale, data: [0, 0, 0], memoryAddress: 0x0FFF),
       BackupRecord(state: .end, role: .responder, group: 0, address: InsteonAddress(0, 0, 0), data: [0, 0, 0], memoryAddress: 0x0FF7)
@@ -477,23 +478,23 @@ struct LinkPlanRoutesTests {
       warnings: [], refusals: [LinkPlanFinding(code: .wouldOverwriteRecord, device: LinkPlanExample.lamp)], linksInPlace: [], orphans: []
     )
     return [
-      ("databaseNotCached", try await LinkPlanExample.receipt(LinkPlanExample.add(LinkPlanExample.stale))),
-      ("notIdentified", try await LinkPlanExample.receipt(LinkPlanExample.add(InsteonAddress(0x7A, 0x8B, 0x9C)))),
-      ("unsupportedEngine", try await LinkPlanExample.receipt(LinkPlanExample.add(), engine: .i1)),
-      ("rejectsModem", try await LinkPlanExample.receipt(LinkPlanExample.add(), lampRecords: strangers)),
-      ("unexpectedDatabaseLayout", try await LinkPlanExample.receipt(LinkPlanExample.add(), lampRecords: swapped)),
-      ("wouldOverwriteRecord", LinkPlanReceipt(plan: overwrite, expiresAt: LinkPlanExample.expiresAt))
+      (["databaseNotCached"], try await LinkPlanExample.receipt(LinkPlanExample.add(LinkPlanExample.stale))),
+      (["notIdentified", "databaseNotCached"], try await LinkPlanExample.receipt(LinkPlanExample.add(InsteonAddress(0x7A, 0x8B, 0x9C)))),
+      (["unsupportedEngine"], try await LinkPlanExample.receipt(LinkPlanExample.add(), engine: .i1)),
+      (["rejectsModem"], try await LinkPlanExample.receipt(LinkPlanExample.add(), lampRecords: strangers)),
+      (["unexpectedDatabaseLayout"], try await LinkPlanExample.receipt(LinkPlanExample.add(), lampRecords: swapped)),
+      (["wouldOverwriteRecord"], LinkPlanReceipt(plan: overwrite, expiresAt: LinkPlanExample.expiresAt))
     ]
   }
 
   @Test func answersEveryKindOfRefusalAs200WithTheTypedRefusalNoPlanIdAndNoConsent() async throws {
-    for (code, receipt) in try await Self.refusedReceipts() {
+    for (codes, receipt) in try await Self.refusedReceipts() {
       let setup = try setup(receipt)
       let response = try await plan(setup, authorization: basic)
       let body = try object(response)
 
-      #expect(response.status == .ok, "\(code)")
-      #expect((body["refusals"] as? [[String: Any]])?.map { $0["code"] as? String } == [code])
+      #expect(response.status == .ok, "\(codes)")
+      #expect((body["refusals"] as? [[String: Any]])?.map { $0["code"] as? String } == codes)
       #expect(body["isApplicable"] as? Bool == false)
       #expect(body["planId"] is NSNull)
       #expect(body["consent"] is NSNull)

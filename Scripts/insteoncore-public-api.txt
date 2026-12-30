@@ -827,6 +827,7 @@ protocol LinkingObserver
 protocol NetworkSnapshotStore
 protocol TransferWriting
 static func DatabaseLinkPlanner.plan(_:device:from:registered:modemLinkData:)
+static func DatabaseLinkPlanner.refusals(_:device:from:registered:modemLinkData:)
 static func DeviceMonitor.replyKind(_:)
 static func DeviceNetwork.offline(catalog:snapshot:hub:)
 static func DeviceSettingChange.OtherSettings.compared(_:unread:)

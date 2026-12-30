@@ -278,13 +278,9 @@ extension DeviceLinkingCoordinator {
 
   }
 
-  /// The plan that adds the records the catalog's legs need and the databases lack, with a
-  /// relay state, if one is given, as Data 1 of the device's responder records for a relay
-  /// group.
-  static func linkPlan(reading: DatabaseReading, legs: [HubLinkingLeg], relayState: RelayState? = nil) throws -> DatabaseLinkPlan {
+  /// The records the legs need, each once, in the order `Linker` writes them.
+  static func neededRecords(_ legs: [HubLinkingLeg]) -> [NeededRecord] {
 
-    let device: InsteonAddress = reading.device
-    let modem: InsteonAddress = reading.modem
     var needed: [NeededRecord] = []
 
     for leg in legs {
@@ -301,19 +297,73 @@ extension DeviceLinkingCoordinator {
 
     }
 
-    let deviceInUse: [AllLinkRecordResponse] = reading.deviceRecords.filter { (response: AllLinkRecordResponse) -> Bool in response.record.flags.contains(.inUse) }
+    // Two legs may need the same record; it's written once.
     var seen: Set<NeededRecord> = []
+
+    return needed.filter { (record: NeededRecord) -> Bool in seen.insert(record).inserted }
+
+  }
+
+  /// The device's record in use that is the one needed, if it holds it.
+  static func deviceRecord(matching record: NeededRecord, in reading: DatabaseReading) -> AllLinkRecordResponse? {
+
+    reading.deviceRecords.first(where: { (stored: AllLinkRecordResponse) -> Bool in
+
+      stored.record.flags.contains(.inUse) && stored.record.address == reading.modem && stored.record.flags.contains(.controller) == record.isController && stored.record.group == record.group
+
+    })
+
+  }
+
+  /// Why the device's database can't take `adding` more records, if it can't: its slots not in
+  /// use, then one more for each slot the end can move down.
+  static func roomRefusal(_ reading: DatabaseReading, adding: Int) -> DatabaseLinkRefusal? {
+
+    let end: UInt16 = reading.deviceRecords.last?.address ?? DeviceDatabaseLayout.firstRecordAddress
+    let available: Int = reading.deviceRecords.filter(\.isReusable).count + DeviceDatabaseLayout.recordCount(below: end)
+
+    return adding <= available ? nil : .databaseFull(reading.device, needed: adding, available: available)
+
+  }
+
+  /// Every reason the records a link adds to the device can't be written: no room for them, and
+  /// responder data the catalog can't fill.
+  static func deviceRecordRefusals(reading: DatabaseReading, legs: [HubLinkingLeg]) -> [DatabaseLinkRefusal] {
+
+    let missing: [NeededRecord] = neededRecords(legs).filter { (record: NeededRecord) -> Bool in !record.isModems && deviceRecord(matching: record, in: reading) == nil }
+    var refusals: [DatabaseLinkRefusal] = []
+
+    if let refusal = roomRefusal(reading, adding: missing.count) {
+
+      refusals.append(refusal)
+
+    }
+
+    for record in missing where !record.isController {
+
+      for refusal in responderDataRefusals(reading.description, device: reading.device, deviceGroup: record.deviceGroup) where !refusals.contains(refusal) {
+
+        refusals.append(refusal)
+
+      }
+
+    }
+
+    return refusals
+
+  }
+
+  /// The plan that adds the records the catalog's legs need and the databases lack, with a
+  /// relay state, if one is given, as Data 1 of the device's responder records for a relay
+  /// group.
+  static func linkPlan(reading: DatabaseReading, legs: [HubLinkingLeg], relayState: RelayState? = nil) throws -> DatabaseLinkPlan {
+
+    let device: InsteonAddress = reading.device
+    let modem: InsteonAddress = reading.modem
     var missing: [NeededRecord] = []
     var inPlace: [LinkRecord] = []
 
-    for record in needed {
-
-      // Two legs may need the same record; it's written once.
-      guard seen.insert(record).inserted else {
-
-        continue
-
-      }
+    for record in neededRecords(legs) {
 
       if record.isModems {
 
@@ -327,11 +377,7 @@ extension DeviceLinkingCoordinator {
 
         }
 
-      } else if let existing = deviceInUse.first(where: { (stored: AllLinkRecordResponse) -> Bool in
-
-        stored.record.address == modem && stored.record.flags.contains(.controller) == record.isController && stored.record.group == record.group
-
-      }) {
+      } else if let existing = deviceRecord(matching: record, in: reading) {
 
         // A record in place stays as it is, so one with the other state can't be planned past.
         if let relayState, !record.isController, recordsRelayState(reading.description, deviceGroup: record.deviceGroup), existing.record.data1 != relayState.data1 {
@@ -350,16 +396,13 @@ extension DeviceLinkingCoordinator {
 
     }
 
-    // Room for the device's records: its slots not in use, then one more for each slot the
-    // end can move down.
     let deviceAdds: Int = missing.filter { (record: NeededRecord) -> Bool in !record.isModems }.count
     var free: [UInt16] = reading.deviceRecords.filter(\.isReusable).map(\.address)
     var end: UInt16 = reading.deviceRecords.last?.address ?? DeviceDatabaseLayout.firstRecordAddress
-    let roomBelowEnd: Int = DeviceDatabaseLayout.recordCount(below: end)
 
-    guard deviceAdds <= free.count + roomBelowEnd else {
+    if let refusal = roomRefusal(reading, adding: deviceAdds) {
 
-      throw DatabaseLinkRefusal.databaseFull(device, needed: deviceAdds, available: free.count + roomBelowEnd)
+      throw refusal
 
     }
 
@@ -566,45 +609,73 @@ extension DeviceLinkingCoordinator {
   /// is its group.
   static func responderData(_ description: DeviceDescription?, device: InsteonAddress, deviceGroup: AllLinkGroupNumber) throws -> [UInt8] {
 
-    guard
-      let description,
-      let type = description.groupType(forGroup: deviceGroup) ?? description.mainGroupType,
-      !type.linkData.responder.isEmpty
-    else {
+    if let refusal = responderDataRefusals(description, device: device, deviceGroup: deviceGroup).first {
 
-      throw DatabaseLinkRefusal.undescribedLinkData(device, group: deviceGroup)
+      throw refusal
 
     }
 
     var data: [UInt8] = [0x00, 0x00, 0x00]
 
-    for byte in type.linkData.responder where (1...3).contains(byte.position) {
+    for byte in responderBytes(description, deviceGroup: deviceGroup) {
 
-      if let value = byte.value {
-
-        data[byte.position - 1] = value
-
-      } else if byte.isPerGroup {
-
-        data[byte.position - 1] = deviceGroup.rawValue
-
-      } else if byte.name.rawValue == "onLevel" {
-
-        data[byte.position - 1] = fullOnLevel
-
-      } else if byte.name.rawValue == "rampRate" {
-
-        data[byte.position - 1] = halfSecondRampRate
-
-      } else {
-
-        throw DatabaseLinkRefusal.unknownLinkDataByte(device, name: byte.name.rawValue)
-
-      }
+      data[byte.position - 1] = responderValue(byte, deviceGroup: deviceGroup) ?? 0x00
 
     }
 
     return data
+
+  }
+
+  /// Why the data of a responder record for `deviceGroup` can't be filled: the catalog doesn't
+  /// describe it, or gives no value for some of its bytes.
+  static func responderDataRefusals(_ description: DeviceDescription?, device: InsteonAddress, deviceGroup: AllLinkGroupNumber) -> [DatabaseLinkRefusal] {
+
+    let type: GroupType? = description?.groupType(forGroup: deviceGroup) ?? description?.mainGroupType
+
+    guard type?.linkData.responder.isEmpty == false else {
+
+      return [.undescribedLinkData(device, group: deviceGroup)]
+
+    }
+
+    return responderBytes(description, deviceGroup: deviceGroup)
+      .filter { (byte: LinkDataByte) -> Bool in responderValue(byte, deviceGroup: deviceGroup) == nil }
+      .map { (byte: LinkDataByte) -> DatabaseLinkRefusal in .unknownLinkDataByte(device, name: byte.name.rawValue) }
+
+  }
+
+  private static func responderBytes(_ description: DeviceDescription?, deviceGroup: AllLinkGroupNumber) -> [LinkDataByte] {
+
+    let type: GroupType? = description?.groupType(forGroup: deviceGroup) ?? description?.mainGroupType
+
+    return (type?.linkData.responder ?? []).filter { (byte: LinkDataByte) -> Bool in (1...3).contains(byte.position) }
+
+  }
+
+  private static func responderValue(_ byte: LinkDataByte, deviceGroup: AllLinkGroupNumber) -> UInt8? {
+
+    if let value = byte.value {
+
+      value
+
+    } else if byte.isPerGroup {
+
+      deviceGroup.rawValue
+
+    } else if byte.name.rawValue == "onLevel" {
+
+      fullOnLevel
+
+    } else if byte.name.rawValue == "rampRate" {
+
+      halfSecondRampRate
+
+    } else {
+
+      nil
+
+    }
 
   }
 

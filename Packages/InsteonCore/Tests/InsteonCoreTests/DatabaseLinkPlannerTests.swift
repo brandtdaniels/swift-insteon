@@ -95,7 +95,7 @@ struct DatabaseLinkPlannerTests {
 
     } else {
 
-      held = BackupDevice(address: device, unreadable: unreadable ?? BackupUnreadable(reason: .notCached))
+      held = BackupDevice(address: device, engine: engine, unreadable: unreadable ?? BackupUnreadable(reason: .notCached))
 
     }
 
@@ -441,6 +441,83 @@ struct DatabaseLinkPlannerTests {
 
     #expect(DatabaseLinkPlanner.overwrittenSlot(of: [free], in: held) == nil)
     #expect(DatabaseLinkPlanner.overwrittenSlot(of: [free, overwrites], in: held) == 0x0FFF)
+
+  }
+
+  // MARK: - Every reason at once
+
+  func refusals(_ backup: NetworkBackup, direction: DatabaseLinkDirection = .link, registered: RegisteredDevice?) -> [DatabaseLinkRefusal] {
+
+    DatabaseLinkPlanner.refusals(direction, device: device, from: backup, registered: registered, modemLinkData: nil)
+
+  }
+
+  /// A copy that names the modem and holds none of its records.
+  func unreadModem(device records: [BackupRecord]) -> NetworkBackup {
+
+    NetworkBackup(
+      createdAt: Date(timeIntervalSince1970: 1_800_000_000),
+      source: .service,
+      modem: BackupModem(address: modemAddress, unreadable: BackupUnreadable(reason: .notCached)),
+      devices: [BackupDevice(address: device, engine: .i2cs, allLinkDatabase: BackupDatabase(delta: 1, records: records))]
+    )
+
+  }
+
+  @Test func givesNoReasonForAPlanThatCanBeMade() async throws {
+
+    #expect(refusals(backup(device: cached(partlyLinked)), registered: await registered()).isEmpty)
+
+  }
+
+  @Test func namesBothCopiesThatAreMissingAndTheDeviceThatIsNotIdentified() async throws {
+
+    #expect(refusals(backup(device: nil, modem: nil), registered: nil) == [.databaseNotCached(nil), .notIdentified(device), .databaseNotCached(device)])
+
+  }
+
+  @Test func namesTheEngineWithTheCopyThatIsMissing() async throws {
+
+    #expect(refusals(backup(device: nil, engine: .i1), registered: await registered()) == [.unsupportedEngine(device, .i1), .databaseNotCached(device)])
+
+  }
+
+  @Test func namesWhatTheCatalogLacksWithWhatTheDeviceLacks() async throws {
+
+    let strangers: [UInt16: AllLinkRecord] = [0x0FFF: controller(0x01, naming: DatabaseLinkingExample.lamp)]
+    let legless: RegisteredDevice? = await registered(DatabaseLinkingExample.legless)
+
+    #expect(refusals(unreadModem(device: cached(strangers)), registered: legless) == [.databaseNotCached(nil), .rejectsModem(device), .noCatalogLinks(device)])
+
+  }
+
+  @Test func namesTheEngineTheLayoutAndTheUndescribedDataTogether() async throws {
+
+    var records: [BackupRecord] = cached(partlyLinked)
+    records.swapAt(0, 1)
+
+    #expect(refusals(backup(device: records, engine: .i1), registered: await registered(DatabaseLinkingExample.legless)) == [.unsupportedEngine(device, .i1), .unexpectedDatabaseLayout(device), .noCatalogLinks(device)])
+    #expect(refusals(unreadModem(device: cached(partlyLinked)), registered: await registered(DatabaseLinkingExample.plain)) == [.databaseNotCached(nil), .undescribedLinkData(device, group: 0x01)])
+
+  }
+
+  @Test func doesNotRefuseTheEngineOfAnUnidentifiedDeviceThatOnlyTheCatalogCouldConfirm() async throws {
+
+    #expect(refusals(backup(device: cached(partlyLinked), engine: nil), registered: nil) == [.notIdentified(device)])
+    #expect(refusals(backup(device: cached(partlyLinked), engine: .i2), registered: nil) == [.notIdentified(device)])
+    #expect(refusals(backup(device: nil, engine: .i2), registered: nil) == [.notIdentified(device), .databaseNotCached(device)])
+
+  }
+
+  @Test func namesWhatTheCatalogCannotFillWithARefusedEngine() async throws {
+
+    #expect(refusals(backup(device: cached(partlyLinked), engine: .i1), registered: await registered(DatabaseLinkingExample.plain)) == [.unsupportedEngine(device, .i1), .undescribedLinkData(device, group: 0x01)])
+
+  }
+
+  @Test func throwsTheFirstOfTheReasons() async throws {
+
+    #expect(refusal(backup(device: nil, modem: nil), registered: nil) == .databaseNotCached(nil))
 
   }
 
