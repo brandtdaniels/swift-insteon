@@ -122,6 +122,14 @@ struct DeviceSettingsRoutesTests {
     #expect(await setup.service.settingsReads == [DeviceSettingExample.lamp])
   }
 
+  @Test func saysWhenTheDeviceDidNotAnswer() async throws {
+    let setup = try await setup()
+    await setup.service.scriptSettings(listing: DeviceSettingsListing(address: DeviceSettingExample.lamp, productName: nil, entries: [], deviceAnswered: false))
+    let body = try object(try await read(setup, authorization: basic))
+
+    #expect(body["deviceAnswered"] as? Bool == false)
+  }
+
   @Test func listsNoSettingForAProductTheCatalogDescribesNone() async throws {
     let setup = try await setup()
     await setup.service.scriptSettings(listing: DeviceSettingsListing(address: DeviceSettingExample.lamp, productName: nil, entries: []))

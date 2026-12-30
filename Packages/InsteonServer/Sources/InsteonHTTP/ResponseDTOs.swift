@@ -64,6 +64,8 @@ struct HealthDTO: Encodable {
   let lastExchangeAgeSeconds: Int?
   let lastPollAgeSeconds: Int?
   let snapshotAgeSeconds: Int?
+  let lastDeviceAnswerAgeSeconds: Int?
+  let unansweredDevices: Int
   let persistence: String
   let notes: [Note]
   let tuning: [TuningValue]
@@ -104,6 +106,8 @@ struct HealthDTO: Encodable {
     lastExchangeAgeSeconds = age(health.lastHardwareExchange)
     lastPollAgeSeconds = age(health.lastPoll)
     snapshotAgeSeconds = age(health.deviceInformationUpdated)
+    lastDeviceAnswerAgeSeconds = age(health.lastDeviceAnswer)
+    unansweredDevices = health.unansweredDevices
     persistence = PersistenceName(health.persistence).rawValue
     tuning = health.tuning.map { TuningValue(name: $0.name, value: $0.milliseconds, source: $0.source.rawValue) }
     notes = health.notes.map { note in
@@ -122,11 +126,13 @@ struct HealthDTO: Encodable {
     try container.encode(lastExchangeAgeSeconds, forKey: .lastExchangeAgeSeconds)
     try container.encode(lastPollAgeSeconds, forKey: .lastPollAgeSeconds)
     try container.encode(snapshotAgeSeconds, forKey: .snapshotAgeSeconds)
+    try container.encode(lastDeviceAnswerAgeSeconds, forKey: .lastDeviceAnswerAgeSeconds)
+    try container.encode(unansweredDevices, forKey: .unansweredDevices)
     try container.encode(persistence, forKey: .persistence)
     try container.encode(notes, forKey: .notes)
     try container.encode(tuning, forKey: .tuning)
   }
-  private enum CodingKeys: String, CodingKey { case version, status, modem, lastExchangeAgeSeconds, lastPollAgeSeconds, snapshotAgeSeconds, persistence, notes, tuning }
+  private enum CodingKeys: String, CodingKey { case version, status, modem, lastExchangeAgeSeconds, lastPollAgeSeconds, snapshotAgeSeconds, lastDeviceAnswerAgeSeconds, unansweredDevices, persistence, notes, tuning }
 }
 
 struct DeviceDTO: Encodable {

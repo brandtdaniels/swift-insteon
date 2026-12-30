@@ -153,7 +153,13 @@ struct ServicePathSettingsReadTests {
 
     let settings = try await c.deviceSettings(of: lamp)
 
-    #expect(settings.entries.isEmpty && settings.productName == nil)
+    #expect(settings.entries.isEmpty && settings.productName == nil && settings.deviceAnswered == nil)
+  }
+
+  @Test func readsWhetherTheDeviceAnswered() async throws {
+    let (c, _) = try await calls(json(#"{"address":"1A.2B.3C","deviceAnswered":false,"productName":null,"settings":[],"version":1}"#))
+
+    #expect(try await c.deviceSettings(of: lamp).deviceAnswered == false)
   }
 
   @Test func aKindTheClientDoesNotKnowIsKeptByNameNotACrash() async throws {

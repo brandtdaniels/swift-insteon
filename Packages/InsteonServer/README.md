@@ -1252,7 +1252,7 @@ What a device lets a person set (a ramp rate, an on-level, a light's brightness)
 
 ### Reading a device's settings
 
-`GET /api/v1/devices/{address}/settings` (`control`) asks the device and answers `{"version": 1, "address": "1A.2B.3C", "productName": "...", "settings": [...]}`. It needs `control`, not `read`, because it sends requests to the device, and it takes the service's one admission gate while it does (`busy`, with nothing queued). Each entry has the setting's `key` and `label`, its `section` and `summary`, and what it takes: `kind` is `toggle` (choices `on` and `off`), `choice` (one of `choices`), `buttons`, `number` (a number in `unit`, between `minimum` and `maximum` when the catalog gives them), `byte` (written as `0x1C`) or `reading` (a value the device reports and nothing writes). `isWritable` says the catalog gives a way to write it and does not keep it as it is; `isAdvanced` says a settings page keeps it out of sight unless asked. `value` is the value as the page shows it, such as `on`, `0.5 s` or `50%`, with the `raw` byte and the factory `defaultValue` when the catalog has one. A value the device did not report is `null`: a device that does not answer a request is an answer, not a failure of the listing. A read in which the device answered at all marks the exchange and saves a checkpoint; one it answered nothing does neither. A value that is per button has an entry for each button the device was asked about, with its `button`. A product the catalog describes no settings for lists none. It writes nothing to the device.
+`GET /api/v1/devices/{address}/settings` (`control`) asks the device and answers `{"version": 1, "address": "1A.2B.3C", "productName": "...", "settings": [...]}`. It needs `control`, not `read`, because it sends requests to the device, and it takes the service's one admission gate while it does (`busy`, with nothing queued). Each entry has the setting's `key` and `label`, its `section` and `summary`, and what it takes: `kind` is `toggle` (choices `on` and `off`), `choice` (one of `choices`), `buttons`, `number` (a number in `unit`, between `minimum` and `maximum` when the catalog gives them), `byte` (written as `0x1C`) or `reading` (a value the device reports and nothing writes). `isWritable` says the catalog gives a way to write it and does not keep it as it is; `isAdvanced` says a settings page keeps it out of sight unless asked. `value` is the value as the page shows it, such as `on`, `0.5 s` or `50%`, with the `raw` byte and the factory `defaultValue` when the catalog has one. A value the device did not report is `null`: a device that does not answer a request is an answer, not a failure of the listing. `deviceAnswered` is `false` when the device answered nothing, so every value is `null` because it is silent, `true` when it answered any request, and `null` when nothing was asked of it. A read in which the device answered at all marks the exchange and saves a checkpoint; one it answered nothing does neither. A value that is per button has an entry for each button the device was asked about, with its `button`. A product the catalog describes no settings for lists none. It writes nothing to the device.
 
 ### Changing a setting
 
@@ -1511,7 +1511,7 @@ dropped fails with 502, `outcomeUnknown` and `sent: true`; read status before re
 `GET /api/v1/health` needs the same authentication and sends nothing to hardware:
 
 ```json
-{"version":1,"status":"starting","modem":{"connected":false,"cause":"hubUnreachable"},"lastExchangeAgeSeconds":null,"lastPollAgeSeconds":null,"snapshotAgeSeconds":3600,"persistence":"saved"}
+{"version":1,"status":"starting","modem":{"connected":false,"cause":"hubUnreachable"},"lastExchangeAgeSeconds":null,"lastPollAgeSeconds":null,"snapshotAgeSeconds":3600,"lastDeviceAnswerAgeSeconds":null,"unansweredDevices":0,"persistence":"saved"}
 ```
 
 `status` is `starting` until the first connection, then `ready` or `degraded`. The ages are in
@@ -1523,7 +1523,13 @@ when nothing happens, and it grows once the Hub stops answering. It is `null` be
 answered poll, and always `null` for a serial modem, which isn't polled. Use it, not
 `lastExchangeAgeSeconds`, to tell a quiet house from a dead link. `snapshotAgeSeconds` is the
 time since the cached device information was last confirmed against the modem's ALL-Link
-database; before the first connection it is the age of the saved state file. It reports no device, address or Hub
+database; before the first connection it is the age of the saved state file.
+
+`status` speaks for the modem or Hub only, so it can be `ready` while no device answers. `unansweredDevices` is how
+many devices didn't answer the last thing the service asked them (a command, a settings read or a setting write) and
+haven't been heard from since. `lastDeviceAnswerAgeSeconds` is the time since any device last answered or was heard,
+`null` if none has since the service started. Both start over with the service, and a device nothing has asked is not
+counted. The report names no device, address or Hub
 detail. The endpoint answers 200 whatever the status, so a monitor reads the body.
 
 Wrong Hub credentials are reported as `credentialsRejected`. The service retries every 15

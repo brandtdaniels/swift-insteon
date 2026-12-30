@@ -14,13 +14,17 @@ public struct DeviceSettingsListing: Equatable, Sendable {
   /// The settings the catalog describes, in the order a settings page shows them. A value that is per button has one
   /// entry for each button the device was asked about when it was asked about more than one.
   public let entries: [DeviceSettingsReading.Entry]
+  /// Whether the device answered any request the read made, or `nil` when nothing was asked of it. A silent device's
+  /// listing has its settings with no values.
+  public let deviceAnswered: Bool?
 
   /// The values a toggle setting takes, as a listing shows them. The JSON API and an in-process client both list them
   /// from here.
   public static let toggleChoices = ["on", "off"]
 
   /// Creates a listing.
-  public init(address: InsteonAddress, productName: String?, entries: [DeviceSettingsReading.Entry]) {
+  public init(address: InsteonAddress, productName: String?, entries: [DeviceSettingsReading.Entry], deviceAnswered: Bool? = nil) {
+    self.deviceAnswered = deviceAnswered
     self.address = address
     self.productName = productName
     self.entries = entries

@@ -452,6 +452,49 @@ struct DeviceSettingsServiceTests {
     #expect(await modem.linkingSteps.isEmpty)
   }
 
+  @Test func aSilentDevicesListingSaysItDidNotAnswerAndHealthCountsItUntilItDoes() async throws {
+    let modem = await modem()
+    await modem.setUnanswering(lamp)
+    let service = service(modem)
+    #expect(await service.health().unansweredDevices == 0)
+
+    let silent = try await service.deviceSettings(of: lamp)
+
+    #expect(silent.deviceAnswered == false)
+    #expect(await service.health().unansweredDevices == 1)
+    #expect(await service.health().lastDeviceAnswer == nil)
+  }
+
+  @Test func anAnswerSaysSoAndClearsTheCount() async throws {
+    let service = service(await modem())
+
+    let listing = try await service.deviceSettings(of: lamp)
+
+    #expect(listing.deviceAnswered == true)
+    #expect(await service.health().unansweredDevices == 0)
+    #expect(await service.health().lastDeviceAnswer == firedAt)
+  }
+
+  @Test func aProductWithNoSettingToAskAboutIsNeitherAnsweredNorSilent() async throws {
+    let service = service(await modem())
+
+    let listing = try await service.deviceSettings(of: blank)
+
+    #expect(listing.deviceAnswered == nil)
+    #expect(await service.health().unansweredDevices == 0)
+    #expect(await service.health().lastDeviceAnswer == nil)
+  }
+
+  @Test func aCommandASilentDeviceDoesNotAnswerIsCounted() async throws {
+    let modem = await modem()
+    await modem.setUnanswering(lamp)
+    let service = service(modem)
+
+    await #expect(throws: ModemError.self) { try await service.execute(ServiceCommand(address: lamp, action: .status)) }
+
+    #expect(await service.health().unansweredDevices == 1)
+  }
+
   @Test func readingStampsTheExchangeAndSavesACheckpointOnlyWhenTheDeviceReportedSomething() async throws {
     let silent = await modem()
     await silent.setUnanswering(lamp)

@@ -24,6 +24,12 @@ public struct ServiceHealth: Equatable, Sendable {
   /// service started or the connection doesn't poll, as a serial modem's doesn't. A quiet house
   /// moves `lastHardwareExchange` rarely; a connection that is up keeps this one recent.
   public let lastPoll: Date?
+  /// When a device last answered the service or was heard from, or `nil` if none has since the service started. The
+  /// modem's own answers don't count.
+  public let lastDeviceAnswer: Date?
+  /// How many devices didn't answer the last thing the service asked them and haven't been heard from since. Only a
+  /// command, a settings read and a setting write are counted, and the count starts over with the service.
+  public let unansweredDevices: Int
   /// When the cached device information was last confirmed against the modem's ALL-Link
   /// database. Until the first connection it is when the saved snapshot was written, or `nil`
   /// if there is none.
@@ -38,12 +44,14 @@ public struct ServiceHealth: Equatable, Sendable {
   public let tuning: [TuningEntry]
 
   /// Creates a report.
-  public init(readiness: Readiness, modem: ModemConnectionState, lastHardwareExchange: Date?, lastPoll: Date? = nil, deviceInformationUpdated: Date?, persistence: PersistenceOutcome, checkedAt: Date, notes: [ServiceHealthNote] = [], tuning: [TuningEntry] = []) {
+  public init(readiness: Readiness, modem: ModemConnectionState, lastHardwareExchange: Date?, lastPoll: Date? = nil, lastDeviceAnswer: Date? = nil, unansweredDevices: Int = 0, deviceInformationUpdated: Date?, persistence: PersistenceOutcome, checkedAt: Date, notes: [ServiceHealthNote] = [], tuning: [TuningEntry] = []) {
     self.tuning = tuning
     self.readiness = readiness
     self.modem = modem
     self.lastHardwareExchange = lastHardwareExchange
     self.lastPoll = lastPoll
+    self.lastDeviceAnswer = lastDeviceAnswer
+    self.unansweredDevices = unansweredDevices
     self.deviceInformationUpdated = deviceInformationUpdated
     self.persistence = persistence
     self.checkedAt = checkedAt

@@ -7,6 +7,7 @@ struct DeviceSettingsDTO: Encodable {
   let version = 1
   let address: String
   let productName: String?
+  let deviceAnswered: Bool?
   let settings: [Entry]
 
   /// One setting, for one button when its value is per button and the device was asked about more than one.
@@ -85,6 +86,7 @@ struct DeviceSettingsDTO: Encodable {
   init(_ listing: DeviceSettingsListing) {
     address = listing.address.description
     productName = listing.productName
+    deviceAnswered = listing.deviceAnswered
     settings = listing.entries.map(Entry.init)
   }
 
@@ -93,9 +95,10 @@ struct DeviceSettingsDTO: Encodable {
     try container.encode(version, forKey: .version)
     try container.encode(address, forKey: .address)
     try container.encode(productName, forKey: .productName)
+    try container.encode(deviceAnswered, forKey: .deviceAnswered)
     try container.encode(settings, forKey: .settings)
   }
-  private enum CodingKeys: String, CodingKey { case version, address, productName, settings }
+  private enum CodingKeys: String, CodingKey { case version, address, productName, deviceAnswered, settings }
 }
 
 /// What a write to a setting came to, as it goes on the wire. A write the device answered with another value is also
