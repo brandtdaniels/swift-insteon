@@ -27,8 +27,8 @@ struct LinkRemovalScenesTests {
       label: "Load",
       kind: .dimmer,
       linkData: GroupType.LinkData(responder: [
-        LinkDataByte(position: 1, name: "onLevel", summary: "The on-level."),
-        LinkDataByte(position: 2, name: "rampRate", summary: "The ramp rate."),
+        LinkDataByte(position: 1, name: "onLevel", summary: "The on-level.", defaultValue: 0xFF),
+        LinkDataByte(position: 2, name: "rampRate", summary: "The ramp rate.", defaultValue: 0x1C),
         LinkDataByte(position: 3, name: "button", summary: "The device's own group.", isPerGroup: true)
       ])
     )

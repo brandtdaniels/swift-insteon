@@ -31,7 +31,7 @@ extension Device {
         return operation.consent
       case .setting:
         // Naming a setting and its new value consents to what writing it does at once, such as
-        // disarming a siren. Nothing destructive is granted.
+        // disarming an alarm. Nothing destructive is granted.
         return SendConsent(effects: [.configuration, .actuation])
       case let .asGiven(consent):
         return consent

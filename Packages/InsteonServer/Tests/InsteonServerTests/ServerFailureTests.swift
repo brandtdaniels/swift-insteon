@@ -286,7 +286,7 @@ enum ScriptedModem {
 
   static func open(_ connection: ScriptingConnection, catalog: ProductCatalog?, snapshot: NetworkSnapshot, body: @escaping @Sendable (DeviceNetwork) async throws -> Void) async throws {
     try await Modem.withConnection(connection) { modem in
-      try await body(DeviceNetwork(modem: modem, catalog: nil, snapshot: snapshot, hub: HubLocation(host: "192.168.1.20", port: HubLocation.defaultPort)))
+      try await body(DeviceNetwork(modem: modem, catalog: .madeUpFallback, snapshot: snapshot, hub: HubLocation(host: "192.168.1.20", port: HubLocation.defaultPort)))
     }
   }
 }

@@ -408,8 +408,9 @@ struct RelayStateTextTests {
           label: "Relay",
           kind: .relay,
           actions: [GroupType.Action(name: "on", label: "On", command: "lightOn", value: 0xFF), GroupType.Action(name: "off", label: "Off", command: "lightOff")],
-          linkData: GroupType.LinkData(responder: [LinkDataByte(position: 1, name: "onLevel", summary: "On or off.")]),
-          stateHolding: GroupType.StateHolding(releasedBy: ["pulse"], restState: "off", pulsesOnEveryCommandWhen: [["pulse", "pulseBoth"]])
+          linkData: GroupType.LinkData(responder: [LinkDataByte(position: 1, name: "onLevel", summary: "On or off.", defaultValue: 0xFF)]),
+          stateHolding: GroupType.StateHolding(releasedBy: ["pulse"], restState: "off", pulsesOnEveryCommandWhen: [["pulse", "pulseBoth"]]),
+          recordsSwitchedState: true
         )
       ]
     )

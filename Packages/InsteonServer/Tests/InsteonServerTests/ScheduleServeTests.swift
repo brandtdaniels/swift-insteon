@@ -17,7 +17,7 @@ struct ScheduleServeTests: ServingTests {
   static let dusk = #"{"name":"Dusk","when":{"time":{"kind":"sunset","offsetSeconds":-900}},"action":{"device":"1A.2B.3C","action":"off"}}"#
 
   private func serve(_ directory: URL, extra: [String] = ["--time-zone", "America/Los_Angeles"], now: ManualNow = ManualNow(ScheduleServeTests.start), link: HubLink = HubLink()) async throws -> (server: RunningServer, link: HubLink) {
-    let server = try await start(directory, extra: ["--hub", "192.168.1.20"] + extra, now: { now.now }, openModem: opener(ScriptedHubOpener([.connect(link)], catalog: nil, clock: SteppingClock())))
+    let server = try await start(directory, extra: ["--hub", "192.168.1.20"] + extra, now: { now.now }, openModem: opener(ScriptedHubOpener([.connect(link)], clock: SteppingClock())))
     _ = await server.code("modem_connected")
     return (server, link)
   }
