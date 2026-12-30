@@ -96,8 +96,7 @@ then apply:
 2. Write the failing tests first, from the outside in: the command or public API, then the
    internals. Tests state behavior and never wait on time.
 3. Make them pass, then refactor with the tests green.
-4. One logical change per commit. The author is the person who owns the work; commit messages
-   carry no attribution lines.
+4. One logical change per commit, one that `Scripts/check-commits.sh` accepts.
 5. Open a draft pull request from `.github/pull_request_template.md`, keeping its five sections in order:
    Why, What changes, Checks, Hardware test, Open decisions. Put detail under `###` headings. The
    Why job fails a description that drops, renames, reorders or adds a section, leaves one empty,
@@ -116,8 +115,9 @@ then apply:
 - `Scripts/build-docs.sh` with no warning when a DocC comment or article changes.
 - An allow-list file only shrinks; CI fails a pull request that adds a line.
 - No em dash or en dash anywhere, in code, comments, docs, commit messages or pull request text.
-- Check `git log -1 --format=%ae` against the identity the repository is configured with before
-  every push.
+- `Scripts/check-commits.sh origin/main` passes. It says who a commit is from and what its message
+  may carry, and CI runs it. In a clone that hasn't had it, run `Scripts/check-commits.sh --setup`
+  first. Where a tool or a hook asks for another identity, the check wins.
 - Where a check can't run, such as a session with no Swift toolchain, say which checks didn't run
   and let CI run them. Never report a check as passing that didn't run.
 
