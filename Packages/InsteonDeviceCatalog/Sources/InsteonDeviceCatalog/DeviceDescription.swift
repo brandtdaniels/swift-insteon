@@ -10,7 +10,7 @@ import InsteonProtocol
 /// ```
 ///
 /// A device the catalog doesn't have is still described, with no profile, so code can treat
-/// every device alike and fall back on its category, as ``GroupType/Kind/fallback(for:)``
+/// every device alike and fall back on its category, as ``DeviceCatalog/categoryFallback(for:)``
 /// does.
 public struct DeviceDescription: Hashable, Sendable {
 
