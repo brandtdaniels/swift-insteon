@@ -50,6 +50,9 @@ public enum ConnectionError: Error, Equatable, Sendable {
   /// The service refused a scene number: it isn't a group from 1 through 254. Nothing was sent.
   case invalidScene
 
+  /// A notification rule's identifier is one no rule can have. Nothing was sent.
+  case invalidNotificationRule
+
   /// The service refused a scene membership change: it names no device, names more than it takes, or has a field it doesn't
   /// read. Nothing was sent.
   case invalidMembership

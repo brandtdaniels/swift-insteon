@@ -121,6 +121,19 @@ public actor ClientConnection: DeviceQuerying, DeviceCommanding {
     return try await perform(retryable: false) { try await $0.runScene(number, action: action, idempotencyKey: key) }
   }
 
+  /// Acknowledges a notice of a rule that repeats until acknowledged, which stops its reminders until the next
+  /// occurrence. Nothing is sent to hardware, and the call is sent once.
+  ///
+  /// - Parameter notification: The notice being answered, from ``events()``.
+  /// - Returns: `false` when there was nothing to acknowledge, such as a notice from an earlier occurrence.
+  /// - Throws: ``ConnectionError/invalidNotificationRule`` for an identifier no rule can have, before anything is sent.
+  public func acknowledge(_ notification: ServiceNotification) async throws -> Bool {
+    let ruleID = notification.ruleID
+    let isName = ruleID.allSatisfy { $0.isLetter || $0.isNumber || "-_.".contains($0) }
+    guard isName, !ruleID.isEmpty, ruleID != ".", ruleID != ".." else { throw ConnectionError.invalidNotificationRule }
+    return try await perform(retryable: false) { try await $0.acknowledgeNotification(ruleID: ruleID, noticedAt: notification.firedAt) }
+  }
+
   /// Asks what adding and removing a scene's members would write. Nothing is written and nothing is
   /// sent to hardware: the service plans from the ALL-Link databases it holds. It is read like any
   /// read, so a lost path is asked once more on the same path. It needs a credential with the `admin`
