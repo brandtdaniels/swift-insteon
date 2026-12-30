@@ -159,7 +159,8 @@ strict as the bundled copy's by these same rules, as `DeviceCatalog.guardWeakeni
 lists them: the bytes never sent, the protected cmd2s refused, the guarded bits of each flags
 query, the guarded bits of every byte written on each extended Set selector or extended
 command route, by where the byte is read, each value's guarded bits and
-`SettingValue.flagsQuery`, and the guarded commands. A device the bundled copy doesn't know,
+`SettingValue.flagsQuery`, and the guarded commands. It gives no category fallback the bundled
+copy doesn't, and none links at the load's level where the bundled copy's doesn't. A device the bundled copy doesn't know,
 or gives no command set, counts as one with none, so a catalog may give it a command set that
 unlocks no protected cmd2. Linking changes, keep-awake messages and relay state holding
 aren't compared, and a `DeviceCatalog` handed to

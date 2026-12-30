@@ -130,8 +130,7 @@ extension DeviceCatalog {
   ///   reads as destructive and a missing mark as not idempotent, as the send path reads them.
   ///   A command the baseline describes as other than read-only, which this catalog leaves
   ///   without an entry of those bytes, is weaker too: a message no entry describes needs less
-  ///   consent than a destructive one. A setting write, which an app refuses to send when no
-  ///   entry lists it, and a flag it reads as plain configuration may be dropped;
+  ///   consent than a destructive one;
   /// - it gives no category fallback the baseline doesn't, and none links at the load's level
   ///   where the baseline's doesn't;
   /// - a modem's serial commands are compared the same way, by command number and fixed payload
@@ -228,9 +227,10 @@ extension DeviceCatalog {
 
     }
 
-    // A fallback lets an app control, and turn on before linking, devices no profile
-    // describes or says anything of, so one the baseline doesn't give, or one that links at the
-    // load's level where the baseline's doesn't, is weaker.
+    // A fallback lets an app control a category's devices whose profile names no group types,
+    // and one that links at the load's level turns a profiled device of the category on before
+    // linking it, so one the baseline doesn't give, or one that links at the load's level
+    // where the baseline's doesn't, is weaker.
     for new in commandSets {
 
       guard let rule = new.categoryFallback else {
@@ -456,10 +456,6 @@ struct SafetySummary: Hashable {
 
   var effects: [CommandKey: Effect] = [:]
 
-  /// The keys of ``effects`` only setting writes and configuration flags give, which a catalog
-  /// may drop.
-  var withdrawableKeys: Set<CommandKey> = []
-
   /// Every serial command's number and fixed payload bytes, to tell which frames an entry
   /// describes.
   struct SerialKey: Hashable {
@@ -567,6 +563,23 @@ struct SafetySummary: Hashable {
 
     }
 
+    // A flag's and a write's effects, so a downloaded catalog can't weaken them unnoticed.
+    for flag in commands.operatingFlags {
+
+      for command2 in [flag.on, flag.off].compactMap({ (byte: UInt8?) -> UInt8? in byte }) {
+
+        addEffect(.standard(CommandSetSafety.setOperatingFlagsCommand1, command2), effect: flag.effect ?? .configuration, isIdempotent: true)
+
+      }
+
+    }
+
+    for write in commands.extendedSettings?.writes ?? [] {
+
+      addEffect(.extended(Command(command1: 0x2E, command2: 0x00), [FixedUserDataByte(position: 2, value: write.selector)]), effect: write.effect ?? .configuration, isIdempotent: true)
+
+    }
+
     for command in commands.flagCommands {
 
       let key: CommandKey = .standard(command.command.command.command1, command.command.command.command2)
@@ -607,45 +620,6 @@ struct SafetySummary: Hashable {
       addEffect(key, effect: command.effect, isIdempotent: command.isIdempotent)
 
     }
-
-    // A flag's and a write's effects, so a downloaded catalog can't weaken them unnoticed.
-    // These come after every command, so a key a command gives too is never withdrawable.
-    let commandKeys = Set(effects.keys)
-    var keptKeys: Set<CommandKey> = []
-
-    for flag in commands.operatingFlags {
-
-      for command2 in [flag.on, flag.off].compactMap({ (byte: UInt8?) -> UInt8? in byte }) {
-
-        let key: CommandKey = .standard(CommandSetSafety.setOperatingFlagsCommand1, command2)
-        let effect: CommandEffect = flag.effect ?? .configuration
-
-        addEffect(key, effect: effect, isIdempotent: true)
-
-        if effect == .configuration {
-
-          withdrawableKeys.insert(key)
-
-        } else {
-
-          keptKeys.insert(key)
-
-        }
-
-      }
-
-    }
-
-    for write in commands.extendedSettings?.writes ?? [] {
-
-      let key: CommandKey = .extended(Command(command1: 0x2E, command2: 0x00), [FixedUserDataByte(position: 2, value: write.selector)])
-
-      addEffect(key, effect: write.effect ?? .configuration, isIdempotent: true)
-      withdrawableKeys.insert(key)
-
-    }
-
-    withdrawableKeys.subtract(commandKeys.union(keptKeys))
 
   }
 
@@ -817,9 +791,7 @@ struct SafetySummary: Hashable {
 
       guard let new = effects[key] else {
 
-        // A write no entry lists is refused outright, and a flag's Set the baseline reads as
-        // plain configuration needs no more consent with its entry than without.
-        if old.effect.strictness != .readOnly && !baseline.withdrawableKeys.contains(key) {
+        if old.effect.strictness != .readOnly {
 
           findings.append(Finding(kind: .effect, detail: "\(describe(key)) \(old.effect) to undescribed"))
 
