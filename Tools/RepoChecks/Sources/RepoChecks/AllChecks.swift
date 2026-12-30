@@ -8,8 +8,9 @@ import RepoCheckSupport
 /// stop the ones after it. The last line names the checks that failed, on standard error, or says
 /// that every check passed.
 ///
-/// `allowlist-growth` isn't in it, since it compares with a base ref, and nor is
-/// `catalog-manifest`, which reads one file and prints a field.
+/// `allowlist-growth` isn't in it, since it compares with a base ref, nor is
+/// `catalog-manifest`, which reads one file and prints a field, nor `pull-request-description`,
+/// which reads a pull request from the environment.
 public struct AllChecks: RepoCheck {
   /// A check and the subcommand that runs it alone.
   public struct Entry {

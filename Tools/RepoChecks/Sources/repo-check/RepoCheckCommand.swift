@@ -9,7 +9,7 @@ struct RepoCheckCommand: ParsableCommand {
     commandName: "repo-check",
     abstract: "Checks the repository against its rules.",
     discussion: "Each check exits with status 0 if it finds nothing and 1 if it finds a problem.",
-    subcommands: [AllCommand.self, AgentInstructionsCommand.self, WorkflowsCommand.self, TermsCommand.self, CLIThinCommand.self, AppThinCommand.self, ServerLayerCommand.self, CommandLayerCommand.self, InterfaceLayerCommand.self, GenericLibrariesCommand.self, DependenciesCommand.self, ConcurrencyCommand.self, CredentialsCommand.self, DeviceNeutralCommand.self, DeviceConditionalsCommand.self, DeviceVocabularyCommand.self, TimeLimitsCommand.self, PublicAPICommand.self, AllowListGrowthCommand.self, CatalogManifestCommand.self]
+    subcommands: [AllCommand.self, AgentInstructionsCommand.self, WorkflowsCommand.self, TermsCommand.self, CLIThinCommand.self, AppThinCommand.self, ServerLayerCommand.self, CommandLayerCommand.self, InterfaceLayerCommand.self, GenericLibrariesCommand.self, DependenciesCommand.self, ConcurrencyCommand.self, CredentialsCommand.self, DeviceNeutralCommand.self, DeviceConditionalsCommand.self, DeviceVocabularyCommand.self, TimeLimitsCommand.self, PublicAPICommand.self, AllowListGrowthCommand.self, CatalogManifestCommand.self, PullRequestDescriptionCommand.self]
   )
 }
 
@@ -349,6 +349,20 @@ struct AllowListGrowthCommand: ParsableCommand {
 
   func run() throws {
     try AllowListGrowthCheck(base: base).runAsCommand(options)
+  }
+}
+
+struct PullRequestDescriptionCommand: ParsableCommand {
+  static let configuration = CommandConfiguration(
+    commandName: "pull-request-description",
+    abstract: "Checks that a pull request's description follows the template.",
+    discussion: "Reads the description from PR_BODY, whether it is a draft from PR_DRAFT and its head commit from HEAD_SHA."
+  )
+
+  @OptionGroup var options: RootOptions
+
+  func run() throws {
+    try PullRequestDescriptionCheck(environment: ProcessInfo.processInfo.environment).runAsCommand(options)
   }
 }
 
