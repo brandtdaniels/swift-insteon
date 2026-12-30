@@ -582,7 +582,8 @@ fields are refused:
   away or the server was stopped is not counted against a device, so an outage does not make every sensor look
   silent, and a Hub or a server that restarts often still lets a dead sensor be reported. A rule for a device whose heartbeat timing the catalog doesn't give, because it has no profile for it, the
   profile leaves it out or the device isn't identified, is refused as `silenceNotWatchable`. A stored rule for
-  such a device stays until it is removed, never fires, and is listed with `"unwatched": true`.
+  such a device stays until it is removed, never fires, and is listed with `"unwatched": true`. It can be renamed or
+  turned off with its trigger unchanged.
   `{ "kind": "modemUnavailable", "forSeconds": 900 }` fires once when the modem (the Hub) has been unavailable
   for that long, 300 through 86400 seconds, so a reconnect that takes less is no notice. It has no device, so its
   notification carries no address. The server checks every five minutes, so it can come up to five minutes late,
@@ -806,8 +807,7 @@ event. No request follows a redirect, so an answer can't send a token on to anot
 final address of the service, of your ntfy server and of the check-in monitor. The mail password goes to
 `curl` on its standard input, never on its command line, and `curl` ignores your `.curlrc`, so name a
 private mail server's certificate authority in `CURL_CA_BUNDLE`; the message goes in a temporary file
-readable only by you, removed after the send. A failed delivery is retried with backoff, as the reference
-notifier does, and the log says why it failed. A refusal retrying can't fix (an ntfy 4xx other than 408
+readable only by you, removed after the send. A failed delivery is retried with backoff, and the log says why it failed. A refusal retrying can't fix (an ntfy 4xx other than 408
 and 429, such as a refused token or a message too large, or `curl` unable to start or to log in) is
 logged as undeliverable and skipped, so one refusal never holds back a later alert on that channel. Watch
 the log for those lines: they mean a setting is wrong.

@@ -110,11 +110,32 @@ struct SilenceRuleTests {
     book.syncSilenceWatches(at: start, intervals: [:])
     #expect(book.unwatched == ["quiet"])
     #expect(book.notificationsForSilence(at: start.addingTimeInterval(1_000 * hour)).isEmpty)
-    // Once an interval is known, the device is watched from then.
+    // Once an interval is known, the time it was heard from counts.
+    book.heard(from: sensor, at: start.addingTimeInterval(999 * hour))
     book.syncSilenceWatches(at: start.addingTimeInterval(1_000 * hour), intervals: daily)
     #expect(book.unwatched.isEmpty)
     #expect(book.notificationsForSilence(at: start.addingTimeInterval(1_070 * hour)).isEmpty)
-    #expect(book.notificationsForSilence(at: start.addingTimeInterval(1_072 * hour)).count == 1)
+    #expect(book.notificationsForSilence(at: start.addingTimeInterval(1_071 * hour)).count == 1)
+  }
+
+  @Test func aDeviceWhoseIntervalIsUnknownForARunKeepsWhenItWasLastHeard() {
+    var first = NotificationRuleBook(rules: [silence(device: sensor)])
+    first.syncSilenceWatches(at: start, intervals: daily)
+    let kept = first.state(at: start.addingTimeInterval(60 * hour))
+    var second = NotificationRuleBook(rules: [silence(device: sensor)])
+    second.syncSilenceWatches(at: start.addingTimeInterval(60 * hour), intervals: [:])
+    second.restore(kept, at: start.addingTimeInterval(60 * hour))
+    #expect(second.state(at: start.addingTimeInterval(60 * hour)).lastHeard == [sensor: start])
+    second.syncSilenceWatches(at: start.addingTimeInterval(61 * hour), intervals: daily)
+    #expect(second.notificationsForSilence(at: start.addingTimeInterval(72 * hour)).count == 1)
+  }
+
+  @Test func aDeviceThatLosesItsIntervalStopsBeingWatched() {
+    var book = NotificationRuleBook(rules: [silence(device: sensor)])
+    book.syncSilenceWatches(at: start, intervals: daily)
+    book.syncSilenceWatches(at: start.addingTimeInterval(hour), intervals: [:])
+    #expect(book.unwatched == ["quiet"])
+    #expect(book.notificationsForSilence(at: start.addingTimeInterval(1_000 * hour)).isEmpty)
   }
 
   @Test func aProductsOwnHeartbeatIntervalSetsHowLongItsDeviceIsGiven() {
@@ -244,6 +265,19 @@ struct SilenceRuleTests {
     #expect(try await harness.service.unwatchedNotificationRules() == ["quiet"])
     try await harness.service.removeNotificationRule(id: "quiet")
     #expect(try await harness.service.unwatchedNotificationRules().isEmpty)
+    await harness.shutDown()
+  }
+
+  @Test func aStoredUnwatchedRuleCanBeDisabledOrRenamedButNotPointedAtAnotherSuchDevice() async throws {
+    let harness = Harness(start: start, sensor: sensor, sensorIdentity: NotificationRuleTests.identity, rules: StoredRules([silence(device: sensor)]))
+    var changed = silence(device: sensor)
+    changed.isEnabled = false
+    changed.name = "Off for now"
+    try await harness.service.putNotificationRule(changed)
+    #expect(try await harness.service.notificationRules() == [changed])
+    await #expect(throws: NotificationRuleError.silenceNotWatchable) {
+      try await harness.service.putNotificationRule(silence("another", device: sensor))
+    }
     await harness.shutDown()
   }
 
