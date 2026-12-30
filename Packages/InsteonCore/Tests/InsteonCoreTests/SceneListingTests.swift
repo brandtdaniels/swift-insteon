@@ -52,6 +52,17 @@ struct SceneListingTests {
 
   }
 
+  @Test func keepsADevicesGroupWithAResponderThatWasNotReadThoughTheModemAnswersIt() {
+    let group = AllLinkGroup(controller: .device(Self.lamp), number: Self.group(3), responders: [AllLinkGroup.Responder(.modem)])
+    let record = AllLinkRecord(flags: [.inUse, .controller], group: Self.group(3), address: InsteonAddress(0x7A, 0x8B, 0x9C), data1: 0, data2: 0, data3: 0)
+
+    let unread = SceneListing(AllLinkGroupReading(groups: [group], halfLinks: [], unreadable: [record.address], unlisted: [], unchecked: [.init(endpoint: .device(Self.lamp), record: record)]))
+    let reportOnly = SceneListing(AllLinkGroupReading(groups: [group], halfLinks: [], unreadable: [], unlisted: []))
+
+    #expect(unread.withoutModemOnlyGroups().scenes.map(\.number) == [3])
+    #expect(reportOnly.withoutModemOnlyGroups().scenes.isEmpty)
+  }
+
   @Test func listsGroups1Through254AsScenesAndNotGroupZeroOr255() {
 
     for (number, listed) in [(UInt8(0), false), (1, true), (254, true), (255, false)] {

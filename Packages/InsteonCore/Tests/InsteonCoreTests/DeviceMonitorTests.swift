@@ -292,6 +292,27 @@ struct DeviceMonitorTests {
 
   }
 
+  @Test(.timeLimit(.minutes(1))) func reportsAPressAfterAnIdentificationThatGotNoIdentity() async throws {
+
+    let modem = InMemoryModem()
+    await modem.setIdentity(try #require(SetButtonPressed(MonitorExample.setButtonPressed)))
+    await modem.setUnlinked(MonitorExample.sensor)
+    let network = DeviceNetwork(modem: modem, catalog: MonitorExample.catalog)
+    var changes = await network.monitor.changes().makeAsyncIterator()
+
+    _ = try? await network.identify(MonitorExample.sensor)
+    await modem.broadcastIdentity(of: MonitorExample.sensor)
+
+    guard case .setButtonPressed? = await changes.next() else {
+
+      Issue.record("The press was taken for an answer.")
+
+      return
+
+    }
+
+  }
+
   @Test(.timeLimit(.minutes(1))) func learnsAnIdentityFromTheSETButtonAndRecordsIt() async throws {
 
     let modem = MonitorModem()

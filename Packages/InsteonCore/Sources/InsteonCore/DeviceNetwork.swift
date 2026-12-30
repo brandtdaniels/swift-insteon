@@ -93,7 +93,7 @@ public actor DeviceNetwork {
   private var identifications: [InsteonAddress: Identification] = [:]
 
   /// Devices asked for their identity whose answering broadcast no monitor has seen yet.
-  private var awaitedIdentityBroadcasts: Set<InsteonAddress> = []
+  private var awaitedIdentityBroadcasts: [InsteonAddress: Int] = [:]
 
   private var nextIdentificationID: Int = 0
 
@@ -401,7 +401,7 @@ public actor DeviceNetwork {
     let identifier: DeviceIdentifier = self.identifier
 
     nextIdentificationID += 1
-    awaitedIdentityBroadcasts.insert(device)
+    awaitedIdentityBroadcasts[device] = id
 
     // The device is asked outside the actor, so other calls aren't held up, and the result is
     // recorded before any caller sees it.
@@ -437,14 +437,14 @@ public actor DeviceNetwork {
   /// answers `true` once for each request: a device answers ID Request with the same broadcast its SET button sends.
   func takeAwaitedIdentityBroadcast(of device: InsteonAddress) -> Bool {
 
-    awaitedIdentityBroadcasts.remove(device) != nil
+    awaitedIdentityBroadcasts.removeValue(forKey: device) != nil
 
   }
 
   /// Forgets the answers no monitor saw, so a new one doesn't take a later press for an old answer.
   func forgetAwaitedIdentityBroadcasts() {
 
-    awaitedIdentityBroadcasts = []
+    awaitedIdentityBroadcasts = [:]
 
   }
 
@@ -457,9 +457,15 @@ public actor DeviceNetwork {
 
     }
 
-    guard let identification else {
+    // With no identity there was no broadcast, or it is too late to tell from a press. A newer request's
+    // answer is still awaited.
+    if identification?.identity == nil, awaitedIdentityBroadcasts[device] == id {
 
-      awaitedIdentityBroadcasts.remove(device)
+      awaitedIdentityBroadcasts[device] = nil
+
+    }
+
+    guard let identification else {
 
       return
 

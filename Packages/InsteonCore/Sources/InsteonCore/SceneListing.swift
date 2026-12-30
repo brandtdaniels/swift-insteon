@@ -60,6 +60,9 @@ public struct SceneListing: Hashable, Sendable {
     /// The records whose other half is missing, so the link is not whole.
     public var halfLinks: [AllLinkGroupReading.HalfLink]
 
+    /// Whether the controller names a device whose database wasn't read, which may be a member.
+    var hasUncheckedResponders = false
+
     /// Whether the modem can change and run the scene: the modem controls it, and it is a group
     /// from 1 through 254.
     public var isWritable: Bool {
@@ -132,7 +135,7 @@ public struct SceneListing: Hashable, Sendable {
   public func withoutModemOnlyGroups() -> SceneListing {
 
     var listing: SceneListing = self
-    listing.scenes.removeAll { (scene: Scene) -> Bool in scene.controller != .modem && scene.members.isEmpty && scene.halfLinks.isEmpty }
+    listing.scenes.removeAll { (scene: Scene) -> Bool in scene.controller != .modem && scene.members.isEmpty && scene.halfLinks.isEmpty && !scene.hasUncheckedResponders }
     return listing
 
   }
@@ -193,6 +196,12 @@ public struct SceneListing: Hashable, Sendable {
         return isListedDevice ? scene.controller == names : scene.controller == .modem
 
       }
+
+    }
+
+    for index in scenes.indices {
+
+      scenes[index].hasUncheckedResponders = reading.unchecked.contains { $0.endpoint == scenes[index].controller && $0.record.group.rawValue == scenes[index].number }
 
     }
 
