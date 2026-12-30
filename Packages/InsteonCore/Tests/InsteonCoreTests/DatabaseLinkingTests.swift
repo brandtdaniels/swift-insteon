@@ -131,7 +131,7 @@ enum DatabaseLinkingExample {
   static let modemProfile = DeviceProfile(
     model: "9599",
     name: "Example Modem",
-    identities: [DeviceIdentity(category: 0x03, subcategory: 0x15)],
+    identities: [DeviceIdentity(category: 0x03, subcategory: 0x7E)],
     modemLinkData: ModemLinkData(
       controller: [
         ModemLinkDataByte(position: 1, name: "data1", summary: "Always 0x01.", value: 0x01),
@@ -143,6 +143,22 @@ enum DatabaseLinkingExample {
   )
 
   static let catalogWithModem = DeviceCatalog(profiles: catalog.profiles + [modemProfile], commandSets: [commands])
+
+}
+
+/// The in-memory modem's identity is invented, so a test can't pass because of a real product.
+@Suite(.timeLimit(.minutes(1)))
+struct InMemoryModemIdentityTests {
+
+  @Test func noProfileTheCatalogShipsClaimsItsIdentity() async throws {
+
+    let info: ModemInfo = try await InMemoryModem().modemInfo()
+    let catalog: DeviceCatalog = try DeviceCatalog.bundled()
+
+    #expect(catalog.profile(category: info.category, subcategory: info.subcategory, firmwareVersion: info.firmwareVersion)?.model == nil)
+    #expect(info.isModem)
+
+  }
 
 }
 
