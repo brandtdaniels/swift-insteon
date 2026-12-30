@@ -674,10 +674,7 @@ public actor InsteonService: InsteonServiceAPI {
         outcome = .read
       case .on, .off:
         let capabilities = try await device.capabilities()
-        guard capabilities.isIdentified else {
-          unanswered.insert(command.address)
-          throw ServiceControlError.notIdentified
-        }
+        guard capabilities.isIdentified else { throw ServiceControlError.notIdentified }
         guard capabilities.canTurnOnAndOff else { throw ServiceControlError.unsupportedControl }
         if command.levelPercent != nil, !capabilities.canDim { throw ServiceControlError.invalidLevel }
         if command.action == .on { _ = try await device.turnOn(level: command.levelPercent) }
@@ -1123,7 +1120,9 @@ public actor InsteonService: InsteonServiceAPI {
     case .connected: readiness = .ready
     case .unavailable: readiness = hasConnected ? .degraded : .starting
     }
-    return ServiceHealth(readiness: readiness, modem: connection, lastHardwareExchange: lastExchange, lastPoll: lastPoll, lastDeviceAnswer: lastDeviceAnswer, unansweredDevices: unanswered.count, deviceInformationUpdated: informationUpdated, persistence: persistenceOutcome, checkedAt: now(), notes: await healthNotes(), tuning: tuning.entries(sources: tuningSources))
+    // Only devices the network still lists are counted.
+    let listed = unanswered.isEmpty ? [] : unanswered.intersection(Self.addresses(in: await network.snapshot()))
+    return ServiceHealth(readiness: readiness, modem: connection, lastHardwareExchange: lastExchange, lastPoll: lastPoll, lastDeviceAnswer: lastDeviceAnswer, unansweredDevices: listed.count, deviceInformationUpdated: informationUpdated, persistence: persistenceOutcome, checkedAt: now(), notes: await healthNotes(), tuning: tuning.entries(sources: tuningSources))
   }
 
   /// Subscribes to typed events. Each subscription is iterated by one caller task. A subscriber
