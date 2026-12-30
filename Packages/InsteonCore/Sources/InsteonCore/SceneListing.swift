@@ -124,6 +124,19 @@ public struct SceneListing: Hashable, Sendable {
 
   }
 
+  /// The listing without the groups a device controls that only the modem answers, such as a device's
+  /// report to a Hub. Nobody made a scene of one: no device runs with it.
+  ///
+  /// It is for showing scenes. Plan a change from the whole listing, so such a group's number is still
+  /// seen to be taken.
+  public func withoutModemOnlyGroups() -> SceneListing {
+
+    var listing: SceneListing = self
+    listing.scenes.removeAll { (scene: Scene) -> Bool in scene.controller != .modem && scene.members.isEmpty && scene.halfLinks.isEmpty }
+    return listing
+
+  }
+
   /// Lists the scenes of a reading.
   ///
   /// - Parameter reading: The reading of the ALL-Link databases.
