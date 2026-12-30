@@ -698,7 +698,7 @@ public actor InsteonService: InsteonServiceAPI {
       deviceAnswered(command.address)
       throw ModemError.deviceRejected(address, reason)
     }
-    // A Hub Pro identifies a device from its own records, which says nothing about the device now.
+    // A Hub Pro identifies a device from its own records, which says nothing about whether it answers.
     if command.action != .identify || network.servesDatabases { deviceAnswered(command.address) }
     lastExchange = now()
     let saved = await persist()
