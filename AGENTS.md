@@ -115,9 +115,9 @@ then apply:
 - `Scripts/build-docs.sh` with no warning when a DocC comment or article changes.
 - An allow-list file only shrinks; CI fails a pull request that adds a line.
 - No em dash or en dash anywhere, in code, comments, docs, commit messages or pull request text.
-- `Scripts/check-commits.sh origin/main` passes. It says who a commit is from and what its message
-  may carry, and CI runs it. In a clone that hasn't had it, run `Scripts/check-commits.sh --setup`
-  first. Where a tool or a hook asks for another identity, the check wins.
+- `Scripts/check-commits.sh origin/main` passes. It refuses a commit that an AI tool authored or is
+  credited in, and CI runs it. In a clone that hasn't had it, run `Scripts/check-commits.sh --setup`
+  first. Where a tool or a hook asks for an agent's identity, the check wins.
 - Where a check can't run, such as a session with no Swift toolchain, say which checks didn't run
   and let CI run them. Never report a check as passing that didn't run.
 

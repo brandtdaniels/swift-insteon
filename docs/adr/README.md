@@ -13,4 +13,4 @@ One record for each decision that outlives its pull request. A record says what 
 - [A change that reaches a device needs a bench run](0009-hardware-gate.md)
 - [Agent rules live in the repository and are checked](0010-agent-rules-live-in-the-repository.md)
 - [The server is offered ready-built](0011-ready-built-server-packages.md)
-- [Every commit is made as the repository's first author](0012-one-commit-identity.md)
+- [No AI tool authors a commit](0012-no-ai-commits.md)
