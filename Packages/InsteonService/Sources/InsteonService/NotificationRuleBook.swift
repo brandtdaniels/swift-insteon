@@ -103,6 +103,16 @@ struct NotificationRuleBook: Sendable {
     }
   }
 
+  /// Watches each device that had no interval and has one in `intervals`, and changes no other watch.
+  mutating func startWatching(_ intervals: [InsteonAddress: Duration]) {
+    for (device, interval) in intervals {
+      guard let monitor = heartbeats[device], monitor.allowance == Self.unknownAllowance, let since = monitor.lastHeard(from: device) else { continue }
+      var watched = HeartbeatMonitor<ServiceInstant>(allowance: interval * Self.allowedIntervals)
+      watched.watch(device, since: since)
+      heartbeats[device] = watched
+    }
+  }
+
   /// The silence rules that can't fire, because their device has no known interval.
   var unwatched: Set<String> {
     Set(rules.compactMap { rule in
@@ -114,7 +124,13 @@ struct NotificationRuleBook: Sendable {
   /// The notifications the devices that have gone silent set off at `date`.
   mutating func notificationsForSilence(at date: Date) -> [ServiceNotification] {
     let instant = ServiceInstant(date: date)
-    return notifications(set.notifications(forSilent: heartbeats.flatMap { $0.value.silentDevices(at: instant) }, at: instant), at: date)
+    // A device that isn't watched isn't in the silent list, which says nothing about whether it was heard from, so
+    // a rule already notified of its silence stays notified.
+    let unwatched = unwatched
+    let held = rules.map { NotificationRuleID(rawValue: $0.id) }.filter { unwatched.contains($0.rawValue) && set.hasNotifiedSilence($0) }
+    let fired = set.notifications(forSilent: heartbeats.flatMap { $0.value.silentDevices(at: instant) }, at: instant)
+    for id in held { set.restore(id, lastFired: set.lastFired(id), silenceNotified: true) }
+    return notifications(fired, at: date)
   }
 
   private func notifications(_ fired: [DeviceNotification<ServiceInstant>], at date: Date) -> [ServiceNotification] {

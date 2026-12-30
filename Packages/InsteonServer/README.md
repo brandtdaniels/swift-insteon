@@ -582,8 +582,8 @@ fields are refused:
   away or the server was stopped is not counted against a device, so an outage does not make every sensor look
   silent, and a Hub or a server that restarts often still lets a dead sensor be reported. A rule for a device whose heartbeat timing the catalog doesn't give, because it has no profile for it, the
   profile leaves it out or the device isn't identified, is refused as `silenceNotWatchable`. A stored rule for
-  such a device stays until it is removed, never fires, and is listed with `"unwatched": true`. It can be renamed or
-  turned off with its trigger unchanged.
+  such a device stays until it is removed, never fires, and is listed with `"unwatched": true`. Any stored rule
+  can be renamed or turned off with its trigger unchanged.
   `{ "kind": "modemUnavailable", "forSeconds": 900 }` fires once when the modem (the Hub) has been unavailable
   for that long, 300 through 86400 seconds, so a reconnect that takes less is no notice. It has no device, so its
   notification carries no address. The server checks every five minutes, so it can come up to five minutes late,
@@ -1315,7 +1315,7 @@ same status for the same failure.
 | `clientLimitReached` | 409 | false | The service keeps at most 64 clients. |
 | `clientsNotSaved` | 500 | false | The client file couldn't be read or written, so nothing changed. |
 | `invalidNotificationRule` | 400 | false | A rule needs a name of 1 through 64 characters, a valid trigger and cooldown, and no other field. |
-| `silenceNotWatchable` | 422 | false | The device catalog doesn't say how often the device of a `silence` rule sends a heartbeat. |
+| `silenceNotWatchable` | 422 | false | The device catalog doesn't say how often the device of a `silence` rule sends a heartbeat, for a new rule or a changed trigger. |
 | `unknownNotificationRule` | 404 | false | No rule has that id. |
 | `notificationRuleLimitReached` | 409 | false | The service keeps at most 64 rules. |
 | `notificationRulesNotSaved` | 500 | false | The rules file couldn't be read or written, so nothing changed. |

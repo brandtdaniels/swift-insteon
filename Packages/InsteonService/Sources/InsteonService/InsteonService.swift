@@ -923,11 +923,11 @@ public actor InsteonService: InsteonServiceAPI {
     case let .modemUnavailable(seconds):
       guard (ServiceNotificationRule.shortestOutageSeconds...ServiceNotificationRule.longestOutageSeconds).contains(seconds) else { throw NotificationRuleError.invalidRule }
     }
+    // A stored rule keeps its trigger, so it can be renamed or turned off whatever has changed about its device.
+    if ruleBook?.rules.contains(where: { $0.id == rule.id && $0.trigger == rule.trigger }) == true { return rule }
     let network = network
     if let device = rule.trigger.device, !Self.addresses(in: await network.snapshot()).contains(device) { throw NotificationRuleError.unknownDevice }
-    // A stored rule keeps its trigger, so one that can't be watched can still be renamed or turned off.
-    let isStored = ruleBook?.rules.contains { $0.id == rule.id && $0.trigger == rule.trigger } ?? false
-    if case let .silence(device) = rule.trigger, !isStored, await reportingInterval(of: device, in: network) == nil { throw NotificationRuleError.silenceNotWatchable }
+    if case let .silence(device) = rule.trigger, await reportingInterval(of: device, in: network) == nil { throw NotificationRuleError.silenceNotWatchable }
     if case let .event(name, device) = rule.trigger, let names = await eventNames(of: device, in: network), !names.contains(name) { throw NotificationRuleError.invalidRule }
     return rule
   }
@@ -965,7 +965,7 @@ public actor InsteonService: InsteonServiceAPI {
   private func watchNewlyKnownDevices() async {
     guard let book = ruleBook, !book.unwatched.isEmpty else { return }
     let intervals = await heartbeatIntervals(for: book)
-    ruleBook?.syncSilenceWatches(at: now(), intervals: intervals)
+    ruleBook?.startWatching(intervals)
   }
 
   /// The silence rules that can't fire, because the catalog doesn't say how often their device sends a heartbeat.

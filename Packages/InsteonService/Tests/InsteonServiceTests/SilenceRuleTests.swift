@@ -138,6 +138,17 @@ struct SilenceRuleTests {
     #expect(book.notificationsForSilence(at: start.addingTimeInterval(1_000 * hour)).isEmpty)
   }
 
+  @Test func aSilenceAlreadyReportedIsNotReportedAgainAfterItsIntervalWasUnknownForACheck() {
+    var book = NotificationRuleBook(rules: [silence(device: sensor)])
+    book.syncSilenceWatches(at: start, intervals: daily)
+    #expect(book.notificationsForSilence(at: start.addingTimeInterval(80 * hour)).count == 1)
+    book.syncSilenceWatches(at: start.addingTimeInterval(81 * hour), intervals: [:])
+    #expect(book.notificationsForSilence(at: start.addingTimeInterval(82 * hour)).isEmpty)
+    book.startWatching(daily)
+    #expect(book.unwatched.isEmpty)
+    #expect(book.notificationsForSilence(at: start.addingTimeInterval(83 * hour)).isEmpty)
+  }
+
   @Test func aProductsOwnHeartbeatIntervalSetsHowLongItsDeviceIsGiven() {
     var book = NotificationRuleBook(rules: [silence(device: sensor)])
     book.syncSilenceWatches(at: start, intervals: [sensor: .seconds(3_600)])
