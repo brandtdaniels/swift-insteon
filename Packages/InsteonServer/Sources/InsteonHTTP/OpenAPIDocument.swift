@@ -435,7 +435,7 @@ enum OpenAPIDocument {
         "lastPollAgeSeconds": Schema.nullable(Schema.integer(minimum: 0)),
         "snapshotAgeSeconds": Schema.nullable(Schema.integer(minimum: 0)),
         "lastDeviceAnswerAgeSeconds": Schema.nullable(Schema.integer(minimum: 0)),
-        "unansweredDevices": Schema.integer(minimum: 0, description: "Devices that gave nothing to the last command, settings read or setting write and haven't answered or been heard from since."),
+        "unansweredDevices": Schema.integer(minimum: 0, description: "Devices whose last command or setting write timed out, or whose last settings read got no value, and that haven't answered or been heard from since."),
         "persistence": Schema.ref("Persistence"),
         "notes": Schema.array(of: Schema.ref("HealthNote")),
         "tuning": Schema.array(of: Schema.ref("TuningValue"))

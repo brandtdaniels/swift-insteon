@@ -27,8 +27,8 @@ public struct ServiceHealth: Equatable, Sendable {
   /// When a device last answered a command, a settings read or write or a scene run, or was heard from, or `nil` if
   /// none has since the service started. The modem's own answers and a Hub Pro's records don't count.
   public let lastDeviceAnswer: Date?
-  /// How many devices gave the service nothing the last time a command, a settings read or a setting write asked them,
-  /// and haven't answered or been heard from since. A device that has left the network isn't counted. The count starts
+  /// How many devices are counted as silent: the last command or setting write to them timed out, or the last settings
+  /// read got no value, one the device refused included, and they haven't answered or been heard from since. A device that has left the network isn't counted. The count starts
   /// over with the service.
   public let unansweredDevices: Int
   /// When the cached device information was last confirmed against the modem's ALL-Link

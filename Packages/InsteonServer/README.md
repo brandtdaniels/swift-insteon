@@ -1526,11 +1526,12 @@ time since the cached device information was last confirmed against the modem's 
 database; before the first connection it is the age of the saved state file.
 
 `status` speaks for the modem or Hub only, so it can be `ready` while no device answers. `unansweredDevices` is how
-many devices gave nothing the last time a command, a settings read or a setting write asked them, and haven't answered
-or been heard from since. `lastDeviceAnswerAgeSeconds` is the time since any device last answered one of those or a
+many devices are counted as silent: the last command or setting write to them timed out, or the last settings read got
+no value (a device that refused every request included), and they haven't answered or been heard from since. A write
+refused because the read before it got nothing doesn't count. `lastDeviceAnswerAgeSeconds` is the time since any device last answered one of those or a
 scene run, or was heard (a modem also hears a device's replies during a scene refresh or while a plan is applied),
-`null` if none has since the service started. A device that never said what it is counts only when a status command to
-it goes unanswered. On a Hub Pro, its own records don't count as an answer, and a command that never reaches the unit
+`null` if none has since the service started. A device that never said what it is counts only when a status or identify command
+to it goes unanswered. On a Hub Pro, its own records don't count as an answer, and a command that never reaches the unit
 counts the device as unanswered. Both start over with the service, and a device nothing has asked is not
 counted. The report names no device, address or Hub
 detail. The endpoint answers 200 whatever the status, so a monitor reads the body.
