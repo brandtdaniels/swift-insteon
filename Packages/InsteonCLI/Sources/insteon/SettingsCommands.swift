@@ -90,7 +90,16 @@ enum SettingsCommands {
 
     do {
 
-      change = try await device.writeSetting(request.name, to: request.value, button: request.button.map { (button: UInt8) -> Int in Int(button) })
+      change = try await device.writeSetting(request.name, to: request.value, button: request.button.map { (button: UInt8) -> Int in Int(button) }, beforeSending: { () async -> Void in
+
+        // Said before anything is written, while the person can still stop the command.
+        if let settings = try? await device.capabilities().settings, let caution = SettingsText.caution(writing: request.name, among: settings) {
+
+          Output.note(caution)
+
+        }
+
+      })
 
     } catch let error as DeviceSettingError {
 
