@@ -3,6 +3,7 @@ import Testing
 @testable import InsteonCore
 import InsteonDeviceCatalog
 import InsteonLinking
+import InsteonLinkingTestSupport
 import InsteonModem
 import InsteonProtocol
 import InsteonTestSupport
@@ -268,6 +269,26 @@ struct DeviceMonitorTests {
     let heartbeat: DeviceMonitorEvent? = await changes.next()
 
     #expect(heartbeat == .heartbeat(MonitorExample.sensor, group: 4))
+
+  }
+
+  @Test(.timeLimit(.minutes(1))) func doesNotReportTheAnswerToItsOwnIDRequestAsASETButtonPress() async throws {
+
+    let modem = InMemoryModem()
+    await modem.setIdentity(try #require(SetButtonPressed(MonitorExample.setButtonPressed)))
+    let network = DeviceNetwork(modem: modem, catalog: MonitorExample.catalog)
+    var changes = await network.monitor.changes().makeAsyncIterator()
+
+    _ = try await network.identify(MonitorExample.sensor)
+    await modem.broadcastGroupCommand(from: MonitorExample.sensor, group: 1, command1: 0x11)
+
+    guard case .groupCommand? = await changes.next() else {
+
+      Issue.record("The answer to the ID Request was reported.")
+
+      return
+
+    }
 
   }
 
