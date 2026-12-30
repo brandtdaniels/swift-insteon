@@ -207,7 +207,7 @@ public final class SceneEditorScreen<Network: SceneManaging & DeviceQuerying & D
     guard phase == .loading else { return }
     do {
       let devices = try await network.devices()
-      names = Dictionary(devices.map { ($0.address, SceneEditorText.title($0.address, product: $0.productName)) }, uniquingKeysWith: { first, _ in first })
+      names = Dictionary(devices.map { ($0.address, SceneEditorText.title($0.address, name: $0.name ?? $0.productName)) }, uniquingKeysWith: { first, _ in first })
       allDevices = devices.map { EditorDevice(id: $0.address, title: names[$0.address] ?? $0.address.description) }
       members = members.map { EditorMemberRow(id: $0.id, title: names[$0.id] ?? $0.title, detail: $0.detail, isRemoved: $0.isRemoved) }
     } catch is CancellationError {
@@ -387,12 +387,12 @@ public final class SceneEditorScreen<Network: SceneManaging & DeviceQuerying & D
   }
 
   private func name(_ address: InsteonAddress, product: String? = nil) -> String {
-    names[address] ?? SceneEditorText.title(address, product: product)
+    names[address] ?? SceneEditorText.title(address, name: product)
   }
 
   private func makeReview(_ plan: SceneMembershipPlan) -> PlanReview {
     let products = Dictionary(plan.devices.compactMap { device in device.product.map { (device.address, $0) } }, uniquingKeysWith: { first, _ in first })
-    let name: (InsteonAddress) -> String = { self.names[$0] ?? SceneEditorText.title($0, product: products[$0]) }
+    let name: (InsteonAddress) -> String = { self.names[$0] ?? SceneEditorText.title($0, name: products[$0]) }
     func rows(_ findings: [SceneMembershipPlan.Finding], offering: Bool) -> [PlanFindingRow] {
       findings.enumerated().map { index, finding in
         let action: FindingAction? = offering ? Self.action(for: finding) : nil
@@ -434,7 +434,7 @@ public final class SceneEditorScreen<Network: SceneManaging & DeviceQuerying & D
 
   private func makeResult(_ outcome: SceneMembershipOutcome, plan: SceneMembershipPlan) -> EditResult {
     let products = Dictionary(plan.devices.compactMap { device in device.product.map { (device.address, $0) } }, uniquingKeysWith: { first, _ in first })
-    let name: (InsteonAddress) -> String = { self.names[$0] ?? SceneEditorText.title($0, product: products[$0]) }
+    let name: (InsteonAddress) -> String = { self.names[$0] ?? SceneEditorText.title($0, name: products[$0]) }
     let scene = outcome.scene
     switch outcome.result {
     case .applied:

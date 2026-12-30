@@ -159,7 +159,7 @@ public final class DevicesScreen<Network: DeviceQuerying & DeviceCommanding> {
 
   private static func row(_ device: ServiceDevice) -> DeviceRow {
     DeviceRow(
-      id: device.address, title: device.productName ?? "Unidentified device", subtitle: device.address.description,
+      id: device.address, title: device.name ?? device.productName ?? "Unidentified device", subtitle: device.address.description,
       canSwitch: device.canTurnOnAndOff, canDim: device.canDim, level: level(of: device.value))
   }
 }
