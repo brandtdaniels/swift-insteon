@@ -15,6 +15,6 @@ A plugin is a separate process that speaks the service's HTTP API with a token o
 - `DeliveryChannels`: the channels the environment configures, on macOS and Linux
 - `HealthPing`: pings an outside check-in monitor while the service is up and connected to its modem
 
-The [InsteonServer](../InsteonServer/README.md) README's Writing a plugin section describes the API a plugin speaks and the reference plugins.
+The [InsteonServer](../InsteonServer/README.md) README's Writing a plugin section describes the API a plugin speaks and the plugins that come with the server.
 
 See the DocC catalog in `Sources/InsteonPluginKit/InsteonPluginKit.docc` for the full documentation.

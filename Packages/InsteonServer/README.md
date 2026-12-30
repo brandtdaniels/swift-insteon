@@ -675,7 +675,7 @@ person turned detail on.
 
 ### Writing a notifier
 
-A notifier is an ordinary client of the stream (Writing a plugin has a reference notifier and a walkthrough):
+A notifier is an ordinary client of the stream (Writing a plugin says how to write one):
 
 1. Create a `read` client (`POST /api/v1/clients`) and give the notifier its token.
 2. Follow `GET /api/v1/events` with `Authorization: Bearer <token>`, and act only on frames whose `kind`
@@ -738,7 +738,7 @@ good, cancel the waiting message with `curl -X DELETE https://ntfy.sh/YOUR_TOPIC
 
 ### Getting notifications on your phone
 
-`insteon-notifier` follows the stream like the reference notifier and delivers each notification to every
+`insteon-notifier` follows the stream and delivers each notification to every
 channel you configure. Both channels are free and neither needs an account with this project:
 
 - **ntfy** publishes to a topic that the ntfy app on your phone subscribes to. The public server
@@ -912,22 +912,20 @@ language. A plugin can't crash or stall the service, because it shares nothing w
 The service never binds a public address and holds no push credential: a transport carries bytes to the
 service's loopback port, and a notifier turns events into deliveries.
 
-Two reference plugins in this package show each seam. They are small on purpose, and they use the same
-routes and the same credentials a plugin in another language would.
+The plugins in this package use the same routes and the same credentials a plugin in another language
+would. The service ships no transport: [insteon-remote](https://github.com/brandtdaniels/insteon-remote)
+is one, in a repository of its own.
 
 | Target | What it is |
 | --- | --- |
 | [`InsteonPluginKit`](../InsteonPluginKit) | The HTTP client, route registration, event stream reader, `Notifier`, `Deliverer`, the ntfy and email deliverers and `HealthPing` the plugins share. Foundation only, and a library of the root package. |
-| `InsteonLoopbackTransport` | The forwarder and the transport built on it. Depends on SwiftNIO and `InsteonPluginKit`. |
-| `insteon-reference-transport` | Forwards a loopback port to the service and registers it as the `loopback` route. |
-| `insteon-reference-notifier` | Follows the event stream and appends one line per notification to a file or standard output. |
 | `insteon-notifier` | Follows the event stream and delivers each notification to every configured channel: an ntfy push, an email, or both (see Getting notifications on your phone). |
 | `insteon-health-ping` | Pings an outside check-in monitor while the service is ready and connected to its modem (see When the service itself is down). |
 
 None of them depends on the service's own targets, and the service and the `insteon` command don't depend
 on them. `InsteonPluginKit` is a product of the root package, so a Swift plugin in a repository of its own
 can depend on it by the repository's URL. The others are in the server's package, which SwiftPM can't reach
-by URL: read them as examples.
+by URL.
 
 ### Writing a transport
 
@@ -977,7 +975,7 @@ Notifications, Writing a notifier. In short:
 
 - Act only on `notification` frames and ignore every other kind.
 - Record the id of the last event you handled and send it as `Last-Event-ID` when you reconnect, so a
-  restart delivers nothing twice. The reference notifier records it after the delivery, so a crash between
+  restart delivers nothing twice. `Notifier` in `InsteonPluginKit` records it after the delivery, so a crash between
   the two repeats at most that one notification.
 - On a `gap` (or an id from another run), notifications may have been missed and can't be replayed.
   Re-list the rules with `GET /api/v1/notification-rules`, tell the person if you choose to, and continue
@@ -985,73 +983,9 @@ Notifications, Writing a notifier. In short:
 - Retry a failing delivery with backoff. The service never waits for a notifier.
 - Put no more in a message than the rule's name and the time unless the person opted into detail.
 
-The reference notifier takes a `Deliverer` (`deliver(_ payload: DeliveryPayload) async throws`), a state
-store and a clock, so its backoff is tested without waiting. Its default deliverer appends the time and
-the rule's name, separated by a tab, as one line to a file or standard output. `--include-detail` adds
-the device and the event.
-
-### Try the reference plugins
-
-With the server running on `127.0.0.1:8080`, from the repository root:
-
-```sh
-BASE=http://127.0.0.1:8080
-create() { curl -s -u "insteon:$INSTEON_GATEWAY_PASSWORD" -H 'X-Insteon-Request: 1' \
-  -H 'Content-Type: application/json' -d "{\"name\":\"$1\",\"scope\":\"$2\"}" $BASE/api/v1/clients; }
-
-# One client per plugin, each with the least scope it needs. Keep the tokens out of your shell history.
-create Transport routes | jq -r .pairing.credential > transport.token
-create Notifier read   | jq -r .pairing.credential > notifier.token
-create Phone control   | jq -r .pairing.credential > phone.token
-
-# Start the transport. It prints the loopback port it forwards from and registers its route.
-INSTEON_PLUGIN_TOKEN=$(cat transport.token) \
-  swift run --package-path Packages/InsteonServer insteon-reference-transport --service $BASE
-```
-
-In another terminal, read the route the transport registered, and pair a client again. The new document
-lists the route after the `lan` route:
-
-```sh
-curl -s -H "Authorization: Bearer $(cat notifier.token)" $BASE/api/v1/routes
-# {"routes":[{"kind":"loopback","ticket":"127.0.0.1:54321"}],"version":1}
-
-curl -s -u "insteon:$INSTEON_GATEWAY_PASSWORD" -H 'X-Insteon-Request: 1' -H 'Content-Type: application/json' \
-  -d '{"name":"Tablet","scope":"control"}' $BASE/api/v1/clients | jq -c .pairing.routes
-# [{"kind":"lan","url":"http://127.0.0.1:8080"},{"kind":"loopback","ticket":"127.0.0.1:54321"}]
-```
-
-Reach the service through the transport instead of the service's own port. The answers are the ones the LAN
-gives, including the typed refusals:
-
-```sh
-PORT=54321
-curl -s -H "Authorization: Bearer $(cat phone.token)" http://127.0.0.1:$PORT/api/v1/health
-curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:$PORT/api/v1/health      # 401, no credential
-curl -s -H "Authorization: Bearer $(cat notifier.token)" -H 'X-Insteon-Request: 1' \
-  -H 'Content-Type: application/json' -d '{"action":"on"}' \
-  http://127.0.0.1:$PORT/api/v1/devices/1A.2B.3C/commands                            # {"code":"forbidden","sent":false,...}
-```
-
-Follow events through the transport, then resume from the last id you saw. Stop the transport (Control-C) and
-the route disappears from `/api/v1/routes`, while the service keeps serving its own port:
-
-```sh
-curl -s -N -H "Authorization: Bearer $(cat phone.token)" http://127.0.0.1:$PORT/api/v1/events
-curl -s -N -H "Authorization: Bearer $(cat phone.token)" -H 'Last-Event-ID: 9f3a0c41d27e5b86-43' \
-  http://127.0.0.1:$PORT/api/v1/events
-```
-
-Add a notification rule (see Notifications), then run the notifier:
-
-```sh
-INSTEON_PLUGIN_TOKEN=$(cat notifier.token) swift run --package-path Packages/InsteonServer \
-  insteon-reference-notifier --service $BASE --state notifier-state.json --output deliveries.log
-# deliveries.log: 2027-01-15T08:00:00Z<TAB>Basement leak
-```
-
-Stop it and start it again: it resumes from `notifier-state.json` and delivers nothing it already delivered.
-Both plugins read their token from `INSTEON_PLUGIN_TOKEN`, never from an argument, and never print it.
+`InsteonPluginKit`'s `Notifier` does this. It takes a `Deliverer`
+(`deliver(_ payload: DeliveryPayload) async throws`), a state store and a clock, so its backoff is tested
+without waiting. `insteon-notifier` is built on it (see Getting notifications on your phone).
 
 ### Plugin versioning
 
@@ -1662,8 +1596,8 @@ swift test --package-path Packages/InsteonServer --skip-build
   session, restores state, creates the service and adapters, and hosts HTTP during the service
   runtime. It doesn't import the command's InsteonCLISupport.
 - `insteon-server`: executable entry point and safe error reporting.
-- `InsteonPluginKit` (root library), `InsteonLoopbackTransport`, `insteon-reference-transport` and
-  `insteon-reference-notifier`: the plugin library and the reference plugins. They speak the HTTP
+- `InsteonPluginKit` (root library), `insteon-notifier`, `insteon-health-ping`, `InsteonMCP` and
+  `insteon-mcp`: the plugin library and the plugins. They speak the HTTP
   contract and depend on nothing above, and nothing above depends on them, so the service builds and ships without them.
 
 Transport models are separate from domain models. The query, command and event protocols let
