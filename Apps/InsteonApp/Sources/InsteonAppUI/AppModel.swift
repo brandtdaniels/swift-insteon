@@ -1,5 +1,6 @@
 import InsteonClient
 import InsteonCore
+import Foundation
 import InsteonDemo
 import InsteonService
 import Observation
@@ -134,9 +135,103 @@ public final class AppModel {
   /// A value that differs after each choice, for a view to use as its identity so it takes the new screen.
   public private(set) var identity = 0
 
+  /// The paired network the app runs on, or `nil` on the demo and before any choice.
+  public private(set) var pairedName: String?
+
+  /// What to tell the person about pairing: why a document wasn't taken, or a saved pairing that couldn't be read.
+  public private(set) var pairingNotice: String?
+
+  private var pairedServiceID: String?
+  private var isForgotten = false
+  private let store: PairingStore?
+  private let connect: @Sendable (ClientPairing) -> ClientConnection
+
   /// Creates the model from the process's launch arguments.
-  public init(arguments: [String]) {
+  ///
+  /// - Parameters:
+  ///   - arguments: The launch arguments.
+  ///   - store: Where the pairing is kept. With none, a pairing lasts until the app quits.
+  ///   - connect: Makes the connection for a pairing.
+  public init(
+    arguments: [String],
+    store: PairingStore? = nil,
+    connect: @escaping @Sendable (ClientPairing) -> ClientConnection = { ClientConnection(pairing: $0) }
+  ) {
+    self.store = store
+    self.connect = connect
     if arguments.contains(Self.demoArgument) { choose(.demo) }
+  }
+
+  /// Runs the app on the saved pairing, unless a network was already chosen.
+  public func restore() async {
+    guard devices == nil, !isForgotten, let store else { return }
+    do {
+      // Another choice may have been made while the store was read.
+      if let pairing = try await store.load().last, devices == nil { use(pairing) }
+    } catch PairingStore.Failure.unreadable {
+      pairingNotice = "The saved pairing is damaged. Pairing again replaces it."
+    } catch PairingStore.Failure.unsupportedVersion {
+      pairingNotice = "The pairing was saved by a newer version. Update the app."
+    } catch {
+      pairingNotice = "The saved pairing couldn't be read."
+    }
+  }
+
+  /// Pairs with the service that showed `document` and runs the app on it, replacing any earlier pairing.
+  public func pair(_ document: String) async {
+    pairingNotice = nil
+    let pairing: ClientPairing
+    do {
+      pairing = try ClientPairing(decoding: Data(document.trimmingCharacters(in: .whitespacesAndNewlines).utf8))
+    } catch ClientPairing.Failure.unsupportedVersion {
+      pairingNotice = "That pairing document is from a newer version. Update the app."
+      return
+    } catch {
+      pairingNotice = "That isn't a pairing document. Paste all of what the service showed, from { to }."
+      return
+    }
+    guard !pairing.paths(transports: []).isEmpty else {
+      pairingNotice = "That document has no address this app can reach. It needs one on the local network, or one with https."
+      return
+    }
+    do {
+      try await store?.discardUnreadable()
+      try await store?.replace(with: pairing)
+    } catch PairingStore.Failure.unsupportedVersion {
+      pairingNotice = "The pairing couldn't be saved, because a newer version saved the last one. Update the app."
+    } catch {
+      // The earlier pairing is not to come back in its place at the next launch.
+      try? await store?.removeAll()
+      pairingNotice = "The pairing couldn't be saved. It lasts until the app quits, so ask the service for a new document."
+    }
+    use(pairing)
+  }
+
+  /// Forgets the paired network and every saved credential, and asks which network to use again.
+  public func forget() async {
+    guard pairedServiceID != nil else { return }
+    var notice: String?
+    do {
+      try await store?.removeAll()
+    } catch {
+      notice = "The saved copy of the pairing couldn't be removed, so it may come back."
+    }
+    identity += 1
+    (devices, scenes, network, pairedName, pairedServiceID, pairingNotice) = (nil, nil, nil, nil, nil, notice)
+    // The view that appears next does not restore it.
+    isForgotten = true
+  }
+
+  /// Puts away what was said about pairing.
+  public func dismissPairingNotice() {
+    pairingNotice = nil
+  }
+
+  private func use(_ pairing: ClientPairing) {
+    let notice = pairingNotice
+    choose(.paired(connect(pairing)))
+    pairingNotice = notice
+    (pairedName, pairedServiceID) = (pairing.name, pairing.serviceID)
   }
 
   private var network: AppNetwork?
@@ -160,6 +255,7 @@ public final class AppModel {
   /// Runs the app on a network, replacing any earlier choice.
   public func choose(_ choice: NetworkChoice) {
     identity += 1
+    (pairedName, pairedServiceID, pairingNotice) = (nil, nil, nil)
     let network = AppNetwork(choice)
     self.network = network
     devices = DevicesScreen(network: network)
