@@ -198,6 +198,7 @@ struct HTTPFailure: Sendable {
     case ClientError.notSaved: self.init(.clientsNotSaved)
     case NotificationRuleError.invalidRule, is NotificationRuleRequestError: self.init(.invalidNotificationRule)
     case NotificationRuleError.unknownDevice: self.init(.unknownDevice)
+    case NotificationRuleError.silenceNotWatchable: self.init(.silenceNotWatchable)
     case NotificationRuleError.unknownRule: self.init(.unknownNotificationRule)
     case NotificationRuleError.limitReached: self.init(.notificationRuleLimitReached)
     case NotificationRuleError.notSaved: self.init(.notificationRulesNotSaved)

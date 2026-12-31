@@ -1,0 +1,121 @@
+import Foundation
+import RepoCheckSupport
+
+/// Checks that a pull request's description follows `.github/pull_request_template.md`.
+///
+/// The description keeps the template's sections in order with no other `## ` heading, no section
+/// is empty, Hardware test says whether a test is needed, a ready pull request that needs one
+/// names its head commit, and no attribution line is in it. HTML comments and fenced code blocks
+/// aren't read.
+///
+/// The Why job runs it. The description is the author's text, so it arrives in the environment and
+/// is only ever read as data.
+public struct PullRequestDescriptionCheck: RepoCheck {
+  /// The description.
+  public var body: String
+  /// Whether the pull request is a draft.
+  public var isDraft: Bool
+  /// The head commit's full hash.
+  public var headCommit: String
+
+  public init(body: String, isDraft: Bool, headCommit: String) {
+    self.body = body
+    self.isDraft = isDraft
+    self.headCommit = headCommit
+  }
+
+  /// The pull request the job's environment describes, in `PR_BODY`, `PR_DRAFT` and `HEAD_SHA`.
+  ///
+  /// A missing variable reads as an empty string, so a job that passes none fails.
+  public init(environment: [String: String]) {
+    self.init(body: environment["PR_BODY"] ?? "", isDraft: environment["PR_DRAFT"] == "true", headCommit: environment["HEAD_SHA"] ?? "")
+  }
+
+  static let sections = ["Why", "What changes", "Checks", "Hardware test", "Open decisions"]
+
+  public func run(in root: URL, console: Console) throws -> CheckStatus {
+    let found = problems()
+
+    if found.isEmpty {
+      console.write("The description has every section, filled in.")
+    } else {
+      console.writeError(found.joined(separator: "\n"))
+    }
+
+    return CheckStatus(findings: found)
+  }
+
+  /// Every way the description departs from the template, one message each.
+  func problems() -> [String] {
+    var text = body.replacingOccurrences(of: "\r\n", with: "\n", options: .literal)
+    text = PythonPattern("(?s)<!--.*?-->").replacingAll(in: text, with: "")
+    text = PythonPattern(#"(?ms)^(```|~~~).*?^\1[ \t]*$"#).replacingAll(in: text, with: "")
+
+    // The text before the first heading, then a title and its text for each section.
+    let heading = PythonPattern("(?m)^## (.*)$")
+    let found = heading.allMatches(in: text).map { PythonText.strip(String($0.dropFirst(3))) }
+    let prefixes = heading.allMatchPrefixes(in: text)
+    let whole = PythonPattern.ns(text)
+    let headings = heading.allMatches(in: text)
+    var sections: [String: String] = [:]
+
+    for index in found.indices {
+      let start = PythonPattern.ns(prefixes[index]).length + PythonPattern.ns(headings[index]).length
+      let end = index + 1 < found.count ? PythonPattern.ns(prefixes[index + 1]).length : whole.length
+      sections[found[index]] = PythonText.strip(whole.substring(with: NSRange(location: start, length: end - start)))
+    }
+
+    var problems: [String] = []
+    let prose = PythonPattern("`[^`\n]*`").replacingAll(in: text, with: "")
+    let attribution = PythonPattern(
+      python: #"(?im)^[^\p{L}\p{N}]*Generated with \[?Claude Code|^[^\p{L}\p{N}]*Requested by\b|claude\.ai/code/(session_|project/)"#
+    )
+
+    if attribution.search(prose) != nil {
+      problems.append(#"The description carries a "Generated with Claude Code" line, a "Requested by" line or a claude.ai session or project link. Take them out: pull request text carries no attribution lines."#)
+    }
+
+    if found != Self.sections {
+      problems.append(
+        "The description has the sections " + (found.isEmpty ? "none" : found.joined(separator: ", ")) + ". It needs " + Self.sections.joined(separator: ", ")
+          + ", in that order, as .github/pull_request_template.md has them, and no other \"## \" heading: put detail under \"### \" headings."
+      )
+    }
+
+    for title in Self.sections where sections[title]?.isEmpty == true {
+      problems.append("The \"\(title)\" section is empty.")
+    }
+
+    if let hardware = sections["Hardware test"], !hardware.isEmpty, let problem = hardwareProblem(hardware) {
+      problems.append(problem)
+    }
+
+    return problems
+  }
+
+  private func hardwareProblem(_ section: String) -> String? {
+    let needed = PythonPattern(python: #"(?i)Needed:[ \t]*[*_]*(yes|no)[*_]*(?=[\s,.;:)]|$)(.*)"#)
+
+    guard let answer = needed.match(section), let choice = answer.group(1)?.lowercased() else {
+      return #"The Hardware test section starts with "Needed: yes", or "Needed: no" and why not."#
+    }
+
+    if choice == "no" {
+      return PythonPattern(python: #"\w"#).search(answer.group(2) ?? "") == nil ? #""Needed: no" says why not on the same line."# : nil
+    }
+
+    if isDraft {
+      return nil
+    }
+
+    let head = headCommit.lowercased()
+    let tested = PythonPattern(python: #"(?im)^[-*][ \t]+Head commit tested:.*?\b([0-9a-f]{7,40})\b"#).search(section)
+
+    if let commit = tested?.group(1)?.lowercased(), head.hasPrefix(commit) {
+      return nil
+    }
+
+    return "A pull request that needs a hardware test is ready only once the test ran on its head commit: \"- Head commit tested:\" names "
+      + (head.isEmpty ? "the head commit" : String(head.prefix(12))) + "."
+  }
+}

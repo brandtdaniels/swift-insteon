@@ -31,7 +31,7 @@ The [InsteonApp](Apps/InsteonApp) package holds the screens shared by an iPhone,
 
 ## The service and its clients
 
-One service serves one Insteon network, a Hub or modem and the devices linked to it. Run one for each network. [InsteonService](Packages/InsteonService) owns the device operations, monitoring, reconnection and snapshots. The optional [InsteonServer](Packages/InsteonServer) puts an authenticated HTTP/JSON API and browser pages in front of it, on an interface you choose, such as loopback behind a VPN's HTTPS proxy. Clients reach the service, and only the service talks to the Hub or modem. It needs no Insteon cloud subscription, and it supplies no VPN or public relay. Remote access is a route a client is paired with and a transport plugin supplies, such as the reference loopback transport; the service doesn't provide it.
+One service serves one Insteon network, a Hub or modem and the devices linked to it. Run one for each network. [InsteonService](Packages/InsteonService) owns the device operations, monitoring, reconnection and snapshots. The optional [InsteonServer](Packages/InsteonServer) puts an authenticated HTTP/JSON API and browser pages in front of it, on an interface you choose, such as loopback behind a VPN's HTTPS proxy. Clients reach the service, and only the service talks to the Hub or modem. It needs no Insteon cloud subscription, and it supplies no VPN or public relay. Remote access is a route a client is paired with and a transport plugin supplies, such as [insteon-remote](https://github.com/brandtdaniels/insteon-remote); the service doesn't provide it.
 
 The HTTP/JSON API, whose routes table and OpenAPI description are in the [InsteonServer](Packages/InsteonServer) README, covers:
 

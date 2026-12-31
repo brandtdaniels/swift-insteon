@@ -330,7 +330,7 @@ enum APIOperation: String, CaseIterable, Sendable {
     case .createClient: codes += [.invalidClient, .clientLimitReached, .clientsNotSaved, .apiMarkerMissing, .unsupportedMediaType, .bodyTooLarge, .requestRejected]
     case .revokeClient, .createPairing: codes += [.unknownClient, .clientsNotSaved, .apiMarkerMissing]
     case .listNotificationRules: codes += [.notificationRulesNotSaved]
-    case .putNotificationRule: codes += [.invalidNotificationRule, .unknownDevice, .notificationRuleLimitReached, .notificationRulesNotSaved, .apiMarkerMissing, .unsupportedMediaType, .bodyTooLarge, .requestRejected]
+    case .putNotificationRule: codes += [.invalidNotificationRule, .silenceNotWatchable, .unknownDevice, .notificationRuleLimitReached, .notificationRulesNotSaved, .apiMarkerMissing, .unsupportedMediaType, .bodyTooLarge, .requestRejected]
     case .deleteNotificationRule: codes += [.unknownNotificationRule, .notificationRulesNotSaved, .apiMarkerMissing]
     case .acknowledgeNotificationRule: codes += [.invalidQuery, .unknownNotificationRule, .notificationRulesNotSaved, .apiMarkerMissing]
     case .listSchedules, .listTimers: codes += [.schedulesNotSaved]

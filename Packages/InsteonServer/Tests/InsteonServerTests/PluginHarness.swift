@@ -1,5 +1,4 @@
 import Foundation
-import InsteonLoopbackTransport
 import InsteonPluginKit
 import Testing
 @testable import InsteonServerSupport
@@ -22,7 +21,7 @@ extension RunningServer {
   }
 }
 
-/// A reference transport running against a server, and what a test needs to stop it.
+/// A stand-in transport running against a server, and what a test needs to stop it.
 struct RunningTransport {
   let task: Task<Void, any Error>
   let port: Int

@@ -120,6 +120,18 @@ struct NotificationRoutesTests {
     #expect(await setup.service.rules.map(\.name) == ["Basement leak"])
   }
 
+  @Test func aListingMarksARuleTheServiceCannotWatch() async throws {
+    let setup = try Setup(password: password)
+    try await setup.app.test(.router) { client in
+      _ = try await put(client, "quiet", body: #"{"name":"Quiet","trigger":{"kind":"silence","device":"1A.2B.3C"}}"#, as: basic)
+      let watched = try await client.execute(uri: "/api/v1/notification-rules", method: .get, headers: [.authorization: basic])
+      #expect((try object(watched)["rules"] as? [[String: Any]])?.first?["unwatched"] == nil)
+      await setup.service.leaveUnwatched(["quiet"])
+      let unwatched = try await client.execute(uri: "/api/v1/notification-rules", method: .get, headers: [.authorization: basic])
+      #expect((try object(unwatched)["rules"] as? [[String: Any]])?.first?["unwatched"] as? Bool == true)
+    }
+  }
+
   @Test func theRoutesNeedACredential() async throws {
     let setup = try Setup(password: password)
     try await setup.app.test(.router) { client in
@@ -176,6 +188,7 @@ struct NotificationRoutesTests {
 
   @Test(arguments: [
     (NotificationRuleError.invalidRule, "invalidNotificationRule", 400),
+    (NotificationRuleError.silenceNotWatchable, "silenceNotWatchable", 422),
     (NotificationRuleError.unknownDevice, "unknownDevice", 404),
     (NotificationRuleError.limitReached, "notificationRuleLimitReached", 409),
     (NotificationRuleError.notSaved, "notificationRulesNotSaved", 500)
