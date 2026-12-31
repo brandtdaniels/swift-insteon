@@ -427,4 +427,27 @@ struct SchedulerTests {
     #expect(h.host.commands.count == 2)
   }
 
+  /// A wait that runs its whole time leaves the next one waiting: the loop doesn't turn over again
+  /// until the clock moves or something is edited.
+  @Test(.timeLimit(.minutes(1))) func theLoopSleepsAgainAfterAWaitRunsOut() async throws {
+    let counting = CountingClock()
+    let h = SchedulerHarness(at: "2026-03-08T12:00:00Z", sleeping: counting)
+    let scheduler = h.scheduler
+    let loop = Task { await scheduler.run() }
+
+    // The first wait can end early, on the wake that loading leaves, so two whole intervals go by.
+    for offset in [30, 60] {
+      await counting.base.waitForSleeper(until: .seconds(offset))
+      counting.base.advance(by: .seconds(30))
+    }
+    await counting.base.waitForSleeper(until: .seconds(90))
+
+    let asleep = counting.sleeps
+    for _ in 0..<10_000 { await Task.yield() }
+    #expect(counting.sleeps == asleep)
+
+    loop.cancel()
+    await loop.value
+  }
+
 }

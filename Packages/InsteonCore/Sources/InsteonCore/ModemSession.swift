@@ -269,7 +269,8 @@ public struct ModemSession: Sendable {
   }
 
   /// Everything that arrives within a time, in order. The time is waited out in full unless
-  /// the modem closes first.
+  /// the modem closes first. Canceling ends the wait early and returns what arrived by then, so
+  /// a person who stops waiting still sees it.
   static func collect(_ replies: AsyncStream<ModemReply>, within duration: Duration, clock: any Clock<Duration>) async -> [ModemReply] {
 
     let collector = Task { () -> [ModemReply] in

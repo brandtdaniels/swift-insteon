@@ -276,7 +276,7 @@ public struct SceneChanged: Equatable, Sendable {
   public let number: UInt8
   /// What started the change.
   public let source: Source
-  /// What the apply came to. Anything but ``SceneMembershipApplication/Outcome/applied`` says the scene may hold only
+  /// What the apply came to. Anything but ``ApplyOutcome/applied`` says the scene may hold only
   /// some of the planned members, or that what was written isn't confirmed, so a client reads the scenes again.
   public let outcome: SceneMembershipApplication.Outcome
   /// How many steps were made.
@@ -317,12 +317,10 @@ public struct SceneMembershipPlanReceipt: Equatable, Sendable {
 /// and each device's again found.
 public struct SceneMembershipApplication: Equatable, Sendable {
   /// Why the steps stopped for a reason other than a step's own failure.
-  public enum Interruption: Equatable, Sendable {
-    /// The request was canceled between steps or during one, so the steps after it were not made.
-    case canceled
-    /// The modem or the connection failed, with a description that carries no address or credential.
-    case failed(String)
-  }
+  public typealias Interruption = ApplyInterruption
+
+  /// What the apply came to.
+  public typealias Outcome = ApplyOutcome
   /// The scene's ALL-Link group.
   public let scene: UInt8
   /// The plan's identifier, which the apply request named.
@@ -342,45 +340,20 @@ public struct SceneMembershipApplication: Equatable, Sendable {
   /// holds no copy of their databases. Expected after such a removal: it doesn't make ``isCacheReloaded`` false.
   public let expectedUnreadable: [InsteonAddress]
 
-  /// What the apply came to.
-  public enum Outcome: Equatable, Sendable {
-    /// Every step was made and both databases read back as planned.
-    case applied
-    /// Every step was made and no record was found other than expected, but reading the databases again didn't
-    /// finish, so what was written isn't confirmed.
-    case appliedUnverified
-    /// A step failed or wasn't reached, or a record was found other than expected.
-    case incomplete
-  }
-
   /// Whether every step was made and every database read back as expected.
   public var isComplete: Bool { interruption == nil && result.isComplete }
 
   /// What the apply came to: complete, made but not confirmed, or incomplete.
   public var outcome: Outcome {
-    if isComplete { return .applied }
-    return interruption == nil && result.isUnverified ? .appliedUnverified : .incomplete
+    Outcome(isComplete: isComplete, isInterrupted: interruption != nil, isUnverified: result.isUnverified)
   }
 
   /// What to tell a person when the apply isn't whole, in the words every client of the service reads, or `nil` when
   /// every step was made and both databases read back as planned.
   public var message: String? {
-    let made = result.madeSteps.count
-    let total = result.steps.count
-    switch outcome {
-    case .applied:
-      return nil
-    case .appliedUnverified:
-      let why = result.readingFailure.map { " (\($0))" } ?? ""
-      return "Every step was made, but reading the databases again did not finish\(why), so what was written is not confirmed. Nothing says a record is wrong. Refresh the scenes and check them."
-    case .incomplete:
-      let stop: String?
-      switch interruption {
-      case let .failed(detail)?: stop = detail
-      default: stop = nil
-      }
-      return ApplyMessage.incomplete(made: made, total: total, found: result.mismatches.count, isCanceled: interruption == .canceled, stopReason: stop, readingFailure: result.readingFailure, noun: "scenes")
-    }
+    ApplyMessage.message(
+      for: outcome, interruption: interruption, made: result.madeSteps.count, total: result.steps.count, found: result.mismatches.count,
+      readingFailure: result.readingFailure, noun: "scenes")
   }
 
   /// Creates an application.

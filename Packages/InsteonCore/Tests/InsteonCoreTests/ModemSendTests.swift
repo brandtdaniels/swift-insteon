@@ -82,6 +82,33 @@ struct ModemSendTests {
 
   static let getInfo: [UInt8] = [0x02, 0x60]
 
+  // MARK: - Cancellation
+
+  /// Stopping the wait for replies early ends it with what arrived, so a person who stops
+  /// waiting still sees it.
+  @Test(.timeLimit(.minutes(1))) func aCanceledWaitReturnsInsteadOfThrowing() async throws {
+
+    let catalog: ProductCatalog = try Self.catalog()
+    let clock: TestClock = TestClock()
+
+    try await Modem.withConnection(Self.connection()) { (modem: Modem) async throws -> Void in
+
+      let session = ModemSession(modem: modem, hub: nil, catalog: catalog)
+      let send = Task { () throws -> Void in
+
+        _ = try await session.write(rawCommand: [0x02, 0x60], collectingFor: .seconds(5), clock: clock)
+
+      }
+
+      await clock.waitForSleeper(until: .seconds(5))
+      send.cancel()
+
+      try await send.value
+
+    }
+
+  }
+
   // MARK: - With a command set
 
   @Test(.timeLimit(.minutes(1))) func sendsWhatTheModemsCommandSetCallsReadOnlyOrActuation() async throws {

@@ -38,8 +38,11 @@ actor Scheduler {
   private let host: ScheduleHost
   private let elapsed: ElapsedClock
   private let now: @Sendable () -> Date
-  private let wakes: AsyncStream<Void>
-  private let wake: AsyncStream<Void>.Continuation
+  /// Ends the wait under way. A wait has a stream of its own, since canceling its reader, as a
+  /// wait that runs out does, finishes the stream for good.
+  private var endWait: AsyncStream<Void>.Continuation?
+  /// Whether something changed while no wait was under way, so the next one ends at once.
+  private var isWoken = false
 
   private var settings: ScheduleSettings
   private var scheduleList: [ServiceSchedule] = []
@@ -56,7 +59,6 @@ actor Scheduler {
     self.now = now
     self.elapsed = ElapsedClock(configuration.clock)
     self.settings = configuration.settings
-    (wakes, wake) = AsyncStream.makeStream(of: Void.self, bufferingPolicy: .bufferingNewest(1))
   }
 
   // MARK: Settings
@@ -107,7 +109,7 @@ actor Scheduler {
     loaded = true
     // The settings the host chose are remembered for the next start.
     if (stored?.settings ?? ScheduleSettings()) != settings { try? await save() }
-    wake.yield()
+    wake()
   }
 
   // MARK: Editing
@@ -135,7 +137,7 @@ actor Scheduler {
       scheduleList = updated
       nextRuns[schedule.id] = next
       checkedThrough = start
-      wake.yield()
+      wake()
       return ScheduleEntry(schedule: schedule, nextRun: next)
     }
   }
@@ -150,7 +152,7 @@ actor Scheduler {
       scheduleList = updated
       nextRuns[id] = nil
       checkedThrough = start
-      wake.yield()
+      wake()
     }
   }
 
@@ -164,7 +166,7 @@ actor Scheduler {
       if let index = updated.firstIndex(where: { $0.timer.id == timer.id }) { updated[index] = running } else { updated.append(running) }
       try await save(timers: updated)
       timerList = updated
-      wake.yield()
+      wake()
       return entry(running)
     }
   }
@@ -176,7 +178,7 @@ actor Scheduler {
       let updated = timerList.filter { $0.timer.id != id }
       try await save(timers: updated)
       timerList = updated
-      wake.yield()
+      wake()
     }
   }
 
@@ -281,16 +283,27 @@ actor Scheduler {
     // A little past the moment, so what is due is due when the loop looks.
     let pause = max(wait, .milliseconds(1))
     let sleep = elapsed.sleep
-    let wakes = wakes
+    if isWoken {
+      isWoken = false
+      return
+    }
+    let (woken, endWait) = AsyncStream<Void>.makeStream()
+    self.endWait = endWait
+    defer { self.endWait = nil }
     try await withThrowingTaskGroup(of: Void.self) { group in
       group.addTask { try await sleep(pause) }
       group.addTask {
-        var iterator = wakes.makeAsyncIterator()
+        var iterator = woken.makeAsyncIterator()
         _ = await iterator.next()
       }
       _ = try await group.next()
       group.cancelAll()
     }
+  }
+
+  /// Has the loop look again at what is due, after a change.
+  private func wake() {
+    if let endWait { endWait.finish() } else { isWoken = true }
   }
 
   /// Handles every run and timer that is due.
