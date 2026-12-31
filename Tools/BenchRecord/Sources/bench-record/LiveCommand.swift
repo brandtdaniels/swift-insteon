@@ -1,0 +1,101 @@
+import ArgumentParser
+import BenchRecord
+import Foundation
+import InsteonCLISupport
+import InsteonConfiguration
+import InsteonCore
+
+struct Live: AsyncParsableCommand {
+  static let configuration = CommandConfiguration(
+    abstract: "Runs a bench test from a plan file: reads settings, lists every step, then waits for each message.",
+    discussion: """
+      The plan is JSON, kept outside the repository because it holds addresses:
+
+        {"devices": {"dimmer": "11.22.33"},
+         "steps": [
+           {"say": "Press the top button once", "expect": {"device": "dimmer", "group": 1, "command": "0x11"}},
+           {"load": {"device": "dimmer", "level": 0}}
+         ]}
+
+      A step's "load" is switched by the run. "expect" waits for a "group" (with "command" to match one
+      command) or "setButton": true, for "seconds" at most (120 by default).
+      """
+  )
+
+  @Option(help: "The plan file.")
+  var plan: String
+
+  @Option(help: "The Hub's address, as HOST or HOST:PORT. The environment file's by default.")
+  var hub: String?
+
+  @Option(help: "Read environment variables from PATH instead of the default file.")
+  var envFile: String?
+
+  func run() async throws {
+    let plan = try LivePlan(json: try Data(contentsOf: URL(fileURLWithPath: self.plan)))
+    let environment = try HubFiles(store: LocalHubFiles(), environment: ProcessInfo.processInfo.environment)
+      .load(explicitPath: envFile, hubName: nil, warn: Self.note)
+    let target = try ModemTarget.resolve(hub: hub, serialPath: nil, environment: environment)
+    guard case let .hub(host, port) = target else { throw BenchFailure.refused("A live run needs a Hub.") }
+    let location = try ModemTarget.hubLocation(host: host, port: port)
+    let credentials = try HubCredentials(environment: environment)
+    // Refused while the server, or another command, drives this Hub.
+    let claim = try ModemClaim.take(target, holder: .command, environment: environment, warn: Self.note)
+    defer { claim?.release() }
+
+    // The copy bundled with the commit under test.
+    let catalog = try ProductCatalog.load(contentsOf: ProductCatalog.bundledCatalogURL())
+    try await ModemSession.withHub(host: host, port: location.port, user: credentials.user, password: credentials.password, catalog: catalog) { session in
+      let network = session.network(catalog: catalog, snapshot: NetworkSnapshot(), hub: location)
+      let unseen = try await LiveRun(
+        plan: plan,
+        bench: HubBench(network: network),
+        print: { Swift.print($0) },
+        ready: { _ = readLine() }
+      ).run()
+      guard unseen.isEmpty else {
+        throw BenchFailure.refused("Not heard: step \(unseen.map(String.init).joined(separator: ", ")).")
+      }
+    }
+  }
+
+  private static func note(_ text: String) {
+    FileHandle.standardError.write(Data((text + "\n").utf8))
+  }
+}
+
+/// The bench over a Hub's modem.
+private struct HubBench: LiveBench {
+  let network: DeviceNetwork
+
+  func settings(of device: InsteonAddress) async throws -> [String] {
+    let reading = try await Device(address: device, network: network).readSettings()
+    return SettingsText.lines(for: reading).map { "\($0.title): \($0.valueText)" }
+  }
+
+  func setLoad(of device: InsteonAddress, to level: Int) async throws {
+    let target = Device(address: device, network: network)
+    if level == 0 {
+      try await target.turnOff()
+    } else {
+      _ = try await target.turnOn(level: level)
+    }
+  }
+
+  func messages() async -> AsyncStream<LiveMessage> {
+    let events = await network.monitor.changes()
+    return AsyncStream { continuation in
+      let task = Task {
+        for await event in events {
+          switch event {
+          case let .groupCommand(command): continuation.yield(.group(command.device, group: command.group, command1: command.command1))
+          case let .setButtonPressed(press): continuation.yield(.setButton(press.device))
+          default: continue
+          }
+        }
+        continuation.finish()
+      }
+      continuation.onTermination = { _ in task.cancel() }
+    }
+  }
+}

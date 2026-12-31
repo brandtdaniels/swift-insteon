@@ -4,11 +4,11 @@ import Foundation
 import InsteonDeviceCatalog
 
 @main
-struct BenchRecordCommand: ParsableCommand {
+struct BenchRecordCommand: AsyncParsableCommand {
   static let configuration = CommandConfiguration(
     commandName: "bench-record",
     abstract: "Keeps the record of a bench run, and refuses the unlink step and the report while anything is untested.",
-    subcommands: [Start.self, Add.self, List.self, Mark.self, Unlink.self, Report.self, Support.self]
+    subcommands: [Start.self, Add.self, List.self, Mark.self, Unlink.self, Report.self, Support.self, Live.self]
   )
 }
 
