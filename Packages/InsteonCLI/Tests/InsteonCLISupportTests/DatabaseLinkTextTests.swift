@@ -331,6 +331,16 @@ struct DatabaseLinkTextTests {
     }
 
     #expect(asker.questions.isEmpty)
+
+    var single: DatabaseLinkPlan = removal
+    single.scenes = [3]
+
+    await #expect(throws: CommandFailure(description: "The device is in scene 3, and unlinking it takes it out of it. Run again with --cascade to agree, or take it out of the scene first. The catalog doesn't describe the device, so it may be its own link. Nothing was written.")) {
+
+      _ = try await DatabaseLinkText.decision(single, isDryRun: false, asks: true, confirm: asker.confirm)
+
+    }
+
     #expect(try await DatabaseLinkText.decision(removal, isDryRun: true, asks: true, confirm: asker.confirm) == .dryRun)
     #expect(try await DatabaseLinkText.decision(removal, isDryRun: false, cascades: true, asks: true, confirm: asker.confirm) == .write)
     #expect(DatabaseLinkText.plan(removal).contains("Takes the device out of scenes 3, 7."))

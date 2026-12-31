@@ -176,7 +176,7 @@ public enum DatabaseLinkText {
   /// Which groups link a device is the catalog's to say.
   private static func mayBeOwnLink(_ plan: DatabaseLinkPlan) -> String {
 
-    plan.info?.isInCatalog == true ? "" : " The catalog doesn't describe the device, so one of these may be its own link."
+    plan.info?.isInCatalog == true ? "" : " The catalog doesn't describe the device, so \(plan.scenes.count == 1 ? "it" : "one of these") may be its own link."
 
   }
 
@@ -215,7 +215,9 @@ public enum DatabaseLinkText {
 
     if !plan.scenes.isEmpty && !cascades {
 
-      throw CommandFailure(description: "The device is in \(described(plan.scenes)), and unlinking it takes it out of them. Run again with --cascade to agree, or take it out of the scenes first.\(mayBeOwnLink(plan)) Nothing was written.")
+      let one: Bool = plan.scenes.count == 1
+
+      throw CommandFailure(description: "The device is in \(described(plan.scenes)), and unlinking it takes it out of \(one ? "it" : "them"). Run again with --cascade to agree, or take it out of the \(one ? "scene" : "scenes") first.\(mayBeOwnLink(plan)) Nothing was written.")
 
     }
 
