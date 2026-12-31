@@ -162,6 +162,13 @@ struct LiveRunTests {
     #expect(try await run(try plan(press + ", " + second), bench) == [])
   }
 
+  @Test("a message heard while a step that waits for nothing runs answers the step after it", .timeLimit(.minutes(1)))
+  func actedAheadOfALoad() async throws {
+    let bench = ScriptedBench([[on], [.setButton(lamp)], []], staysOpen: true)
+    let steps = press + #", {"load": {"device": "dimmer", "level": 0}}, "# + setButton
+    #expect(try await run(try plan(steps), bench) == [])
+  }
+
   @Test("a time that runs out before the wait begins still ends it")
   func expiredEarly() async {
     let inbox = Inbox()

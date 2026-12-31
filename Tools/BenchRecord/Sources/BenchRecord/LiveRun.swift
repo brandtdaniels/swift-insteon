@@ -81,9 +81,10 @@ public struct LiveRun: Sendable {
     var deviceMayBeSending = false
     for (index, step) in plan.steps.enumerated() {
       let number = index + 1
-      // What was heard before this step doesn't answer it, such as a press that came too late. What comes while
-      // the run pauses does: the person has the list and may act ahead.
-      await inbox.discard()
+      // What was heard before a wait ended doesn't answer this step, such as a press that came too late. After a
+      // step that waited for nothing it does, as does what comes while the run pauses: the person has the list and
+      // may act ahead.
+      if index == 0 || plan.steps[index - 1].expect != nil { await inbox.discard() }
       if step.load != nil, deviceMayBeSending {
         try await sleep(Self.settle)
         deviceMayBeSending = false

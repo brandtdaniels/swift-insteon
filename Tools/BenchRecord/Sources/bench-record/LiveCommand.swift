@@ -87,7 +87,12 @@ private struct HubBench: LiveBench {
   }
 
   static func words(for error: any Error) -> String {
-    "\(InsteonErrorDescription.scrubbedReason(for: error)) (\(type(of: error)))"
+    if InsteonErrorDescription.isRejectedHubCredentials(error) { return "the Hub rejected its user name and password" }
+    switch HubFailure(error) {
+    case .stoppedAnswering?: return "the Hub stopped answering"
+    case .unanswered?: return "the Hub did not answer"
+    case nil: return "\(InsteonErrorDescription.scrubbedReason(for: error)) (\(type(of: error)))"
+    }
   }
 
   func reason(for error: any Error) -> String {
