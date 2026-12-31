@@ -137,6 +137,14 @@ struct AcknowledgmentTests {
     #expect(source.requestedAfter == [nil, "a1", "a1"])
   }
 
+  @Test func aReplyTheServerHandsOverTwiceIsActedOnOnce() async {
+    // ntfy can send a message taken just before a subscription twice: from its cache and as it arrives.
+    let source = ScriptedReplies([[reply("a1", "ack hub-down"), reply("a1", "ack hub-down"), reply("a2", "ack modem-down")]])
+    let service = RecordingAcknowledger()
+    await listen(source, service)
+    #expect(service.acknowledged == ["hub-down", "modem-down"])
+  }
+
   @Test func onlyARecentAcknowledgmentMessageIsActedOn() async {
     let source = ScriptedReplies([[
       reply("a1", "ack hub-down", age: 601), reply("a2", "turn on everything"), reply("a3", "ack ../clients"),
