@@ -173,6 +173,13 @@ public enum DatabaseLinkText {
 
   }
 
+  /// Which groups link a device is the catalog's to say.
+  private static func mayBeOwnLink(_ plan: DatabaseLinkPlan) -> String {
+
+    plan.info?.isInCatalog == true ? "" : " The catalog doesn't describe the device, so one of these may be its own link."
+
+  }
+
   /// "scene 3" or "scenes 3, 7".
   private static func described(_ scenes: [UInt8]) -> String {
 
@@ -208,7 +215,7 @@ public enum DatabaseLinkText {
 
     if !plan.scenes.isEmpty && !cascades {
 
-      throw CommandFailure(description: "The device is in \(described(plan.scenes)), and unlinking it takes it out of them. Run again with --cascade to agree, or take it out of the scenes first. Nothing was written.")
+      throw CommandFailure(description: "The device is in \(described(plan.scenes)), and unlinking it takes it out of them. Run again with --cascade to agree, or take it out of the scenes first.\(mayBeOwnLink(plan)) Nothing was written.")
 
     }
 
@@ -299,7 +306,7 @@ public enum DatabaseLinkText {
     case .checked:
       break
     case .rejectsModemAfterUnlinking:
-      lines.append("The device rejects the modem without a record of it, as an i2CS device does, so its database wasn't read again.")
+      lines.append("The device rejects the modem without a responder record of it, as an i2CS device does, so its database wasn't read again.")
     case .unanswered:
       lines.append("The device didn't answer when its database was read again, so it wasn't checked.")
     case .notRead:
@@ -499,6 +506,9 @@ public enum DatabaseLinkText {
     /// The device's records that name a device the modem doesn't know.
     public var orphans: [Record]
 
+    /// The modem's groups an unlink takes the device out of.
+    public var scenes: [UInt8]
+
     /// The records not as expected afterward, or `nil` when the plan wasn't carried out.
     public var mismatches: [Mismatch]?
 
@@ -557,6 +567,7 @@ public enum DatabaseLinkText {
       steps: plan.steps.map { (step: DatabaseLinkStep) -> Step in Step(kind: step.kind.rawValue, record: json(step.record, isDevice: step.isDeviceStep), outcome: nil) },
       inPlace: plan.linksInPlace.map { (record: LinkRecord) -> Record in json(record, isDevice: record.memoryAddress != nil) },
       orphans: plan.orphans.map { (record: LinkRecord) -> Record in json(record, isDevice: true) },
+      scenes: plan.scenes,
       mismatches: nil,
       deviceCheck: nil,
       complete: nil,

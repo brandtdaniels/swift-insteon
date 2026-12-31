@@ -528,7 +528,12 @@ extension DeviceLinkingCoordinator {
     let legs: [HubLinkingLeg] = HubLinkingLeg.legs(of: reading.description, device: reading.device) ?? []
     let linkGroups = Set(legs.filter { $0.modemRole == .controller }.map(\.modemGroup.rawValue))
     let controlled: [AllLinkRecord] = reading.allModemRecords.filter { $0.flags.contains(.controller) }
-    let groups = Set(controlled.filter { $0.address == reading.device }.map(\.group.rawValue))
+    // The device's half of a scene counts too, where the modem lost its record of the device.
+    let held: [AllLinkRecord] = reading.deviceRecords.map(\.record).filter { $0.flags.contains(.inUse) && !$0.flags.contains(.controller) }
+    let followed: [UInt8] = held.filter { $0.address == reading.modem }.map(\.group.rawValue)
+    let controlledGroups = Set(controlled.map(\.group.rawValue))
+    let named: [UInt8] = controlled.filter { $0.address == reading.device }.map(\.group.rawValue)
+    let groups = Set(named).union(followed.filter(controlledGroups.contains))
 
     return groups.filter { (group: UInt8) -> Bool in
 
