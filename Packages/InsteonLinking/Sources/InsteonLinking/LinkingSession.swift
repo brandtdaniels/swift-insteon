@@ -246,7 +246,7 @@ struct LinkingSession: Sendable {
   /// extended with a checksum for i2CS, as Enter Linking Mode and Enter Unlinking Mode take.
   private func send(_ command: StandardDirectCommand, to device: InsteonAddress, engine: InsteonEngine) async throws {
 
-    if engine >= .i2cs {
+    if engine.has(.requiresChecksum) {
 
       _ = try await modem.request(ExtendedMessage(to: device, command: command), timeout: timeout)
 
