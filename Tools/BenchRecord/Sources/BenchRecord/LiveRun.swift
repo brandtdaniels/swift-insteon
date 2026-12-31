@@ -59,8 +59,8 @@ public struct LiveRun: Sendable {
     print("Get the bench ready, then press Return. Nothing is timed until then.")
     guard await ready() else { throw BenchFailure.refused("Nobody said the bench is ready, so nothing was switched.") }
 
-    // One stream for the whole run: a repeat of an earlier message stays a repeat, and a press made while
-    // a load is being switched is kept.
+    // One stream for the whole run: a repeat of an earlier message stays a repeat. A message heard while a
+    // step's load is being switched is kept for that step.
     let inbox = Inbox()
     let messages = await bench.messages()
     let listening = Task {
@@ -72,6 +72,8 @@ public struct LiveRun: Sendable {
     var unseen: [Int] = []
     for (index, step) in plan.steps.enumerated() {
       let number = index + 1
+      // What was heard before this step was asked for doesn't answer it, such as a press that came too late.
+      await inbox.discard()
       print("Step \(number) of \(plan.steps.count): \(describe(step))")
       if let load = step.load {
         do {
@@ -143,7 +145,7 @@ public struct LiveRun: Sendable {
 }
 
 /// The messages heard and not yet taken, and the one wait for them.
-private actor Inbox {
+actor Inbox {
   enum Outcome { case heard, expired, closed }
 
   private var heard: [LiveMessage] = []
@@ -156,6 +158,10 @@ private actor Inbox {
       return
     }
     if LiveRun.matches(message, waiting.kind, from: waiting.device) { finish(.heard) }
+  }
+
+  func discard() {
+    heard = []
   }
 
   func wait(_ step: Int, for kind: LivePlan.Expectation.Kind, from device: InsteonAddress) async -> Outcome {

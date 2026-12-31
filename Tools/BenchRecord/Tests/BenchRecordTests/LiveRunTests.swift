@@ -4,26 +4,33 @@ import Testing
 
 @testable import BenchRecord
 
-/// A bench whose stream hands out scripted messages, then more as its loads are switched, and records
-/// in order what the run asked of it. The stream ends after the script unless it is kept open.
+/// A bench whose stream hands out each step's scripted messages as the run asks for that step, and records
+/// in order what the run asked of it. The stream ends after the last script unless it is kept open.
 private final class ScriptedBench: LiveBench, @unchecked Sendable {
   private let lock = NSLock()
-  private let script: [LiveMessage]
+  private var scripts: [[LiveMessage]]
   private let staysOpen: Bool
   private let failsToRead: Bool
   private let failsToSwitch: Bool
   private var entries: [String] = []
   private var continuation: AsyncStream<LiveMessage>.Continuation?
 
-  init(_ script: [LiveMessage] = [], staysOpen: Bool = false, failsToRead: Bool = false, failsToSwitch: Bool = false) {
-    self.script = script
+  init(_ scripts: [[LiveMessage]] = [], staysOpen: Bool = false, failsToRead: Bool = false, failsToSwitch: Bool = false) {
+    self.scripts = scripts
     self.staysOpen = staysOpen
     self.failsToRead = failsToRead
     self.failsToSwitch = failsToSwitch
   }
 
   var log: [String] { lock.withLock { entries } }
-  func note(_ entry: String) { lock.withLock { entries.append(entry) } }
+  func note(_ entry: String) {
+    lock.withLock {
+      entries.append(entry)
+      guard entry.hasPrefix("Step "), entry.contains(" of ") else { return }
+      for message in scripts.isEmpty ? [] : scripts.removeFirst() { continuation?.yield(message) }
+      if scripts.isEmpty, !staysOpen { continuation?.finish() }
+    }
+  }
 
   struct Failure: Error, CustomStringConvertible {
     let description = "Device 11.22.33 didn't answer."
@@ -43,8 +50,7 @@ private final class ScriptedBench: LiveBench, @unchecked Sendable {
   func messages() async -> AsyncStream<LiveMessage> {
     note("listen")
     let (stream, continuation) = AsyncStream<LiveMessage>.makeStream()
-    for message in script { continuation.yield(message) }
-    if staysOpen { lock.withLock { self.continuation = continuation } } else { continuation.finish() }
+    lock.withLock { self.continuation = continuation }
     return stream
   }
 }
@@ -77,7 +83,7 @@ struct LiveRunTests {
 
   @Test("settings are read and every step is listed before the person is waited for")
   func order() async throws {
-    let bench = ScriptedBench([on])
+    let bench = ScriptedBench([[on]])
     _ = try await run(try plan(press), bench)
     let log = bench.log
     let settings = try #require(log.firstIndex(of: "settings"))
@@ -90,15 +96,24 @@ struct LiveRunTests {
   @Test("a wait ends at the expected message and passes over any other")
   func matching() async throws {
     let other = InsteonAddress("44.55.66")!
-    let bench = ScriptedBench([.group(other, group: 1, command1: 0x11), .group(lamp, group: 2, command1: 0x11), .group(lamp, group: 1, command1: 0x13), on])
+    let bench = ScriptedBench([[.group(other, group: 1, command1: 0x11), .group(lamp, group: 2, command1: 0x11), .group(lamp, group: 1, command1: 0x13), on]])
     #expect(try await run(try plan(press), bench) == [])
   }
 
   @Test("one stream serves every step, so each takes a message of its own")
   func oneStream() async throws {
-    let bench = ScriptedBench([on, .setButton(lamp)])
+    let bench = ScriptedBench([[on], [.setButton(lamp)]])
     #expect(try await run(try plan(press + ", " + setButton), bench) == [])
     #expect(bench.log.filter { $0 == "listen" }.count == 1)
+  }
+
+  @Test("a message left over from an earlier step doesn't answer the next")
+  func leftOver() async {
+    let inbox = Inbox()
+    await inbox.deliver(on)
+    await inbox.discard()
+    await inbox.close()
+    #expect(await inbox.wait(2, for: .group(1, command1: 0x11), from: lamp) == .closed)
   }
 
   @Test("a step whose message never comes is reported and the next still runs", .timeLimit(.minutes(1)))
@@ -114,14 +129,14 @@ struct LiveRunTests {
 
   @Test("the run listens before it switches a load")
   func load() async throws {
-    let bench = ScriptedBench([on])
+    let bench = ScriptedBench([[on]])
     _ = try await run(try plan(#"{"load": {"device": "dimmer", "level": 100}, "expect": {"device": "dimmer", "group": 1}}, {"load": {"device": "dimmer", "level": 0}}"#), bench)
     #expect(bench.log.filter { $0 == "listen" || $0.hasPrefix("load") } == ["listen", "load 100", "load 0"])
   }
 
   @Test("settings that can't be read are said so, by label, and the run goes on")
   func unreadSettings() async throws {
-    let bench = ScriptedBench([on], failsToRead: true)
+    let bench = ScriptedBench([[on]], failsToRead: true)
     #expect(try await run(try plan(press), bench) == [])
     #expect(bench.log.contains("  Not read: Device dimmer didn't answer."))
   }

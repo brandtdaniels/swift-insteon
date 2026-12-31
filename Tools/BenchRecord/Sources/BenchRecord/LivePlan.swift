@@ -77,6 +77,7 @@ public struct LivePlan: Sendable, Equatable {
     func refuse(_ reason: String) -> BenchFailure { .refused("Step \(number) \(reason).") }
     if let say = step.say { try PublicText.check(say, as: "What step \(number) says") }
     func known(_ label: String) throws -> String {
+      try PublicText.check(label, as: "A step's device label")
       guard devices[label] != nil else { throw refuse("names the device \(label), which the plan doesn't list") }
       return label
     }
@@ -113,6 +114,7 @@ public struct LivePlan: Sendable, Equatable {
     func check(_ value: Any?, _ known: Set<String>) throws -> [String: Any] {
       let object = value as? [String: Any] ?? [:]
       if let key = object.keys.sorted().first(where: { !known.contains($0) }) {
+        try PublicText.check(key, as: "A key in the plan")
         throw BenchFailure.refused("The plan has a key no plan has: \(key).")
       }
       return object
