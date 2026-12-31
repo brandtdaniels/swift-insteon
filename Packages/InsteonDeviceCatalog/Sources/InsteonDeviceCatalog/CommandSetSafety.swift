@@ -791,7 +791,8 @@ package enum CommandSetSafety {
   /// one doesn't carry or padding after the fixed bytes, can't make a message read as
   /// undescribed. A standard message matches an extended command by its cmd1 and cmd2, and an
   /// extended message a standard command the same way, except where the protocol gives the
-  /// bytes their own extended message (`0x2E 0x00`, `0x2F 0x00`). Every strict match is a loose match, so
+  /// bytes their own extended message, such as Extended Get/Set or a group trigger. Every strict
+  /// match is a loose match, so
   /// this reads a message as strictly as ``effect(of:userData:in:)`` does or more. A message
   /// is undescribed only when neither matches any entry.
   ///
@@ -962,11 +963,14 @@ package enum CommandSetSafety {
   }
 
   /// Whether the protocol gives a cmd1 and cmd2 another message when sent extended: Extended
-  /// Get/Set (`0x2E 0x00`) and ALL-Link database read and write (`0x2F 0x00`). A standard
-  /// command on the same bytes is a different message, matched only in its own extended form.
+  /// Get/Set in any variant, ALL-Link database read and write, ALL-Link group trigger and the
+  /// command aliases. A standard command on the same bytes is a different message, matched only
+  /// in its own extended form.
   private static func hasItsOwnExtendedMessage(_ command: Command) -> Bool {
 
-    command == Command(command1: 0x2E, command2: 0x00) || command == Command(command1: 0x2F, command2: 0x00)
+    let others: [ExtendedDirectCommand] = [.readWriteAllLinkDatabase, .triggerAllLinkGroup, .setAllLinkCommandAlias, .setAllLinkCommandAliasExtendedData]
+
+    return command.command1 == ExtendedDirectCommand.getSet().command.command1 || others.contains { (other: ExtendedDirectCommand) -> Bool in other.command == command }
 
   }
 

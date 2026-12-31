@@ -61,8 +61,8 @@ struct CommandEffectTests {
     }
     """#
 
-  /// Standard commands on the cmd1 of the protocol's Extended Get/Set and ALL-Link database
-  /// messages, which are different messages when sent extended.
+  /// Standard commands on the cmd1 of the protocol's Extended Get/Set, ALL-Link database, group
+  /// trigger and command alias messages, which are different messages when sent extended.
   static let ramps = #"""
     {
       "id": "testRamps",
@@ -72,7 +72,10 @@ struct CommandEffectTests {
         { "name": "glideOn", "description": "Glides on.", "command1": "0x2E", "effect": "actuation", "idempotent": true,
           "parameter": { "name": "glide", "description": "The glide." } },
         { "name": "glideOff", "description": "Glides off.", "command1": "0x2F", "effect": "actuation", "idempotent": true,
-          "parameter": { "name": "glide", "description": "The glide." } }
+          "parameter": { "name": "glide", "description": "The glide." } },
+        { "name": "chirp", "description": "Chirps.", "command1": "0x30", "effect": "actuation", "idempotent": true },
+        { "name": "alias", "description": "Uses the alias bytes.", "command1": "0x03", "effect": "actuation", "idempotent": true,
+          "parameter": { "name": "which", "description": "Which." } }
       ],
       "sources": ["A"]
     }
@@ -333,12 +336,14 @@ struct CommandEffectTests {
 
   }
 
-  @Test(arguments: [0x2E, 0x2F] as [UInt8])
-  func authorizesAnExtendedMessageTheProtocolDefinesWithoutTheStandardCommandOnItsBytes(command1: UInt8) throws {
+  @Test(arguments: [
+    Command(command1: 0x2E, command2: 0x00), Command(command1: 0x2E, command2: 0x02), Command(command1: 0x2F, command2: 0x00),
+    Command(command1: 0x30, command2: 0x00), Command(command1: 0x03, command2: 0x04), Command(command1: 0x03, command2: 0x05),
+  ])
+  func authorizesAnExtendedMessageTheProtocolDefinesWithoutTheStandardCommandOnItsBytes(command: Command) throws {
 
     let json: String = #"{ "devices": [], "commandSets": [\#(Self.ramps)] }"#
     let commands = try #require(try DeviceCatalog(json: Data(json.utf8)).commandSet(id: "testRamps"))
-    let command = Command(command1: command1, command2: 0x00)
 
     #expect(CommandSetSafety.authorizationEffect(of: command, userData: UserData(), in: commands) == .undescribed)
     #expect(CommandSetSafety.authorizationEffect(of: command, userData: nil, in: commands) == .described(.actuation, isIdempotent: true))
