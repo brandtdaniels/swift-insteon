@@ -93,8 +93,9 @@ public struct DeviceLinkingCoordinator: Sendable {
   /// - Returns: The links made and the device.
   /// - Throws: `LinkingError.linkingTimedOut` if no device links in time, `LinkMismatch` if
   ///   the device unlinked instead, the observer's errors, the modem's errors, and
-  ///   `CancellationError` if the task is canceled. A link back that fails doesn't throw; the
-  ///   result says why.
+  ///   `CancellationError` if the task is canceled. A device that doesn't link back without
+  ///   its SET button is linked back with it, after the observer's `waitUntilDeviceIsReady`. A
+  ///   link back that still fails doesn't throw; the result says why.
   public func linkBySETButton(
     as role: ManualLinkingRole,
     group: AllLinkGroupNumber = DeviceLinkingCoordinator.defaultModemGroup,
@@ -124,7 +125,7 @@ public struct DeviceLinkingCoordinator: Sendable {
         })
       }
 
-      return try await finishLink(first, twoWay: twoWay, observer: observer)
+      return try await finishLink(first, twoWay: twoWay, setButtonTimeout: timeout, fallsBackToSETButton: true, observer: observer)
 
     }
 
@@ -322,7 +323,7 @@ public struct DeviceLinkingCoordinator: Sendable {
 
     }
 
-    return try await finishLink(made, twoWay: twoWay, observer: observer)
+    return try await finishLink(made, twoWay: twoWay, setButtonTimeout: setButtonTimeout, fallsBackToSETButton: fallsBackToSETButton, observer: observer)
 
   }
 
@@ -952,8 +953,9 @@ public struct DeviceLinkingCoordinator: Sendable {
   }
 
   /// Records a link the modem reported and the identity of the device, tells the observer, and
-  /// links the device back when it's to be.
-  private func finishLink(_ first: AllLinkingCompleted, twoWay: TwoWayLinking, observer: any LinkingObserver) async throws -> DeviceLinkingResult {
+  /// links the device back when it's to be, with its SET button when it doesn't link back without
+  /// it and `fallsBackToSETButton` allows that.
+  private func finishLink(_ first: AllLinkingCompleted, twoWay: TwoWayLinking, setButtonTimeout: Duration, fallsBackToSETButton: Bool, observer: any LinkingObserver) async throws -> DeviceLinkingResult {
 
     let device: InsteonAddress = first.address
 
@@ -1001,7 +1003,7 @@ public struct DeviceLinkingCoordinator: Sendable {
 
     do {
 
-      let back: AllLinkingCompleted = try await makeLinker().linkRemotely(device, modemRole: .responder, modemGroup: group, deviceGroup: group)
+      let back: AllLinkingCompleted = try await linkBack(device, group: group, description: description, setButtonTimeout: setButtonTimeout, fallsBackToSETButton: fallsBackToSETButton, observer: observer)
 
       await network.recordLinkChange(of: back.address, answered: true)
       await observer.linking(.linked(LinkedDevice(link: back, device: registered, leg: .linkBack)))
@@ -1021,6 +1023,53 @@ public struct DeviceLinkingCoordinator: Sendable {
       return DeviceLinkingResult(links: [first], device: registered, linkBackFailure: error)
 
     }
+
+  }
+
+  /// The link back, without the device's SET button, or with it when that fails and
+  /// `fallsBackToSETButton` allows it.
+  private func linkBack(
+    _ device: InsteonAddress,
+    group: AllLinkGroupNumber,
+    description: DeviceDescription?,
+    setButtonTimeout: Duration,
+    fallsBackToSETButton: Bool,
+    observer: any LinkingObserver
+  ) async throws -> AllLinkingCompleted {
+
+    let linker: Linker = makeLinker()
+
+    do {
+
+      return try await linker.linkRemotely(device, modemRole: .responder, modemGroup: group, deviceGroup: group)
+
+    } catch {
+
+      // A canceled link isn't tried again, and another device's link or another kind of link
+      // isn't a device that didn't link.
+      let isAnotherLink: Bool
+      if case .unexpectedLink? = error as? LinkingError {
+        isAnotherLink = true
+      } else {
+        isAnotherLink = false
+      }
+
+      guard fallsBackToSETButton, !(error is CancellationError), !isAnotherLink else {
+
+        throw error
+
+      }
+
+      await observer.linking(.fallback(.setButtonLinking(device, reason: error)))
+
+    }
+
+    let steps: [DeviceLifecycle.Step] = Self.deviceSteps(of: description?.profile?.lifecycle?.linking)
+
+    try await observer.waitUntilDeviceIsReady(DeviceFirstPrompt(direction: .linking, device: device, deviceDescription: description, steps: steps))
+    await observer.linking(.modemJoining(timeout: setButtonTimeout))
+
+    return try await linker.linkManually(as: .responder, group: group, device: device, timeout: setButtonTimeout)
 
   }
 

@@ -703,28 +703,65 @@ struct DeviceLinkingCoordinatorTests {
 
   }
 
-  @Test(.timeLimit(.minutes(1))) func reportsALinkBackThatFailsWithoutThrowing() async throws {
+  @Test(.timeLimit(.minutes(1))) func linksBackWithTheSETButtonADeviceThatDoesNotLinkBackByItself() async throws {
 
     let modem = InMemoryModem()
     let lamp: InsteonAddress = LinkingExample.lamp
     let network: DeviceNetwork = self.network(modem, identities: [lamp: LinkingExample.lampIdentity])
     // The lamp joins the modem's group, then answers as an i1 device, which can't link back
-    // without its SET button.
-    let recorder = LinkingRecorder(reacting: { (event: LinkingEvent) async -> Void in
+    // without its SET button. The person presses it when asked.
+    let recorder = LinkingRecorder(
+      readying: { (_: DeviceFirstPrompt) async throws -> Void in
 
-      if case .linkingBack = event {
+        await modem.pressSetButton(of: lamp)
 
-        await modem.setEngine(.i1, of: lamp)
+      },
+      reacting: { (event: LinkingEvent) async -> Void in
 
-      }
+        if case .linkingBack = event {
 
-    })
+          await modem.setEngine(.i1, of: lamp)
+
+        }
+
+      })
+
+    let result: DeviceLinkingResult = try await network.linking.link(lamp, as: .controller, twoWay: .always, observer: recorder)
+
+    #expect(result.links.count == 2)
+    #expect(result.linkBackFailure == nil)
+    #expect(await recorder.lines.contains("fallback: SET button linking \(lamp)"))
+
+  }
+
+  @Test(.timeLimit(.minutes(1))) func reportsALinkBackThatFailsWithoutThrowing() async throws {
+
+    struct GaveUp: Error, Equatable {}
+
+    let modem = InMemoryModem()
+    let lamp: InsteonAddress = LinkingExample.lamp
+    let network: DeviceNetwork = self.network(modem, identities: [lamp: LinkingExample.lampIdentity])
+    let recorder = LinkingRecorder(
+      readying: { (_: DeviceFirstPrompt) async throws -> Void in
+
+        throw GaveUp()
+
+      },
+      reacting: { (event: LinkingEvent) async -> Void in
+
+        if case .linkingBack = event {
+
+          await modem.setEngine(.i1, of: lamp)
+
+        }
+
+      })
 
     let result: DeviceLinkingResult = try await network.linking.link(lamp, as: .controller, twoWay: .always, observer: recorder)
 
     #expect(result.links.count == 1)
-    #expect((result.linkBackFailure as? LinkingError) == .remoteLinkingUnsupported(lamp))
-    #expect(await recorder.lines.suffix(2) == ["linked \(lamp) group 0 controller first", "linking back \(lamp) group 1"])
+    #expect((result.linkBackFailure as? GaveUp) == GaveUp())
+    #expect(await recorder.lines.contains("linking back \(lamp) group 1"))
 
   }
 

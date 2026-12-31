@@ -226,7 +226,9 @@ public enum HelpText {
     Either way, when the modem is the controller and the catalog says the device can
     control, the device is then linked back without a second SET press, with the modem as
     its responder, so the modem hears the device's buttons. It's linked back in the first
-    group the catalog says it controls, group 1 when it controls that.
+    group the catalog says it controls, group 1 when it controls that. A device that doesn't
+    link back that way is linked with its SET button: the command says how to put it into
+    linking mode and waits for Return before the modem joins it.
 
       --group N           The modem's ALL-Link group, from 0 to 254. Defaults to 0, as
                           Insteon's Hub app links devices.
