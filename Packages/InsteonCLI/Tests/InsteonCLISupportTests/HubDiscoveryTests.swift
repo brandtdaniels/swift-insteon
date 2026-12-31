@@ -71,6 +71,22 @@ struct HubDiscoveryTests {
 
   }
 
+  /// Control-C during a way asked first stops the whole search.
+  @Test(arguments: [DiscoverOptions(asksInsteonConnect: true), DiscoverOptions(asksInsteonStage: true)])
+  func stopsWhenAWayAskedFirstIsCanceled(_ options: DiscoverOptions) async {
+
+    let record = Record()
+
+    await #expect(throws: CancellationError.self) {
+
+      _ = try await search(options, insteonConnect: .failure(CancellationError()), insteonStage: .failure(CancellationError()), record: record)
+
+    }
+
+    #expect(record.localStoppedAtFirst.isEmpty)
+
+  }
+
   @Test func stopsTheLocalSearchAtTheFirstHubUnlessEveryAddressIsAsked() async throws {
 
     let record = Record()

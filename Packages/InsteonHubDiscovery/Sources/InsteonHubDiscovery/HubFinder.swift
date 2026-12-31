@@ -182,7 +182,7 @@ public struct HubFinder: Sendable {
   ///     first Hub. Defaults to `false`.
   ///   - onLocalHubFound: Called with each Hub the local search finds, as it's found.
   /// - Returns: The merged Hubs and the error of any way that failed.
-  /// - Throws: `CancellationError` if the task is canceled during the local search.
+  /// - Throws: `CancellationError` if the task is canceled during the search.
   public func find(
     searchesLocalNetwork: Bool = true,
     asksInsteonConnect: Bool = false,
@@ -204,6 +204,10 @@ public struct HubFinder: Sendable {
           Self.merge(Self.tagged(hub, foundBy: .insteonConnect), into: &hubs)
 
         }
+
+      } catch let error as CancellationError {
+
+        throw error
 
       } catch {
 

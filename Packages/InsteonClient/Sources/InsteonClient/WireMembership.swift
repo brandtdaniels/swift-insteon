@@ -127,6 +127,42 @@ enum WireDate {
   }
 }
 
+// The names an apply's answer uses, read in one place for scenes and links, whose outcomes share these types,
+// so the three outcomes can't be told apart one way for one and another way for the other.
+extension SceneMembershipOutcome.Result {
+  init(wireName: String) {
+    switch wireName {
+    case "applied": self = .applied
+    case "appliedUnverified": self = .appliedUnverified
+    case "incomplete": self = .incomplete
+    default: self = .other(wireName)
+    }
+  }
+}
+
+extension SceneMembershipOutcome.CacheReload {
+  init(wireName: String?) {
+    switch wireName {
+    case "reloaded"?: self = .reloaded
+    case "failed"?: self = .failed
+    case let name?: self = .other(name)
+    case nil: self = .other("missing")
+    }
+  }
+}
+
+extension SceneMembershipOutcome.Interruption {
+  /// `nil` when the answer names no interruption.
+  init?(wireName: String?, detail: String?) {
+    switch wireName {
+    case nil: return nil
+    case "canceled"?: self = .canceled
+    case "failed"?: self = .failed(detail)
+    case let name?: self = .other(name)
+    }
+  }
+}
+
 /// A plan applied, as the service writes it, in the 200 answer and in the 502 that carries the same body.
 struct WireApplication: Decodable {
   let scene: Int
@@ -176,29 +212,8 @@ struct WireApplication: Decodable {
 
   /// The outcome, or a bad response for anything the service's contract doesn't allow.
   func result() throws -> SceneMembershipOutcome {
-    let result: SceneMembershipOutcome.Result
-    switch outcome {
-    case "applied": result = .applied
-    case "appliedUnverified": result = .appliedUnverified
-    case "incomplete": result = .incomplete
-    default: result = .other(outcome)
-    }
-    let reload: SceneMembershipOutcome.CacheReload
-    switch cacheReload {
-    case "reloaded"?: reload = .reloaded
-    case "failed"?: reload = .failed
-    case let name?: reload = .other(name)
-    case nil: reload = .other("missing")
-    }
-    let stopped: SceneMembershipOutcome.Interruption?
-    switch interruption {
-    case nil: stopped = nil
-    case "canceled": stopped = .canceled
-    case "failed": stopped = .failed(interruptionDetail)
-    case let name?: stopped = .other(name)
-    }
     return SceneMembershipOutcome(
-      scene: scene, planId: planId, result: result, isComplete: isComplete, written: written, notWritten: notWritten,
+      scene: scene, planId: planId, result: SceneMembershipOutcome.Result(wireName: outcome), isComplete: isComplete, written: written, notWritten: notWritten,
       steps: try steps.map {
         SceneMembershipOutcome.Step(
           order: $0.order, kind: SceneMembershipPlan.StepKind($0.kind), target: try WireTarget.read($0.target), effect: try WireTarget.effect($0.effect),
@@ -210,7 +225,7 @@ struct WireApplication: Decodable {
       },
       isModemChecked: modemChecked ?? false,
       deviceChecks: try (deviceChecks ?? []).map { SceneMembershipOutcome.DeviceCheck(device: try WireSceneList.address($0.device), check: SceneMembershipOutcome.Check($0.check)) },
-      interruption: stopped, cacheReload: reload, expectedUnreadable: try (expectedUnreadable ?? []).map(WireSceneList.address), persistence: persistence.flatMap(PersistenceOutcome.init(wireName:)), message: message)
+      interruption: SceneMembershipOutcome.Interruption(wireName: interruption, detail: interruptionDetail), cacheReload: SceneMembershipOutcome.CacheReload(wireName: cacheReload), expectedUnreadable: try (expectedUnreadable ?? []).map(WireSceneList.address), persistence: persistence.flatMap(PersistenceOutcome.init(wireName:)), message: message)
   }
 
   static func slot(_ text: String) throws -> Int {
