@@ -88,6 +88,26 @@ final class MemoryScheduleStore: ScheduleStoring, @unchecked Sendable {
 
   struct Failure: Error {}
 
+  private var holdsNext = false
+  private var held: CheckedContinuation<Void, Never>?
+  private let holds = AsyncStream<Void>.makeStream()
+
+  /// Keeps the next save from finishing until ``release()``.
+  func holdNextSave() { lock.withLock { holdsNext = true } }
+
+  /// Returns once a save is held.
+  func waitForHeldSave() async {
+    var iterator = holds.stream.makeAsyncIterator()
+    _ = await iterator.next()
+  }
+
+  func release() {
+    lock.withLock {
+      defer { held = nil }
+      return held
+    }?.resume()
+  }
+
   func load() async throws -> StoredSchedules? {
     try lock.withLock {
       if loadFails { throw Failure() }
@@ -96,6 +116,16 @@ final class MemoryScheduleStore: ScheduleStoring, @unchecked Sendable {
   }
 
   func save(_ stored: StoredSchedules) async throws {
+    let hold = lock.withLock {
+      defer { holdsNext = false }
+      return holdsNext
+    }
+    if hold {
+      await withCheckedContinuation { continuation in
+        lock.withLock { held = continuation }
+        holds.continuation.yield()
+      }
+    }
     try lock.withLock {
       if saveFails { throw Failure() }
       document = stored
