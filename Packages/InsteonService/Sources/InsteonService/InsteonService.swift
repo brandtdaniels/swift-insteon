@@ -469,7 +469,7 @@ public actor InsteonService: InsteonServiceAPI {
       result = interrupted.result
       // A step that was only read leaves the databases as they were; the plan is as usable as before the request.
       guard result.steps.contains(where: { $0.outcome != .notReached }) else { throw interrupted.cause }
-      interruption = interrupted.cause is CancellationError ? .canceled : .failed(Self.detail(of: interrupted.cause, result: result))
+      interruption = interrupted.cause is CancellationError ? .canceled : .failed(Self.detail(of: interrupted.cause, isDone: result.steps.map(\.outcome.isDone)))
     } catch DatabaseLinkRefusal.changedSincePlanned, DatabaseLinkRefusal.damagedRecords, DatabaseLinkRefusal.noEndOfDatabase {
       // Nothing was written, and the databases are not as the plan read them, so the plan can't be applied. Asking
       // again says so again, not that the plan was applied.
@@ -492,21 +492,6 @@ public actor InsteonService: InsteonServiceAPI {
     // No suspension between publishing and releasing admission in defer, as for a device command.
     publish(.linkChanged(LinkChanged(device: plan.change.device, source: .api, outcome: application.outcome, stepsMade: result.madeSteps.count, stepsNotMade: result.unmadeSteps.count, firedAt: now())))
     return application
-  }
-
-  /// Why the steps stopped, from the typed cause, naming the step by its number and no device, address or credential.
-  private static func detail(of cause: any Error, result: DatabaseLinkResult) -> String {
-    let total = result.steps.count
-    let made = result.madeSteps.count
-    // The step that stopped is the first one not made.
-    let number = (result.steps.firstIndex { !$0.outcome.isDone } ?? max(total - 1, 0)) + 1
-    let counts = "\(made) of \(total) steps were made"
-    switch cause {
-    case is DatabaseLinkSlotChanged:
-      return "A slot that step \(number) writes changed after \(counts). Step \(number) and the steps after it were not made, and nothing was undone."
-    default:
-      return "Step \(number) stopped after \(counts) because \(InsteonErrorDescription.scrubbedReason(for: cause)). Nothing was undone."
-    }
   }
 
   /// The link plan with this identifier, if the service still keeps it: one it made less than five
@@ -584,7 +569,7 @@ public actor InsteonService: InsteonServiceAPI {
         // The plan is still open: nothing was written, so the same consent applies it again.
         throw interrupted.cause
       }
-      interruption = interrupted.cause is CancellationError ? .canceled : .failed(Self.detail(of: interrupted.cause, result: result))
+      interruption = interrupted.cause is CancellationError ? .canceled : .failed(Self.detail(of: interrupted.cause, isDone: result.steps.map(\.outcome.isDone)))
     } catch SceneMembershipRefusal.planStale {
       // Nothing was written, and the databases are not as the plan read them, so the plan can't be applied. Asking
       // again says so again, not that the plan was applied.
@@ -618,19 +603,22 @@ public actor InsteonService: InsteonServiceAPI {
     return application
   }
 
-  /// Why the steps stopped, from the typed cause, naming the step by its number and no device, address or credential.
-  private static func detail(of cause: any Error, result: SceneMembershipResult) -> String {
-    let total = result.steps.count
-    let made = result.madeSteps.count
+  /// Why the steps of a link or scene apply stopped, from the typed cause, naming the step by its number and no device,
+  /// address or credential.
+  ///
+  /// - Parameters:
+  ///   - cause: What stopped the steps.
+  ///   - isDone: Whether each step of the plan was made, in order.
+  private static func detail(of cause: any Error, isDone: [Bool]) -> String {
+    let total = isDone.count
+    let made = isDone.filter { $0 }.count
     // The step that stopped is the first one not made.
-    let number = (result.steps.firstIndex { !$0.outcome.isDone } ?? max(total - 1, 0)) + 1
+    let number = (isDone.firstIndex(of: false) ?? max(total - 1, 0)) + 1
     let counts = "\(made) of \(total) steps were made"
-    switch cause {
-    case is SceneMembershipSlotChanged:
+    if cause is DatabaseLinkSlotChanged || cause is SceneMembershipSlotChanged {
       return "A slot that step \(number) writes changed after \(counts). Step \(number) and the steps after it were not made, and nothing was undone."
-    default:
-      return "Step \(number) stopped after \(counts) because \(InsteonErrorDescription.scrubbedReason(for: cause)). Nothing was undone."
     }
+    return "Step \(number) stopped after \(counts) because \(InsteonErrorDescription.scrubbedReason(for: cause)). Nothing was undone."
   }
 
   /// What a scene member's link data bytes mean, from the catalog and the identity the service

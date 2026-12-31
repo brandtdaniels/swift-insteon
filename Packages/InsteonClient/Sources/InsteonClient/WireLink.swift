@@ -93,11 +93,9 @@ struct WireLinkApplication: Decodable {
           order: $0.order, kind: DeviceLinkPlan.StepKind($0.kind), target: try WireTarget.read($0.target), effect: try WireTarget.effect($0.effect),
           record: try $0.record.record(), outcome: DeviceLinkOutcome.StepOutcome($0.outcome))
       },
-      mismatches: try (mismatches ?? []).map {
-        DeviceLinkOutcome.Mismatch(target: try WireTarget.read($0.target), memoryAddress: try $0.memoryAddress.map(WireApplication.slot), expected: try $0.expected?.record(), found: try $0.found?.record())
-      },
+      mismatches: try WireApplication.mismatches(mismatches),
       isModemChecked: modemChecked ?? false,
-      deviceChecks: try (deviceChecks ?? []).map { DeviceLinkOutcome.DeviceCheck(device: try WireSceneList.address($0.device), check: DeviceLinkOutcome.Check($0.check)) },
+      deviceChecks: try WireApplication.deviceChecks(deviceChecks),
       interruption: DeviceLinkOutcome.Interruption(wireName: interruption, detail: interruptionDetail), cacheReload: DeviceLinkOutcome.CacheReload(wireName: cacheReload), expectedUnreadable: try (expectedUnreadable ?? []).map(WireSceneList.address),
       persistence: persistence.flatMap(PersistenceOutcome.init(wireName:)), message: message)
   }

@@ -1570,25 +1570,8 @@ extension DeviceLinkingCoordinator {
     }
 
     // The modem: its records for the device as read, with the changes made.
-    var expectedModem: [AllLinkRecord] = plan.modemRecords
-
-    for result in results where !result.step.isDeviceStep && result.outcome.isDone {
-
-      switch result.step.kind {
-      case .addModemRecord:
-        expectedModem.append(result.step.written)
-      default:
-        var deleted: AllLinkRecord = result.step.written
-        deleted.flags.insert(.inUse)
-
-        if let index = expectedModem.firstIndex(where: { (record: AllLinkRecord) -> Bool in Self.isSameModemLink(record, deleted) }) {
-
-          expectedModem.remove(at: index)
-
-        }
-      }
-
-    }
+    let made: [(adds: Bool, written: AllLinkRecord)] = results.filter { result in !result.step.isDeviceStep && result.outcome.isDone }
+      .map { result in (adds: result.step.kind == .addModemRecord, written: result.step.written) }
 
     let foundModem: [AllLinkRecord] = try await modem.allLinkRecords().filter { (record: AllLinkRecord) -> Bool in
 
@@ -1596,17 +1579,55 @@ extension DeviceLinkingCoordinator {
 
     }
 
-    var unmatched: [AllLinkRecord] = foundModem
+    found.mismatches += Self.modemMismatches(before: plan.modemRecords, made: made, found: foundModem)
 
-    for want in expectedModem {
+    found.isModemChecked = true
 
-      if let index = unmatched.firstIndex(where: { (record: AllLinkRecord) -> Bool in Self.isSameModemLink(record, want) }) {
+  }
+
+  /// How the modem's records in use differ from the ones it should hold after a link or scene apply.
+  ///
+  /// - Parameters:
+  ///   - before: The records the modem held when the plan was made.
+  ///   - made: The modem's steps that were made: whether each added its record or deleted it.
+  ///   - found: The records the modem holds after the writes.
+  static func modemMismatches(before: [AllLinkRecord], made: [(adds: Bool, written: AllLinkRecord)], found: [AllLinkRecord]) -> [DatabaseMismatch] {
+
+    var expected: [AllLinkRecord] = before
+
+    for step in made {
+
+      if step.adds {
+
+        expected.append(step.written)
+
+        continue
+
+      }
+
+      var deleted: AllLinkRecord = step.written
+      deleted.flags.insert(.inUse)
+
+      if let index = expected.firstIndex(where: { (record: AllLinkRecord) -> Bool in isSameModemLink(record, deleted) }) {
+
+        expected.remove(at: index)
+
+      }
+
+    }
+
+    var unmatched: [AllLinkRecord] = found
+    var mismatches: [DatabaseMismatch] = []
+
+    for want in expected {
+
+      if let index = unmatched.firstIndex(where: { (record: AllLinkRecord) -> Bool in isSameModemLink(record, want) }) {
 
         unmatched.remove(at: index)
 
       } else {
 
-        found.mismatches.append(DatabaseMismatch(isDevice: false, memoryAddress: nil, expected: LinkRecord(want), found: nil))
+        mismatches.append(DatabaseMismatch(isDevice: false, memoryAddress: nil, expected: LinkRecord(want), found: nil))
 
       }
 
@@ -1614,11 +1635,11 @@ extension DeviceLinkingCoordinator {
 
     for extra in unmatched {
 
-      found.mismatches.append(DatabaseMismatch(isDevice: false, memoryAddress: nil, expected: nil, found: LinkRecord(extra)))
+      mismatches.append(DatabaseMismatch(isDevice: false, memoryAddress: nil, expected: nil, found: LinkRecord(extra)))
 
     }
 
-    found.isModemChecked = true
+    return mismatches
 
   }
 
