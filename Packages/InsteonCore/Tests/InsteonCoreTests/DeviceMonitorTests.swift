@@ -258,6 +258,23 @@ struct DeviceMonitorTests {
 
   }
 
+  /// A device switched at its own buttons sends a group command, which doesn't say what level
+  /// it went to, so the level read before it isn't shown as current.
+  @Test(.timeLimit(.minutes(1))) func forgetsTheLevelOfADeviceThatWasSwitchedAtTheDevice() async throws {
+
+    let modem = InMemoryModem()
+    await modem.setIdentity(try #require(SetButtonPressed(MonitorExample.setButtonPressed)))
+    let network = DeviceNetwork(modem: modem, catalog: MonitorExample.catalog)
+    var changes = await network.monitor.changes().makeAsyncIterator()
+
+    await network.recordAnswer(of: MonitorExample.sensor, level: 0x80)
+    await modem.broadcastGroupCommand(from: MonitorExample.sensor, group: 1, command1: 0x13)
+    _ = await changes.next()
+
+    #expect(await network.state(of: MonitorExample.sensor)?.level == nil)
+
+  }
+
   @Test(.timeLimit(.minutes(1))) func readsAHeartbeatToTheProfilesHeartbeatGroup() async throws {
 
     let modem = MonitorModem()

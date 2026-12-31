@@ -618,6 +618,13 @@ final class MonitorFeed<C: Clock>: @unchecked Sendable where C.Duration == Durat
 
       pending = interpretation.events
 
+      // A device switched at its own buttons says it sent a command, not what level it's at.
+      for case let .groupCommand(command) in pending where command.isOn != nil {
+
+        await network.forgetLevel(of: command.device)
+
+      }
+
       // The broadcast that answers this network's own ID Request is not a press of the button.
       if let sender = interpretation.pressedBy, await network.takeAwaitedIdentityBroadcast(of: sender) {
 

@@ -602,6 +602,13 @@ public actor DeviceNetwork {
 
   }
 
+  /// Drops the level held for a device, which something other than this network has changed.
+  func forgetLevel(of device: InsteonAddress) {
+
+    devices[device]?.level = nil
+
+  }
+
   // MARK: - Linking
 
   /// The coordinator that links devices to the modem and unlinks them, and keeps the
