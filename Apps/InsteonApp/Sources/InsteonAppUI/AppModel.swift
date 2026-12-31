@@ -1,4 +1,5 @@
 import InsteonClient
+import InsteonCore
 import InsteonDemo
 import InsteonService
 import Observation
@@ -12,9 +13,9 @@ public enum NetworkChoice: Sendable {
 }
 
 /// The network a screen calls, whichever the choice was. Both answer through the same service protocols.
-public struct AppNetwork: DeviceQuerying, DeviceCommanding, SceneManaging {
+public struct AppNetwork: DeviceQuerying, DeviceCommanding, SceneManaging, DeviceLinking {
   fileprivate enum Backing: Sendable {
-    case demo(InsteonService, ServiceScenes<InsteonService>)
+    case demo(InsteonService, ServiceScenes<InsteonService>, ServiceLinks<InsteonService>)
     case paired(ClientConnection)
   }
 
@@ -25,42 +26,42 @@ public struct AppNetwork: DeviceQuerying, DeviceCommanding, SceneManaging {
     case .demo:
       // One adapter for the network's life, so its record of applies by key outlives each call.
       let service = DemoNetwork.make()
-      backing = .demo(service, ServiceScenes(service))
+      backing = .demo(service, ServiceScenes(service), ServiceLinks(service))
     case let .paired(connection): backing = .paired(connection)
     }
   }
 
   public func devices() async throws -> [ServiceDevice] {
     switch backing {
-    case let .demo(service, _): try await service.devices()
+    case let .demo(service, _, _): try await service.devices()
     case let .paired(connection): try await connection.devices()
     }
   }
 
   public func execute(_ command: ServiceCommand) async throws -> CommandReceipt {
     switch backing {
-    case let .demo(service, _): try await service.execute(command)
+    case let .demo(service, _, _): try await service.execute(command)
     case let .paired(connection): try await connection.execute(command)
     }
   }
 
   public func scenes() async throws -> SceneList {
     switch backing {
-    case let .demo(_, scenes): try await scenes.scenes()
+    case let .demo(_, scenes, _): try await scenes.scenes()
     case let .paired(connection): try await connection.scenes()
     }
   }
 
   public func refreshScenes() async throws -> SceneList {
     switch backing {
-    case let .demo(_, scenes): try await scenes.refreshScenes()
+    case let .demo(_, scenes, _): try await scenes.refreshScenes()
     case let .paired(connection): try await connection.refreshScenes()
     }
   }
 
   public func runScene(_ number: Int, action: SceneAction, idempotencyKey: String?) async throws -> SceneRunReceipt {
     switch backing {
-    case let .demo(_, scenes): try await scenes.runScene(number, action: action, idempotencyKey: idempotencyKey)
+    case let .demo(_, scenes, _): try await scenes.runScene(number, action: action, idempotencyKey: idempotencyKey)
     case let .paired(connection): try await connection.runScene(number, action: action, idempotencyKey: idempotencyKey)
     }
   }
@@ -69,15 +70,31 @@ public struct AppNetwork: DeviceQuerying, DeviceCommanding, SceneManaging {
 extension AppNetwork {
   public func planSceneMembership(scene: Int, add: [SceneMembershipAddition], remove: [SceneMembershipRemoval]) async throws -> SceneMembershipPlan {
     switch backing {
-    case let .demo(_, scenes): try await scenes.planSceneMembership(scene: scene, add: add, remove: remove)
+    case let .demo(_, scenes, _): try await scenes.planSceneMembership(scene: scene, add: add, remove: remove)
     case let .paired(connection): try await connection.planSceneMembership(scene: scene, add: add, remove: remove)
     }
   }
 
   public func applySceneMembership(scene: Int, planId: String, consent: SceneMembershipConsent, idempotencyKey: String?) async throws -> SceneMembershipOutcome {
     switch backing {
-    case let .demo(_, scenes): try await scenes.applySceneMembership(scene: scene, planId: planId, consent: consent, idempotencyKey: idempotencyKey)
+    case let .demo(_, scenes, _): try await scenes.applySceneMembership(scene: scene, planId: planId, consent: consent, idempotencyKey: idempotencyKey)
     case let .paired(connection): try await connection.applySceneMembership(scene: scene, planId: planId, consent: consent, idempotencyKey: idempotencyKey)
+    }
+  }
+}
+
+extension AppNetwork {
+  public func planLink(action: DeviceLinkAction, device: InsteonAddress, cascade: Bool) async throws -> DeviceLinkPlan {
+    switch backing {
+    case let .demo(_, _, links): try await links.planLink(action: action, device: device, cascade: cascade)
+    case let .paired(connection): try await connection.planLink(action: action, device: device, cascade: cascade)
+    }
+  }
+
+  public func applyLink(planId: String, consent: DeviceLinkConsent, idempotencyKey: String?) async throws -> DeviceLinkOutcome {
+    switch backing {
+    case let .demo(_, _, links): try await links.applyLink(planId: planId, consent: consent, idempotencyKey: idempotencyKey)
+    case let .paired(connection): try await connection.applyLink(planId: planId, consent: consent, idempotencyKey: idempotencyKey)
     }
   }
 }
@@ -106,10 +123,24 @@ public final class AppModel {
     if arguments.contains(Self.demoArgument) { choose(.demo) }
   }
 
+  private var network: AppNetwork?
+
+  /// A screen that adds or removes a device on the chosen network, or `nil` until a choice is made.
+  public func linkScreen(_ action: DeviceLinkAction, device: InsteonAddress?) -> DeviceLinkScreen<AppNetwork>? {
+    guard let network else { return nil }
+    let devices = devices
+    let scenes = scenes
+    return DeviceLinkScreen(network: network, action: action, device: device) {
+      await devices?.load()
+      await scenes?.load()
+    }
+  }
+
   /// Runs the app on a network, replacing any earlier choice.
   public func choose(_ choice: NetworkChoice) {
     identity += 1
     let network = AppNetwork(choice)
+    self.network = network
     devices = DevicesScreen(network: network)
     scenes = ScenesScreen(network: network)
   }

@@ -5,9 +5,15 @@ import SwiftUI
 public struct DevicesView<Network: DeviceQuerying & DeviceCommanding>: View {
   @State private var screen: DevicesScreen<Network>
 
-  /// Creates the view over a screen that already exists.
-  public init(screen: DevicesScreen<Network>) {
+  private let add: (() -> Void)?
+  private let remove: ((DeviceRow) -> Void)?
+
+  /// Creates the view over a screen that already exists. `add` and `remove` open the screen that does each, where the
+  /// app has one.
+  public init(screen: DevicesScreen<Network>, add: (() -> Void)? = nil, remove: ((DeviceRow) -> Void)? = nil) {
     _screen = State(initialValue: screen)
+    self.add = add
+    self.remove = remove
   }
 
   public var body: some View {
@@ -27,6 +33,12 @@ public struct DevicesView<Network: DeviceQuerying & DeviceCommanding>: View {
             .buttonStyle(.borderless).disabled(screen.isBusy(row))
         }
       }
+      .contextMenu {
+        if let remove { Button("Remove device", role: .destructive) { remove(row) } }
+      }
+    }
+    .toolbar {
+      if let add { ToolbarItem(placement: .primaryAction) { Button("Add device", action: add) } }
     }
     .overlay {
       if screen.isLoading && screen.rows.isEmpty {
