@@ -62,6 +62,30 @@ public actor PairingStore {
     }
   }
 
+  /// Saves a pairing and forgets every other, so it is the only one and the next to load.
+  public func replace(with pairing: ClientPairing) async throws {
+    try await save(pairing)
+    await begin()
+    defer { end() }
+    let others = try read().map(\.serviceID).filter { $0 != pairing.serviceID }
+    guard !others.isEmpty else { return }
+    try write(try read().filter { $0.serviceID == pairing.serviceID })
+    // The record is gone first: a credential that can't be removed is never loaded without it.
+    for account in others { try? await secrets.remove(account: account) }
+  }
+
+  /// Forgets every pairing and its credential.
+  public func removeAll() async throws {
+    await begin()
+    defer { end() }
+    var records = try read()
+    while let record = records.first {
+      try await secrets.remove(account: record.serviceID)
+      records.removeFirst()
+      try write(records)
+    }
+  }
+
   /// The saved pairings, in the order they were added.
   ///
   /// A pairing whose credential the secret store doesn't hold is left out; it stays saved, and
@@ -94,6 +118,8 @@ public actor PairingStore {
   public func discardUnreadable() async throws {
     await begin()
     defer { end() }
+    // A file that can't be opened for the moment may be a good one.
+    guard (try? Data(contentsOf: file)) != nil else { return }
     do {
       _ = try read()
     } catch Failure.unreadable {

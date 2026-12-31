@@ -238,6 +238,23 @@ struct PairingStoreTests {
     #expect(String(decoding: try Data(contentsOf: file), as: UTF8.self) == "garbage")
   }
 
+  @Test func replacingLeavesOnePairingAndRemovingAllLeavesNone() async throws {
+    let directory = try scratchDirectory()
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let secrets = InMemorySecretStore()
+    let store = PairingStore(directory: directory, secrets: secrets)
+    try await store.save(pairing(id: "a"))
+    try await store.save(pairing(id: "b"))
+
+    try await store.replace(with: pairing(id: "a"))
+    #expect(try await store.load().map(\.serviceID) == ["a"])
+    #expect(await secrets.accounts() == ["a"])
+
+    try await store.removeAll()
+    #expect(try await store.load().isEmpty)
+    #expect(await secrets.accounts().isEmpty)
+  }
+
   @Test func onlyAFileThatCannotBeReadIsDiscarded() async throws {
     let directory = try scratchDirectory()
     let store = PairingStore(directory: directory, secrets: InMemorySecretStore())

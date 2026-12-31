@@ -57,6 +57,13 @@ enum AppErrorText {
     case (.interrupted, .settingsRead): "The connection was lost. Try again."
     // A command, a scene run or a link apply may already have taken effect when its connection was lost.
     case (.interrupted, .general): "The connection was lost. The change may have been made. Check its current state before trying again."
+    case (.unauthorized, _): "The service no longer accepts this app's credential. Forget this network and pair again."
+    case (.forbidden, _): "This pairing isn't allowed to do that. Ask for a pairing document with a wider scope."
+    case (.modemUnavailable, _): "The service can't reach its modem right now."
+    case (.badResponse, .settingsRead): "The service's answer couldn't be read. Try again."
+    case (.badResponse, _): "The service's answer couldn't be read. Check the current state before trying again."
+    case (.rejected(_, sent: true), _): "The service refused the request after sending something. Check the current state."
+    case (.rejected(_, sent: false), _): "The service refused the request. Nothing was sent."
     case (.invalidSetting, _): "The service doesn't take that setting change."
     case (.idempotencyKeyReused, .settingsWrite): "Read the settings and try again."
     case (.idempotencyKeyReused, _): "The service refused that request. Try again."

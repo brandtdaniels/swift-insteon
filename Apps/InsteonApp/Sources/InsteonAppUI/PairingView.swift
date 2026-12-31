@@ -18,7 +18,7 @@ struct PairingView: View {
       } header: {
         Text("Pairing document")
       } footer: {
-        Text(model.pairingNotice ?? "Paste the document that insteon-server pair shows. It holds a credential, shown once.")
+        Text(model.pairingNotice ?? "Paste the document that insteon-server pair shows. It holds a credential, shown once. The server has to be reachable from this device, which --advertise-url can say.")
       }
       Section {
         Button("Try the demo") { model.choose(.demo) }
