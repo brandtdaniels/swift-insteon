@@ -469,10 +469,11 @@
             "section": "LEDs",
             "verification": {
               "firmware": [
+                "0x46",
                 "0x48"
               ],
-              "note": "Seen on a device running firmware 0x48: the extended Get reply held 0x3F (63) in D9 before any change, and followed each extended Set of the LED brightness: 0x40, then 0x3F again.",
-              "status": "observed"
+              "note": "The On/Off Module, Dual-Band Developer Notes give 0x11 through 0x7F. Seen on a device running firmware 0x48: the extended Get reply held 0x3F (63) in D9 before any change, and followed each extended Set of the LED brightness: 0x40, then 0x3F again. Seen on a device running firmware 0x46: D9 read 0x0F, below that range.",
+              "status": "conflicting"
             }
           }
         ],
@@ -784,9 +785,10 @@
           "section": "Communication",
           "verification": {
             "firmware": [
+              "0x46",
               "0x48"
             ],
-            "note": "The Insteon documents give it, but a device didn't do what was asked; the catalog keeps the documented value. Seen on a device running firmware 0x48: asked to turn on, the device kept reporting the flag off, in three bench runs.",
+            "note": "The Insteon documents give it, but a device didn't do what was asked; the catalog keeps the documented value. Seen on a device running firmware 0x48: asked to turn on, the device kept reporting the flag off, in three bench runs. Seen on two devices running firmware 0x46: asked to turn on, each reported the flag off, and asked to turn off, each reported it on.",
             "status": "conflicting"
           }
         }
@@ -23197,7 +23199,8 @@
         "Seen on a device running firmware 0x42: bits 2 to 5 and bit 7 of the flags always read 0.",
         "Seen on a device running firmware 0x42: before any change, the flags read 0x42: programming lock off, LED on transmit on and key beep off. The device was secondhand, so these may not be its factory settings, and the catalog gives no defaults.",
         "It sends Set Operating Flags as extended messages with a checksum in D14. Seen on a device running firmware 0x42: X10 (0x12, 0x13), error blink (0x14, 0x15) and cleanup report (0x16, 0x17) were acknowledged, but no Get Operating Flags reply and no byte of the extended Get reply changed with them, so they stay flag commands with no bit.",
-        "Seen on a device running firmware 0x42: the extended Get reply's data read 0x01 0x01 0x0F 0xEF 0x00 0x00 0x1C 0xFE 0x20 0x00 0x00 0x01 0x26 0xD1, and no flag change altered it. D12 and D13 changed between some reads with no flag change: later reads gave 0x02 0x4B, then 0x02 0x65, then 0x02 0x6F. They stayed the same across reads while the device was idle and only went up, and one on/off cycle of the load raised them by 10, so they look like they count the device's activity. D3 and D4 (0x0F 0xEF), D9 (0x20) and D12 and D13 aren't explained by any document.",
+        "Seen on a device running firmware 0x42: the extended Get reply's data read 0x01 0x01 0x0F 0xEF 0x00 0x00 0x1C 0xFE 0x20 0x00 0x00 0x01 0x26 0xD1, and no flag change altered it. A second device gave 0xE7 in D4. D12 and D13 changed between some reads with no flag change: later reads gave 0x02 0x4B, then 0x02 0x65, then 0x02 0x6F. They stayed the same across reads while the device was idle and only went up, and one on/off cycle of the load raised them by 10, so they look like they count the device's activity. D3 and D4 (0x0F 0xEF or 0xE7), D9 (0x20) and D12 and D13 aren't explained by any document.",
+        "Seen on a device running firmware 0x42: a standard-length Set Operating Flags (cmd1 0x20) with cmd2 0x0A or 0x0B was acknowledged, but Get Operating Flags read 0x42 after each, so an acknowledgment of the standard form doesn't show that a flag changed.",
         "The Outdoor ApplianceLinc with RF Developer Notes give no extended Set for the settings its Get reports.",
         "The Outdoor ApplianceLinc with RF Developer Notes say the device sends its Assign to ALL-Link Group broadcast on power-up and supports only responder links, whose on-level should be 0xFE and ramp rate 0x1F. Seen on a device running firmware 0x42: holding its SET button made it the controller of group 1, but tapping the button sent no group commands over that link. After 10 seconds without power, the load, which had been on, came back on, and no message from the device reached the modem in the 15 seconds after it was plugged back in.",
         "Seen on a device running firmware 0x42: with both of its ALL-Link database records removed and the modem's ALL-Link database empty, the device acknowledged Light Status Request, with cmd1 0x05 and cmd2 0xFF while the load was on. It answered Get Insteon Engine Version (cmd1 0x0D), Get Operating Flags (cmd1 0x1F, cmd2 0x00) and Ping with a NAK carrying cmd2 0xFF, and didn't answer ID Request. While unlinked, it also rejected Light On (cmd1 0x11) with a NAK carrying cmd2 0xFF. The operating flags (0x42), ramp rate (0x1C) and on-level (0xFE) read the same after it was unlinked and linked again.",
@@ -43619,6 +43622,23 @@
             ]
           },
           "subcategory": "0x06"
+        },
+        {
+          "category": "0x02",
+          "engine": "i2",
+          "firmware": {
+            "only": [
+              "0x40"
+            ]
+          },
+          "subcategory": "0x06",
+          "verification": {
+            "firmware": [
+              "0x40"
+            ],
+            "note": "Seen on a device running firmware 0x40: Get Insteon Engine Version (cmd1 0x0D) was acknowledged with cmd2 0x01, i2. A Hub linked as controller of its group 0, read its ALL-Link database both unlinked and linked, and removed the link from both sides.",
+            "status": "observed"
+          }
         }
       ],
       "groups": [
@@ -43858,6 +43878,10 @@
       },
       "model": "2456S3E",
       "name": "Outdoor On/Off Module",
+      "notes": [
+        "Seen on a device running firmware 0x40: it reported 0x02/0x06 and no product key.",
+        "Seen on a device running firmware 0x39: it reported 0x02/0x06 and no product key, and answered Get Insteon Engine Version with 0x01 (i2). A modem linked as controller of its group 0 with Enter Linking Mode sent to the device, and unlinked it the same way, and the load obeyed group commands."
+      ],
       "sources": [
         "HouseLinc Device Definitions (version 2.9.87)",
         "Outdoor On/Off Module 2456S3E Owner's Manual",
@@ -55589,14 +55613,17 @@
       "role": "both",
       "settingsButtons": {
         "buttons": [
+          "0x02",
           "0x03",
           "0x04",
           "0x05",
           "0x06",
+          "0x07",
+          "0x08",
           "0x09"
         ],
         "verification": {
-          "note": "Buttons 0x01 to 0x08 are the KeypadLinc Line Developer Notes' buttons. 0x09, for the detached load, is read from the group's number, as no document describes it.",
+          "note": "The KeypadLinc Line Developer Notes give buttons 0x01 to 0x08, all of them listed because software can set either the 6 or the 8 button layout. 0x09, for the detached load, is read from the group's number, as no document describes it.",
           "status": "inferred"
         }
       },
@@ -56599,14 +56626,17 @@
       "role": "both",
       "settingsButtons": {
         "buttons": [
+          "0x02",
           "0x03",
           "0x04",
           "0x05",
           "0x06",
+          "0x07",
+          "0x08",
           "0x09"
         ],
         "verification": {
-          "note": "Buttons 0x01 to 0x08 are the KeypadLinc Line Developer Notes' buttons. 0x09, for the detached load, is read from the group's number, as no document describes it.",
+          "note": "The KeypadLinc Line Developer Notes give buttons 0x01 to 0x08, all of them listed because software can set either the 6 or the 8 button layout. 0x09, for the detached load, is read from the group's number, as no document describes it.",
           "status": "inferred"
         }
       },
@@ -57098,14 +57128,17 @@
       "role": "both",
       "settingsButtons": {
         "buttons": [
+          "0x02",
           "0x03",
           "0x04",
           "0x05",
           "0x06",
+          "0x07",
+          "0x08",
           "0x09"
         ],
         "verification": {
-          "note": "Buttons 0x01 to 0x08 are the KeypadLinc Line Developer Notes' buttons. 0x09, for the detached load, is read from the group's number, as no document describes it.",
+          "note": "The KeypadLinc Line Developer Notes give buttons 0x01 to 0x08, all of them listed because software can set either the 6 or the 8 button layout. 0x09, for the detached load, is read from the group's number, as no document describes it.",
           "status": "inferred"
         }
       },
@@ -58427,6 +58460,92 @@
           }
         }
       ],
+      "commandSupport": [
+        {
+          "category": "0x02",
+          "firmware": "0x42",
+          "notSupported": [
+            {
+              "item": "read/productData",
+              "reason": "Acknowledged, but no product data followed."
+            }
+          ],
+          "notTested": [
+            {
+              "item": "flag/programmingLock",
+              "reason": "Turning it on was not tested."
+            },
+            {
+              "item": "flagCommand/radioOff",
+              "reason": "Left out: it can cut the device off."
+            },
+            {
+              "item": "flagCommand/radioOn",
+              "reason": "Not sent."
+            },
+            {
+              "item": "flagCommand/powerLineOff",
+              "reason": "Left out: it can cut the device off."
+            },
+            {
+              "item": "flagCommand/powerLineOn",
+              "reason": "Not sent."
+            },
+            {
+              "item": "flagCommand/x10Off",
+              "reason": "Not sent."
+            },
+            {
+              "item": "flagCommand/x10On",
+              "reason": "Not sent."
+            },
+            {
+              "item": "flagCommand/errorBlinkOff",
+              "reason": "Not sent."
+            },
+            {
+              "item": "flagCommand/errorBlinkOn",
+              "reason": "Not sent."
+            },
+            {
+              "item": "flagCommand/cleanupReportOff",
+              "reason": "Not sent."
+            },
+            {
+              "item": "flagCommand/cleanupReportOn",
+              "reason": "Not sent."
+            },
+            {
+              "item": "flagCommand/checksumOff",
+              "reason": "Not sent."
+            },
+            {
+              "item": "flagCommand/checksumOn",
+              "reason": "Not sent."
+            }
+          ],
+          "observedWith": "A Hub 2 and the insteon command, on two devices that gave the same results. The two flags were written and restored, the load commands were checked by reading the status back, the extended values were only read, and Beep was acknowledged by both and heard from one.",
+          "subcategory": "0x38",
+          "supported": [
+            "read/engineVersion",
+            "read/idRequest",
+            "read/ping",
+            "read/allLinkDatabase",
+            "flag/ledOnTransmit",
+            "flag/keyBeepOff",
+            "reading/databaseDelta",
+            "value/rampRate",
+            "value/onLevel",
+            "command/lightOn",
+            "command/lightOnFast",
+            "command/lightOff",
+            "command/lightOffFast",
+            "command/readStatus",
+            "command/instantChange",
+            "command/beep"
+          ]
+        }
+      ],
       "description": "A weather-resistant plug-in relay module for switching outdoor lights and appliances on and off remotely. It is rated NEMA 3R and works from -4 to 122 degrees Fahrenheit.",
       "engines": [
         {
@@ -58765,6 +58884,70 @@
             "note": "Seen on a device running firmware 0x48: the operating flags, the ALL-Link database delta, the extended Get reply's X10 address and LED brightness, Beep and the load's on and off levels behaved as this command set gives; the command set's notes list where Get Operating Flags and the extended Get reply differed.",
             "status": "observed"
           }
+        }
+      ],
+      "commandSupport": [
+        {
+          "category": "0x02",
+          "firmware": "0x46",
+          "notSupported": [
+            {
+              "item": "flag/smartHops",
+              "reason": "Reads back the opposite of what was asked: after on it reads off, and after off it reads on."
+            }
+          ],
+          "notTested": [
+            {
+              "item": "read/allLinkDatabase",
+              "reason": "No result of reading it was reported."
+            },
+            {
+              "item": "flag/programmingLock",
+              "reason": "Turning it on was not tested."
+            },
+            {
+              "item": "flag/radioOff",
+              "reason": "Left out: the bench doesn't send it."
+            },
+            {
+              "item": "flag/powerLineOff",
+              "reason": "Left out: the bench doesn't send it."
+            },
+            {
+              "item": "value/ledBrightness",
+              "reason": "Read as 0x0F, below the documented range, so no other value was written. The same value sent back by extended Set was acknowledged."
+            },
+            {
+              "item": "extended/triggerGroup",
+              "reason": "Left out: the bench doesn't send it."
+            }
+          ],
+          "observedWith": "A Hub 2 and the insteon command, on two devices that gave the same results. Writable flags and values were written, read back and restored, the load commands were checked by reading the status back, and the rest were only read. Beep was acknowledged by both and heard from one.",
+          "subcategory": "0x37",
+          "supported": [
+            "read/engineVersion",
+            "read/idRequest",
+            "read/productData",
+            "read/ping",
+            "flag/ledOnTransmit",
+            "flag/ledOff",
+            "flag/keyBeep",
+            "flag/applicationRetries",
+            "flag/x10Off",
+            "flag/errorBlink",
+            "flag/cleanupReport",
+            "reading/databaseDelta",
+            "reading/crcErrorCount",
+            "reading/signalToNoiseFailureCount",
+            "value/x10HouseCode",
+            "value/x10UnitCode",
+            "command/lightOn",
+            "command/lightOnFast",
+            "command/lightOff",
+            "command/lightOffFast",
+            "command/readStatus",
+            "command/beep"
+          ]
         }
       ],
       "description": "A plug-in relay module that switches lamps, fans, space heaters, and other small appliances on and off remotely. It handles loads of up to 15 amps or 1,800 W.",
@@ -66034,7 +66217,11 @@
           "0x06",
           "0x07",
           "0x08"
-        ]
+        ],
+        "verification": {
+          "note": "No document this profile cites gives the values D1 takes. They're read from the group numbers.",
+          "status": "inferred"
+        }
       },
       "sources": [
         "HouseLinc Device Definitions (version 2.9.87)",
@@ -66658,7 +66845,11 @@
           "0x06",
           "0x07",
           "0x08"
-        ]
+        ],
+        "verification": {
+          "note": "No document this profile cites gives the values D1 takes. They're read from the group numbers.",
+          "status": "inferred"
+        }
       },
       "sources": [
         "HouseLinc Device Definitions (version 2.9.87)",
@@ -66946,7 +67137,11 @@
           "0x06",
           "0x07",
           "0x08"
-        ]
+        ],
+        "verification": {
+          "note": "No document this profile cites gives the values D1 takes. They're read from the group numbers.",
+          "status": "inferred"
+        }
       },
       "sources": [
         "HouseLinc Device Definitions (version 2.9.87)",
