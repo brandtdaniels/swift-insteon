@@ -256,7 +256,9 @@ public enum InsteonErrorDescription {
   /// the link in its ALL-Link database in the group it reported.
   private static func unexpectedLink(_ link: AllLinkingCompleted) -> String {
 
-    let reported: String = "The modem reported a different link: \(link.address), group \(link.group), \(link.mode?.name ?? "unknown")."
+    // A code the protocol doesn't define is shown, since it's all there is to tell it by.
+    let unknown: String = "unknown link code 0x" + link.linkCode.hexDigits
+    let reported: String = "The modem reported a different link: \(link.address), group \(link.group), \(link.mode?.name ?? unknown)."
 
     guard link.mode == .controller else {
 

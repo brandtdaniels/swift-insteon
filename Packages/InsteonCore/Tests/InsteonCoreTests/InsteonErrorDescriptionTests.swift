@@ -73,10 +73,12 @@ struct InsteonErrorDescriptionTests {
   @Test func namesNoUnlinkForAReportedLinkTheModemDoesntControl() {
 
     let responder = AllLinkingCompleted(linkCode: 0x00, group: 0x01, address: lamp, category: nil, subcategory: nil, firmwareVersion: nil)
+    let undefined = AllLinkingCompleted(linkCode: 0x0A, group: 0x03, address: lamp, category: nil, subcategory: nil, firmwareVersion: nil)
     let removed = AllLinkingCompleted(linkCode: 0xFF, group: 0x03, address: lamp, category: nil, subcategory: nil, firmwareVersion: nil)
 
     #expect(InsteonErrorDescription.message(for: LinkingError.unexpectedLink(responder)) == "The modem reported a different link: 1A.2B.3C, group 1, responder.")
     #expect(InsteonErrorDescription.message(for: LinkingError.unexpectedLink(removed)) == "The modem reported a different link: 1A.2B.3C, group 3, \(AllLinkMode.delete.name).")
+    #expect(InsteonErrorDescription.message(for: LinkingError.unexpectedLink(undefined)) == "The modem reported a different link: 1A.2B.3C, group 3, unknown link code 0x0A.")
 
   }
 
