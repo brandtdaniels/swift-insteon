@@ -14,6 +14,15 @@ private final class ScriptedBench: LiveBench, @unchecked Sendable {
   private let failsToSwitch: Bool
   private var entries: [String] = []
   private var continuation: AsyncStream<LiveMessage>.Continuation?
+  private var duringSettle: [LiveMessage] = []
+  var dims = true
+
+  func sendDuringSettle(_ messages: [LiveMessage]) { duringSettle = messages }
+  func settle() {
+    note("settle")
+    for message in duringSettle { continuation?.yield(message) }
+  }
+  func reason(for error: any Error) -> String { "no answer" }
 
   init(_ scripts: [[LiveMessage]] = [], staysOpen: Bool = false, failsToRead: Bool = false, failsToSwitch: Bool = false) {
     self.scripts = scripts
@@ -42,9 +51,10 @@ private final class ScriptedBench: LiveBench, @unchecked Sendable {
     return ["Beep: on"]
   }
 
-  func setLoad(of device: InsteonAddress, to level: Int) async throws {
+  func setLoad(of device: InsteonAddress, to level: Int) async throws -> Int? {
     note("load \(level)")
     if failsToSwitch { throw Failure() }
+    return dims || level == 0 ? nil : level
   }
 
   func messages() async -> AsyncStream<LiveMessage> {
@@ -72,7 +82,7 @@ private func run(_ plan: LivePlan, _ bench: ScriptedBench, ready: Bool = true, e
       return ready
     },
     sleep: { duration in
-      guard duration != LiveRun.settle else { return bench.note("settle") }
+      guard duration != LiveRun.settle else { return bench.settle() }
       if !expires { try await Task.sleep(for: .seconds(3600)) }
     }
   ).run()
@@ -144,11 +154,41 @@ struct LiveRunTests {
     #expect(bench.log.filter { $0 == "settle" || $0.hasPrefix("load") } == ["settle", "load 0", "load 100"])
   }
 
+  @Test("a message heard while the run pauses answers the step after the pause", .timeLimit(.minutes(1)))
+  func actedAhead() async throws {
+    let bench = ScriptedBench([[on], []], staysOpen: true)
+    bench.sendDuringSettle([.setButton(lamp)])
+    let second = #"{"say": "Press SET", "load": {"device": "dimmer", "level": 0}, "expect": {"device": "dimmer", "setButton": true}}"#
+    #expect(try await run(try plan(press + ", " + second), bench) == [])
+  }
+
+  @Test("a time that runs out before the wait begins still ends it")
+  func expiredEarly() async {
+    let inbox = Inbox()
+    await inbox.expire(1)
+    #expect(await inbox.wait(1, for: .setButton, from: lamp) == .expired)
+  }
+
+  @Test("a heartbeat answers a wait for its group, not one for a command it doesn't carry")
+  func heartbeat() {
+    let beat = LiveMessage.group(lamp, group: 4, command1: nil)
+    #expect(LiveRun.matches(beat, .group(4, command1: nil), from: lamp))
+    #expect(!LiveRun.matches(beat, .group(4, command1: 0x11), from: lamp))
+  }
+
+  @Test("a load that can't take the level asked for is said to be fully on")
+  func doesNotDim() async throws {
+    let bench = ScriptedBench()
+    bench.dims = false
+    _ = try await run(try plan(#"{"load": {"device": "dimmer", "level": 30}}"#), bench)
+    #expect(bench.log.contains("Step 1: dimmer doesn't dim, so it was turned fully on, not to 30%."))
+  }
+
   @Test("settings that can't be read are said so, by label, and the run goes on")
   func unreadSettings() async throws {
     let bench = ScriptedBench([[on]], failsToRead: true)
     #expect(try await run(try plan(press), bench) == [])
-    #expect(bench.log.contains("  Not read: Device dimmer didn't answer the modem at another device."))
+    #expect(bench.log.contains("  Not read: no answer"))
   }
 
   @Test("a switch that fails ends the run, names the device by label and is not sent again")
@@ -159,7 +199,7 @@ struct LiveRunTests {
       _ = try await run(try plan(steps), bench)
       Issue.record("The run went on.")
     } catch {
-      #expect("\(error)".contains("Device dimmer"))
+      #expect("\(error)".contains("switching dimmer failed"))
       #expect(!"\(error)".contains("11.22.33"))
     }
     #expect(bench.log.filter { $0.hasPrefix("load") } == ["load 100"])

@@ -3,7 +3,8 @@ import InsteonProtocol
 
 /// A message a run can wait for.
 public enum LiveMessage: Sendable, Equatable {
-  case group(InsteonAddress, group: Int, command1: UInt8)
+  /// A group command. `command1` is `nil` when the event doesn't carry it, as a heartbeat's doesn't.
+  case group(InsteonAddress, group: Int, command1: UInt8?)
   case setButton(InsteonAddress)
 }
 
@@ -11,8 +12,11 @@ public enum LiveMessage: Sendable, Equatable {
 public protocol LiveBench: Sendable {
   /// The device's settings, one line each.
   func settings(of device: InsteonAddress) async throws -> [String]
-  /// Turns a device's load to a level, off at 0.
-  func setLoad(of device: InsteonAddress, to level: Int) async throws
+  /// Turns a device's load to a level, off at 0. Returns the level asked for when the load can't take it and
+  /// was turned fully on instead.
+  func setLoad(of device: InsteonAddress, to level: Int) async throws -> Int?
+  /// Why something failed, in words that carry no address or host.
+  func reason(for error: any Error) -> String
   /// What the modem hears from the call on, a repeat of a message once.
   func messages() async -> AsyncStream<LiveMessage>
 }
@@ -55,7 +59,7 @@ public struct LiveRun: Sendable {
       do {
         for line in try await bench.settings(of: address(label)) { print("  \(line)") }
       } catch {
-        print("  Not read: \(reason(error))")
+        print("  Not read: \(bench.reason(for: error))")
       }
     }
     print("Steps:")
@@ -77,18 +81,21 @@ public struct LiveRun: Sendable {
     var deviceMayBeSending = false
     for (index, step) in plan.steps.enumerated() {
       let number = index + 1
+      // What was heard before this step doesn't answer it, such as a press that came too late. What comes while
+      // the run pauses does: the person has the list and may act ahead.
+      await inbox.discard()
       if step.load != nil, deviceMayBeSending {
         try await sleep(Self.settle)
         deviceMayBeSending = false
       }
-      // What was heard before this step was asked for doesn't answer it, such as a press that came too late.
-      await inbox.discard()
       print("Step \(number) of \(plan.steps.count): \(describe(step))")
       if let load = step.load {
         do {
-          try await bench.setLoad(of: address(load.device), to: load.level)
+          if let ignored = try await bench.setLoad(of: address(load.device), to: load.level), ignored != 100 {
+            print("Step \(number): \(load.device) doesn't dim, so it was turned fully on, not to \(ignored)%.")
+          }
         } catch {
-          throw BenchFailure.refused("Step \(number): switching \(load.device) failed, and it isn't sent again. \(reason(error))")
+          throw BenchFailure.refused("Step \(number): switching \(load.device) failed, and it isn't sent again. \(bench.reason(for: error))")
         }
       }
       guard let expect = step.expect else {
@@ -113,14 +120,6 @@ public struct LiveRun: Sendable {
       }
     }
     return unseen
-  }
-
-  /// An error in words that name the plan's devices by label, and no address at all.
-  private func reason(_ error: any Error) -> String {
-    var text = String(describing: error)
-    for (label, address) in plan.devices { text = text.replacingOccurrences(of: address.description, with: label, options: .caseInsensitive) }
-    // Such as the modem's, or a linked device's.
-    return text.replacingOccurrences(of: #"\b[0-9A-Fa-f]{2}\.[0-9A-Fa-f]{2}\.[0-9A-Fa-f]{2}\b"#, with: "another device", options: .regularExpression)
   }
 
   static func matches(_ message: LiveMessage, _ kind: LivePlan.Expectation.Kind, from device: InsteonAddress) -> Bool {
@@ -163,6 +162,8 @@ actor Inbox {
 
   private var heard: [LiveMessage] = []
   private var isClosed = false
+  /// A step whose time ran out before its wait began.
+  private var expired: Int?
   private var waiting: (step: Int, kind: LivePlan.Expectation.Kind, device: InsteonAddress, continuation: CheckedContinuation<Outcome, Never>)?
 
   func deliver(_ message: LiveMessage) {
@@ -182,11 +183,12 @@ actor Inbox {
       if LiveRun.matches(heard.removeFirst(), kind, from: device) { return .heard }
     }
     if isClosed { return .closed }
+    if expired == step { return .expired }
     return await withCheckedContinuation { waiting = (step, kind, device, $0) }
   }
 
   func expire(_ step: Int) {
-    if waiting?.step == step { finish(.expired) }
+    if waiting?.step == step { finish(.expired) } else { expired = step }
   }
 
   func close() {

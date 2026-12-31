@@ -18,7 +18,8 @@ struct Live: AsyncParsableCommand {
          ]}
 
       A step's "load" is switched by the run. "expect" waits for a "group" (with "command" to match one
-      command) or "setButton": true, for "seconds" at most (120 by default).
+      command; a heartbeat carries none, so leave it out to wait for one) or "setButton": true, for "seconds"
+      at most (120 by default).
       """
   )
 
@@ -45,6 +46,17 @@ struct Live: AsyncParsableCommand {
 
     // The copy bundled with the commit under test.
     let catalog = try ProductCatalog.load(contentsOf: ProductCatalog.bundledCatalogURL())
+    do {
+      try await Self.run(plan, host: host, location: location, credentials: credentials, catalog: catalog)
+    } catch let failure as BenchFailure {
+      throw failure
+    } catch {
+      // Never the error's own text, which can carry the Hub's host or a device's address.
+      throw BenchFailure.refused("The session with the Hub failed: \(HubBench.words(for: error)).")
+    }
+  }
+
+  private static func run(_ plan: LivePlan, host: String, location: HubLocation, credentials: HubCredentials, catalog: ProductCatalog) async throws {
     try await ModemSession.withHub(host: host, port: location.port, user: credentials.user, password: credentials.password, catalog: catalog) { session in
       let network = session.network(catalog: catalog, snapshot: NetworkSnapshot(), hub: location)
       let unseen = try await LiveRun(
@@ -74,13 +86,21 @@ private struct HubBench: LiveBench {
     return SettingsText.lines(for: reading).map { "\($0.title): \($0.valueText)" }
   }
 
-  func setLoad(of device: InsteonAddress, to level: Int) async throws {
+  static func words(for error: any Error) -> String {
+    "\(InsteonErrorDescription.scrubbedReason(for: error)) (\(type(of: error)))"
+  }
+
+  func reason(for error: any Error) -> String {
+    Self.words(for: error)
+  }
+
+  func setLoad(of device: InsteonAddress, to level: Int) async throws -> Int? {
     let target = Device(address: device, network: network)
     if level == 0 {
-      try await target.turnOff()
-    } else {
-      _ = try await target.turnOn(level: level)
+      _ = try await target.turnOff()
+      return nil
     }
+    return try await target.turnOn(level: level).ignoredLevel
   }
 
   func messages() async -> AsyncStream<LiveMessage> {
@@ -90,6 +110,7 @@ private struct HubBench: LiveBench {
         for await event in events {
           switch event {
           case let .groupCommand(command): continuation.yield(.group(command.device, group: command.group, command1: command.command1))
+          case let .heartbeat(sender, group): continuation.yield(.group(sender, group: group, command1: nil))
           case let .setButtonPressed(press): continuation.yield(.setButton(press.device))
           default: continue
           }
