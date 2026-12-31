@@ -123,10 +123,10 @@ jobs:
       # The app's shared screens build for the Mac and the iPhone from one source, and their
       # tests run on the Mac.
       - name: Build the app for iOS
-        run: xcodebuild build -scheme InsteonApp -destination 'generic/platform=iOS Simulator'
+        run: xcodebuild build -scheme InsteonApp-Package -destination 'generic/platform=iOS Simulator'
         working-directory: Apps/InsteonApp
       - name: Build the app for macOS
-        run: xcodebuild build -scheme InsteonApp -destination 'platform=macOS'
+        run: xcodebuild build -scheme InsteonApp-Package -destination 'platform=macOS'
         working-directory: Apps/InsteonApp
       - name: Test the app
         run: swift test
