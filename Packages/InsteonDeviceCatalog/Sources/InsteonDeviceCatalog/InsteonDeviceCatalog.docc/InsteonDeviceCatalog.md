@@ -132,7 +132,7 @@ reads the data bytes of a record in the device's ALL-Link database as a
 ``RecordDataExplanation``, such as a responder record's on-level and ramp rate.
 
 A device with no profile can still be handled by what its `DeviceCategory` implies, such as
-dimming for dimmable lighting control, as ``GroupType/Kind/fallback(for:)`` gives it.
+dimming for dimmable lighting control, as ``DeviceCatalog/categoryFallback(for:)`` gives it.
 
 ## Topics
 

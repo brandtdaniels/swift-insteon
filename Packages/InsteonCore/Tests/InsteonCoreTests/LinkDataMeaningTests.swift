@@ -14,8 +14,8 @@ struct LinkDataMeaningTests {
       label: "Load",
       kind: .dimmer,
       linkData: GroupType.LinkData(responder: [
-        LinkDataByte(position: 1, name: "onLevel", label: "On-level", summary: "The on-level.", table: "level", verification: Verification(status: .observed)),
-        LinkDataByte(position: 2, name: "rampRate", label: "Ramp rate", summary: "The ramp rate."),
+        LinkDataByte(position: 1, name: "onLevel", label: "On-level", summary: "The on-level.", table: "level", verification: Verification(status: .observed), defaultValue: 0xFF),
+        LinkDataByte(position: 2, name: "rampRate", label: "Ramp rate", summary: "The ramp rate.", defaultValue: 0x1C),
         LinkDataByte(position: 3, name: "group", summary: "The responder's own group.", isPerGroup: false, verification: Verification(status: .inferred))
       ])
     )

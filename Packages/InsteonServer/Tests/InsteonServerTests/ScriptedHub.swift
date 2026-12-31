@@ -144,7 +144,7 @@ actor ScriptedHubOpener: NetworkOpening {
   private var script: [Attempt]
   private var report: (@Sendable () async -> Void)?
 
-  init(_ script: [Attempt], catalog: DeviceCatalog? = nil, clock: any Clock<Duration> = ContinuousClock()) {
+  init(_ script: [Attempt], catalog: DeviceCatalog? = .madeUpFallback, clock: any Clock<Duration> = ContinuousClock()) {
     self.script = script
     self.catalog = catalog
     deviceClock = clock

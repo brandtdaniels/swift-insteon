@@ -21,7 +21,7 @@ struct SceneMeaningTests {
       label: "Load",
       kind: .dimmer,
       linkData: GroupType.LinkData(responder: [
-        LinkDataByte(position: 1, name: "onLevel", label: "On-level", summary: "The on-level.", verification: Verification(status: .observed))
+        LinkDataByte(position: 1, name: "onLevel", label: "On-level", summary: "The on-level.", verification: Verification(status: .observed), defaultValue: 0xFF)
       ])
     )
     let commands = CommandSet(id: "madeUpDimmer", name: "Made-Up Dimmer", summary: "A made-up command set.", groupTypes: [load])

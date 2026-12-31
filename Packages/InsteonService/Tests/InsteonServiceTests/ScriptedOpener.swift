@@ -44,7 +44,7 @@ actor ScriptedOpener: NetworkOpening {
   private(set) var snapshots: [NetworkSnapshot] = []
   private var report: (@Sendable () async -> Void)?
 
-  init(_ script: [Attempt], now: @escaping @Sendable () -> Date = { Date(timeIntervalSince1970: 1_800_000_000) }, catalog: DeviceCatalog? = nil, clock: any Clock<Duration> = ContinuousClock()) {
+  init(_ script: [Attempt], now: @escaping @Sendable () -> Date = { Date(timeIntervalSince1970: 1_800_000_000) }, catalog: DeviceCatalog? = .madeUpFallback, clock: any Clock<Duration> = ContinuousClock()) {
     self.script = script
     self.now = now
     self.catalog = catalog

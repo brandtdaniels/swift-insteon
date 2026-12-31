@@ -59,8 +59,8 @@ struct HubProServiceTests {
   }
 
   private func service(_ unit: Unit) -> InsteonService {
-    let opener = HubProOpener(host: HubProUnit.host, catalog: nil, httpClient: unit, clock: clock)
-    return InsteonService(network: DeviceNetwork.offline(catalog: nil, snapshot: saved, hub: nil), opener: opener, reconnect: .standard, clock: clock, jitter: { 0 }, throughHub: true)
+    let opener = HubProOpener(host: HubProUnit.host, catalog: ProductCatalog.madeUpFallback, httpClient: unit, clock: clock)
+    return InsteonService(network: DeviceNetwork.offline(catalog: ProductCatalog.madeUpFallback, snapshot: saved, hub: nil), opener: opener, reconnect: .standard, clock: clock, jitter: { 0 }, throughHub: true)
   }
 
   /// Runs the service with a host that waits until the test is done, with events subscribed first.

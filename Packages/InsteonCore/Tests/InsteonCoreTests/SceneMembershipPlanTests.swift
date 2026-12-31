@@ -38,8 +38,8 @@ struct SceneMembershipPlanTests {
         label: "Load",
         kind: .dimmer,
         linkData: GroupType.LinkData(responder: [
-          LinkDataByte(position: 1, name: "onLevel", summary: "The on-level."),
-          LinkDataByte(position: 2, name: "rampRate", summary: "The ramp rate."),
+          LinkDataByte(position: 1, name: "onLevel", summary: "The on-level.", defaultValue: 0xFF),
+          LinkDataByte(position: 2, name: "rampRate", summary: "The ramp rate.", defaultValue: 0x1C),
           LinkDataByte(position: 3, name: "button", summary: "The device's own group.", isPerGroup: true)
         ])
       ),
@@ -48,7 +48,7 @@ struct SceneMembershipPlanTests {
         label: "Load",
         kind: .relay,
         linkData: GroupType.LinkData(responder: [
-          LinkDataByte(position: 1, name: "onLevel", summary: "On or off.", range: 0x00...0xFF),
+          LinkDataByte(position: 1, name: "onLevel", summary: "On or off.", range: 0x00...0xFF, defaultValue: 0xFF),
           LinkDataByte(position: 3, name: "button", summary: "The device's own group.", isPerGroup: true)
         ])
       ),
@@ -57,7 +57,7 @@ struct SceneMembershipPlanTests {
         label: "Load",
         kind: .dimmer,
         linkData: GroupType.LinkData(responder: [
-          LinkDataByte(position: 1, name: "onLevel", summary: "The on-level, as a percentage.", range: 0x00...0x64),
+          LinkDataByte(position: 1, name: "onLevel", summary: "The on-level, as a percentage.", range: 0x00...0x64, defaultValue: 0xFF),
           LinkDataByte(position: 3, name: "button", summary: "The device's own group.", isPerGroup: true)
         ])
       ),
@@ -66,8 +66,8 @@ struct SceneMembershipPlanTests {
         label: "Load",
         kind: .dimmer,
         linkData: GroupType.LinkData(responder: [
-          LinkDataByte(position: 1, name: "onLevel", summary: "The on-level."),
-          LinkDataByte(position: 2, name: "rampRate", summary: "The ramp rate.")
+          LinkDataByte(position: 1, name: "onLevel", summary: "The on-level.", defaultValue: 0xFF),
+          LinkDataByte(position: 2, name: "rampRate", summary: "The ramp rate.", defaultValue: 0x1C)
         ])
       ),
       GroupType(name: "plainLoad", label: "Load", kind: .dimmer)

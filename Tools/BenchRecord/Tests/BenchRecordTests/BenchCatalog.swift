@@ -66,6 +66,16 @@ enum BenchCatalog {
           { "name": "sparkOnce", "description": "Sparks.", "effect": "actuation", "idempotent": true, "command1": "0x40", "command2": "0x01" }
         ],
         "sources": ["A"]
+      }, {
+        "id": "exampleSparkFallback",
+        "name": "Example spark fallback",
+        "description": "For a device of the category no profile describes.",
+        "standardCommands": [
+          { "name": "sparkOn", "description": "Sparks.", "effect": "actuation", "idempotent": true, "command1": "0x11", "command2": "0xFF" }
+        ],
+        "groupTypes": [{ "name": "lamp", "label": "Light", "kind": "dimmer" }],
+        "categoryFallback": { "category": "0x01", "linksAtLoadLevel": true },
+        "sources": ["A"]
       }]
     }
     """#

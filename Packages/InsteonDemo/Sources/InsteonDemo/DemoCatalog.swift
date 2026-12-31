@@ -39,8 +39,8 @@ enum DemoCatalog {
   /// What a member's responder record holds for a scene: the level and the ramp rate it answers with,
   /// and the member's own group.
   private static let responderData = GroupType.LinkData(responder: [
-    LinkDataByte(position: 1, name: "onLevel", label: "On-level", summary: "The level the member goes to.", unit: .percent, scale: 100.0 / 255.0),
-    LinkDataByte(position: 2, name: "rampRate", label: "Ramp rate", summary: "How fast the member gets there."),
+    LinkDataByte(position: 1, name: "onLevel", label: "On-level", summary: "The level the member goes to.", unit: .percent, scale: 100.0 / 255.0, defaultValue: 0xFF),
+    LinkDataByte(position: 2, name: "rampRate", label: "Ramp rate", summary: "How fast the member gets there.", defaultValue: 0x1C),
     LinkDataByte(position: 3, name: "group", summary: "The member's own group.", isPerGroup: true)
   ])
 
@@ -71,7 +71,8 @@ enum DemoCatalog {
       GroupType.Action(name: "on", label: "On", command: "lightOn", value: 0xFF),
       GroupType.Action(name: "off", label: "Off", command: "lightOff")
     ],
-    linkData: responderData
+    linkData: responderData,
+    recordsSwitchedState: true
   )
 
   private static let dimmerCommands = CommandSet(

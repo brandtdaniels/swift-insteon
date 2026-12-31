@@ -1,5 +1,6 @@
 import Foundation
 import InsteonCore
+import InsteonDeviceCatalog
 import InsteonHubClient
 import InsteonLinkingTestSupport
 import InsteonTestSupport
@@ -15,7 +16,7 @@ struct SequencedEventTests {
 
   private func service(runID: String? = nil) -> InsteonService {
     let identity = ReportedIdentity(category: 1, subcategory: 125, firmwareVersion: 69)
-    let network = DeviceNetwork(modem: InMemoryModem(), catalog: nil, snapshot: NetworkSnapshot(registry: DeviceRegistrySnapshot(identities: [address: identity])), now: { Date(timeIntervalSince1970: 1_800_000_000) })
+    let network = DeviceNetwork(modem: InMemoryModem(), catalog: .madeUpFallback, snapshot: NetworkSnapshot(registry: DeviceRegistrySnapshot(identities: [address: identity])), now: { Date(timeIntervalSince1970: 1_800_000_000) })
     return InsteonService(network: network, runID: runID)
   }
 
@@ -166,7 +167,7 @@ struct SequencedEventTests {
     let opener = ScriptedOpener([.fail(hubAway)])
     let identity = ReportedIdentity(category: 1, subcategory: 125, firmwareVersion: 69)
     let snapshot = NetworkSnapshot(registry: DeviceRegistrySnapshot(identities: [address: identity]))
-    let service = InsteonService(network: DeviceNetwork.offline(catalog: nil, snapshot: snapshot, hub: nil), opener: opener, clock: clock, now: { Date(timeIntervalSince1970: 1_800_000_000) }, jitter: { 0 }, runID: "run-one")
+    let service = InsteonService(network: DeviceNetwork.offline(catalog: ProductCatalog.madeUpFallback, snapshot: snapshot, hub: nil), opener: opener, clock: clock, now: { Date(timeIntervalSince1970: 1_800_000_000) }, jitter: { 0 }, runID: "run-one")
     try await withThrowingTaskGroup(of: Void.self) { group in
       let hostStopped = AsyncStream<Void>.makeStream()
       group.addTask { _ = try await service.run { for await _ in hostStopped.0 {} } }
