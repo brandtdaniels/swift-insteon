@@ -109,7 +109,7 @@ public struct ServiceSettings<Service: DeviceSettingsManaging>: DeviceSettingsEd
     await attempts.forget(attemptsStartingWith: SettingAttempt.prefix(address: address), lostThrough: mark)
     return DeviceSettings(
       address: listing.address, productName: listing.productName,
-      entries: listing.entries.map(Self.entry))
+      entries: listing.entries.map(Self.entry), deviceAnswered: listing.deviceAnswered)
   }
 
   /// Writes a setting once. The service has no record of what it wrote, so this adapter keeps one, as the route does:

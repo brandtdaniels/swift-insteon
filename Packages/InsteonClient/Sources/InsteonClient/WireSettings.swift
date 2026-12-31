@@ -7,6 +7,7 @@ struct WireSettings: Decodable {
   let version: Int
   let address: String
   let productName: String?
+  let deviceAnswered: Bool?
   let settings: [Entry]
 
   struct Entry: Decodable {
@@ -40,7 +41,7 @@ struct WireSettings: Decodable {
           key: $0.key, label: $0.label, section: $0.section, summary: $0.summary, button: $0.button, kind: DeviceSettings.Kind($0.kind), choices: $0.choices, minimum: $0.minimum,
           maximum: $0.maximum, unit: $0.unit, isWritable: $0.isWritable, isAdvanced: $0.isAdvanced, isPerButton: $0.isPerButton, value: $0.value, raw: $0.raw,
           defaultValue: $0.defaultValue, verification: $0.verification)
-      })
+      }, deviceAnswered: deviceAnswered)
   }
 }
 

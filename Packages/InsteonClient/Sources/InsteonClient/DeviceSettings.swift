@@ -114,9 +114,13 @@ public struct DeviceSettings: Equatable, Sendable {
   /// The settings the catalog describes, in the order a settings page shows them. A product the catalog describes no
   /// settings for has none.
   public let entries: [Entry]
+  /// Whether the device reported anything the read asked for. `false` means it is silent, or refused every request, and
+  /// every value is `nil`. `nil` when nothing was asked of it, or the service doesn't say.
+  public let deviceAnswered: Bool?
 
   /// Creates a listing.
-  public init(address: InsteonAddress, productName: String?, entries: [Entry]) {
+  public init(address: InsteonAddress, productName: String?, entries: [Entry], deviceAnswered: Bool? = nil) {
+    self.deviceAnswered = deviceAnswered
     self.address = address
     self.productName = productName
     self.entries = entries

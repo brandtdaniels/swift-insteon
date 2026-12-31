@@ -37,6 +37,9 @@ public actor InsteonService: InsteonServiceAPI {
   private var hasConnected: Bool
   private var lastExchange: Date?
   private var lastPoll: Date?
+  private var lastDeviceAnswer: Date?
+  /// The devices that didn't answer the last thing asked of them and haven't been heard from since.
+  private var unanswered: Set<InsteonAddress> = []
   private var informationUpdated: Date?
   private var attemptConnected = false
   private let notificationPersistence: (any NotificationRulePersisting)?
@@ -375,6 +378,7 @@ public actor InsteonService: InsteonServiceAPI {
       publish(.scene(SceneRun(number: command.number, name: nil, source: .api, action: command.action, receipt: unknown, firedAt: now())))
       throw error
     }
+    for member in result.acknowledged { deviceAnswered(member) }
     lastExchange = now()
     let saved = await persist()
     let receipt = SceneReceipt(scene: command.number, action: command.action, acknowledged: result.acknowledged, unacknowledged: result.unacknowledged, isComplete: result.isComplete, responderCount: result.responderCount, persistence: saved, statusReportAfter: result.statusReportAfter, failureReportedAfter: result.failureReportedAfter)
@@ -661,7 +665,10 @@ public actor InsteonService: InsteonServiceAPI {
           status = try await device.status()
         } catch ModemError.deviceTimedOut {
           // A device that never reported what it is and doesn't answer a read has no identity to act on.
-          if await network.registeredDevice(command.address) == nil { throw ServiceControlError.notIdentified }
+          if await network.registeredDevice(command.address) == nil {
+            unanswered.insert(command.address)
+            throw ServiceControlError.notIdentified
+          }
           throw ModemError.deviceTimedOut(command.address)
         }
         outcome = .read
@@ -679,8 +686,17 @@ public actor InsteonService: InsteonServiceAPI {
     } catch DeviceControlError.notIdentified {
       throw ServiceControlError.notIdentified
     } catch let ModemError.deviceRejected(_, reason) where reason == .notLinked {
+      deviceAnswered(command.address)
       throw ServiceControlError.notLinked
+    } catch let ModemError.deviceTimedOut(address) {
+      unanswered.insert(command.address)
+      throw ModemError.deviceTimedOut(address)
+    } catch let ModemError.deviceRejected(address, reason) {
+      deviceAnswered(command.address)
+      throw ModemError.deviceRejected(address, reason)
     }
+    // A Hub Pro identifies a device from its own records, which says nothing about whether it answers.
+    if command.action != .identify || network.servesDatabases { deviceAnswered(command.address) }
     lastExchange = now()
     let saved = await persist()
     let receipt = CommandReceipt(address: command.address, outcome: outcome, status: status, persistence: saved)
@@ -705,7 +721,10 @@ public actor InsteonService: InsteonServiceAPI {
     do {
       let reading = try await cancelableRead { try await network.readSettings(of: address) }
       answered = reading.deviceAnswered
-      listing = DeviceSettingsListing(address: address, productName: reading.productName, entries: reading.entries)
+      // A product with no setting to ask about sends nothing, so there is no answer to judge.
+      let asked: Bool? = reading.entries.isEmpty && !answered ? nil : answered
+      if asked == false { unanswered.insert(address) }
+      listing = DeviceSettingsListing(address: address, productName: reading.productName, entries: reading.entries, deviceAnswered: asked)
     } catch let DeviceSettingError.settingsAbsent(product) {
       // The catalog knows the product and describes no setting for it, which is an answer.
       listing = DeviceSettingsListing(address: address, productName: product, entries: [])
@@ -715,6 +734,7 @@ public actor InsteonService: InsteonServiceAPI {
     // A device that answered nothing says nothing about the link, so it is neither marked nor saved. Any reply proves
     // it, even one the catalog gives no text for.
     if answered {
+      deviceAnswered(address)
       lastExchange = now()
       _ = await persist()
     }
@@ -756,6 +776,8 @@ public actor InsteonService: InsteonServiceAPI {
       // The device answered, with another value: that is the result, not a failure to report.
       outcome = .notChanged; before = nil; requested = asked; reported = found
     } catch {
+      if case ModemError.deviceTimedOut = error { unanswered.insert(request.address) }
+      if case ModemError.deviceRejected = error { deviceAnswered(request.address) }
       if await sending.isMarked, Self.mayHaveReachedTheDevice(error) {
         // The write may have gone out and nothing says what came of it: say so, so a client reads the setting again.
         // The device answered nothing, so the exchange is not marked and nothing is saved.
@@ -763,6 +785,7 @@ public actor InsteonService: InsteonServiceAPI {
       }
       throw Self.refusal(of: error)
     }
+    deviceAnswered(request.address)
     lastExchange = now()
     let saved = await persist()
     let receipt = DeviceSettingReceipt(address: request.address, key: key, button: request.button, outcome: outcome, before: before, requested: requested, reported: reported, alsoChanged: others, persistence: saved)
@@ -1109,7 +1132,9 @@ public actor InsteonService: InsteonServiceAPI {
     case .connected: readiness = .ready
     case .unavailable: readiness = hasConnected ? .degraded : .starting
     }
-    return ServiceHealth(readiness: readiness, modem: connection, lastHardwareExchange: lastExchange, lastPoll: lastPoll, deviceInformationUpdated: informationUpdated, persistence: persistenceOutcome, checkedAt: now(), notes: await healthNotes(), tuning: tuning.entries(sources: tuningSources))
+    // Only devices the network still lists are counted.
+    let listed = unanswered.isEmpty ? [] : unanswered.intersection(Self.addresses(in: await network.snapshot()))
+    return ServiceHealth(readiness: readiness, modem: connection, lastHardwareExchange: lastExchange, lastPoll: lastPoll, lastDeviceAnswer: lastDeviceAnswer, unansweredDevices: listed.count, deviceInformationUpdated: informationUpdated, persistence: persistenceOutcome, checkedAt: now(), notes: await healthNotes(), tuning: tuning.entries(sources: tuningSources))
   }
 
   /// Subscribes to typed events. Each subscription is iterated by one caller task. A subscriber
@@ -1253,17 +1278,26 @@ public actor InsteonService: InsteonServiceAPI {
         heard(event)
       }
     case let .polled(events):
+      // A polled change comes from the Hub's own records, so it says nothing about whether the device answers.
       for try await event in events {
         try Task.checkCancellation()
-        heard(event)
+        heard(event, fromDevice: false)
       }
     }
     try Task.checkCancellation()
   }
 
-  private func heard(_ event: DeviceMonitorEvent) {
+  private func deviceAnswered(_ address: InsteonAddress) {
+    lastDeviceAnswer = now()
+    unanswered.remove(address)
+  }
+
+  private func heard(_ event: DeviceMonitorEvent, fromDevice: Bool = true) {
     lastExchange = now()
-    if let sender = event.sender { ruleBook?.heard(from: sender, at: now()) }
+    if let sender = event.sender {
+      if fromDevice { deviceAnswered(sender) }
+      ruleBook?.heard(from: sender, at: now())
+    }
     if let event = ServiceEvent(event) { publish(event) }
     evaluateNotificationRules(for: event)
   }
