@@ -45,7 +45,8 @@ public protocol ServedNetwork: Sendable {
   /// - Throws: ``ServiceControlError/databasesUnavailable`` for a network that doesn't give out
   ///   its databases, `CancellationError` when canceled, and the modem's error when the
   ///   connection is lost.
-  func refreshDatabases() async throws -> [InsteonAddress: BackupUnreadableReason]
+  /// With `device`, only the modem's database and that device's are read.
+  func refreshDatabases(only device: InsteonAddress?) async throws -> [InsteonAddress: BackupUnreadableReason]
 
   /// Sends one of the modem's scenes Light On or Light Off and waits for the modem's ALL-Link cleanups.
   ///
@@ -168,7 +169,7 @@ struct ModemServedNetwork: ServedNetwork {
     try await network.linking.apply(plan, consent: consent)
   }
 
-  func refreshDatabases() async throws -> [InsteonAddress: BackupUnreadableReason] {
+  func refreshDatabases(only device: InsteonAddress?) async throws -> [InsteonAddress: BackupUnreadableReason] {
     let info = try await network.modemInfo()
     let entries = try await network.modemDatabase()
     // The devices a cached backup lists: the ones the registry and the device states know, and the
@@ -177,6 +178,10 @@ struct ModemServedNetwork: ServedNetwork {
     var addresses = Set(snapshot.registry.identities.keys).union(snapshot.devices.keys)
     for entry in entries where entry.record.isInUse { addresses.insert(entry.record.address) }
     addresses.remove(info.address)
+    if let device {
+      guard addresses.contains(device) else { throw ServiceControlError.unknownDevice }
+      addresses = [device]
+    }
     var unread: [InsteonAddress: BackupUnreadableReason] = [:]
     for address in addresses.sorted(by: { $0.bytes.lexicographicallyPrecedes($1.bytes) }) {
       try Task.checkCancellation()
@@ -256,7 +261,7 @@ struct HubProServedNetwork: ServedNetwork {
 
   func changes() async throws -> NetworkChanges { .polled(network.changes()) }
 
-  func refreshDatabases() async throws -> [InsteonAddress: BackupUnreadableReason] { throw ServiceControlError.databasesUnavailable }
+  func refreshDatabases(only device: InsteonAddress?) async throws -> [InsteonAddress: BackupUnreadableReason] { throw ServiceControlError.databasesUnavailable }
 
   func applySceneMembership(_ plan: SceneMembershipPlan, consent: DatabaseLinkConsent) async throws -> SceneMembershipResult { throw ServiceControlError.databasesUnavailable }
 

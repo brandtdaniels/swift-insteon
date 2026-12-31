@@ -287,15 +287,18 @@ public actor InsteonService: InsteonServiceAPI {
   /// the modem isn't connected it throws ``ServiceControlError/modemUnavailable(_:)`` before
   /// sending anything. A device that doesn't answer is listed as unreadable. A refresh that fails
   /// partway saves a checkpoint of what it read, then throws the original error.
-  public func refreshScenes() async throws -> SceneListing {
+  public func refreshScenes(device: InsteonAddress? = nil) async throws -> SceneListing {
     guard !busy else { throw ServiceControlError.busy }
     busy = true
     defer { busy = false }
     if case let .unavailable(cause) = connection { throw ServiceControlError.modemUnavailable(cause) }
     do {
       let network = network
-      let reasons = try await cancelableRead { try await network.refreshDatabases() }
-      unreadReasons = reasons
+      let reasons = try await cancelableRead { try await network.refreshDatabases(only: device) }
+      if let device { unreadReasons[device] = reasons[device] } else { unreadReasons = reasons }
+    } catch ServiceControlError.unknownDevice {
+      // Nothing of the device was read, so there is nothing to save.
+      throw ServiceControlError.unknownDevice
     } catch {
       // What was read before the failure is already in the cache, so it is saved too.
       lastExchange = now()

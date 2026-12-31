@@ -247,7 +247,7 @@ private actor ScriptedService: InsteonServiceAPI {
   func setLabel(_ label: DeviceLabel, for address: InsteonAddress) async throws {}
   func deviceLabels() async throws -> [InsteonAddress: DeviceLabel] { [:] }
   func scenes() async -> SceneListing { SceneListing(scenes: []) }
-  func refreshScenes() async throws -> SceneListing { SceneListing(scenes: []) }
+  func refreshScenes(device: InsteonAddress?) async throws -> SceneListing { SceneListing(scenes: []) }
   func runScene(_ command: SceneCommand) async throws -> SceneReceipt { SceneReceipt(scene: command.number, action: command.action, acknowledged: [], unacknowledged: [], isComplete: true, responderCount: 0, persistence: .notConfigured) }
   func planLink(_ change: LinkChange) async throws -> LinkPlanReceipt { throw ServiceControlError.databasesUnavailable }
   func applyLink(planId: String, consent: DatabaseLinkConsent) async throws -> LinkApplication { throw ServiceControlError.unknownPlan }
