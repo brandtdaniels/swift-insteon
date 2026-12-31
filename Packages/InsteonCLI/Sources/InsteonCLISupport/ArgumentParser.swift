@@ -512,6 +512,10 @@ extension Invocation {
         try expectNoValue(name, inlineValue)
         database.removesOrphans = true
         databaseOnlyOption = databaseOnlyOption ?? name
+      case "--cascade":
+        try expectNoValue(name, inlineValue)
+        database.cascades = true
+        databaseOnlyOption = databaseOnlyOption ?? name
       case "--dry-run":
         try expectNoValue(name, inlineValue)
         database.isDryRun = true

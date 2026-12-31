@@ -514,6 +514,10 @@ public struct DatabaseWriteOptions: Hashable, Sendable {
   /// device the modem doesn't know, as `--orphans` asks.
   public var removesOrphans: Bool
 
+  /// Whether `insteon unlink --database` may take the device out of the modem's scenes, as
+  /// `--cascade` agrees.
+  public var cascades: Bool
+
   /// Creates database write options.
   ///
   /// - Parameters:
@@ -521,11 +525,13 @@ public struct DatabaseWriteOptions: Hashable, Sendable {
   ///   - assumesYes: Whether to write without asking. Defaults to `false`.
   ///   - removesOrphans: Whether to remove the device's orphaned records too. Defaults to
   ///     `false`.
-  public init(isDryRun: Bool = false, assumesYes: Bool = false, removesOrphans: Bool = false) {
+  ///   - cascades: Whether the device may be taken out of scenes. Defaults to `false`.
+  public init(isDryRun: Bool = false, assumesYes: Bool = false, removesOrphans: Bool = false, cascades: Bool = false) {
 
     self.isDryRun = isDryRun
     self.assumesYes = assumesYes
     self.removesOrphans = removesOrphans
+    self.cascades = cascades
 
   }
 

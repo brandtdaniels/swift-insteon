@@ -49,11 +49,13 @@ enum LinkPlanExample {
     BackupRecord(state: state, role: role, group: group, address: address, data: data, memoryAddress: memory)
   }
 
-  /// The lamp's database holds a controller record of the modem for group 1, a deleted record and the end.
+  /// The lamp's database holds a controller record of the modem for group 1, a deleted record, a responder record of the
+  /// modem's scene 5, without which an i2CS lamp rejects the modem, and the end.
   static let lampRecords: [BackupRecord] = [
     record(.controller, group: 1, modem, memory: 0x0FFF),
     record(.responder, group: 9, InsteonAddress(0x77, 0x88, 0x99), memory: 0x0FF7, state: .free),
-    record(.responder, group: 0, InsteonAddress(0, 0, 0), memory: 0x0FEF, state: .end)
+    record(.responder, group: 5, modem, memory: 0x0FEF),
+    record(.responder, group: 0, InsteonAddress(0, 0, 0), memory: 0x0FE7, state: .end)
   ]
 
   static func plan(_ change: LinkChange, lampRecords: [BackupRecord]? = nil, modemRecords: [BackupRecord] = [], engine: BackupEngine? = .i2cs) async throws -> LinkPlan {
@@ -220,7 +222,8 @@ struct LinkPlanRoutesTests {
   @Test func marksTheEndOfADatabaseTheStepMovesAsARisk() async throws {
     let full: [BackupRecord] = [
       BackupRecord(state: .inUse, role: .controller, group: 1, address: LinkPlanExample.modem, data: [0, 0, 0], memoryAddress: 0x0FFF),
-      BackupRecord(state: .end, role: .responder, group: 0, address: InsteonAddress(0, 0, 0), data: [0, 0, 0], memoryAddress: 0x0FF7)
+      BackupRecord(state: .inUse, role: .responder, group: 5, address: LinkPlanExample.modem, data: [255, 28, 1], memoryAddress: 0x0FF7),
+      BackupRecord(state: .end, role: .responder, group: 0, address: InsteonAddress(0, 0, 0), data: [0, 0, 0], memoryAddress: 0x0FEF)
     ]
     let setup = try setup(await LinkPlanExample.receipt(LinkPlanExample.add(), lampRecords: full))
     let steps = try #require(try object(try await plan(setup, authorization: basic))["steps"] as? [[String: Any]])

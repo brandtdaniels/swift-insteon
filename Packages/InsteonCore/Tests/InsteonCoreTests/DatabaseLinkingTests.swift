@@ -698,6 +698,41 @@ struct DatabaseLinkingTests {
 
   }
 
+  /// A group of the modem's that names the device is a scene the unlink takes it out of. The
+  /// device's own link, alone in the group the catalog gives it, is not one.
+  @Test func namesTheScenesAnUnlinkTakesTheDeviceOutOf() async throws {
+
+    let modem: InMemoryModem = await linked()
+    await modem.setModemRecords([
+      controller(0x00, naming: device),
+      controller(0x07, naming: device),
+      controller(0x03, naming: device),
+      responder(0x09, naming: device),
+      controller(0x04, naming: DatabaseLinkingExample.lamp)
+    ])
+
+    let plan: DatabaseLinkPlan = try await network(modem).linking.planDatabaseUnlink(device)
+
+    #expect(plan.scenes == [3, 7])
+
+  }
+
+  /// A device can hold its half of a scene that the modem has lost its record of.
+  @Test func namesASceneOnlyTheDeviceStillHoldsARecordOf() async throws {
+
+    let modem: InMemoryModem = await linked()
+    await modem.setModemRecords([
+      controller(0x05, naming: DatabaseLinkingExample.lamp),
+      responder(0x01, naming: device)
+    ])
+    await modem.setDatabase([0x0FFF: responder(0x05, naming: modemAddress), 0x0FF7: responder(0x06, naming: modemAddress)], of: device)
+
+    let plan: DatabaseLinkPlan = try await network(modem).linking.planDatabaseUnlink(device)
+
+    #expect(plan.scenes == [5])
+
+  }
+
   @Test func removesTheOrphansFirstWhenAsked() async throws {
 
     let modem: InMemoryModem = await linked()

@@ -71,7 +71,8 @@ place holds the other state.
 ``DeviceLinkingCoordinator/planDatabaseUnlink(_:removingOrphans:)`` clears the in-use bit of each
 of the device's records that names the modem, in its slot, and deletes each of the modem's
 records that names the device, in every group and both roles: the links made by any means,
-including those that were there before, and the device's place in each of the modem's scenes.
+including those that were there before, and the device's place in each of the modem's scenes,
+which ``DatabaseLinkPlan/scenes`` lists so a front end can ask first.
 ``DatabaseLinkPlan/orphans`` lists the device's records that name a device the modem has no
 record of. Such a record can be a working link between the device and another device that was
 never linked to the modem, such as a 3-way switch or a keypad button, so it's cleared only with
