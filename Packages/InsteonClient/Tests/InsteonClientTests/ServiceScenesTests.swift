@@ -38,7 +38,7 @@ private actor FakeSceneService: SceneProviding {
     return listing
   }
 
-  func refreshScenes() async throws -> SceneListing {
+  func refreshScenes(device: InsteonAddress?) async throws -> SceneListing {
     calls.append("refreshScenes")
     if let failure { throw failure }
     return listing
