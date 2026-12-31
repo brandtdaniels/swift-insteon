@@ -77,6 +77,19 @@ struct ClientAuthenticationTests {
     }
   }
 
+  @Test func onlyAnAdminsIdentificationMayAddADevice() async throws {
+    let setup = try Setup(password: password)
+    let control = try await setup.clients.issue(name: "Phone", scope: .control)
+    let admin = try await setup.clients.issue(name: "Desk", scope: .admin)
+    let identify = ByteBuffer(string: #"{"action":"identify"}"#)
+    try await setup.app.test(.router) { client in
+      for token in [control.token, admin.token] {
+        _ = try await client.execute(uri: "/api/v1/devices/1A.2B.3C/commands", method: .post, headers: fields("Bearer " + token, command: true), body: identify)
+      }
+    }
+    #expect(await setup.service.commands.map(\.mayAddDevice) == [false, true])
+  }
+
   @Test func theSchemeNameIsCaseInsensitive() async throws {
     let setup = try Setup(password: password)
     let issued = try await setup.clients.issue(name: "Phone", scope: .read)

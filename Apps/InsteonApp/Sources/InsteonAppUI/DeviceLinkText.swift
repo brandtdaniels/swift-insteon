@@ -51,9 +51,9 @@ enum DeviceLinkText {
     return "Scene \(scene.number): the device is \(role), controlled by \(controller).\(fate)"
   }
 
-  /// How to get a device the service has never heard into it: no call of the service's can.
+  /// How to add a device the service has never read.
   static let unknownDevice =
-    "If the service has never heard this device, it can't be added from here yet. Link it once with its SET button or the insteon command, then add it."
+    "For a device the service has never read, identify it and then refresh. A device that refuses the modem needs a link made with its SET button or the insteon command first."
 
   /// A finding in words. The service's own detail says what the code alone can't.
   static func finding(_ finding: DeviceLinkPlan.Finding) -> String {

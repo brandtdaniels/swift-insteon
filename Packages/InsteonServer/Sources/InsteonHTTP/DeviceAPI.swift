@@ -49,7 +49,10 @@ struct DeviceAPI<Service: InsteonServiceAPI>: Sendable {
   /// outcome and sends nothing.
   func command(_ request: Request, address: String?) async throws -> Response {
     let input = try await HTTPCommand.json(request)
-    let command = try input.serviceCommand(address: address)
+    var asked = try input.serviceCommand(address: address)
+    // Adding a device to the network is an administrator's, as naming and linking one are.
+    asked.mayAddDevice = RequestPrincipal.current?.scope == .admin
+    let command = asked
     let key = try IdempotencyKey(header: request.headers[values: .idempotencyKey])
     guard let key else {
       return try Self.response(await run(command))

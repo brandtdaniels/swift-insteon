@@ -210,6 +210,19 @@ struct DeviceLinkScreenTests {
     #expect(screen.review?.warnings.map(\.text) == [DeviceLinkText.unknownDevice])
   }
 
+  @Test func offersNoIdentificationForADeviceThatRefusesTheModem() async {
+    let network = ScriptedLinks()
+    let screen = screen(network, action: .add)
+    await network.queue(Self.plan(action: .add, applicable: false, refusals: [
+      DeviceLinkPlan.Finding(code: .notIdentified, device: Self.device, detail: nil),
+      DeviceLinkPlan.Finding(code: .rejectsModem, device: Self.device, detail: nil)
+    ]))
+
+    await screen.plan()
+
+    #expect(screen.review?.refusals.allSatisfy { $0.action == nil } == true)
+  }
+
   @Test func theDemoNetworkPlansARemoval() async {
     let network = AppNetwork(.demo)
     let address = (try? await network.devices())?.first?.address

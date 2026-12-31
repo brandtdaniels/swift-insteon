@@ -74,9 +74,13 @@ public struct ServiceCommand: Equatable, Sendable {
   public let action: Action
   /// A percentage, valid only for On and only when the group dims.
   public let levelPercent: Int?
+  /// Whether an identification may add an address the service has never heard. Whoever answers for the caller says so:
+  /// the HTTP API does for an `admin` credential only.
+  public var mayAddDevice: Bool
 
   /// Creates a command. The service validates percentages and device capabilities.
-  public init(address: InsteonAddress, action: Action, levelPercent: Int? = nil) {
+  public init(address: InsteonAddress, action: Action, levelPercent: Int? = nil, mayAddDevice: Bool = false) {
+    self.mayAddDevice = mayAddDevice
     self.address = address
     self.action = action
     self.levelPercent = levelPercent

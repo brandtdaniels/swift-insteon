@@ -75,6 +75,43 @@ struct LinkPlanServiceTests {
   private func add(_ device: InsteonAddress) -> LinkChange { LinkChange(action: .add, device: device, method: .database) }
   private func remove(_ device: InsteonAddress, cascade: Bool = false) -> LinkChange { LinkChange(action: .remove, device: device, method: .database, cascade: cascade) }
 
+  @Test func identifiesAnAddressItHasNeverHeardOfSoThatDeviceCanThenBePlanned() async throws {
+    let clock = WallClock("2026-11-30T10:00:00Z")
+    let modem = await modem()
+    // Neither the modem's records nor the service's cache names the lamp.
+    await modem.setModemRecords([])
+    await modem.setIdentity(SetButtonPressed(sender: lamp, role: .responder, category: 0x01, subcategory: 0x7D, firmwareVersion: 0x45))
+    let network = DeviceNetwork(modem: modem, catalog: Self.catalog, snapshot: NetworkSnapshot(), now: { clock.now })
+    let service = InsteonService(network: network, now: { clock.now })
+
+    await #expect(throws: ServiceControlError.unknownDevice) { try await service.execute(ServiceCommand(address: lamp, action: .status)) }
+    await #expect(throws: ServiceControlError.unknownDevice) { try await service.execute(ServiceCommand(address: lamp, action: .identify)) }
+    _ = try await service.execute(ServiceCommand(address: lamp, action: .identify, mayAddDevice: true))
+    _ = try await service.refreshScenes()
+    let receipt = try await service.planLink(add(lamp))
+
+    #expect(try await service.devices().map(\.address).contains(lamp))
+    #expect(!receipt.plan.refusals.map(\.code).contains(.notIdentified))
+    #expect(!receipt.plan.refusals.map(\.code).contains(.databaseNotCached))
+  }
+
+  @Test func listsNoDeviceForAnAddressThatDoesNotAnswerItsIdentification() async throws {
+    let clock = WallClock("2026-11-30T10:00:00Z")
+    let modem = await modem()
+    await modem.setModemRecords([])
+    let silent = stranger
+    await modem.setBeforeOperation { operation in
+      if case let .standardRequest(message) = operation, message.destination == silent { throw ModemError.deviceTimedOut(silent) }
+    }
+    let network = DeviceNetwork(modem: modem, catalog: Self.catalog, snapshot: NetworkSnapshot(), now: { clock.now })
+    let service = InsteonService(network: network, now: { clock.now })
+
+    await #expect(throws: (any Error).self) { try await service.execute(ServiceCommand(address: silent, action: .identify, mayAddDevice: true)) }
+
+    #expect(try await service.devices().isEmpty)
+    #expect(await service.health().unansweredDevices == 0)
+  }
+
   @Test func plansAnAddFromTheCachedDatabasesAndTheCatalogAndSendsNothing() async throws {
     let clock = WallClock("2026-11-30T10:00:00Z")
     let modem = await modem()
