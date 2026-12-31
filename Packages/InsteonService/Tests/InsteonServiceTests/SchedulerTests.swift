@@ -444,24 +444,70 @@ struct SchedulerTests {
     #expect(h.store.saves == 0)
   }
 
-  @Test(.timeLimit(.minutes(1))) func stoppingSavesOnlyAfterAnEditUnderWay() async throws {
-    let h = SchedulerHarness()
+  @Test(.timeLimit(.minutes(1))) func stoppingSavesOnlyAfterAnEditUnderWayAndLosesNoRunOfIt() async throws {
+    let h = SchedulerHarness(at: "2026-03-08T14:59:30Z")
     let scheduler = h.scheduler
     let loop = Task { await scheduler.run() }
     await h.clock.waitForSleeper(until: .seconds(30))
     let saves = h.store.saves
 
     h.store.holdNextSave()
-    let edit = Task { try await scheduler.putSchedule(lampSchedule(when: daily(8, 0))) }
+    let edit = Task { try await scheduler.putSchedule(lampSchedule(when: daily(8, 0), catchUp: true)) }
     await h.store.waitForHeldSave()
+    h.wall.set("2026-03-08T15:00:01Z")
     loop.cancel()
-    for _ in 0..<10_000 { await Task.yield() }
+    await waitForAQueuedChange(scheduler)
     #expect(h.store.saves == saves)
 
     h.store.release()
     _ = try await edit.value
     await loop.value
-    #expect(h.store.stored?.schedules.map(\.id) == ["porch"])
+    await h.restarted(clock: TestClock()).scheduler.tick()
+    #expect(h.host.commands.count == 1)
+  }
+
+  @Test(.timeLimit(.minutes(1))) func aScheduleSavedAsItComesDueRunsOnce() async throws {
+    let h = SchedulerHarness(at: "2026-03-08T14:59:59Z")
+    let scheduler = h.scheduler
+    _ = try await scheduler.putSchedule(lampSchedule(when: daily(8, 0)))
+
+    h.store.holdNextSave()
+    let edit = Task { try await scheduler.putSchedule(lampSchedule(when: daily(8, 0))) }
+    await h.store.waitForHeldSave()
+    h.wall.set("2026-03-08T15:00:00Z")
+    let pass = Task { await scheduler.tick() }
+    await waitForAQueuedChange(scheduler)
+    h.store.release()
+    _ = try await edit.value
+    await pass.value
+    await scheduler.tick()
+
+    #expect(h.host.commands.count == 1)
+  }
+
+  @Test(.timeLimit(.minutes(1))) func aTimerDueWhileAnotherIsSetFiresOnce() async throws {
+    let h = SchedulerHarness()
+    let scheduler = h.scheduler
+    let off = ScheduledAction(device: FakeScheduleHost.lamp, kind: .off)
+    _ = try await scheduler.putTimer(ServiceTimer(id: "a", name: "Timer", delaySeconds: 60, action: off))
+
+    h.store.holdNextSave()
+    let edit = Task { try await scheduler.putTimer(ServiceTimer(id: "b", name: "Timer", delaySeconds: 600, action: off)) }
+    await h.store.waitForHeldSave()
+    h.clock.advance(by: .seconds(60))
+    let pass = Task { await scheduler.tick() }
+    await waitForAQueuedChange(scheduler)
+    h.store.release()
+    _ = try await edit.value
+    await pass.value
+    await scheduler.tick()
+
+    #expect(h.host.commands.count == 1)
+    #expect(try await scheduler.timers().map(\.timer.id) == ["b"])
+  }
+
+  private func waitForAQueuedChange(_ scheduler: Scheduler) async {
+    while await scheduler.changesWaiting == 0 { await Task.yield() }
   }
 
   @Test(.timeLimit(.minutes(1))) func aRunThatCameDueAsTheLoopStoppedIsCaughtUpAfterARestart() async throws {

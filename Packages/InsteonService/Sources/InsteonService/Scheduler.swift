@@ -108,7 +108,7 @@ actor Scheduler {
     timerList = (stored?.timers ?? []).map { RunningTimer(timer: $0.timer, deadline: current + .seconds(max(0, $0.remainingSeconds))) }
     loaded = true
     // The settings the host chose are remembered for the next start.
-    if (stored?.settings ?? ScheduleSettings()) != settings { await record() }
+    if (stored?.settings ?? ScheduleSettings()) != settings { await editing { try? await save() } }
     wake()
   }
 
@@ -133,11 +133,10 @@ actor Scheduler {
       if let index = updated.firstIndex(where: { $0.id == schedule.id }) { updated[index] = schedule } else { updated.append(schedule) }
       let start = now()
       let next = nextRun(of: schedule, after: start)
-      let before = checkedThrough
       try await save(schedules: updated, checkedThrough: start)
       scheduleList = updated
       nextRuns[schedule.id] = next
-      look(from: start, unlessMovedFrom: before)
+      checkedThrough = start
       wake()
       return ScheduleEntry(schedule: schedule, nextRun: next)
     }
@@ -149,11 +148,10 @@ actor Scheduler {
       guard scheduleList.contains(where: { $0.id == id }) else { throw ScheduleError.unknownSchedule }
       let updated = scheduleList.filter { $0.id != id }
       let start = now()
-      let before = checkedThrough
       try await save(schedules: updated, checkedThrough: start)
       scheduleList = updated
       nextRuns[id] = nil
-      look(from: start, unlessMovedFrom: before)
+      checkedThrough = start
       wake()
     }
   }
@@ -189,7 +187,11 @@ actor Scheduler {
     return TimerEntry(timer: running.timer, dueAt: now().addingTimeInterval(seconds), remainingSeconds: Int(seconds.rounded(.up)))
   }
 
+  /// How many changes are waiting for the one under way.
+  var changesWaiting: Int { waitingToEdit.count }
+
   /// Runs one change at a time, so two changes never start from the same list and lose one of them.
+  /// An edit, a pass's record of what came due and the last save all take a turn; a command is sent outside it.
   private func editing<Result>(_ work: () async throws -> Result) async rethrows -> Result {
     if isEditing { await withCheckedContinuation { waitingToEdit.append($0) } } else { isEditing = true }
     // The next waiter inherits the turn, so a new caller can't slip in between.
@@ -260,17 +262,6 @@ actor Scheduler {
     StoredTimer(timer: running.timer, remainingSeconds: max(.zero, running.deadline - elapsed.now).inSeconds)
   }
 
-  /// Takes an edit's moment as the last one looked at, unless a run was handled while the edit was saved.
-  private func look(from start: Date, unlessMovedFrom before: Date?) {
-    if checkedThrough == before { checkedThrough = start }
-  }
-
-  /// Stores what the scheduler holds, after any edit under way, so an older list never lands on a newer one.
-  /// A failure is left for the next save to make good.
-  private func record(checkedThrough: Date? = nil) async {
-    await editing { try? await save(checkedThrough: checkedThrough) }
-  }
-
   // MARK: Running
 
   /// Looks for what is due, then sleeps until the next run, a timer, an edit or 30 seconds pass, until canceled.
@@ -283,10 +274,12 @@ actor Scheduler {
     }
     // A scheduler that never read the store holds nothing, and would replace a file since repaired with that.
     guard loaded else { return }
-    let stop = now()
-    // A run that came due since the last pass stays ahead of the saved moment, so the next start handles it.
-    let isOverdue = nextRuns.values.contains { $0 <= stop }
-    await record(checkedThrough: isOverdue ? nil : stop)
+    await editing {
+      let stop = now()
+      // A run that came due since the last pass stays ahead of the saved moment, so the next start handles it.
+      let isOverdue = nextRuns.values.contains { $0 <= stop }
+      try? await save(checkedThrough: isOverdue ? nil : stop)
+    }
   }
 
   private func sleepUntilNeeded() async throws {
@@ -333,55 +326,69 @@ actor Scheduler {
     await handleDueTimers()
   }
 
-  private func handleDue(_ schedule: ServiceSchedule) async {
-    // An edit since the pass began replaces the schedule; what was stored then is what runs.
-    guard scheduleList.contains(schedule), schedule.isEnabled, var due = nextRuns[schedule.id] else { return }
-    let start = now()
-    guard due <= start else { return }
-    let allowance = TimeInterval(schedule.catchUp ? ServiceSchedule.catchUpSeconds : ServiceSchedule.onTimeSeconds)
+  /// What a pass found due for one schedule.
+  private struct Due {
     var runs: [Date] = []
     var missed = false
-    // A run's next is always after it, so no run repeats; a bound keeps a long stop from walking years of days.
-    for _ in 0..<400 where due <= start {
-      if start.timeIntervalSince(due) <= allowance { runs.append(due) } else { missed = true }
-      guard let following = nextRun(of: schedule, after: due) else {
-        nextRuns[schedule.id] = nil
-        checkedThrough = start
-        await report(schedule, runs: runs, missed: missed, at: start)
-        return
-      }
-      due = following
-    }
-    nextRuns[schedule.id] = due
-    checkedThrough = start
-    await report(schedule, runs: runs, missed: missed, at: start)
+    let start: Date
   }
 
-  /// Sends what is due, then publishes what came of it. The next run is stored first, so a change made while
-  /// the command is out can't make it run twice.
-  private func report(_ schedule: ServiceSchedule, runs: [Date], missed: Bool, at start: Date) async {
-    if missed || !runs.isEmpty { await record() }
-    if missed {
-      await host.publish(ScheduleRun(source: .schedule, id: schedule.id, name: schedule.name, device: schedule.action.device, outcome: .missed, firedAt: start, nextRun: nextRuns[schedule.id]))
+  private func handleDue(_ schedule: ServiceSchedule) async {
+    guard let due = await editing({ await takeDue(schedule) }) else { return }
+    await report(schedule, due)
+  }
+
+  /// Moves a schedule past what is due and stores that, before anything is sent, so a change made while
+  /// a command is out can't make it run twice.
+  private func takeDue(_ schedule: ServiceSchedule) async -> Due? {
+    // An edit since the pass began replaces the schedule; what was stored then is what runs.
+    guard scheduleList.contains(schedule), schedule.isEnabled, var next = nextRuns[schedule.id] else { return nil }
+    let start = now()
+    guard next <= start else { return nil }
+    let allowance = TimeInterval(schedule.catchUp ? ServiceSchedule.catchUpSeconds : ServiceSchedule.onTimeSeconds)
+    var due = Due(start: start)
+    var following: Date? = next
+    // A run's next is always after it, so no run repeats; a bound keeps a long stop from walking years of days.
+    for _ in 0..<400 where next <= start {
+      if start.timeIntervalSince(next) <= allowance { due.runs.append(next) } else { due.missed = true }
+      following = nextRun(of: schedule, after: next)
+      guard let later = following else { break }
+      next = later
     }
-    for _ in runs {
+    nextRuns[schedule.id] = following == nil ? nil : next
+    checkedThrough = start
+    if due.missed || !due.runs.isEmpty { try? await save() }
+    return due
+  }
+
+  /// Sends what is due and publishes what came of it.
+  private func report(_ schedule: ServiceSchedule, _ due: Due) async {
+    if due.missed {
+      await host.publish(ScheduleRun(source: .schedule, id: schedule.id, name: schedule.name, device: schedule.action.device, outcome: .missed, firedAt: due.start, nextRun: nextRuns[schedule.id]))
+    }
+    for _ in due.runs {
       let outcome = await send(schedule.action)
-      await host.publish(ScheduleRun(source: .schedule, id: schedule.id, name: schedule.name, device: schedule.action.device, outcome: outcome, firedAt: start, nextRun: nextRuns[schedule.id]))
+      await host.publish(ScheduleRun(source: .schedule, id: schedule.id, name: schedule.name, device: schedule.action.device, outcome: outcome, firedAt: due.start, nextRun: nextRuns[schedule.id]))
     }
   }
 
   private func handleDueTimers() async {
-    let current = elapsed.now
-    let due = timerList.filter { $0.deadline <= current }
-    guard !due.isEmpty else { return }
-    timerList.removeAll { running in due.contains { $0.timer.id == running.timer.id } }
-    // The timer is stored as gone before it fires, so a restart can't fire it again. A save that fails
-    // still fires it: the person asked for the action, and the next edit stores the list again.
-    await record()
+    let due = await editing { await takeDueTimers() }
     for running in due {
       let outcome = await send(running.timer.action)
       await host.publish(ScheduleRun(source: .timer, id: running.timer.id, name: running.timer.name, device: running.timer.action.device, outcome: outcome, firedAt: now(), nextRun: nil))
     }
+  }
+
+  private func takeDueTimers() async -> [RunningTimer] {
+    let current = elapsed.now
+    let due = timerList.filter { $0.deadline <= current }
+    guard !due.isEmpty else { return [] }
+    timerList.removeAll { running in due.contains { $0.timer.id == running.timer.id } }
+    // The timer is stored as gone before it fires, so a restart can't fire it again. A save that fails
+    // still fires it: the person asked for the action, and the next edit stores the list again.
+    try? await save()
+    return due
   }
 
   /// Sends an action once. Whatever goes wrong is the outcome; nothing is repeated.
