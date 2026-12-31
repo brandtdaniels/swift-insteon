@@ -59,6 +59,8 @@ public struct DeviceMonitor: Sendable {
   /// - Returns: The events.
   public func changes(includingRaw: Bool = false) async -> AsyncStream<DeviceMonitorEvent> {
 
+    await network.forgetAwaitedIdentityBroadcasts()
+
     let replies: AsyncStream<ModemReply> = await network.modem.replies()
     let catalog: DeviceCatalog = await network.registry.catalog ?? DeviceCatalog(profiles: [])
     let known: [InsteonAddress: ReportedIdentity] = await network.registry.snapshot.identities
@@ -396,6 +398,9 @@ struct DeviceMonitorInterpreter<Instant: InstantProtocol>: Sendable where Instan
 
     var identity: ReportedIdentity?
 
+    /// The device whose SET Button Pressed broadcast the reply is.
+    var pressedBy: InsteonAddress?
+
   }
 
   private var interpreter: DeviceEventInterpreter<Instant>
@@ -477,7 +482,7 @@ struct DeviceMonitorInterpreter<Instant: InstantProtocol>: Sendable where Instan
       }
     }
 
-    return Interpretation(events: result, sender: message.sender, identity: identified == nil ? nil : Self.identity(in: message))
+    return Interpretation(events: result, sender: message.sender, identity: identified == nil ? nil : Self.identity(in: message), pressedBy: pressed == nil ? nil : message.sender)
 
   }
 
@@ -612,6 +617,17 @@ final class MonitorFeed<C: Clock>: @unchecked Sendable where C.Duration == Durat
       }
 
       pending = interpretation.events
+
+      // The broadcast that answers this network's own ID Request is not a press of the button.
+      if let sender = interpretation.pressedBy, await network.takeAwaitedIdentityBroadcast(of: sender) {
+
+        pending.removeAll { (event: DeviceMonitorEvent) -> Bool in
+
+          if case .setButtonPressed = event { true } else { false }
+
+        }
+
+      }
 
     }
 

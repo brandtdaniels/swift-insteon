@@ -52,6 +52,33 @@ struct SettingChangeTextTests {
 
   }
 
+  // MARK: - Before a write
+
+  @Test(arguments: [("inferred", "it is inferred"), ("conflicting", "its sources conflict")])
+  func warnsBeforeWritingASettingTheCatalogIsUnsureOf(verification: String, why: String) {
+
+    var setting = lingerTime
+    setting.verification = verification
+
+    for name in ["lingerTime", "LINGERTIME", "linger time"] {
+
+      #expect(SettingsText.caution(writing: name, among: [sparkle, setting]) == "Warning: the catalog isn't sure of Linger time: \(why). Read the settings afterward to check what changed.")
+
+    }
+
+  }
+
+  @Test(arguments: ["documented", "observed"])
+  func saysNothingBeforeWritingASettingTheCatalogIsSureOf(verification: String) {
+
+    var setting = lingerTime
+    setting.verification = verification
+
+    #expect(SettingsText.caution(writing: "lingerTime", among: [setting]) == nil)
+    #expect(SettingsText.caution(writing: "noSuchThing", among: [setting]) == nil)
+
+  }
+
   // MARK: - Text
 
   @Test func printsALineForEachOtherSettingTheWriteChanged() {

@@ -160,6 +160,17 @@ struct SceneMembershipPlanServiceTests {
     }
   }
 
+  @Test func leavesAGroupOnlyTheModemAnswersOutOfTheListing() async throws {
+    let clock = WallClock("2026-11-27T10:00:00Z")
+    let service = service(await modem(), clock: clock)
+
+    let listing = try await service.refreshScenes()
+
+    #expect(listing.scenes.map(\.number) == [3])
+    #expect(await service.scenes().scenes.map(\.number) == [3])
+    #expect(listing.isWhole)
+  }
+
   @Test func keepsAtMostEightPlansAndDropsTheOldest() async throws {
     let clock = WallClock("2026-11-27T10:00:00Z")
     let service = service(await modem(), clock: clock)

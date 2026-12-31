@@ -1,3 +1,4 @@
+import Foundation
 import InsteonProtocol
 import InsteonService
 
@@ -66,11 +67,23 @@ public protocol ConnectionCalls: DeviceQuerying, DeviceCommanding {
   /// ``DeviceSettingNotChanged``. The default throws ``ConnectionPathError/unsupported``.
   func setDeviceSetting(of address: InsteonAddress, key: String, value: String, button: Int?, idempotencyKey: String) async throws -> DeviceSettingOutcome
 
+
+  /// Acknowledges the notice of a rule that repeats until acknowledged, which stops its reminders. A notice that fired
+  /// before the occurrence under way acknowledges nothing. It needs the `control` scope. The default throws
+  /// ``ConnectionPathError/unsupported``.
+  ///
+  /// - Returns: Whether there was an occurrence under way for this to acknowledge.
+  func acknowledgeNotification(ruleID: String, noticedAt: Date) async throws -> Bool
+
 }
 
 extension ConnectionCalls {
 
   public func close() async {}
+
+  public func acknowledgeNotification(ruleID: String, noticedAt: Date) async throws -> Bool {
+    throw ConnectionPathError.unsupported
+  }
 
   public func sequencedEvents(after cursor: EventCursor?) async throws -> SequencedEvents {
     throw ConnectionPathError.unsupported
