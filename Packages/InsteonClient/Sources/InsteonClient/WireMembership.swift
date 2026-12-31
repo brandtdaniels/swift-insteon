@@ -219,13 +219,23 @@ struct WireApplication: Decodable {
           order: $0.order, kind: SceneMembershipPlan.StepKind($0.kind), target: try WireTarget.read($0.target), effect: try WireTarget.effect($0.effect),
           record: try $0.record.record(), outcome: SceneMembershipOutcome.StepOutcome($0.outcome))
       },
-      mismatches: try (mismatches ?? []).map {
-        SceneMembershipOutcome.Mismatch(
-          target: try WireTarget.read($0.target), memoryAddress: try $0.memoryAddress.map(Self.slot), expected: try $0.expected?.record(), found: try $0.found?.record())
-      },
+      mismatches: try Self.mismatches(mismatches),
       isModemChecked: modemChecked ?? false,
-      deviceChecks: try (deviceChecks ?? []).map { SceneMembershipOutcome.DeviceCheck(device: try WireSceneList.address($0.device), check: SceneMembershipOutcome.Check($0.check)) },
+      deviceChecks: try Self.deviceChecks(deviceChecks),
       interruption: SceneMembershipOutcome.Interruption(wireName: interruption, detail: interruptionDetail), cacheReload: SceneMembershipOutcome.CacheReload(wireName: cacheReload), expectedUnreadable: try (expectedUnreadable ?? []).map(WireSceneList.address), persistence: persistence.flatMap(PersistenceOutcome.init(wireName:)), message: message)
+  }
+
+  /// The mismatches of a scene or link apply's answer, none when the service leaves them out.
+  static func mismatches(_ wire: [Mismatch]?) throws -> [SceneMembershipOutcome.Mismatch] {
+    try (wire ?? []).map {
+      SceneMembershipOutcome.Mismatch(
+        target: try WireTarget.read($0.target), memoryAddress: try $0.memoryAddress.map(slot), expected: try $0.expected?.record(), found: try $0.found?.record())
+    }
+  }
+
+  /// The device checks of a scene or link apply's answer, none when the service leaves them out.
+  static func deviceChecks(_ wire: [DeviceCheck]?) throws -> [SceneMembershipOutcome.DeviceCheck] {
+    try (wire ?? []).map { SceneMembershipOutcome.DeviceCheck(device: try WireSceneList.address($0.device), check: SceneMembershipOutcome.Check($0.check)) }
   }
 
   static func slot(_ text: String) throws -> Int {
