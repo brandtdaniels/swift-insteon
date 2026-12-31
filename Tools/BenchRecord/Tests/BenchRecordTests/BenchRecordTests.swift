@@ -83,7 +83,7 @@ struct BenchRecordTests {
     }
   }
 
-  @Test("an outcome other than passed needs a reason", arguments: [BenchMark.Outcome.differed, .skipped, .untestable])
+  @Test("an outcome other than passed needs a reason", arguments: [BenchMark.Outcome.differed, .skipped, .untestable, .unsupported])
   func reason(outcome: BenchMark.Outcome) throws {
     var record = try BenchCatalog.record()
 
@@ -157,7 +157,7 @@ struct BenchReportTests {
       - Head commit tested: \(BenchCatalog.commit)
       - Devices and firmware: sparkler (category 0x01, subcategory 0x7B, firmware 0x41)
       - Plan and result: The write read back.
-        - sparkler: 16 passed, 0 differed, 0 skipped, 1 untestable, 3 off limits
+        - sparkler: 16 passed, 0 differed, 0 skipped, 1 untestable, 0 unsupported, 3 off limits
           - `write/fuse` untestable: Needs a second device
           - Off limits, never sent: `flagCommand/sealOn`, `command/eraseAll`, `extended/newerThing`
       - State the devices were left in: As found.
