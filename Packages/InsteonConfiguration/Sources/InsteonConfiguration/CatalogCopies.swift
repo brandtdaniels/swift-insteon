@@ -33,4 +33,18 @@ extension CatalogCopies {
   /// Whether there's a cache directory to keep a copy in: both files have a path.
   public var hasCacheDirectory: Bool { catalogPath != nil && versionPath != nil }
 
+  /// The copy a download is compared with: the cached one when `CatalogCache.source(bundled:cached:)`
+  /// chooses it and it reads as a catalog, and otherwise the bundled one.
+  ///
+  /// - Parameters:
+  ///   - bundled: The bundled copy's version.
+  ///   - isReadable: Whether a cached copy's JSON reads as a catalog.
+  /// - Returns: The copy's version, with its JSON and cached version when it's the cached copy.
+  public func copyInUse(bundled: DeviceCatalogVersion, isReadable: (Data) -> Bool) -> (json: Data?, cachedVersion: DeviceCatalogVersion?, version: DeviceCatalogVersion) {
+    if let cached = cachedVersion(), CatalogCache.source(bundled: bundled, cached: cached) == .cached, let json = cachedJSON(), isReadable(json) {
+      return (json, cached, cached)
+    }
+    return (nil, nil, bundled)
+  }
+
 }

@@ -44,6 +44,9 @@ public enum ServerRunner {
                    are instead of as short tags such as @A1. Or set INSTEON_TRACE_ADDRESSES=1;
                    the option wins. An address is sensitive: don't paste an unmasked trace.
                    The trace never holds the Hub's user name or password.
+  --catalog-updates  Download newer Insteon device catalogs from the catalog's site at start
+                   and once a day, for the next start (default: off). The insteon command reads the
+                   same cache and uses a download at once. Or set INSTEON_CATALOG_UPDATES=1.
   --help           Show this help without connecting.
 
   Advanced settings. Each has an environment variable, read from
@@ -177,6 +180,10 @@ public enum ServerRunner {
     let shutdownGrace: Duration
     /// Times the checks for silent devices and long outages.
     let silenceClock: any Clock<Duration>
+    /// Asks the catalog's site, when the server was told to keep the catalog current.
+    let catalogDownload: CatalogRefresher.Download
+    /// Times the daily catalog download.
+    let catalogClock: any Clock<Duration>
 
     /// Waits for SIGTERM or SIGINT.
     static let processSignals: @Sendable () async -> Void = { await TerminationRequest.received() }
@@ -192,7 +199,9 @@ public enum ServerRunner {
       shutdownRequested: @escaping @Sendable () async -> Void = Timing.processSignals,
       shutdownClock: any Clock<Duration> = ContinuousClock(),
       shutdownGrace: Duration = .seconds(10),
-      silenceClock: any Clock<Duration> = ContinuousClock()
+      silenceClock: any Clock<Duration> = ContinuousClock(),
+      catalogDownload: @escaping CatalogRefresher.Download = CatalogRefresher.live,
+      catalogClock: any Clock<Duration> = ContinuousClock()
     ) {
       self.reconnect = reconnect
       self.clock = clock
@@ -205,6 +214,8 @@ public enum ServerRunner {
       self.shutdownClock = shutdownClock
       self.shutdownGrace = shutdownGrace
       self.silenceClock = silenceClock
+      self.catalogDownload = catalogDownload
+      self.catalogClock = catalogClock
     }
   }
 
@@ -230,7 +241,7 @@ public enum ServerRunner {
     let authentication: HTTPAuthentication
     do { authentication = try HTTPAuthentication(password: password) }
     catch { throw ServerRunError.invalidPassword }
-    // The catalog `insteon catalog update` saved when it is newer and safe, else the bundled copy. The server downloads nothing.
+    // The catalog `insteon catalog update` saved when it is newer and safe, else the bundled copy. A download applies at the next start.
     let catalogChoice = try CatalogCache.loadForServing(environment: environment, warn: { logger.warning("\($0)") })
     let catalog = catalogChoice.catalog
     let catalogCopies = CachedCatalogFiles(environment: environment)
@@ -304,6 +315,7 @@ public enum ServerRunner {
       notificationState: FileNotificationStatePersistence(url: FileNotificationStatePersistence.url(besideState: options.statePath), logger: logger),
       names: names,
       scheduling: ScheduleConfiguration(settings: ScheduleSettings(timeZoneIdentifier: options.timeZone, location: options.location), store: schedulePersistence),
+      catalogRefresher: options.downloadsCatalog ? CatalogRefresher(files: catalogCopies, download: timing.catalogDownload, clock: timing.catalogClock, logger: logger) : nil,
       logger: logger,
       timing: timing
     )
@@ -336,6 +348,7 @@ public enum ServerRunner {
     notificationState: (any NotificationStatePersisting)? = nil,
     names: (any DeviceNamePersisting)? = nil,
     scheduling: ScheduleConfiguration,
+    catalogRefresher: CatalogRefresher? = nil,
     logger: Logger,
     timing: Timing
   ) async throws {
@@ -380,6 +393,9 @@ public enum ServerRunner {
             // A failure that persists is repeated at an interval, not at every retry.
             do { while true { try await timing.reminderClock.sleep(for: timing.reminderInterval); await outage.remind() } } catch {}
             return false
+          }
+          if let catalogRefresher {
+            group.addTask { await catalogRefresher.run(); return false }
           }
           // The group has no signals of its own: the stop below is the one way the listener is asked to close.
           let listener = ServiceGroup(configuration: .init(services: [app], gracefulShutdownSignals: [], logger: logger))

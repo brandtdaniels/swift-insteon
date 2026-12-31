@@ -142,8 +142,16 @@ The server reads the Insteon device catalog when it starts. It uses the copy `in
 saved in the per-user cache directory (`$XDG_CACHE_HOME/insteon/catalog.json`, or
 `~/.cache/insteon/catalog.json`) when that copy has the same format as the bundled one, is at least
 as new and keeps the bundled copy's guards. Otherwise it uses the bundled copy, and logs one warning
-if a cached copy was there and was passed over. The log says which copy is in use. The server never
-downloads a catalog itself, and a new copy takes effect when the server restarts.
+if a cached copy was there and was passed over. The log says which copy is in use, and a new copy
+takes effect when the server restarts.
+
+The server downloads nothing unless you turn it on with `--catalog-updates` or
+`INSTEON_CATALOG_UPDATES=1`. It then asks the catalog's site, over HTTPS, at start and once a day,
+and saves a newer copy that passes the same checks as `insteon catalog update`. The request carries
+nothing about your Hub or network, though the site sees your public address. The server uses a
+downloaded copy from its next start, which includes a restart by launchd or systemd after a crash or
+a reboot. The download goes into the cache the `insteon` command reads, so a command run by the same
+account uses it at once.
 
 The cache directory comes from the server's environment, the same variables the command reads. A
 server run by launchd or systemd with a different `HOME` or `XDG_CACHE_HOME` reads another cache
