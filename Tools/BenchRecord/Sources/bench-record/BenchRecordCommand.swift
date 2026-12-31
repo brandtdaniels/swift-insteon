@@ -8,7 +8,7 @@ struct BenchRecordCommand: ParsableCommand {
   static let configuration = CommandConfiguration(
     commandName: "bench-record",
     abstract: "Keeps the record of a bench run, and refuses the unlink step and the report while anything is untested.",
-    subcommands: [Start.self, Add.self, List.self, Mark.self, Unlink.self, Report.self]
+    subcommands: [Start.self, Add.self, List.self, Mark.self, Unlink.self, Report.self, Support.self]
   )
 }
 
@@ -144,7 +144,7 @@ struct Mark: ParsableCommand {
   @Option(help: "The device's name in the record.")
   var device: String
 
-  @Option(help: "What the run did. Use skipped or untestable only when nothing was sent; one sent and not confirmed is differed.")
+  @Option(help: "What the run did. Use skipped or untestable only when nothing was sent, unsupported when the device refused it or did nothing, and differed for anything sent and not confirmed.")
   var outcome: BenchMark.Outcome
 
   @Option(help: "Why, for every outcome but passed. It goes in the pull request.")
@@ -198,5 +198,23 @@ struct Report: ParsableCommand {
     let record = try options.file.read()
     let head = try cleanHead(of: record.repository)
     print(try record.report(head: head, result: result, left: left, in: record.loadCatalog()))
+  }
+}
+
+struct Support: ParsableCommand {
+  static let configuration = CommandConfiguration(abstract: "Prints the catalog's commandSupport record for a device, once every item of it is marked.")
+
+  @OptionGroup var options: RecordOptions
+
+  @Option(help: "The device's name in the record.")
+  var device: String
+
+  @Option(help: "What sent the commands, such as a Hub and its modem firmware.")
+  var observedWith: String
+
+  func run() throws {
+    let record = try options.file.read()
+    let head = try cleanHead(of: record.repository)
+    print(try record.support(for: device, observedWith: observedWith, head: head, in: record.loadCatalog()))
   }
 }

@@ -59,7 +59,10 @@ The health route reports the Hub or modem only. It says ready while no device an
 - Plan, then apply. Stop at the first result that differs from the plan and report it; don't
   retry a write whose outcome is unknown. Read the state first.
 - Battery devices answer only when awake. A silent answer says nothing about the device.
-- `bench-record list` gives what to test on each device; `bench-record mark` each item as it's done.
+- A device test covers every command, for the one firmware version the device reports, and
+  nothing is carried from another version. `bench-record list` gives what to test on each device;
+  `bench-record mark` each item as it's done. Mark `unsupported` only what the device refused or
+  did nothing with.
 - Unlink or remove a device only after `bench-record unlink` gives the step. It refuses while an
   item is open.
 
@@ -68,6 +71,8 @@ The health route reports the Hub or modem only. It says ready while no device an
 - Paste what `bench-record report` prints as the pull request's Hardware test section. It refuses
   while an item is open or the head isn't the commit tested.
 - Restore each device from its backup if the run left it other than it was, and say so.
+- Give each tested device's `bench-record support` output to the catalog's `commandSupport`,
+  through its `catalog-change` skill. It refuses while an item is open.
 - A value the run confirmed or contradicted goes to the catalog as an observation (its
   `catalog-change` skill), with the firmware it was seen on. A value no run checked stays
   marked unverified.

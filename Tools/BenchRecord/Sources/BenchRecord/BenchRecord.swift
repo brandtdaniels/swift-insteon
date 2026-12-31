@@ -15,6 +15,9 @@ public struct BenchMark: Codable, Equatable {
 
     /// Can't be tested on this bench: nothing was sent.
     case untestable
+
+    /// Sent, and the device refused it or did nothing with it.
+    case unsupported
   }
 
   public var outcome: Outcome
@@ -186,6 +189,60 @@ public struct BenchRecord: Codable, Equatable {
     }
     lines.append("- State the devices were left in: \(left)")
     return lines.joined(separator: "\n")
+  }
+
+  /// The catalog's `commandSupport` record of one device's firmware version, as JSON, refused
+  /// while any item of the device is unmarked or when the head isn't the commit the run tested.
+  ///
+  /// Only a passed item is supported. An item that differed, was skipped, couldn't be tested or
+  /// is off limits is not tested, with why.
+  ///
+  /// - Parameters:
+  ///   - observedWith: What sent the commands, such as a Hub and its modem firmware.
+  public func support(for name: String, observedWith: String, head: String, in catalog: DeviceCatalog) throws -> String {
+    let device = try device(named: name)
+    try requireHead(head)
+    try PublicText.check(observedWith, as: "What sent the commands")
+    try requireResolved([device], in: catalog)
+
+    var record = SupportRecord(
+      category: Self.hex(device.category), subcategory: Self.hex(device.subcategory), firmware: Self.hex(device.firmware), observedWith: observedWith)
+
+    for item in device.items(in: catalog) {
+      guard let mark = device.marks[item.name] else {
+        record.notTested.append(.init(item: item.name, reason: "Never sent: the catalog calls it destructive, guards it or gives an effect the run doesn't know."))
+        continue
+      }
+
+      switch mark.outcome {
+      case .passed:
+        record.supported.append(item.name)
+      case .unsupported:
+        record.notSupported.append(.init(item: item.name, reason: mark.note ?? ""))
+      case .differed, .skipped, .untestable:
+        record.notTested.append(.init(item: item.name, reason: "\(mark.outcome.rawValue): \(mark.note ?? "")"))
+      }
+    }
+
+    let encoder = JSONEncoder()
+    encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+    return String(decoding: try encoder.encode(record), as: UTF8.self)
+  }
+
+  /// A record as the catalog's schema has it.
+  private struct SupportRecord: Encodable {
+    struct Result: Encodable {
+      var item: String
+      var reason: String
+    }
+
+    var category: String
+    var subcategory: String
+    var firmware: String
+    var observedWith: String
+    var supported: [String] = []
+    var notSupported: [Result] = []
+    var notTested: [Result] = []
   }
 
   private static func coverage(of device: BenchDevice, items: [BenchItem]) -> [String] {

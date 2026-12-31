@@ -78,6 +78,9 @@ then apply:
   request's head before it is ready. A Hub Pro is read only. A value no run has checked is
   marked unverified in the code, the docs and the API. The `bench-run` skill (`.agents/skills`)
   is how to run one.
+- **A device test covers every command**, recorded per firmware version, with nothing carried
+  from one version to another. `bench-record` refuses its report, its unlink step and the
+  catalog's support record while any item is unmarked.
 
 ## Review
 
