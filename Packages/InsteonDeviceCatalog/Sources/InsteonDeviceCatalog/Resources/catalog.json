@@ -141,7 +141,8 @@
       "name": "ApplianceLinc",
       "notes": [
         "The Insteon Developer's Guide (2009) lists 0x0A and above as unused on this code base; later sources add the cleanup report commands 0x0A and 0x0B.",
-        "Earlier sources give D12 as the signal-to-noise ratio and D13 as a count of messages with CRC errors."
+        "Earlier sources give D12 as the signal-to-noise ratio and D13 as a count of messages with CRC errors.",
+        "brightenOneStep, dimOneStep, startManualChange and stopManualChange are left out: a device running firmware 0x38 acknowledged each and its load didn't change."
       ],
       "operatingFlags": [
         {
@@ -210,7 +211,8 @@
         }
       ],
       "sources": [
-        "Insteon Developer's Guide (2009)"
+        "Insteon Developer's Guide (2009)",
+        "SwitchLinc 2-Wire Dimmer Developer Notes"
       ],
       "standardCommands": [
         {
@@ -229,11 +231,33 @@
           }
         },
         {
+          "command1": "0x12",
+          "description": "Turns the load on to the level in cmd2 instantly.",
+          "effect": "actuation",
+          "idempotent": true,
+          "name": "lightOnFast",
+          "parameter": {
+            "description": "The level to go to, from 0x00 (off) to 0xFF (full).",
+            "name": "onLevel",
+            "range": {
+              "from": 0,
+              "through": 255
+            }
+          }
+        },
+        {
           "command1": "0x13",
           "description": "Turns the load off.",
           "effect": "actuation",
           "idempotent": true,
           "name": "lightOff"
+        },
+        {
+          "command1": "0x14",
+          "description": "Turns the load off instantly. The device ignores cmd2.",
+          "effect": "actuation",
+          "idempotent": true,
+          "name": "lightOffFast"
         },
         {
           "command1": "0x19",
@@ -245,6 +269,52 @@
           "reply": {
             "description": "0x00 when off, 0xFF when on.",
             "name": "onLevel"
+          }
+        },
+        {
+          "command1": "0x21",
+          "description": "Sets the load to the level in cmd2 instantly.",
+          "effect": "actuation",
+          "idempotent": true,
+          "name": "instantChange",
+          "parameter": {
+            "description": "The level to go to, from 0x00 (off) to 0xFF (full).",
+            "name": "onLevel",
+            "range": {
+              "from": 0,
+              "through": 255
+            }
+          }
+        },
+        {
+          "command1": "0x2E",
+          "description": "Turns the load on to a level at a ramp rate, both given in cmd2.",
+          "effect": "actuation",
+          "idempotent": true,
+          "name": "onAtRampRate",
+          "parameter": {
+            "description": "Bits 4 through 7 give the level, which is 16 times their value plus 0x0F, and bits 0 through 3 the ramp rate, which is 2 times their value plus 1.",
+            "name": "levelAndRampRate"
+          },
+          "verification": {
+            "note": "The SwitchLinc 2-Wire Dimmer Developer Notes give the level as 16 times bits 4 through 7 plus 0x0F and the ramp rate as 2 times bits 0 through 3 plus 1, as used here; the Insteon Developer's Guide (2009) prints bits 4 through 7 as the on-level plus 0x0F and bits 0 through 3 as 2 times the ramp rate plus 1. Seen on a device running firmware 0x38: the command turned the load on. This relay only switches its load.",
+            "status": "conflicting"
+          }
+        },
+        {
+          "command1": "0x2F",
+          "description": "Turns the load off at a ramp rate given in cmd2. Bits 4 through 7 are 0.",
+          "effect": "actuation",
+          "idempotent": true,
+          "name": "offAtRampRate",
+          "parameter": {
+            "description": "The ramp rate, which is 2 times this value plus 1.",
+            "mask": "0x0F",
+            "name": "rampRate"
+          },
+          "verification": {
+            "note": "Seen on a device running firmware 0x38: the command turned the load off. The Insteon Developer's Guide (2009) reserves standard commands 0x2F through 0x3F.",
+            "status": "observed"
           }
         }
       ],
@@ -18391,6 +18461,22 @@
     },
     {
       "description": "The SwitchLinc, LampLinc and ApplianceLinc code base as used by the LampLinc, the other plug-in and socket dimmers, and the older In-LineLinc dimmers.",
+      "enumerations": [
+        {
+          "description": "Which way a manual change moves the level.",
+          "name": "manualChangeDirection",
+          "values": [
+            {
+              "name": "down",
+              "value": "0x00"
+            },
+            {
+              "name": "up",
+              "value": "0x01"
+            }
+          ]
+        }
+      ],
       "extendedSettings": {
         "perButton": false,
         "values": [
@@ -18686,7 +18772,8 @@
         }
       ],
       "sources": [
-        "Insteon Developer's Guide (2009)"
+        "Insteon Developer's Guide (2009)",
+        "SwitchLinc 2-Wire Dimmer Developer Notes"
       ],
       "standardCommands": [
         {
@@ -18705,11 +18792,67 @@
           }
         },
         {
+          "command1": "0x12",
+          "description": "Turns the load on to the level in cmd2 instantly.",
+          "effect": "actuation",
+          "idempotent": true,
+          "name": "lightOnFast",
+          "parameter": {
+            "description": "The level to go to, from 0x00 (off) to 0xFF (full).",
+            "name": "onLevel",
+            "range": {
+              "from": 0,
+              "through": 255
+            }
+          }
+        },
+        {
           "command1": "0x13",
           "description": "Turns the load off at the saved ramp rate.",
           "effect": "actuation",
           "idempotent": true,
           "name": "lightOff"
+        },
+        {
+          "command1": "0x14",
+          "description": "Turns the load off instantly. The device ignores cmd2.",
+          "effect": "actuation",
+          "idempotent": true,
+          "name": "lightOffFast"
+        },
+        {
+          "command1": "0x15",
+          "description": "Brightens the load one step of 32 from off to full. The device ignores cmd2.",
+          "effect": "actuation",
+          "idempotent": false,
+          "name": "brightenOneStep"
+        },
+        {
+          "command1": "0x16",
+          "description": "Dims the load one step of 32 from off to full. The device ignores cmd2.",
+          "effect": "actuation",
+          "idempotent": false,
+          "name": "dimOneStep"
+        },
+        {
+          "command1": "0x17",
+          "description": "Starts brightening or dimming the load until a stop manual change command.",
+          "effect": "actuation",
+          "idempotent": false,
+          "name": "startManualChange",
+          "parameter": {
+            "description": "Which way to change the level.",
+            "enumeration": "manualChangeDirection",
+            "kind": "enumeration",
+            "name": "direction"
+          }
+        },
+        {
+          "command1": "0x18",
+          "description": "Stops a manual change. The device ignores cmd2.",
+          "effect": "actuation",
+          "idempotent": true,
+          "name": "stopManualChange"
         },
         {
           "command1": "0x19",
@@ -18723,6 +18866,63 @@
             "name": "onLevel",
             "scale": 0.392157,
             "unit": "percent"
+          }
+        },
+        {
+          "command1": "0x21",
+          "description": "Sets the load to the level in cmd2 instantly.",
+          "effect": "actuation",
+          "idempotent": true,
+          "name": "instantChange",
+          "parameter": {
+            "description": "The level to go to, from 0x00 (off) to 0xFF (full).",
+            "name": "onLevel",
+            "range": {
+              "from": 0,
+              "through": 255
+            }
+          }
+        },
+        {
+          "command1": "0x2E",
+          "description": "Turns the load on to a level at a ramp rate, both given in cmd2.",
+          "effect": "actuation",
+          "idempotent": true,
+          "name": "onAtRampRate",
+          "parameter": {
+            "description": "Bits 4 through 7 give the level, which is 16 times their value plus 0x0F, and bits 0 through 3 the ramp rate, which is 2 times their value plus 1.",
+            "name": "levelAndRampRate"
+          },
+          "verification": {
+            "note": "The SwitchLinc 2-Wire Dimmer Developer Notes give the level as 16 times bits 4 through 7 plus 0x0F and the ramp rate as 2 times bits 0 through 3 plus 1, as used here; the Insteon Developer's Guide (2009) prints bits 4 through 7 as the on-level plus 0x0F and bits 0 through 3 as 2 times the ramp rate plus 1. Seen on a device running firmware 0x41: cmd2 0x8F left the load at level 0x8F, as the reading used here gives.",
+            "status": "conflicting"
+          }
+        },
+        {
+          "command1": "0x2F",
+          "description": "Turns the load off at a ramp rate given in cmd2. Bits 4 through 7 are 0.",
+          "effect": "actuation",
+          "idempotent": true,
+          "name": "offAtRampRate",
+          "parameter": {
+            "description": "The ramp rate, which is 2 times this value plus 1.",
+            "mask": "0x0F",
+            "name": "rampRate"
+          },
+          "verification": {
+            "note": "Seen on a device running firmware 0x41: the command turned the load off. The Insteon Developer's Guide (2009) reserves standard commands 0x2F through 0x3F.",
+            "status": "observed"
+          }
+        },
+        {
+          "command1": "0x30",
+          "description": "Beeps once, as pressing the SET button does. The device ignores cmd2.",
+          "effect": "actuation",
+          "idempotent": true,
+          "name": "beep",
+          "verification": {
+            "note": "Seen on a device running firmware 0x41: the command beeped audibly. The Insteon Developer's Guide (2009) reserves standard commands 0x2F through 0x3F.",
+            "status": "observed"
           }
         }
       ],
@@ -42988,6 +43188,57 @@
           "subcategory": "0x09"
         }
       ],
+      "commandSupport": [
+        {
+          "category": "0x02",
+          "firmware": "0x38",
+          "notSupported": [
+            {
+              "item": "read/productData",
+              "reason": "Product Data Request (0x03 0x00) was acknowledged and no data message followed."
+            },
+            {
+              "item": "flagCommand/cleanupReportOn",
+              "reason": "Acknowledged, and the flags read the same afterwards."
+            }
+          ],
+          "notTested": [
+            {
+              "item": "flag/programmingLock",
+              "reason": "Read, and off was written over off. Turning it on was not tested."
+            },
+            {
+              "item": "flagCommand/cleanupReportOff",
+              "reason": "The flag was already clear, so no effect could be told apart."
+            }
+          ],
+          "observedWith": "A Hub 2 and the insteon command. Writable flags and values were written, read back and restored, and the rest only read; no physical effect was observed.",
+          "subcategory": "0x09",
+          "supported": [
+            "read/engineVersion",
+            "read/idRequest",
+            "read/ping",
+            "read/allLinkDatabase",
+            "flag/ledOnTransmit",
+            "flag/ledOff",
+            "flag/loadSense",
+            "flag/cleanupReport",
+            "reading/databaseDelta",
+            "value/x10HouseCode",
+            "value/x10UnitCode",
+            "value/signalToNoiseCount",
+            "value/signalToNoiseLastFailure",
+            "command/lightOn",
+            "command/lightOff",
+            "command/readStatus",
+            "command/lightOnFast",
+            "command/lightOffFast",
+            "command/instantChange",
+            "command/onAtRampRate",
+            "command/offAtRampRate"
+          ]
+        }
+      ],
       "engines": [
         {
           "category": "0x02",
@@ -43834,6 +44085,71 @@
           "category": "0x01",
           "commandSet": "lampLinc",
           "subcategory": "0x0E"
+        }
+      ],
+      "commandSupport": [
+        {
+          "category": "0x01",
+          "firmware": "0x41",
+          "notSupported": [
+            {
+              "item": "read/productData",
+              "reason": "Product Data Request (0x03 0x00) was acknowledged and no data message followed."
+            },
+            {
+              "item": "flagCommand/cleanupReportOn",
+              "reason": "Acknowledged, and the flags read the same afterwards."
+            }
+          ],
+          "notTested": [
+            {
+              "item": "flag/programmingLock",
+              "reason": "Read, and off was written over off. Turning it on was not tested."
+            },
+            {
+              "item": "value/ledDimming",
+              "reason": "Read as 0x0F. An extended Set with D1 0x01 and D2 0x07, giving D3 0x7F and then 0x20, was acknowledged and the value read back unchanged. D1 0x00 was not tried and the LED's brightness was not watched."
+            },
+            {
+              "item": "flagCommand/cleanupReportOff",
+              "reason": "The flag was already clear, so no effect could be told apart."
+            }
+          ],
+          "observedWith": "A Hub 2 and the insteon command. Writable flags and values were written, read back and restored, and the rest only read. The lighting commands, beep, ramp rate and LED flags were also watched by camera and microphone.",
+          "subcategory": "0x0E",
+          "supported": [
+            "read/engineVersion",
+            "read/idRequest",
+            "read/ping",
+            "read/allLinkDatabase",
+            "flag/ledOnTransmit",
+            "flag/resumeDim",
+            "flag/ledOff",
+            "flag/loadSense",
+            "flag/cleanupReport",
+            "reading/databaseDelta",
+            "reading/crcErrorCount",
+            "value/x10HouseCode",
+            "value/x10UnitCode",
+            "value/rampRate",
+            "value/onLevel",
+            "value/signalToNoiseThreshold",
+            "value/signalToNoiseCount",
+            "value/signalToNoiseLastFailure",
+            "command/lightOn",
+            "command/lightOff",
+            "command/readStatus",
+            "command/lightOnFast",
+            "command/lightOffFast",
+            "command/brightenOneStep",
+            "command/dimOneStep",
+            "command/startManualChange",
+            "command/stopManualChange",
+            "command/instantChange",
+            "command/onAtRampRate",
+            "command/offAtRampRate",
+            "command/beep"
+          ]
         }
       ],
       "description": "A plug-in module that lets a dimmable lamp be turned on and off and dimmed remotely. The lamp plugs into the module, which plugs into a wall outlet.",
