@@ -92,7 +92,7 @@ struct AllChecksTests {
       AllChecks.standard.map(\.name) == [
         "terms", "agent-instructions", "workflows", "time-limits", "cli-thin", "app-thin", "server-layers", "command-layers",
         "interface-layers", "generic-libraries", "dependencies", "concurrency", "credentials", "device-neutral", "device-conditionals",
-        "device-vocabulary", "public-api",
+        "device-vocabulary", "public-api", "timeless-docs",
       ])
   }
 }

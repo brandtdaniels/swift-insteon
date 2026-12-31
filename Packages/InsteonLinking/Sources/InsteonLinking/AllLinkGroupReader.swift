@@ -44,6 +44,9 @@ public struct AllLinkGroupReading: Hashable, Sendable {
   /// ``AllLinkGroupReading/groups`` or ``AllLinkGroupReading/halfLinks``.
   public var unlisted: [InsteonAddress]
 
+  /// Controller records naming a device whose database wasn't read, so whether the link is whole isn't known.
+  public var unchecked: [HalfLink]
+
   /// Creates a reading.
   ///
   /// - Parameters:
@@ -51,12 +54,14 @@ public struct AllLinkGroupReading: Hashable, Sendable {
   ///   - halfLinks: The records whose other half is missing.
   ///   - unreadable: The devices whose databases couldn't be read.
   ///   - unlisted: The devices linked to that weren't in the list to read.
-  public init(groups: [AllLinkGroup], halfLinks: [HalfLink], unreadable: [InsteonAddress], unlisted: [InsteonAddress]) {
+  ///   - unchecked: The controller records whose responder's database wasn't read.
+  public init(groups: [AllLinkGroup], halfLinks: [HalfLink], unreadable: [InsteonAddress], unlisted: [InsteonAddress], unchecked: [HalfLink] = []) {
 
     self.groups = groups
     self.halfLinks = halfLinks
     self.unreadable = unreadable
     self.unlisted = unlisted
+    self.unchecked = unchecked
 
   }
 
@@ -156,6 +161,7 @@ public struct AllLinkGroupReader: Sendable {
     var groups: [AllLinkGroup] = []
     var halfLinks: [AllLinkGroupReading.HalfLink] = []
     var unlisted: Set<InsteonAddress> = []
+    var unchecked: [AllLinkGroupReading.HalfLink] = []
 
     // The modem first, then the devices in address order.
     let owners = [modem] + databases.keys.filter { $0 != modem }.sorted(by: addressOrder)
@@ -187,6 +193,12 @@ public struct AllLinkGroupReader: Sendable {
           if !skipped.contains(other) {
 
             unlisted.insert(other)
+
+          }
+
+          if isController {
+
+            unchecked.append(.init(endpoint: endpoint, record: record))
 
           }
 
@@ -236,7 +248,8 @@ public struct AllLinkGroupReader: Sendable {
       groups: groups,
       halfLinks: halfLinks,
       unreadable: unreadable,
-      unlisted: unlisted.sorted(by: addressOrder)
+      unlisted: unlisted.sorted(by: addressOrder),
+      unchecked: unchecked
     )
 
   }

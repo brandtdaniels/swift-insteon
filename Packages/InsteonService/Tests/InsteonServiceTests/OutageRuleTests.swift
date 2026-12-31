@@ -123,6 +123,21 @@ struct OutageRuleTests {
     #expect(current)
   }
 
+  @Test func theNewestNoticesButtonAcknowledgesEvenAfterTheClockWasSetBack() {
+    var before = NotificationRuleBook(rules: [outage(after: 600, repeating: 1_800)])
+    before.noteModemUnavailable(at: start)
+    // The server stops during the outage, and starts again with its clock an hour behind.
+    let restarted = start.addingTimeInterval(-3_500)
+    var book = NotificationRuleBook(rules: [outage(after: 600, repeating: 1_800)])
+    book.restore(before.state(at: start.addingTimeInterval(100)), at: restarted)
+    let notices = book.notificationsForOutage(at: restarted.addingTimeInterval(700)).map(\.firedAt)
+    #expect(notices.count == 1)
+
+    let taken = book.acknowledge("hub-down", noticedAt: notices.first)
+
+    #expect(taken)
+  }
+
   @Test func aReconnectEndsTheReminders() {
     var book = NotificationRuleBook(rules: [outage(after: 600, repeating: 1_800)])
     book.noteModemUnavailable(at: start)

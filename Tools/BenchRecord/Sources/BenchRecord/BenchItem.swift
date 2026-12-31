@@ -24,6 +24,9 @@ public struct BenchItem: Equatable {
   /// Flags the item's write also carries that the catalog guards: a run writes them as it read them.
   public var guardedFlags: [String] = []
 
+  /// Whether the catalog gives a way to write the entry and guards it, so a run only reads it.
+  public var isWriteGuarded = false
+
   /// The reads any device may answer, each with the command that asks, so one the command set
   /// lists itself isn't an item twice.
   static let standardReads: [(name: String, command1: UInt8, command2: UInt8)] = [
@@ -42,7 +45,7 @@ public struct BenchItem: Equatable {
       case let .flag(flag):
         // A guarded flag can cut the device off or lock it, so a run reads it and never writes it.
         let isWritten = flag.writeGuard == nil && commands.isWritable(setting)
-        return BenchItem(name: "flag/\(flag.name)", kind: isWritten ? .setting : .test)
+        return BenchItem(name: "flag/\(flag.name)", kind: isWritten ? .setting : .test, isWriteGuarded: flag.writeGuard != nil)
       case let .reading(reading):
         return BenchItem(name: "reading/\(reading.name)", kind: .test)
       case let .value(value):
@@ -95,14 +98,14 @@ extension BenchDevice {
   /// Everything a run tests on the device: the standard reads, then what the catalog lists for it.
   public func items(in catalog: DeviceCatalog) -> [BenchItem] {
     let commands = commands(in: catalog)
-    let fallback = CategoryFallback(for: DeviceCategory(rawValue: category))?.standardCommands ?? []
+    let fallback = catalog.categoryFallback(for: DeviceCategory(rawValue: category))?.standardCommands ?? []
     let standard = commands?.standardCommands ?? fallback
 
     let reads = BenchItem.standardReads
       .filter { read in !standard.contains { $0.command1 == read.command1 && $0.command2 == .fixed(read.command2) } }
       .map { BenchItem(name: $0.name, kind: .test) }
-    // The fallback's commands carry no effect. They're the lighting control the package sends such a
-    // device anyway, so a run tests them.
+    // The fallback's commands are the lighting control the package sends a device without a
+    // command set, so a run tests them.
     return reads + (commands.map(BenchItem.items(of:)) ?? fallback.map { BenchItem(name: "command/\($0.name)", kind: .test) })
   }
 }

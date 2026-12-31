@@ -50,10 +50,11 @@ struct ServedCatalogTests {
     #expect(warnings.isEmpty)
   }
 
-  @Test("uses the bundled copy when the cached copy is older")
+  @Test(
+    "uses the bundled copy when the cached copy is older",
+    .enabled(if: (try? ProductCatalog.bundledVersion())?.patch != 0, "A copy at patch 0 has no older one of its format."))
   func olderCache() throws {
     let bundled = try ProductCatalog.bundledVersion()
-    try #require(bundled.patch > 0)
     let older = DeviceCatalogVersion(major: bundled.major, minor: bundled.minor, patch: bundled.patch - 1)
     let directory = try cache(saving: older)
     defer { directory.remove() }

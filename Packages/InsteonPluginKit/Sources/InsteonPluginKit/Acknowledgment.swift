@@ -259,6 +259,9 @@ public enum AcknowledgmentReport: Sendable, Equatable {
   case tokenRefused
   /// The check found the reply topic can't be read.
   case replyTopicUnreadable
+  /// The check of the token or the reply topic, named by `check`, has had no settling answer several times. It goes
+  /// on asking.
+  case checkUnanswered(check: String)
   /// The reply stream ended with an error. The listener waits, then reconnects.
   case disconnected(reason: String)
 }
@@ -274,6 +277,7 @@ public struct AcknowledgmentListener: Sendable {
   private let now: @Sendable () -> Date
   private let report: @Sendable (AcknowledgmentReport) -> Void
   private let answer: @Sendable (AcknowledgmentAnswer) async throws -> Void
+  private let lateAnswers = LateAnswers()
 
   /// Creates a listener. `answer` tells the person what came of a tap, or what the check found; it throws when they
   /// couldn't be told, and a finding of the check is then given again.
@@ -307,14 +311,14 @@ public struct AcknowledgmentListener: Sendable {
   }
 
   private func checkToken() async throws {
-    if try await !ask({ try await service.isUsable() }) {
+    if try await !ask(naming: "token", { try await service.isUsable() }) {
       report(.tokenRefused)
       try await warn(.tokenRefused)
     }
   }
 
   private func checkReplyTopic() async throws {
-    if try await !ask({ try await source.isReadable() }) {
+    if try await !ask(naming: "reply topic", { try await source.isReadable() }) {
       report(.replyTopicUnreadable)
       try await warn(.replyTopicUnreadable)
     }
@@ -333,7 +337,9 @@ public struct AcknowledgmentListener: Sendable {
     }
   }
 
-  private func ask(_ question: @Sendable () async throws -> Bool) async throws -> Bool {
+  /// Asks until there is an answer. With `naming`, the check says once that it has had none for a while, so an answer
+  /// that will never come, such as from a server without the route, shows in the log.
+  private func ask(naming check: String? = nil, _ question: @Sendable () async throws -> Bool) async throws -> Bool {
     var failures = 0
     while true {
       try Task.checkCancellation()
@@ -343,6 +349,7 @@ public struct AcknowledgmentListener: Sendable {
         throw CancellationError()
       } catch {
         failures += 1
+        if failures == 4, let check { report(.checkUnanswered(check: check)) }
         try await clock.sleep(for: retry.delay(afterFailures: failures))
       }
     }
@@ -377,7 +384,8 @@ public struct AcknowledgmentListener: Sendable {
     let id = tap.ruleID
     guard now().timeIntervalSince(reply.sentAt) <= staleAfter else {
       report(.stale(ruleID: id))
-      try? await answer(.tooLate)
+      // Taps replayed together are all late at once, and one push says it.
+      if await lateAnswers.isDue(at: now()) { try? await answer(.tooLate) }
       return
     }
     do {
@@ -394,6 +402,16 @@ public struct AcknowledgmentListener: Sendable {
 private actor LastReply {
   private(set) var id: String?
   func record(_ id: String) { self.id = id }
+}
+
+private actor LateAnswers {
+  private var last: Date?
+  /// Whether a late tap's answer is due at `date`: none was given in the minute before.
+  func isDue(at date: Date) -> Bool {
+    if let last, date.timeIntervalSince(last) < 60 { return false }
+    last = date
+    return true
+  }
 }
 
 private actor Accepted {

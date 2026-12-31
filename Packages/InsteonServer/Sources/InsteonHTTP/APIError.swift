@@ -16,6 +16,7 @@ enum APIErrorCode: String, CaseIterable, Sendable {
   case clientLimitReached
   case clientsNotSaved
   case invalidNotificationRule
+  case silenceNotWatchable
   case invalidDeviceName
   case deviceNamesNotSaved
   case unknownNotificationRule
@@ -92,7 +93,7 @@ enum APIErrorCode: String, CaseIterable, Sendable {
     case .requestRejected: .badRequest
     case .busy, .planAlreadyApplied, .planStale, .notIdentified, .notLinked, .clientLimitReached, .notificationRuleLimitReached, .routeRegistrationLimitReached, .scheduleLimitReached, .timerLimitReached, .locationNotConfigured, .timeZoneUnavailable: .conflict
     case .clientsNotSaved, .notificationRulesNotSaved, .routeRegistrationsNotSaved, .schedulesNotSaved, .deviceNamesNotSaved: .internalServerError
-    case .unsupportedControl, .deviceRejected, .idempotencyKeyReused, .databasesUnavailable, .sceneEmpty, .planNotApplicable, .consentRequired, .consentMismatch, .settingNotWritable, .settingValueRefused, .settingsUnavailable: .unprocessableContent
+    case .unsupportedControl, .deviceRejected, .idempotencyKeyReused, .databasesUnavailable, .sceneEmpty, .planNotApplicable, .consentRequired, .consentMismatch, .settingNotWritable, .settingValueRefused, .settingsUnavailable, .silenceNotWatchable: .unprocessableContent
     case .modemRejected, .modemUnavailable, .canceled: .serviceUnavailable
     case .deviceNotAnswering: .gatewayTimeout
     case .outcomeUnknown, .settingNotChanged: .badGateway
@@ -118,7 +119,8 @@ enum APIErrorCode: String, CaseIterable, Sendable {
     case .unknownClient: "Unknown client."
     case .clientLimitReached: "The service keeps at most \(ClientStore.maximumClients) clients. Revoke one first."
     case .clientsNotSaved: "The clients could not be read or saved. Nothing changed."
-    case .invalidNotificationRule: "A rule needs an identifier and a name of 1 through 64 characters, a trigger the device's product reports (a silence trigger needs a product that sends a heartbeat), a cooldown of 0 through \(ServiceNotificationRule.longestCooldownSeconds) seconds, and no other field."
+    case .invalidNotificationRule: "A rule needs an identifier and a name of 1 through 64 characters, a trigger the device's product reports, a cooldown of 0 through \(ServiceNotificationRule.longestCooldownSeconds) seconds, and no other field."
+    case .silenceNotWatchable: "The device catalog doesn't say how often this device sends a heartbeat, so its silence can't be watched. A silence rule needs an identified device whose product profile gives the interval."
     case .unknownNotificationRule: "Unknown notification rule."
     case .notificationRuleLimitReached: "The service keeps at most \(ServiceNotificationRule.maximumCount) notification rules. Remove one first."
     case .notificationRulesNotSaved: "The notification rules could not be read or saved. Nothing changed."

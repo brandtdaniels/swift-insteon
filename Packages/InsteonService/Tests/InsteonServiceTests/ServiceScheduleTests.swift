@@ -29,7 +29,7 @@ struct ServiceScheduleTests {
     let wall = WallClock(at)
     let identity = ReportedIdentity(category: 1, subcategory: 125, firmwareVersion: 69)
     let snapshot = NetworkSnapshot(registry: DeviceRegistrySnapshot(identities: [lamp: identity]))
-    let network = DeviceNetwork(modem: InMemoryModem(), catalog: nil, snapshot: snapshot)
+    let network = DeviceNetwork(modem: InMemoryModem(), catalog: .madeUpFallback, snapshot: snapshot)
     let opener = ScriptedOpener([.connect(ScriptedLink(modem: modem))], clock: clock)
     let configuration = ScheduleConfiguration(settings: ScheduleSettings(timeZoneIdentifier: zone, location: nil), store: store, clock: clock, systemTimeZoneIdentifier: "UTC")
     let service = InsteonService(network: network, opener: opener, reconnect: .never, clock: clock, now: { wall.now }, scheduling: configuration)

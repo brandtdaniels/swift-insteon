@@ -4,9 +4,10 @@ import InsteonCore
 /// What the scene editor says in words for a person: each step of a plan, each finding and each way an error ends.
 enum SceneEditorText {
 
-  /// A device as the editor names it: its product and address, or its address alone.
-  static func title(_ address: InsteonAddress, product: String?) -> String {
-    product.map { "\($0) (\(address))" } ?? address.description
+  /// A device as the editor names it: the name a person gave it, else its product, with its address, or
+  /// its address alone.
+  static func title(_ address: InsteonAddress, name: String?) -> String {
+    name.map { "\($0) (\(address))" } ?? address.description
   }
 
   /// One step in plain words, from what it writes and to whom.

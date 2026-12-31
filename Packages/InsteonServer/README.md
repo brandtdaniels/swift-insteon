@@ -576,11 +576,14 @@ fields are refused:
   "device": "1A.2B.3C" }` fires when the device sends that command to that group (1 through 255), for a
   product whose profile names no event for it. A heartbeat is not a group command here.
   `{ "kind": "silence", "device": "1A.2B.3C" }` fires once when a device whose product sends a heartbeat
-  has not been heard from (any message counts) for three of its product's heartbeat intervals, about 71
-  hours for the usual sensor. A device the catalog has no profile for counts three intervals of 23.8 hours. It fires again only after the device is heard from and goes silent anew. The server checks
+  has not been heard from (any message counts) for three of its product's heartbeat intervals. The device
+  catalog gives the interval. It fires again only after the device is heard from and goes silent anew. The server checks
   every five minutes while the modem is connected, and counts from when the rule was added. Time the modem was
   away or the server was stopped is not counted against a device, so an outage does not make every sensor look
-  silent, and a Hub or a server that restarts often still lets a dead sensor be reported. A rule for a device whose catalog profile does not list a heartbeat is refused as `invalidNotificationRule`.
+  silent, and a Hub or a server that restarts often still lets a dead sensor be reported. A rule for a device whose heartbeat timing the catalog doesn't give, because it has no profile for it, the
+  profile leaves it out or the device isn't identified, is refused as `silenceNotWatchable`. A stored rule for
+  such a device stays until it is removed, never fires, and is listed with `"unwatched": true`. Any stored rule
+  can be renamed or turned off with its trigger unchanged.
   `{ "kind": "modemUnavailable", "forSeconds": 900 }` fires once when the modem (the Hub) has been unavailable
   for that long, 300 through 86400 seconds, so a reconnect that takes less is no notice. It has no device, so its
   notification carries no address. The server checks every five minutes, so it can come up to five minutes late,
@@ -620,8 +623,8 @@ A notice is remembered as sent when the server publishes it, and events are kept
 notifier received before the server stopped isn't sent again. A silent sensor is reported again only after it
 is heard from and goes silent anew.
 
-Four error codes are added: `invalidNotificationRule` (400), `unknownNotificationRule` (404),
-`notificationRuleLimitReached` (409) and `notificationRulesNotSaved` (500). A rule for a device the service
+Five error codes are added: `invalidNotificationRule` (400), `silenceNotWatchable` (422),
+`unknownNotificationRule` (404), `notificationRuleLimitReached` (409) and `notificationRulesNotSaved` (500). A rule for a device the service
 doesn't know is `unknownDevice`. See Errors.
 
 ### Acknowledging a notice
@@ -675,7 +678,7 @@ person turned detail on.
 
 ### Writing a notifier
 
-A notifier is an ordinary client of the stream (Writing a plugin has a reference notifier and a walkthrough):
+A notifier is an ordinary client of the stream (Writing a plugin says how to write one):
 
 1. Create a `read` client (`POST /api/v1/clients`) and give the notifier its token.
 2. Follow `GET /api/v1/events` with `Authorization: Bearer <token>`, and act only on frames whose `kind`
@@ -738,7 +741,7 @@ good, cancel the waiting message with `curl -X DELETE https://ntfy.sh/YOUR_TOPIC
 
 ### Getting notifications on your phone
 
-`insteon-notifier` follows the stream like the reference notifier and delivers each notification to every
+`insteon-notifier` follows the stream and delivers each notification to every
 channel you configure. Both channels are free and neither needs an account with this project:
 
 - **ntfy** publishes to a topic that the ntfy app on your phone subscribes to. The public server
@@ -804,8 +807,7 @@ event. No request follows a redirect, so an answer can't send a token on to anot
 final address of the service, of your ntfy server and of the check-in monitor. The mail password goes to
 `curl` on its standard input, never on its command line, and `curl` ignores your `.curlrc`, so name a
 private mail server's certificate authority in `CURL_CA_BUNDLE`; the message goes in a temporary file
-readable only by you, removed after the send. A failed delivery is retried with backoff, as the reference
-notifier does, and the log says why it failed. A refusal retrying can't fix (an ntfy 4xx other than 408
+readable only by you, removed after the send. A failed delivery is retried with backoff, and the log says why it failed. A refusal retrying can't fix (an ntfy 4xx other than 408
 and 429, such as a refused token or a message too large, or `curl` unable to start or to log in) is
 logged as undeliverable and skipped, so one refusal never holds back a later alert on that channel. Watch
 the log for those lines: they mean a setting is wrong.
@@ -912,22 +914,20 @@ language. A plugin can't crash or stall the service, because it shares nothing w
 The service never binds a public address and holds no push credential: a transport carries bytes to the
 service's loopback port, and a notifier turns events into deliveries.
 
-Two reference plugins in this package show each seam. They are small on purpose, and they use the same
-routes and the same credentials a plugin in another language would.
+The plugins in this package use the same routes and the same credentials a plugin in another language
+would. The service ships no transport: [insteon-remote](https://github.com/brandtdaniels/insteon-remote)
+is one, in a repository of its own.
 
 | Target | What it is |
 | --- | --- |
 | [`InsteonPluginKit`](../InsteonPluginKit) | The HTTP client, route registration, event stream reader, `Notifier`, `Deliverer`, the ntfy and email deliverers and `HealthPing` the plugins share. Foundation only, and a library of the root package. |
-| `InsteonLoopbackTransport` | The forwarder and the transport built on it. Depends on SwiftNIO and `InsteonPluginKit`. |
-| `insteon-reference-transport` | Forwards a loopback port to the service and registers it as the `loopback` route. |
-| `insteon-reference-notifier` | Follows the event stream and appends one line per notification to a file or standard output. |
 | `insteon-notifier` | Follows the event stream and delivers each notification to every configured channel: an ntfy push, an email, or both (see Getting notifications on your phone). |
 | `insteon-health-ping` | Pings an outside check-in monitor while the service is ready and connected to its modem (see When the service itself is down). |
 
 None of them depends on the service's own targets, and the service and the `insteon` command don't depend
 on them. `InsteonPluginKit` is a product of the root package, so a Swift plugin in a repository of its own
 can depend on it by the repository's URL. The others are in the server's package, which SwiftPM can't reach
-by URL: read them as examples.
+by URL.
 
 ### Writing a transport
 
@@ -977,7 +977,7 @@ Notifications, Writing a notifier. In short:
 
 - Act only on `notification` frames and ignore every other kind.
 - Record the id of the last event you handled and send it as `Last-Event-ID` when you reconnect, so a
-  restart delivers nothing twice. The reference notifier records it after the delivery, so a crash between
+  restart delivers nothing twice. `Notifier` in `InsteonPluginKit` records it after the delivery, so a crash between
   the two repeats at most that one notification.
 - On a `gap` (or an id from another run), notifications may have been missed and can't be replayed.
   Re-list the rules with `GET /api/v1/notification-rules`, tell the person if you choose to, and continue
@@ -985,73 +985,9 @@ Notifications, Writing a notifier. In short:
 - Retry a failing delivery with backoff. The service never waits for a notifier.
 - Put no more in a message than the rule's name and the time unless the person opted into detail.
 
-The reference notifier takes a `Deliverer` (`deliver(_ payload: DeliveryPayload) async throws`), a state
-store and a clock, so its backoff is tested without waiting. Its default deliverer appends the time and
-the rule's name, separated by a tab, as one line to a file or standard output. `--include-detail` adds
-the device and the event.
-
-### Try the reference plugins
-
-With the server running on `127.0.0.1:8080`, from the repository root:
-
-```sh
-BASE=http://127.0.0.1:8080
-create() { curl -s -u "insteon:$INSTEON_GATEWAY_PASSWORD" -H 'X-Insteon-Request: 1' \
-  -H 'Content-Type: application/json' -d "{\"name\":\"$1\",\"scope\":\"$2\"}" $BASE/api/v1/clients; }
-
-# One client per plugin, each with the least scope it needs. Keep the tokens out of your shell history.
-create Transport routes | jq -r .pairing.credential > transport.token
-create Notifier read   | jq -r .pairing.credential > notifier.token
-create Phone control   | jq -r .pairing.credential > phone.token
-
-# Start the transport. It prints the loopback port it forwards from and registers its route.
-INSTEON_PLUGIN_TOKEN=$(cat transport.token) \
-  swift run --package-path Packages/InsteonServer insteon-reference-transport --service $BASE
-```
-
-In another terminal, read the route the transport registered, and pair a client again. The new document
-lists the route after the `lan` route:
-
-```sh
-curl -s -H "Authorization: Bearer $(cat notifier.token)" $BASE/api/v1/routes
-# {"routes":[{"kind":"loopback","ticket":"127.0.0.1:54321"}],"version":1}
-
-curl -s -u "insteon:$INSTEON_GATEWAY_PASSWORD" -H 'X-Insteon-Request: 1' -H 'Content-Type: application/json' \
-  -d '{"name":"Tablet","scope":"control"}' $BASE/api/v1/clients | jq -c .pairing.routes
-# [{"kind":"lan","url":"http://127.0.0.1:8080"},{"kind":"loopback","ticket":"127.0.0.1:54321"}]
-```
-
-Reach the service through the transport instead of the service's own port. The answers are the ones the LAN
-gives, including the typed refusals:
-
-```sh
-PORT=54321
-curl -s -H "Authorization: Bearer $(cat phone.token)" http://127.0.0.1:$PORT/api/v1/health
-curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:$PORT/api/v1/health      # 401, no credential
-curl -s -H "Authorization: Bearer $(cat notifier.token)" -H 'X-Insteon-Request: 1' \
-  -H 'Content-Type: application/json' -d '{"action":"on"}' \
-  http://127.0.0.1:$PORT/api/v1/devices/1A.2B.3C/commands                            # {"code":"forbidden","sent":false,...}
-```
-
-Follow events through the transport, then resume from the last id you saw. Stop the transport (Control-C) and
-the route disappears from `/api/v1/routes`, while the service keeps serving its own port:
-
-```sh
-curl -s -N -H "Authorization: Bearer $(cat phone.token)" http://127.0.0.1:$PORT/api/v1/events
-curl -s -N -H "Authorization: Bearer $(cat phone.token)" -H 'Last-Event-ID: 9f3a0c41d27e5b86-43' \
-  http://127.0.0.1:$PORT/api/v1/events
-```
-
-Add a notification rule (see Notifications), then run the notifier:
-
-```sh
-INSTEON_PLUGIN_TOKEN=$(cat notifier.token) swift run --package-path Packages/InsteonServer \
-  insteon-reference-notifier --service $BASE --state notifier-state.json --output deliveries.log
-# deliveries.log: 2027-01-15T08:00:00Z<TAB>Basement leak
-```
-
-Stop it and start it again: it resumes from `notifier-state.json` and delivers nothing it already delivered.
-Both plugins read their token from `INSTEON_PLUGIN_TOKEN`, never from an argument, and never print it.
+`InsteonPluginKit`'s `Notifier` does this. It takes a `Deliverer`
+(`deliver(_ payload: DeliveryPayload) async throws`), a state store and a clock, so its backoff is tested
+without waiting. `insteon-notifier` is built on it (see Getting notifications on your phone).
 
 ### Plugin versioning
 
@@ -1079,7 +1015,7 @@ insteon backup --check network.json
 
 ## Scenes
 
-`GET /api/v1/scenes` (`read`) lists the scenes of the network: each group from 1 through 254 that the modem controls (`writable`) and each that a device controls (read only, because the modem can't run or change it), with the devices that respond to it and the three link data bytes each holds. Group 0, the modem's group a Hub links devices in, and group 255 are not scenes and are not listed; a record of either with no other half is in `looseHalfLinks`. It answers from the ALL-Link databases the service has cached and sends nothing to the Hub or modem. `whole` is false, and the reason is listed, while a device's database is not held (`unreadable`, each entry an `address` and the `reason` it is not held), a record names a device with no database (`unlisted`), the modem's database is not held (`modemUnread`) or a record has no other half (`halfLinks` of a scene, `looseHalfLinks`). A listing that is not whole is never shown as complete.
+`GET /api/v1/scenes` (`read`) lists the scenes of the network: each group from 1 through 254 that the modem controls (`writable`) and each that a device controls (read only, because the modem can't run or change it), with the devices that respond to it and the three link data bytes each holds. Group 0, the modem's group a Hub links devices in, and group 255 are not scenes and are not listed, and neither is a group a device controls that only the modem answers, such as its report to a Hub; a record of either with no other half is in `looseHalfLinks`. It answers from the ALL-Link databases the service has cached and sends nothing to the Hub or modem. `whole` is false, and the reason is listed, while a device's database is not held (`unreadable`, each entry an `address` and the `reason` it is not held), a record names a device with no database (`unlisted`), the modem's database is not held (`modemUnread`) or a record has no other half (`halfLinks` of a scene, `looseHalfLinks`). A listing that is not whole is never shown as complete.
 
 Each member also carries what its three data bytes mean, as the Insteon device catalog gives them for the identity the service has recorded for that device: `bytes` lists each byte's `name`, `label`, `value`, the `valueName` where the catalog names the value, and `verification`, how sure the catalog is (`observed`, `documented`, `inferred` or `conflicting`). A member the catalog doesn't describe has `described: false` and no `bytes`; its raw `data` is always there. `undescribedMembers` lists the devices with at least one such member. `described: false` also holds while a device's identity has not been read yet or no catalog is loaded, so it can change once the service identifies the device.
 
@@ -1107,7 +1043,7 @@ curl -s -X POST -H "Authorization: Bearer $(cat control.token)" -H "X-Insteon-Re
 
 `POST /api/v1/scenes/{number}/plans` (`admin`, with `X-Insteon-Request: 1` and `Content-Type: application/json`) answers what adding and removing members of a scene would write. It writes nothing and sends nothing: the service plans from the ALL-Link databases it has cached and the Insteon device catalog, so it never takes the admission gate and works while the modem is away. Applying a plan is the next route, and it needs consent that names the plan: the `admin` scope never stands for it.
 
-The body is `{"add": [{"device": "1A.2B.3C", "onLevel": 255, "rampRate": 31}], "remove": ["4D.5E.6F"]}`. A removal is an address, for all of the device's records of the scene, or `{"device": "4D.5E.6F", "group": 2}` for one group of it, such as one button of a keypad; the modem's record of the device goes when no group of it stays in the scene. Either list can be left out, at least one device is needed, and each list takes at most 32. A device named twice for the same group, or in both lists, is refused in the plan as `duplicateEntry` or `addedAndRemoved`, and a keypad's groups can each be named once. `onLevel` and `rampRate` are bytes from 0 through 255 and can be left out: the record then holds full on (255) and 0.5 s (28). `group` (1 through 255) is the device's own group that answers the scene, such as one button of a keypad; left out, it is the device's main group, and a group the catalog doesn't give the device is refused as `unknownGroup`. Unknown fields are refused as `invalidMembership` (400), and an address that is not an Insteon address is `invalidAddress`. The scene is a group from 1 through 254 (`invalidScene`, 400, for any other number). A Hub Pro gives out no ALL-Link databases, so a plan on one is `databasesUnavailable` (422). A number no controller uses is a scene to create, so its first member can be planned; a group a device controls is `unknownScene` (404).
+The body is `{"add": [{"device": "1A.2B.3C", "onLevel": 255, "rampRate": 31}], "remove": ["4D.5E.6F"]}`. A removal is an address, for all of the device's records of the scene, or `{"device": "4D.5E.6F", "group": 2}` for one group of it, such as one button of a keypad; the modem's record of the device goes when no group of it stays in the scene. Either list can be left out, at least one device is needed, and each list takes at most 32. A device named twice for the same group, or in both lists, is refused in the plan as `duplicateEntry` or `addedAndRemoved`, and a keypad's groups can each be named once. `onLevel` and `rampRate` are bytes from 0 through 255 and can be left out: the record then holds full on (255) and 0.5 s (28). `group` (1 through 255) is the device's own group that answers the scene, such as one button of a keypad; left out, it is the device's main group, and a group the catalog doesn't give the device is refused as `unknownGroup`. Unknown fields are refused as `invalidMembership` (400), and an address that is not an Insteon address is `invalidAddress`. The scene is a group from 1 through 254 (`invalidScene`, 400, for any other number). A Hub Pro gives out no ALL-Link databases, so a plan on one is `databasesUnavailable` (422). A number no controller uses is a scene to create, so its first member can be planned; a group a device controls is `unknownScene` (404), including a number only an unlisted report group uses.
 
 The answer is a plan:
 
@@ -1379,6 +1315,7 @@ same status for the same failure.
 | `clientLimitReached` | 409 | false | The service keeps at most 64 clients. |
 | `clientsNotSaved` | 500 | false | The client file couldn't be read or written, so nothing changed. |
 | `invalidNotificationRule` | 400 | false | A rule needs a name of 1 through 64 characters, a valid trigger and cooldown, and no other field. |
+| `silenceNotWatchable` | 422 | false | The device catalog doesn't say how often the device of a `silence` rule sends a heartbeat, for a new rule or a changed trigger. |
 | `unknownNotificationRule` | 404 | false | No rule has that id. |
 | `notificationRuleLimitReached` | 409 | false | The service keeps at most 64 rules. |
 | `notificationRulesNotSaved` | 500 | false | The rules file couldn't be read or written, so nothing changed. |
@@ -1672,8 +1609,8 @@ swift test --package-path Packages/InsteonServer --skip-build
   session, restores state, creates the service and adapters, and hosts HTTP during the service
   runtime. It doesn't import the command's InsteonCLISupport.
 - `insteon-server`: executable entry point and safe error reporting.
-- `InsteonPluginKit` (root library), `InsteonLoopbackTransport`, `insteon-reference-transport` and
-  `insteon-reference-notifier`: the plugin library and the reference plugins. They speak the HTTP
+- `InsteonPluginKit` (root library), `insteon-notifier`, `insteon-health-ping`, `InsteonMCP` and
+  `insteon-mcp`: the plugin library and the plugins. They speak the HTTP
   contract and depend on nothing above, and nothing above depends on them, so the service builds and ships without them.
 
 Transport models are separate from domain models. The query, command and event protocols let

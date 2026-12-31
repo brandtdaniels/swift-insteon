@@ -12,7 +12,7 @@ struct HandingDeliverer: Deliverer {
   func deliver(_ payload: DeliveryPayload) async throws { payloads.yield(payload) }
 }
 
-/// The reference notifier following the real server, router and service over a scripted modem. Each test waits on
+/// A plugin kit notifier following the real server, router and service over a scripted modem. Each test waits on
 /// deliveries and reports the notifier hands it, which arrive whether or not time passes.
 @Suite(.timeLimit(.minutes(2)))
 struct NotifierPluginServeTests: ServingTests {

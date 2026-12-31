@@ -98,7 +98,8 @@ enum RelayExample {
       GroupType.Action(name: "on", label: "On", command: "lightOn", value: 0xFF),
       GroupType.Action(name: "off", label: "Off", command: "lightOff")
     ],
-    stateHolding: holding
+    stateHolding: holding,
+    recordsSwitchedState: true
   )
 
   /// How the relay holds a state: pulse keeps it from holding one, it returns to off, and with

@@ -24,7 +24,7 @@ struct NotificationRestartTests {
 
   private func book(_ rules: [ServiceNotificationRule], restoring state: NotificationState? = nil, at date: Date) -> NotificationRuleBook {
     var book = NotificationRuleBook(rules: rules)
-    book.syncSilenceWatches(at: date)
+    book.syncSilenceWatches(at: date, intervals: [sensor: .seconds(85_680)])
     if let state { book.restore(state, at: date) }
     return book
   }

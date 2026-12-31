@@ -192,6 +192,30 @@ public enum SettingsText {
 
   }
 
+  /// What `insteon device ADDRESS set` warns before it writes a setting the catalog is unsure of,
+  /// or `nil` for a setting that is documented or observed.
+  ///
+  /// - Parameters:
+  ///   - name: The setting as the command was given it: its key, or its key or label in any case.
+  ///   - settings: The device's settings.
+  /// - Returns: The line, or `nil`.
+  public static func caution(writing name: String, among settings: [DeviceSetting]) -> String? {
+
+    let lowercased: String = name.lowercased()
+    let setting: DeviceSetting? = settings.first { $0.key == name } ?? settings.first { $0.key.lowercased() == lowercased || $0.label.lowercased() == lowercased }
+
+    guard let setting, setting.verification == "inferred" || setting.verification == "conflicting" else {
+
+      return nil
+
+    }
+
+    let why: String = setting.verification == "inferred" ? "it is inferred" : "its sources conflict"
+
+    return "Warning: the catalog isn't sure of \(setting.label): \(why). Read the settings afterward to check what changed."
+
+  }
+
   /// What `insteon device ADDRESS set` says a setting changed from and to, such as
   /// `"Ramp rate: 0.5 s → 0.1 s"`, and that it isn't confirmed when the device didn't report it
   /// afterward.

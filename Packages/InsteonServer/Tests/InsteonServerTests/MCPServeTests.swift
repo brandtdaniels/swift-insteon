@@ -20,7 +20,7 @@ struct MCPServeTests: ServingTests {
     identities: [DeviceIdentity(category: 1, subcategory: 125)],
     groups: [DeviceProfile.Group(number: 1, name: "Load", role: .both)],
     capabilities: [.onOff, .dimmable]
-  )])
+  )], commandSets: DeviceCatalog.madeUpFallback.commandSets)
 
   private func connected(scope: String = "control", directory: URL? = nil) async throws -> (server: RunningServer, link: HubLink, mcp: MCPServer) {
     let link = HubLink()

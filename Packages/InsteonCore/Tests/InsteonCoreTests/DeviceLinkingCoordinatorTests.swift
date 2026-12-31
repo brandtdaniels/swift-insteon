@@ -78,6 +78,25 @@ enum LinkingExample {
       ],
       lifecycle: lifecycle
     )
+  ], commandSets: [
+    CommandSet(
+      id: "madeUpLighting",
+      name: "Made-Up Lighting",
+      summary: "A made-up fallback for dimming devices, which link at their load's level.",
+      standardCommands: [
+        DeviceStandardCommand(name: "lightOn", summary: "Turns on.", command1: 0x11, command2: .parameter(MessageField(name: "onLevel", summary: "The level.", location: .command2, range: 0...255)), effect: .actuation),
+        DeviceStandardCommand(name: "lightOff", summary: "Turns off.", command1: 0x13, command2: .fixed(0x00), effect: .actuation)
+      ],
+      groupTypes: [
+        GroupType(
+          name: "lamp",
+          label: "Light",
+          kind: .dimmer,
+          actions: [GroupType.Action(name: "on", label: "On", command: "lightOn"), GroupType.Action(name: "off", label: "Off", command: "lightOff")]
+        )
+      ],
+      categoryFallback: CategoryFallbackRule(category: 0x01, linksAtLoadLevel: true)
+    )
   ])
 
 }

@@ -276,6 +276,10 @@ public struct SettingWrite: Hashable, Sendable {
   /// How sure the catalog is of the write.
   public var verification: Verification
 
+  /// What the write does, where that's more than changing a setting kept for later, such as
+  /// lighting LEDs at once. `nil` is ``CommandEffect/configuration``.
+  public var effect: CommandEffect?
+
   /// The selector, which goes in D2.
   public var selector: UInt8
 
@@ -294,8 +298,10 @@ public struct SettingWrite: Hashable, Sendable {
   ///   - isPerButton: Whether D1 chooses the button or group.
   ///   - bytes: The bytes the write fills from D3.
   ///   - verification: How sure the catalog is of the write. Defaults to ``Verification/documented``.
-  public init(name: SettingName, summary: String, selector: UInt8, isPerButton: Bool, bytes: [Byte], verification: Verification = .documented) {
+  ///   - effect: What the write does, when it's more than configuration. Defaults to `nil`.
+  public init(name: SettingName, summary: String, selector: UInt8, isPerButton: Bool, bytes: [Byte], verification: Verification = .documented, effect: CommandEffect? = nil) {
 
+    self.effect = effect
     self.name = name
     self.summary = summary
     self.verification = verification

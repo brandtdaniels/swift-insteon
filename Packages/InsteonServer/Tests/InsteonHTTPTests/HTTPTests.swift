@@ -597,6 +597,9 @@ actor FakeService: InsteonServiceAPI {
     guard address == self.address else { throw ServiceControlError.unknownDevice }
     labels.append(label)
   }
+  var unwatchedRules: Set<String> = []
+  func leaveUnwatched(_ ids: Set<String>) { unwatchedRules = ids }
+  func unwatchedNotificationRules() async throws -> Set<String> { unwatchedRules }
   func notificationRules() async throws -> [ServiceNotificationRule] {
     if let ruleFailure { throw ruleFailure }
     return rules

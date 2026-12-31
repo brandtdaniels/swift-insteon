@@ -271,7 +271,7 @@ public actor InsteonService: InsteonServiceAPI {
   /// The listing of the cached databases, with the reason the last refresh left each unreadable
   /// device unread in place of "not cached".
   private func listing() async -> SceneListing {
-    var listing = SceneListing(await networkBackup())
+    var listing = SceneListing(await networkBackup()).withoutModemOnlyGroups()
     for address in listing.unreadable where listing.unreadableReasons[address] == .notCached {
       if let reason = unreadReasons[address] { listing.unreadableReasons[address] = reason }
     }
@@ -946,9 +946,11 @@ public actor InsteonService: InsteonServiceAPI {
     case let .modemUnavailable(seconds):
       guard (ServiceNotificationRule.shortestOutageSeconds...ServiceNotificationRule.longestOutageSeconds).contains(seconds) else { throw NotificationRuleError.invalidRule }
     }
+    // A stored rule keeps its trigger, so it can be renamed or turned off whatever has changed about its device.
+    if ruleBook?.rules.contains(where: { $0.id == rule.id && $0.trigger == rule.trigger }) == true { return rule }
     let network = network
     if let device = rule.trigger.device, !Self.addresses(in: await network.snapshot()).contains(device) { throw NotificationRuleError.unknownDevice }
-    if case let .silence(device) = rule.trigger, !(await sendsHeartbeat(device, in: network)) { throw NotificationRuleError.invalidRule }
+    if case let .silence(device) = rule.trigger, await reportingInterval(of: device, in: network) == nil { throw NotificationRuleError.silenceNotWatchable }
     if case let .event(name, device) = rule.trigger, let names = await eventNames(of: device, in: network), !names.contains(name) { throw NotificationRuleError.invalidRule }
     return rule
   }
@@ -962,18 +964,13 @@ public actor InsteonService: InsteonServiceAPI {
     return names
   }
 
-  /// What the catalog says about a device's heartbeat: whether its product sends one, and how often. A device the
-  /// catalog has no profile for is allowed, with no interval: the person who adds the rule knows the device, and
-  /// the sensors' 23.8 hours stands in. A rule for a device that never speaks is the very thing a silence rule reports.
-  private func heartbeat(of device: InsteonAddress, in network: any ServedNetwork) async -> (sends: Bool, interval: Duration?) {
-    guard let identity = await network.registeredDevice(device)?.identity, let catalog = await network.catalog(),
-          let profile = catalog.profile(category: identity.category, subcategory: identity.subcategory, firmwareVersion: identity.firmwareVersion) else { return (true, nil) }
-    for case let .heartbeat(_, interval) in profile.capabilities { return (true, interval) }
-    return (false, nil)
-  }
-
-  private func sendsHeartbeat(_ device: InsteonAddress, in network: any ServedNetwork) async -> Bool {
-    await heartbeat(of: device, in: network).sends
+  /// How often the catalog says a device's product sends a heartbeat, or `nil` when it sends none, its profile
+  /// gives no interval, or the catalog has no profile for it.
+  private func reportingInterval(of device: InsteonAddress, in network: any ServedNetwork) async -> Duration? {
+    guard let identity = await network.registeredDevice(device)?.identity, let catalog = await network.catalog() else { return nil }
+    let profile = catalog.profile(category: identity.category, subcategory: identity.subcategory, firmwareVersion: identity.firmwareVersion)
+    for case let .heartbeat(_, interval) in profile?.capabilities ?? [] { return interval }
+    return nil
   }
 
   /// The heartbeat interval of each device a silence rule names, where the catalog gives one.
@@ -981,10 +978,24 @@ public actor InsteonService: InsteonServiceAPI {
     var intervals: [InsteonAddress: Duration] = [:]
     let network = network
     for rule in book.rules {
-      guard case let .silence(device) = rule.trigger, let interval = await heartbeat(of: device, in: network).interval else { continue }
+      guard case let .silence(device) = rule.trigger, let interval = await reportingInterval(of: device, in: network) else { continue }
       intervals[device] = interval
     }
     return intervals
+  }
+
+  /// Starts watching a device whose interval has become known since its rule was read, such as one identified since.
+  private func watchNewlyKnownDevices() async {
+    guard let book = ruleBook, !book.unwatched.isEmpty else { return }
+    let intervals = await heartbeatIntervals(for: book)
+    ruleBook?.startWatching(intervals)
+  }
+
+  /// The silence rules that can't fire, because the catalog doesn't say how often their device sends a heartbeat.
+  public func unwatchedNotificationRules() async throws -> Set<String> {
+    try await loadNotificationRules()
+    await watchNewlyKnownDevices()
+    return ruleBook?.unwatched ?? []
   }
 
   /// How often the service looks for devices that have gone silent. A silence is three heartbeat intervals of
@@ -996,6 +1007,7 @@ public actor InsteonService: InsteonServiceAPI {
   private func watchForSilence() async throws {
     while true {
       try await silenceClock.sleep(for: Self.silenceCheckInterval)
+      await watchNewlyKnownDevices()
       checkForSilence()
       checkForOutage()
       // Even with nothing new, this moves on the time up to which the service has listened.

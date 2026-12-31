@@ -4,7 +4,6 @@ import FoundationNetworking
 #endif
 import InsteonCore
 import InsteonHubClient
-import InsteonLoopbackTransport
 import InsteonPluginKit
 import Testing
 @testable import InsteonServerSupport
@@ -14,7 +13,7 @@ import Darwin
 import Glibc
 #endif
 
-/// The reference transport in front of the real server, router and service over the scripted modem. A remote client reaches
+/// A stand-in transport in front of the real server, router and service over the scripted modem. A remote client reaches
 /// the service through the transport's own port, and every contract behavior is the one the LAN has. Nothing waits on time:
 /// each test waits on frames the stream delivers and on tasks that end.
 @Suite(.timeLimit(.minutes(2)))
