@@ -319,7 +319,7 @@ struct SceneMembershipApplyServiceTests {
     let modem = await modem()
     let service = service(modem, clock: WallClock("2026-11-27T10:00:00Z"))
     _ = try await service.refreshScenes()
-    // The keypad holds no record of the modem and is an i2CS device, so it rejects the modem and the plan refuses it.
+    // The keypad holds no responder record of the modem and is an i2CS device, so it rejects the modem and the plan refuses it.
     let plan = try await service.planSceneMembership(change(add: [keypad])).plan
     #expect(!plan.refusals.isEmpty)
 

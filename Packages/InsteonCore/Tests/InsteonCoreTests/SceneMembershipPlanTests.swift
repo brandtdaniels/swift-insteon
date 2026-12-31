@@ -592,6 +592,14 @@ struct SceneMembershipPlanTests {
 
   }
 
+  @Test func refusesAnI2CSDeviceThatHoldsOnlyAControllerRecordOfTheModem() async throws {
+
+    let plan = await plan(change([add(lamp)]), lampRecords: slots([record(.controller, group: 1, modem)]))
+
+    #expect(plan.refusals.map(\.code) == [.rejectsModem])
+
+  }
+
   @Test func readsARejectedModemReasonAsRejectsModem() async throws {
 
     let backup = backup(modemRecords: [], [BackupDevice(address: lamp, identity: BackupIdentity(Self.dimmer), engine: .i2cs, unreadable: BackupUnreadable(reason: .rejectedModem))])
