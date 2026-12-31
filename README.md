@@ -27,7 +27,7 @@ Swift packages for working with [Insteon](https://www.insteon.com) devices, from
 
 The package also has a command, [`insteon`](Packages/InsteonCLI), for driving a Hub or modem, and its devices, from a terminal: finding Hubs, reading ALL-Link databases, linking devices by their addresses or SET buttons, sending commands and watching events.
 
-The [InsteonApp](Apps/InsteonApp) package holds the screens shared by an iPhone, iPad and Mac app: devices, scenes and a scene's members. They call InsteonClient and the other libraries and present the results, and they run on InsteonDemo when no Hub is at hand.
+The [InsteonApp](Apps/InsteonApp) package holds the screens shared by an iPhone, iPad and Mac app: devices, scenes, a scene's members, and adding or removing a device. They call InsteonClient and the other libraries and present the results, and they run on InsteonDemo when no Hub is at hand.
 
 ## The service and its clients
 

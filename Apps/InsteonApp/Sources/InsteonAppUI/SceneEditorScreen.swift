@@ -476,50 +476,12 @@ public final class SceneEditorScreen<Network: SceneManaging & DeviceQuerying & D
   }
 
   private static func result(of error: any Error, scene: Int) -> EditResult {
-    guard sentNothing(error) else { return unknownResult(scene: scene, stopped: error is CancellationError) }
-    let gone: Bool = switch error as? ServiceControlError {
-    case .planExpired?, .unknownPlan?, .planStale?, .planAlreadyApplied?: true
-    default: false
-    }
-    return EditResult(kind: .refused, title: "Scene \(scene) wasn't changed.", message: text(for: error) + " Nothing was written.", stepLines: [], offersRefresh: false, offersPlanAgain: gone)
-  }
-
-  /// Whether an error from an apply says nothing was written: the service's own refusals, which are all made before the
-  /// first write, a typed error of a request that never left, and an answer that carries `sent: false`. An error with no
-  /// sent flag, such as a lost connection or an unreachable path, says nothing about what the service did.
-  private static func sentNothing(_ error: any Error) -> Bool {
-    switch error {
-    case is ServiceControlError: true
-    case let error as ConnectionError:
-      switch error {
-      case .invalidScene, .invalidMembership, .invalidBody, .invalidLinkRequest, .invalidSetting, .invalidNotificationRule, .idempotencyKeyReused: true
-      case let .rejected(_, sent): !sent
-      case let .outcomeUnknown(sent): !sent
-      case .noPathReached, .unauthorized, .interrupted, .forbidden, .badResponse, .unsupported, .modemUnavailable: false
-      }
-    default: false
-    }
+    guard AppApplyError.sentNothing(error) else { return unknownResult(scene: scene, stopped: error is CancellationError) }
+    return EditResult(kind: .refused, title: "Scene \(scene) wasn't changed.", message: text(for: error) + " Nothing was written.", stepLines: [], offersRefresh: false, offersPlanAgain: AppApplyError.planIsGone(error))
   }
 
   /// What an error from a call says, in words.
   private static func text(for error: any Error) -> String {
-    guard let error = error as? ConnectionError else { return AppErrorText.message(for: error) }
-    switch error {
-    case .noPathReached: return "The service couldn't be reached."
-    case .unauthorized: return "The service refused this device's credential. Pair this device again."
-    case .forbidden: return "This device isn't allowed to change scenes. It needs the admin credential."
-    case .unsupported: return "This connection can't change scenes."
-    case .interrupted, .badResponse: return "The connection was lost."
-    case .modemUnavailable: return "The service can't reach its modem right now."
-    case .invalidScene: return "That isn't a scene the service can change."
-    case .invalidMembership: return "The service refused that change to the scene's members."
-    case .invalidBody: return "The service couldn't read the request."
-    case .invalidLinkRequest: return "The service doesn't take that link request."
-    case .invalidSetting: return "The service doesn't take that setting change."
-    case .invalidNotificationRule: return "That isn't a notice the service can acknowledge."
-    case .idempotencyKeyReused: return "The service already used that request's key for a different request."
-    case .outcomeUnknown: return "The service couldn't finish the request."
-    case let .rejected(code, _): return "The service refused the request (\(code))."
-    }
+    AppApplyError.text(for: error, change: "change scenes")
   }
 }
