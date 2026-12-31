@@ -121,6 +121,24 @@ struct HubFinderTests {
 
   }
 
+  @Test func stopsWhenTheInsteonConnectLookupIsCanceled() async throws {
+
+    let local = ScriptedHTTPClient { _ in nil }
+    let finder = try HubFinder(
+      discovery: HubDiscovery(httpClient: UnauthenticatedHTTPClient(transport: local), network: FixedNetwork(fixed: [subnet("10.0.1.10", 24)]), probeTimeout: HubDiscoveryTests.noTimeout),
+      lookup: InsteonConnectLookup(httpClient: UnauthenticatedHTTPClient(transport: CanceledHTTPClient()))
+    )
+
+    await #expect(throws: CancellationError.self) {
+
+      _ = try await finder.find(asksInsteonConnect: true)
+
+    }
+
+    #expect(await local.requests.isEmpty)
+
+  }
+
   @Test func mergeKeepsTheEarlierWaysValues() {
 
     var hubs: [DiscoveredHub] = []
@@ -135,6 +153,16 @@ struct HubFinderTests {
     #expect(hubs.count == 1)
     #expect(hubs[0].insteonID == InsteonAddress("1A.2B.3C"))
     #expect(hubs[0].foundBy == [.insteonConnect, .localNetwork])
+
+  }
+
+}
+
+private struct CanceledHTTPClient: HTTPClient {
+
+  func send(_ request: URLRequest) async throws -> HTTPResponse {
+
+    throw CancellationError()
 
   }
 

@@ -9,8 +9,8 @@ public enum HubDiscovery {
   ///
   /// A way that fails is noted, and the other's Hubs are still reported; the search fails
   /// only when every way it asked failed, with the last error. When the local network finds
-  /// nothing and Insteon Connect wasn't asked, the note suggests it. Cancellation of the local
-  /// search stops the command.
+  /// nothing and Insteon Connect wasn't asked, the note suggests it. Cancellation of any way stops
+  /// the command.
   ///
   /// - Parameters:
   ///   - options: The command's options.
@@ -50,6 +50,10 @@ public enum HubDiscovery {
 
         }
 
+      } catch let error as CancellationError {
+
+        throw error
+
       } catch {
 
         note("Insteon Connect: \(message(error))")
@@ -70,6 +74,10 @@ public enum HubDiscovery {
           merge(hub, &hubs)
 
         }
+
+      } catch let error as CancellationError {
+
+        throw error
 
       } catch {
 
