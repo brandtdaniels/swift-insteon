@@ -110,6 +110,24 @@ struct FixedSunTimes: SunTimes {
   func sunset(on day: Date, in calendar: Calendar) -> Date? { calendar.date(bySettingHour: 19, minute: 0, second: 0, of: day) }
 }
 
+/// A test clock that counts the sleeps asked of it, those that end at once among them.
+final class CountingClock: Clock, @unchecked Sendable {
+  typealias Instant = TestClock.Instant
+
+  let base = TestClock()
+  private let lock = NSLock()
+  private var count = 0
+
+  var sleeps: Int { lock.withLock { count } }
+  var now: Instant { base.now }
+  var minimumResolution: Duration { base.minimumResolution }
+
+  func sleep(until deadline: Instant, tolerance: Duration?) async throws {
+    lock.withLock { count += 1 }
+    try await base.sleep(until: deadline, tolerance: tolerance)
+  }
+}
+
 /// A scheduler over a hand-set wall clock, a test clock, a fake host and a memory store.
 struct SchedulerHarness {
   let scheduler: Scheduler
@@ -126,10 +144,11 @@ struct SchedulerHarness {
     wall: WallClock? = nil,
     clock: TestClock = TestClock(),
     host: FakeScheduleHost = FakeScheduleHost(),
-    sunTimes: @escaping @Sendable (GeographicCoordinate) -> any SunTimes = { SolarCalculator(location: $0) }
+    sunTimes: @escaping @Sendable (GeographicCoordinate) -> any SunTimes = { SolarCalculator(location: $0) },
+    sleeping: (any Clock<Duration>)? = nil
   ) {
     let wall = wall ?? WallClock(start)
-    let configuration = ScheduleConfiguration(settings: ScheduleSettings(timeZoneIdentifier: zone, location: location), store: store, clock: clock, systemTimeZoneIdentifier: "UTC", sunTimes: sunTimes)
+    let configuration = ScheduleConfiguration(settings: ScheduleSettings(timeZoneIdentifier: zone, location: location), store: store, clock: sleeping ?? clock, systemTimeZoneIdentifier: "UTC", sunTimes: sunTimes)
     scheduler = Scheduler(configuration: configuration, now: { wall.now }, host: host.host)
     self.wall = wall
     self.clock = clock
