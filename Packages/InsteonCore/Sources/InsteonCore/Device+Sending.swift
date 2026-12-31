@@ -953,27 +953,23 @@ extension Device {
 
   }
 
-  /// Button 1, then, when some of the items are values per button, the device's other groups
-  /// that the catalog says have their own values.
+  /// Button 1, then, when some of the items are values per button, the other buttons the
+  /// catalog says the product has settings for.
   static func buttons(for items: [SettingItem], in commands: CommandSet, description: DeviceDescription) -> [UInt8] {
 
     guard
       let settings = commands.extendedSettings,
       settings.isPerButton,
       items.contains(where: { (item: SettingItem) -> Bool in settings.isValuePerButton(item.name) && Self.isValue(item) }),
-      let profile = description.profile
+      let others = description.profile?.settingsButtons
     else {
 
       return [0x01]
 
     }
 
-    let others: [UInt8] = profile.groups
-      .filter { (group: DeviceProfile.Group) -> Bool in group.hasPerButtonSettings }
-      .map { (group: DeviceProfile.Group) -> UInt8 in group.number.rawValue }
-      .filter { (number: UInt8) -> Bool in number > 1 && number < 0xFF }
-
-    return [0x01] + Array(Set(others)).sorted()
+    // 0x00 and 0xFF are no button, whatever a catalog says.
+    return [0x01] + Set(others).filter { (number: UInt8) -> Bool in number > 1 && number < 0xFF }.sorted()
 
   }
 

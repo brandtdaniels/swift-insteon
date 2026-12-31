@@ -198,10 +198,10 @@ enum SideEffectExample {
       ControlExample.profile(model: "9203", name: "Example Single", identity: singleIdentity, commands: singleCommands, groups: [
         DeviceProfile.Group(number: 1, name: "Load", role: .both, type: "light")
       ]),
-      ControlExample.profile(model: "9204", name: "Example Keys", identity: keysIdentity, commands: keysCommands, groups: [
+      ControlExample.profile(model: "9204", name: "Example Keys", identity: keysIdentity, commands: keysCommands, settingsButtons: [2, 3], groups: [
         DeviceProfile.Group(number: 1, name: "Button 1", role: .both, type: "light"),
-        DeviceProfile.Group(number: 2, name: "Button 2", role: .controller, hasPerButtonSettings: true),
-        DeviceProfile.Group(number: 3, name: "Button 3", role: .controller, hasPerButtonSettings: true)
+        DeviceProfile.Group(number: 2, name: "Button 2", role: .controller),
+        DeviceProfile.Group(number: 3, name: "Button 3", role: .controller)
       ]),
       ControlExample.profile(model: "9205", name: "Example Sealed", identity: sealedIdentity, commands: sealedCommands, groups: [
         DeviceProfile.Group(number: 1, name: "Load", role: .both, type: "light")
@@ -209,10 +209,10 @@ enum SideEffectExample {
       ControlExample.profile(model: "9206", name: "Example Latched", identity: latchedIdentity, commands: latchedCommands, groups: [
         DeviceProfile.Group(number: 1, name: "Load", role: .both, type: "light")
       ]),
-      ControlExample.profile(model: "9207", name: "Example Mixed", identity: mixedIdentity, commands: mixedCommands, groups: [
+      ControlExample.profile(model: "9207", name: "Example Mixed", identity: mixedIdentity, commands: mixedCommands, settingsButtons: [2, 3], groups: [
         DeviceProfile.Group(number: 1, name: "Button 1", role: .both, type: "light"),
-        DeviceProfile.Group(number: 2, name: "Button 2", role: .controller, hasPerButtonSettings: true),
-        DeviceProfile.Group(number: 3, name: "Button 3", role: .controller, hasPerButtonSettings: true)
+        DeviceProfile.Group(number: 2, name: "Button 2", role: .controller),
+        DeviceProfile.Group(number: 3, name: "Button 3", role: .controller)
       ])
     ],
     commandSets: [lampCommands, panelCommands, singleCommands, keysCommands, sealedCommands, latchedCommands, mixedCommands]

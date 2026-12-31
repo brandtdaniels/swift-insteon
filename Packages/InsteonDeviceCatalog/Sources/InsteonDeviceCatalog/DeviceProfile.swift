@@ -94,10 +94,6 @@ public struct DeviceProfile: Hashable, Sendable {
     /// or `nil` if it's always in use.
     public var activeWhen: Condition?
 
-    /// Whether D1 of an extended Get or Set can name this group, so a setting read per button
-    /// has its own value for it. Group 1 is always read, whatever this says.
-    public var hasPerButtonSettings: Bool
-
     /// How sure the catalog is of the group.
     public var verification: Verification
 
@@ -110,7 +106,6 @@ public struct DeviceProfile: Hashable, Sendable {
     ///   - linking: How the group can be linked. Defaults to ``DeviceProfile/Group/Linking/device``.
     ///   - type: The name of the group's type.
     ///   - activeWhen: The operating flag state the group is in use under.
-    ///   - hasPerButtonSettings: Whether settings read per button have their own values for it.
     ///   - verification: How sure the catalog is of the group. Defaults to ``Verification/documented``.
     public init(
       number: AllLinkGroupNumber,
@@ -119,7 +114,6 @@ public struct DeviceProfile: Hashable, Sendable {
       linking: Linking = .device,
       type: SettingName? = nil,
       activeWhen: Condition? = nil,
-      hasPerButtonSettings: Bool = false,
       verification: Verification = .documented
     ) {
 
@@ -129,7 +123,6 @@ public struct DeviceProfile: Hashable, Sendable {
       self.linking = linking
       self.type = type
       self.activeWhen = activeWhen
-      self.hasPerButtonSettings = hasPerButtonSettings
       self.verification = verification
 
     }
@@ -177,6 +170,11 @@ public struct DeviceProfile: Hashable, Sendable {
   /// rather than a standard one. The catalog's values are inferred: no document gives them.
   public var takesExtendedEnterUnlinkingMode: Bool
 
+  /// The values besides `0x01` that D1 of an extended Get or Set takes, each holding its own
+  /// settings, when the command set keeps them per button. They're often the numbers of the
+  /// button's groups, but not always. `nil` if the catalog doesn't know them.
+  public var settingsButtons: [UInt8]?
+
   /// The product's ALL-Link groups.
   public var groups: [Group]
 
@@ -217,6 +215,7 @@ public struct DeviceProfile: Hashable, Sendable {
   ///   - isBatteryPowered: Whether the product runs on batteries.
   ///   - takesExtendedEnterUnlinkingMode: Whether an i2CS device takes Enter Unlinking Mode
   ///     extended.
+  ///   - settingsButtons: The values besides `0x01` that choose a button's settings.
   ///   - groups: The product's ALL-Link groups.
   ///   - capabilities: What the product can do.
   ///   - modemLinkData: For a modem, what the records it writes itself hold. Defaults to `nil`.
@@ -236,6 +235,7 @@ public struct DeviceProfile: Hashable, Sendable {
     role: LinkRole? = nil,
     isBatteryPowered: Bool = false,
     takesExtendedEnterUnlinkingMode: Bool = false,
+    settingsButtons: [UInt8]? = nil,
     groups: [Group] = [],
     capabilities: [DeviceCapability] = [],
     modemLinkData: ModemLinkData? = nil,
@@ -256,6 +256,7 @@ public struct DeviceProfile: Hashable, Sendable {
     self.role = role
     self.isBatteryPowered = isBatteryPowered
     self.takesExtendedEnterUnlinkingMode = takesExtendedEnterUnlinkingMode
+    self.settingsButtons = settingsButtons
     self.groups = groups
     self.capabilities = capabilities
     self.modemLinkData = modemLinkData
@@ -377,6 +378,7 @@ extension DeviceProfile: Decodable {
     case role
     case batteryPowered
     case enterUnlinkingMode
+    case settingsButtons
     case groups
     case capabilities
     case lifecycle
@@ -399,8 +401,6 @@ extension DeviceProfile: Decodable {
     let type: String?
 
     let activeWhen: ActiveWhen?
-
-    let perButtonSettings: Bool?
 
     let verification: Verification?
 
@@ -428,7 +428,6 @@ extension DeviceProfile: Decodable {
         linking: linkable.map { Group.Linking(rawValue: $0) ?? .software } ?? .device,
         type: self.type.map(SettingName.init(rawValue:)),
         activeWhen: activeWhenCondition,
-        hasPerButtonSettings: perButtonSettings ?? false,
         verification: verification ?? .documented
       )
 
@@ -439,6 +438,12 @@ extension DeviceProfile: Decodable {
   private struct EnterUnlinkingMode: Decodable {
 
     let i2cs: String
+
+  }
+
+  private struct SettingsButtons: Decodable {
+
+    let buttons: [ProfileByte]
 
   }
 
@@ -522,6 +527,7 @@ extension DeviceProfile: Decodable {
       role: try container.decodeIfPresent(String.self, forKey: .role).flatMap(LinkRole.init(rawValue:)),
       isBatteryPowered: try container.decodeIfPresent(Bool.self, forKey: .batteryPowered) ?? false,
       takesExtendedEnterUnlinkingMode: try container.decodeIfPresent(EnterUnlinkingMode.self, forKey: .enterUnlinkingMode)?.i2cs == "extended",
+      settingsButtons: try container.decodeIfPresent(SettingsButtons.self, forKey: .settingsButtons)?.buttons.map(\.value),
       groups: try (container.decodeIfPresent([GroupEntry].self, forKey: .groups) ?? []).compactMap(\.group),
       capabilities: capabilities.compactMap(\.capability),
       modemLinkData: capabilities.lazy.compactMap(\.modemLinkData).first,

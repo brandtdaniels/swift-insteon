@@ -232,13 +232,13 @@ extension Device {
 
     let target: UInt8 = button ?? 0x01
 
-    // Button 1 is always one. A product whose profile lists no groups isn't held to any.
-    if target != 0x01, let groups = description.profile?.groups, !groups.isEmpty,
-      !groups.contains(where: { (group: DeviceProfile.Group) -> Bool in group.number.rawValue == target && group.hasPerButtonSettings }) {
+    // Button 1 is always one. A product whose buttons the catalog doesn't know isn't held to any.
+    if target != 0x01, let buttons = description.profile?.settingsButtons, !buttons.contains(target) {
 
       throw DeviceSettingError.noSuchButton(target, label: item.label)
 
     }
+
     let raw: UInt8
 
     do throws(SettingInputError) {

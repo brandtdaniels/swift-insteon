@@ -11,9 +11,10 @@ struct LifecycleAndGroupTypeTests {
       "name": "Test Keypad",
       "identities": [{ "category": "0x01", "subcategory": "0x7A" }],
       "enterUnlinkingMode": { "i2cs": "extended", "verification": { "status": "inferred", "note": "Made up." } },
+      "settingsButtons": { "buttons": ["0x02", "0x09"] },
       "groups": [
         { "number": "0x01", "name": "Load", "role": "both", "type": "load" },
-        { "number": "0x09", "name": "Detached load", "role": "responder", "type": "load", "perButtonSettings": true,
+        { "number": "0x09", "name": "Detached load", "role": "responder", "type": "load",
           "activeWhen": { "flag": "detachedLoad", "set": true } }
       ],
       "capabilities": [],
@@ -147,7 +148,7 @@ struct LifecycleAndGroupTypeTests {
 
     #expect(groups == [
       .init(number: 0x01, name: "Load", role: .both, type: "load"),
-      .init(number: 0x09, name: "Detached load", role: .responder, type: "load", activeWhen: DeviceProfile.Group.Condition(flag: "detachedLoad", isSet: true), hasPerButtonSettings: true),
+      .init(number: 0x09, name: "Detached load", role: .responder, type: "load", activeWhen: DeviceProfile.Group.Condition(flag: "detachedLoad", isSet: true)),
     ])
 
   }
@@ -159,6 +160,13 @@ struct LifecycleAndGroupTypeTests {
     let profile = #"{ "model": "1", "name": "A", "identities": [{ "category": "0x01", "subcategory": "0x01" }], \#(member) "capabilities": [], "sources": ["A"] }"#
 
     #expect(try DeviceCatalog(json: DeviceCatalogTests.json(profile)).profiles.first?.takesExtendedEnterUnlinkingMode == (form == "extended"))
+
+  }
+
+  @Test func readsTheValuesThatChooseAButtonsSettings() throws {
+
+    #expect(try Self.catalog().profiles.first?.settingsButtons == [0x02, 0x09])
+    #expect(try DeviceCatalog(json: DeviceCatalogTests.json(DeviceCatalogTests.leakSensor)).profiles.first?.settingsButtons == nil)
 
   }
 

@@ -32070,49 +32070,42 @@
         {
           "name": "Button B",
           "number": "0x02",
-          "perButtonSettings": true,
           "role": "both",
           "type": "button"
         },
         {
           "name": "Button C",
           "number": "0x03",
-          "perButtonSettings": true,
           "role": "both",
           "type": "button"
         },
         {
           "name": "Button D",
           "number": "0x04",
-          "perButtonSettings": true,
           "role": "both",
           "type": "button"
         },
         {
           "name": "Button E",
           "number": "0x05",
-          "perButtonSettings": true,
           "role": "both",
           "type": "button"
         },
         {
           "name": "Button F",
           "number": "0x06",
-          "perButtonSettings": true,
           "role": "both",
           "type": "button"
         },
         {
           "name": "Button G",
           "number": "0x07",
-          "perButtonSettings": true,
           "role": "both",
           "type": "button"
         },
         {
           "name": "Button H",
           "number": "0x08",
-          "perButtonSettings": true,
           "role": "both",
           "type": "button"
         },
@@ -32123,7 +32116,6 @@
           },
           "name": "Detached load",
           "number": "0x09",
-          "perButtonSettings": true,
           "role": "responder",
           "type": "light"
         }
@@ -32518,6 +32510,22 @@
       ],
       "radio": "dual",
       "role": "both",
+      "settingsButtons": {
+        "buttons": [
+          "0x02",
+          "0x03",
+          "0x04",
+          "0x05",
+          "0x06",
+          "0x07",
+          "0x08",
+          "0x09"
+        ],
+        "verification": {
+          "note": "Buttons 0x01 to 0x08 are the KeypadLinc Line Developer Notes' buttons. 0x09, for the detached load, is read from the group's number, as no document describes it.",
+          "status": "inferred"
+        }
+      },
       "sources": [
         "HouseLinc Device Definitions (version 2.9.87)",
         "insteon.com product catalog",
@@ -48156,19 +48164,16 @@
         {
           "name": "Input 1 Open",
           "number": "0x02",
-          "perButtonSettings": true,
           "role": "controller"
         },
         {
           "name": "Input 2 Closed",
           "number": "0x03",
-          "perButtonSettings": true,
           "role": "controller"
         },
         {
           "name": "Input 2 Open",
           "number": "0x04",
-          "perButtonSettings": true,
           "role": "controller"
         }
       ],
@@ -48511,6 +48516,18 @@
       ],
       "radio": "dual",
       "role": "both",
+      "settingsButtons": {
+        "buttons": [
+          "0x02",
+          "0x03",
+          "0x04",
+          "0x05"
+        ],
+        "verification": {
+          "note": "The In-Line 0-10VDC Dimmer Developer Notes use groups 2 through 5 in D1 for the input lines. They aren't the numbers of the groups the inputs send to.",
+          "status": "documented"
+        }
+      },
       "sources": [
         "HouseLinc Device Definitions (version 2.9.87)",
         "insteon.com product catalog",
@@ -48565,7 +48582,6 @@
         {
           "name": "Fan",
           "number": "0x02",
-          "perButtonSettings": true,
           "role": "responder",
           "type": "fan"
         }
@@ -48936,6 +48952,11 @@
       ],
       "radio": "dual",
       "role": "responder",
+      "settingsButtons": {
+        "buttons": [
+          "0x02"
+        ]
+      },
       "sources": [
         "HouseLinc Device Definitions (version 2.9.87)",
         "insteon.com product catalog",
@@ -55161,28 +55182,24 @@
         {
           "name": "Button A",
           "number": "0x03",
-          "perButtonSettings": true,
           "role": "both",
           "type": "button"
         },
         {
           "name": "Button B",
           "number": "0x04",
-          "perButtonSettings": true,
           "role": "both",
           "type": "button"
         },
         {
           "name": "Button C",
           "number": "0x05",
-          "perButtonSettings": true,
           "role": "both",
           "type": "button"
         },
         {
           "name": "Button D",
           "number": "0x06",
-          "perButtonSettings": true,
           "role": "both",
           "type": "button"
         },
@@ -55193,7 +55210,6 @@
           },
           "name": "Detached load",
           "number": "0x09",
-          "perButtonSettings": true,
           "role": "responder",
           "type": "light"
         }
@@ -55571,6 +55587,19 @@
       ],
       "radio": "powerline",
       "role": "both",
+      "settingsButtons": {
+        "buttons": [
+          "0x03",
+          "0x04",
+          "0x05",
+          "0x06",
+          "0x09"
+        ],
+        "verification": {
+          "note": "Buttons 0x01 to 0x08 are the KeypadLinc Line Developer Notes' buttons. 0x09, for the detached load, is read from the group's number, as no document describes it.",
+          "status": "inferred"
+        }
+      },
       "sources": [
         "HouseLinc Device Definitions (version 2.9.87)",
         "KeypadLinc Line Developer Notes",
@@ -55636,49 +55665,42 @@
         {
           "name": "Button B",
           "number": "0x02",
-          "perButtonSettings": true,
           "role": "both",
           "type": "button"
         },
         {
           "name": "Button C",
           "number": "0x03",
-          "perButtonSettings": true,
           "role": "both",
           "type": "button"
         },
         {
           "name": "Button D",
           "number": "0x04",
-          "perButtonSettings": true,
           "role": "both",
           "type": "button"
         },
         {
           "name": "Button E",
           "number": "0x05",
-          "perButtonSettings": true,
           "role": "both",
           "type": "button"
         },
         {
           "name": "Button F",
           "number": "0x06",
-          "perButtonSettings": true,
           "role": "both",
           "type": "button"
         },
         {
           "name": "Button G",
           "number": "0x07",
-          "perButtonSettings": true,
           "role": "both",
           "type": "button"
         },
         {
           "name": "Button H",
           "number": "0x08",
-          "perButtonSettings": true,
           "role": "both",
           "type": "button"
         },
@@ -55689,7 +55711,6 @@
           },
           "name": "Detached load",
           "number": "0x09",
-          "perButtonSettings": true,
           "role": "responder",
           "type": "light"
         }
@@ -56078,6 +56099,22 @@
       ],
       "radio": "powerline",
       "role": "both",
+      "settingsButtons": {
+        "buttons": [
+          "0x02",
+          "0x03",
+          "0x04",
+          "0x05",
+          "0x06",
+          "0x07",
+          "0x08",
+          "0x09"
+        ],
+        "verification": {
+          "note": "Buttons 0x01 to 0x08 are the KeypadLinc Line Developer Notes' buttons. 0x09, for the detached load, is read from the group's number, as no document describes it.",
+          "status": "inferred"
+        }
+      },
       "sources": [
         "HouseLinc Device Definitions (version 2.9.87)",
         "KeypadLinc Line Developer Notes",
@@ -56143,28 +56180,24 @@
         {
           "name": "Button A",
           "number": "0x03",
-          "perButtonSettings": true,
           "role": "both",
           "type": "button"
         },
         {
           "name": "Button B",
           "number": "0x04",
-          "perButtonSettings": true,
           "role": "both",
           "type": "button"
         },
         {
           "name": "Button C",
           "number": "0x05",
-          "perButtonSettings": true,
           "role": "both",
           "type": "button"
         },
         {
           "name": "Button D",
           "number": "0x06",
-          "perButtonSettings": true,
           "role": "both",
           "type": "button"
         },
@@ -56175,7 +56208,6 @@
           },
           "name": "Detached load",
           "number": "0x09",
-          "perButtonSettings": true,
           "role": "responder",
           "type": "load"
         }
@@ -56565,6 +56597,19 @@
       ],
       "radio": "powerline",
       "role": "both",
+      "settingsButtons": {
+        "buttons": [
+          "0x03",
+          "0x04",
+          "0x05",
+          "0x06",
+          "0x09"
+        ],
+        "verification": {
+          "note": "Buttons 0x01 to 0x08 are the KeypadLinc Line Developer Notes' buttons. 0x09, for the detached load, is read from the group's number, as no document describes it.",
+          "status": "inferred"
+        }
+      },
       "sources": [
         "HouseLinc Device Definitions (version 2.9.87)",
         "KeypadLinc Line Developer Notes",
@@ -56653,28 +56698,24 @@
         {
           "name": "Button A",
           "number": "0x03",
-          "perButtonSettings": true,
           "role": "both",
           "type": "button"
         },
         {
           "name": "Button B",
           "number": "0x04",
-          "perButtonSettings": true,
           "role": "both",
           "type": "button"
         },
         {
           "name": "Button C",
           "number": "0x05",
-          "perButtonSettings": true,
           "role": "both",
           "type": "button"
         },
         {
           "name": "Button D",
           "number": "0x06",
-          "perButtonSettings": true,
           "role": "both",
           "type": "button"
         },
@@ -56685,7 +56726,6 @@
           },
           "name": "Detached load",
           "number": "0x09",
-          "perButtonSettings": true,
           "role": "responder",
           "type": "load"
         }
@@ -57056,6 +57096,19 @@
       ],
       "radio": "dual",
       "role": "both",
+      "settingsButtons": {
+        "buttons": [
+          "0x03",
+          "0x04",
+          "0x05",
+          "0x06",
+          "0x09"
+        ],
+        "verification": {
+          "note": "Buttons 0x01 to 0x08 are the KeypadLinc Line Developer Notes' buttons. 0x09, for the detached load, is read from the group's number, as no document describes it.",
+          "status": "inferred"
+        }
+      },
       "sources": [
         "HouseLinc Device Definitions (version 2.9.87)",
         "insteon.com product catalog",
@@ -59126,7 +59179,6 @@
         {
           "name": "Outlet 2",
           "number": "0x02",
-          "perButtonSettings": true,
           "role": "both",
           "type": "bottomOutlet"
         }
@@ -59500,6 +59552,11 @@
       ],
       "radio": "dual",
       "role": "both",
+      "settingsButtons": {
+        "buttons": [
+          "0x02"
+        ]
+      },
       "sources": [
         "HouseLinc Device Definitions (version 2.9.87)",
         "insteon.com product catalog",
@@ -65727,49 +65784,42 @@
         {
           "name": "Button B",
           "number": "0x02",
-          "perButtonSettings": true,
           "role": "both",
           "type": "button"
         },
         {
           "name": "Button C",
           "number": "0x03",
-          "perButtonSettings": true,
           "role": "both",
           "type": "button"
         },
         {
           "name": "Button D",
           "number": "0x04",
-          "perButtonSettings": true,
           "role": "both",
           "type": "button"
         },
         {
           "name": "Button E",
           "number": "0x05",
-          "perButtonSettings": true,
           "role": "both",
           "type": "button"
         },
         {
           "name": "Button F",
           "number": "0x06",
-          "perButtonSettings": true,
           "role": "both",
           "type": "button"
         },
         {
           "name": "Button G",
           "number": "0x07",
-          "perButtonSettings": true,
           "role": "both",
           "type": "button"
         },
         {
           "name": "Button H",
           "number": "0x08",
-          "perButtonSettings": true,
           "role": "both",
           "type": "button"
         }
@@ -65975,6 +66025,17 @@
       "notes": [
         "In the 8-button layout groups 1 to 8 are buttons A to H, and in the 6-button layout group 1 is the On and Off buttons and groups 3 to 6 are buttons A to D. Software sets the layout, and Insteon's documents don't say which one it ships with."
       ],
+      "settingsButtons": {
+        "buttons": [
+          "0x02",
+          "0x03",
+          "0x04",
+          "0x05",
+          "0x06",
+          "0x07",
+          "0x08"
+        ]
+      },
       "sources": [
         "HouseLinc Device Definitions (version 2.9.87)",
         "Insteon Developer's Guide (2009)"
@@ -66347,49 +66408,42 @@
         {
           "name": "Button B",
           "number": "0x02",
-          "perButtonSettings": true,
           "role": "both",
           "type": "button"
         },
         {
           "name": "Button C",
           "number": "0x03",
-          "perButtonSettings": true,
           "role": "both",
           "type": "button"
         },
         {
           "name": "Button D",
           "number": "0x04",
-          "perButtonSettings": true,
           "role": "both",
           "type": "button"
         },
         {
           "name": "Button E",
           "number": "0x05",
-          "perButtonSettings": true,
           "role": "both",
           "type": "button"
         },
         {
           "name": "Button F",
           "number": "0x06",
-          "perButtonSettings": true,
           "role": "both",
           "type": "button"
         },
         {
           "name": "Button G",
           "number": "0x07",
-          "perButtonSettings": true,
           "role": "both",
           "type": "button"
         },
         {
           "name": "Button H",
           "number": "0x08",
-          "perButtonSettings": true,
           "role": "both",
           "type": "button"
         }
@@ -66595,6 +66649,17 @@
       "notes": [
         "In the 8-button layout groups 1 to 8 are buttons A to H, and in the 6-button layout group 1 is the On and Off buttons and groups 3 to 6 are buttons A to D. Software sets the layout, and Insteon's documents don't say which one it ships with."
       ],
+      "settingsButtons": {
+        "buttons": [
+          "0x02",
+          "0x03",
+          "0x04",
+          "0x05",
+          "0x06",
+          "0x07",
+          "0x08"
+        ]
+      },
       "sources": [
         "HouseLinc Device Definitions (version 2.9.87)",
         "Insteon Developer's Guide (2009)"
@@ -66631,49 +66696,42 @@
         {
           "name": "Button B",
           "number": "0x02",
-          "perButtonSettings": true,
           "role": "both",
           "type": "button"
         },
         {
           "name": "Button C",
           "number": "0x03",
-          "perButtonSettings": true,
           "role": "both",
           "type": "button"
         },
         {
           "name": "Button D",
           "number": "0x04",
-          "perButtonSettings": true,
           "role": "both",
           "type": "button"
         },
         {
           "name": "Button E",
           "number": "0x05",
-          "perButtonSettings": true,
           "role": "both",
           "type": "button"
         },
         {
           "name": "Button F",
           "number": "0x06",
-          "perButtonSettings": true,
           "role": "both",
           "type": "button"
         },
         {
           "name": "Button G",
           "number": "0x07",
-          "perButtonSettings": true,
           "role": "both",
           "type": "button"
         },
         {
           "name": "Button H",
           "number": "0x08",
-          "perButtonSettings": true,
           "role": "both",
           "type": "button"
         }
@@ -66879,6 +66937,17 @@
       "notes": [
         "In the 8-button layout groups 1 to 8 are buttons A to H, and in the 6-button layout group 1 is the On and Off buttons and groups 3 to 6 are buttons A to D. Software sets the layout, and Insteon's documents don't say which one it ships with."
       ],
+      "settingsButtons": {
+        "buttons": [
+          "0x02",
+          "0x03",
+          "0x04",
+          "0x05",
+          "0x06",
+          "0x07",
+          "0x08"
+        ]
+      },
       "sources": [
         "HouseLinc Device Definitions (version 2.9.87)",
         "Insteon Developer's Guide (2009)"
@@ -71346,21 +71415,18 @@
         {
           "name": "Button 2",
           "number": "0x02",
-          "perButtonSettings": true,
           "role": "both",
           "type": "button"
         },
         {
           "name": "Button 3",
           "number": "0x03",
-          "perButtonSettings": true,
           "role": "both",
           "type": "button"
         },
         {
           "name": "Button 4",
           "number": "0x04",
-          "perButtonSettings": true,
           "role": "both",
           "type": "button"
         }
@@ -71616,6 +71682,13 @@
       ],
       "radio": "dual",
       "role": "both",
+      "settingsButtons": {
+        "buttons": [
+          "0x02",
+          "0x03",
+          "0x04"
+        ]
+      },
       "sources": [
         "i3 Keypad (Insteon Developer Documentation, December 2023)",
         "i3 Keypad (Insteon Developer Documentation, October 2025)",

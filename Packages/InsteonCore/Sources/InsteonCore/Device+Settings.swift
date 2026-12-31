@@ -7,8 +7,8 @@ import InsteonProtocol
 extension Device {
 
   /// Reads the device's settings the catalog describes: each Get Operating Flags request they
-  /// need, once, and an extended Get for button 1, then for each of the device's other groups
-  /// the catalog says has its own values, when a value is per button.
+  /// need, once, and an extended Get for button 1, then for each other button the
+  /// catalog says the device has settings for, when a value is per button.
   ///
   /// A request the device rejects or doesn't answer leaves its settings unreported, rather
   /// than failing the reading.
@@ -34,8 +34,8 @@ extension Device {
   }
 
   /// Reads items of the device's settings: each Get Operating Flags request they need, once,
-  /// and an extended Get for button 1, then for each of the device's other groups the catalog
-  /// says has its own values, when a value is per button. Nothing is sent for an item the catalog gives no way to read.
+  /// and an extended Get for button 1, then for each other button the catalog
+  /// says the device has settings for, when a value is per button. Nothing is sent for an item the catalog gives no way to read.
   func read(_ items: [SettingItem], description: DeviceDescription, commands: CommandSet) async throws -> DeviceSettingsReading {
 
     var flags: [OperatingFlagsRequest: UInt8] = [:]

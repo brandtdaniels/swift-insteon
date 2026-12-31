@@ -113,7 +113,7 @@ Control-C stops a command cleanly: `link`, `unlink` and `remove` take the modem 
 
 ### Settings
 
-`insteon device ADDRESS settings` reads what the Insteon device catalog describes for the device's command set: each Get Operating Flags query its flags and readings need, and extended Get for button 1, and for each of the device's other groups the catalog says has its own values when some are per button. `set --button` takes only those buttons and button 1. It prints them under the catalog's sections, in the catalog's order, with each value shown through its value table, unit and scale, its default when the catalog gives one, and whether it's writable, with `inferred` or `conflicting` added when the catalog isn't sure of it:
+`insteon device ADDRESS settings` reads what the Insteon device catalog describes for the device's command set: each Get Operating Flags query its flags and readings need, and extended Get for button 1, and for each other button the catalog says the device has settings for, when some are per button. `set --button` takes only those buttons and button 1, where the catalog knows them. It prints them under the catalog's sections, in the catalog's order, with each value shown through its value table, unit and scale, its default when the catalog gives one, and whether it's writable, with `inferred` or `conflicting` added when the catalog isn't sure of it:
 
 ```text
 $ insteon device 4D.5E.6F settings
