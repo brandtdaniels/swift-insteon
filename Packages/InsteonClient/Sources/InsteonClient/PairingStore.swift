@@ -89,6 +89,18 @@ public actor PairingStore {
     try write(records.filter { $0.serviceID != serviceID })
   }
 
+  /// Throws away a file that can't be read, so that pairing works again. A file that reads, and one
+  /// a later version of the app wrote, are left as they are.
+  public func discardUnreadable() async throws {
+    await begin()
+    defer { end() }
+    do {
+      _ = try read()
+    } catch Failure.unreadable {
+      do { try FileManager.default.removeItem(at: file) } catch { throw Failure.notSaved }
+    }
+  }
+
   /// Waits for any operation under way to finish. An operation suspends while it waits on the
   /// secret store, and another must not read or write the file in the meantime.
   private func begin() async {

@@ -151,8 +151,12 @@ public final class AppModel {
     do {
       // Another choice may have been made while the store was read.
       if let pairing = try await store.load().last, devices == nil { use(pairing) }
+    } catch PairingStore.Failure.unreadable {
+      pairingNotice = "The saved pairing is damaged. Pairing again replaces it."
+    } catch PairingStore.Failure.unsupportedVersion {
+      pairingNotice = "The pairing was saved by a newer version. Update the app."
     } catch {
-      pairingNotice = "The saved pairing couldn't be read. Pair again."
+      pairingNotice = "The saved pairing couldn't be read."
     }
   }
 
@@ -169,30 +173,47 @@ public final class AppModel {
       pairingNotice = "That isn't a pairing document. Paste all of what the service showed, from { to }."
       return
     }
+    guard !pairing.paths(transports: []).isEmpty else {
+      pairingNotice = "That document has no address this app can reach. It needs one on the local network, or one with https."
+      return
+    }
     do {
-      if let store {
-        try await store.save(pairing)
-        for other in try await store.load() where other.serviceID != pairing.serviceID {
-          try await store.remove(serviceID: other.serviceID)
-        }
-      }
+      try await keep(pairing)
     } catch {
-      pairingNotice = "The pairing couldn't be saved. It lasts until the app quits."
+      pairingNotice = "The pairing couldn't be saved. It lasts until the app quits, so ask the service for a new document."
     }
     use(pairing)
   }
 
-  /// Forgets the paired network and its credential, and asks which network to use again.
+  /// Saves a pairing as the only one.
+  private func keep(_ pairing: ClientPairing) async throws {
+    guard let store else { return }
+    try await store.discardUnreadable()
+    try await store.save(pairing)
+    // One left behind does no harm: the newest is the one restored, and forgetting removes them all.
+    for other in (try? await store.load()) ?? [] where other.serviceID != pairing.serviceID {
+      try? await store.remove(serviceID: other.serviceID)
+    }
+  }
+
+  /// Forgets the paired network and every saved credential, and asks which network to use again.
   public func forget() async {
-    guard let pairedServiceID else { return }
+    guard pairedServiceID != nil else { return }
     do {
-      try await store?.remove(serviceID: pairedServiceID)
+      if let store {
+        for pairing in try await store.load() { try await store.remove(serviceID: pairing.serviceID) }
+      }
     } catch {
       pairingNotice = "The pairing couldn't be removed."
       return
     }
     identity += 1
-    (devices, scenes, network, pairedName, self.pairedServiceID, pairingNotice) = (nil, nil, nil, nil, nil, nil)
+    (devices, scenes, network, pairedName, pairedServiceID, pairingNotice) = (nil, nil, nil, nil, nil, nil)
+  }
+
+  /// Puts away what was said about pairing.
+  public func dismissPairingNotice() {
+    pairingNotice = nil
   }
 
   private func use(_ pairing: ClientPairing) {

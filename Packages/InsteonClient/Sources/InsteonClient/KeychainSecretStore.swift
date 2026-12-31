@@ -4,8 +4,9 @@
 
   /// A ``SecretStore`` in the Keychain of an Apple device, one generic password for each account.
   ///
-  /// A secret is readable once the device has been unlocked after it started, and never leaves it in
-  /// a backup restored on another device.
+  /// On iPhone and iPad a secret is readable once the device has been unlocked after it started, and
+  /// never leaves it in a backup restored on another device. On a Mac the items are in the login
+  /// keychain, which the person's own account protects and which moves with that account to another Mac.
   public struct KeychainSecretStore: SecretStore {
 
     /// Why the Keychain couldn't be read or written, with its status code.
@@ -27,6 +28,7 @@
       if status == errSecItemNotFound {
         var item = query(account)
         item[kSecValueData] = data
+        // The login keychain of a Mac ignores this.
         item[kSecAttrAccessible] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
         status = SecItemAdd(item as CFDictionary, nil)
       }

@@ -37,8 +37,6 @@ struct PairedNetworkView: View {
       Section {
         Text(name)
         Button("Forget this network", role: .destructive) { Task { await model.forget() } }
-      } footer: {
-        if let notice = model.pairingNotice { Text(notice) }
       }
     }
     .navigationTitle("Network")

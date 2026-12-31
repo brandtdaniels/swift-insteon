@@ -33,6 +33,11 @@ public struct AppRootView: View {
         }
       }
       .id(model.identity)
+      .alert("Pairing", isPresented: pairingNoticeShows) {
+        Button("OK") { model.dismissPairingNotice() }
+      } message: {
+        Text(model.pairingNotice ?? "")
+      }
       .sheet(item: $linking) { item in
         DeviceLinkView(screen: item.screen) { linking = nil }
       }
@@ -43,6 +48,10 @@ public struct AppRootView: View {
       }
       .task { await model.restore() }
     }
+  }
+
+  private var pairingNoticeShows: Binding<Bool> {
+    Binding(get: { model.pairingNotice != nil }, set: { if !$0 { model.dismissPairingNotice() } })
   }
 
   private func open(_ action: DeviceLinkAction, _ device: InsteonAddress?) {

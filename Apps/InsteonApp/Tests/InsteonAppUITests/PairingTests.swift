@@ -16,10 +16,10 @@ struct PairingTests {
     AppModel(arguments: [], store: PairingStore(directory: directory, secrets: secrets)) { _ in ClientConnection(paths: []) }
   }
 
-  private func document(id: String = "service-1", name: String = "Cabin", version: Int = 1) -> String {
+  private func document(id: String = "service-1", name: String = "Cabin", version: Int = 1, url: String = "http://insteon.local:8080") -> String {
     """
     {"version": \(version), "serviceId": "\(id)", "name": "\(name)", "credential": "invented-token", "scope": "control",
-     "routes": [{"kind": "lan", "url": "http://192.0.2.1:8080"}]}
+     "routes": [{"kind": "lan", "url": "\(url)"}]}
     """
   }
 
@@ -45,12 +45,12 @@ struct PairingTests {
   @Test func pairingAgainReplacesTheEarlierPairing() async {
     let first = model()
     await first.pair(document())
-    await first.pair(document(id: "service-2", name: "House"))
+    await first.pair(document(id: "service-2", name: "Office"))
     let next = model()
 
     await next.restore()
 
-    #expect(next.pairedName == "House")
+    #expect(next.pairedName == "Office")
     #expect(await secrets.accounts() == ["service-2"])
   }
 
@@ -73,6 +73,30 @@ struct PairingTests {
 
     #expect(model.devices == nil)
     #expect(model.pairingNotice?.hasPrefix(notice) == true)
+  }
+
+  @Test func aDocumentWithNoReachableAddressIsRefusedAndKeepsTheEarlierPairing() async {
+    let model = model()
+    await model.pair(document())
+
+    await model.pair(document(id: "service-2", name: "Office", url: "http://server.example.com:8080"))
+
+    #expect(model.pairedName == "Cabin")
+    #expect(model.pairingNotice?.hasPrefix("That document has no address this app can reach.") == true)
+  }
+
+  @Test func pairingAgainReplacesADamagedFile() async throws {
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    try Data("damaged".utf8).write(to: directory.appendingPathComponent("pairings.json"))
+    let damaged = model()
+    await damaged.restore()
+    #expect(damaged.pairingNotice == "The saved pairing is damaged. Pairing again replaces it.")
+
+    await damaged.pair(document())
+    let next = model()
+    await next.restore()
+
+    #expect(next.pairedName == "Cabin")
   }
 
   @Test func aNewerDocumentSaysToUpdateTheApp() async {
