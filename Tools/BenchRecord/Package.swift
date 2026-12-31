@@ -19,6 +19,7 @@ let package = Package(
       name: "BenchRecord",
       dependencies: [
         .product(name: "InsteonDeviceCatalog", package: "swift-insteon"),
+        .product(name: "InsteonProtocol", package: "swift-insteon")
       ]
     ),
     .executableTarget(
@@ -36,6 +37,7 @@ let package = Package(
       dependencies: [
         "BenchRecord",
         .product(name: "InsteonDeviceCatalog", package: "swift-insteon"),
+        .product(name: "InsteonProtocol", package: "swift-insteon")
       ]
     )
   ]

@@ -50,8 +50,9 @@ struct Live: AsyncParsableCommand {
       let unseen = try await LiveRun(
         plan: plan,
         bench: HubBench(network: network),
-        print: { Swift.print($0) },
-        ready: { _ = readLine() }
+        // Written at once, so a piped run shows each step while it waits on it.
+        print: { FileHandle.standardOutput.write(Data(($0 + "\n").utf8)) },
+        ready: { readLine() != nil }
       ).run()
       guard unseen.isEmpty else {
         throw BenchFailure.refused("Not heard: step \(unseen.map(String.init).joined(separator: ", ")).")

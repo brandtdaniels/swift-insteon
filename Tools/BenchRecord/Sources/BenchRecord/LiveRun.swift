@@ -13,7 +13,7 @@ public protocol LiveBench: Sendable {
   func settings(of device: InsteonAddress) async throws -> [String]
   /// Turns a device's load to a level, off at 0.
   func setLoad(of device: InsteonAddress, to level: Int) async throws
-  /// What the modem hears from the call on.
+  /// What the modem hears from the call on, a repeat of a message once.
   func messages() async -> AsyncStream<LiveMessage>
 }
 
@@ -23,15 +23,15 @@ public struct LiveRun: Sendable {
   private let plan: LivePlan
   private let bench: any LiveBench
   private let print: @Sendable (String) -> Void
-  /// Returns once the person says the bench is ready.
-  private let ready: @Sendable () async -> Void
+  /// Returns once the person says the bench is ready, or `false` when nobody can say so.
+  private let ready: @Sendable () async -> Bool
   private let sleep: @Sendable (Duration) async throws -> Void
 
   public init(
     plan: LivePlan,
     bench: any LiveBench,
     print: @escaping @Sendable (String) -> Void,
-    ready: @escaping @Sendable () async -> Void,
+    ready: @escaping @Sendable () async -> Bool,
     sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
   ) {
     self.plan = plan
@@ -43,52 +43,69 @@ public struct LiveRun: Sendable {
 
   /// Runs the plan and returns the numbers of the steps whose message never came.
   ///
-  /// A read or a switch that fails ends the run there: a switch whose outcome is unknown isn't sent again.
+  /// Settings that can't be read, as of a device asleep, are said so and the run goes on. A switch that
+  /// fails ends the run: one whose outcome is unknown isn't sent again.
   public func run() async throws -> [Int] {
     for label in plan.usedDevices {
       print("Settings of \(label):")
-      for line in try await bench.settings(of: address(label)) { print("  \(line)") }
+      do {
+        for line in try await bench.settings(of: address(label)) { print("  \(line)") }
+      } catch {
+        print("  Not read: \(reason(error, label))")
+      }
     }
     print("Steps:")
     for (index, step) in plan.steps.enumerated() { print("  \(index + 1). \(describe(step))") }
     print("Get the bench ready, then press Return. Nothing is timed until then.")
-    await ready()
+    guard await ready() else { throw BenchFailure.refused("Nobody said the bench is ready, so nothing was switched.") }
+
+    // One stream for the whole run: a repeat of an earlier message stays a repeat, and a press made while
+    // a load is being switched is kept.
+    let inbox = Inbox()
+    let messages = await bench.messages()
+    let listening = Task {
+      for await message in messages { await inbox.deliver(message) }
+      await inbox.close()
+    }
+    defer { listening.cancel() }
 
     var unseen: [Int] = []
     for (index, step) in plan.steps.enumerated() {
       let number = index + 1
       print("Step \(number) of \(plan.steps.count): \(describe(step))")
-      if try await !take(step) {
+      if let load = step.load {
+        do {
+          try await bench.setLoad(of: address(load.device), to: load.level)
+        } catch {
+          throw BenchFailure.refused("Step \(number): switching \(load.device) failed, and it isn't sent again. \(reason(error, load.device))")
+        }
+      }
+      guard let expect = step.expect else {
+        print("Step \(number): done.")
+        continue
+      }
+      let timeout = Task { [sleep] in
+        try await sleep(.seconds(step.seconds))
+        await inbox.expire(number)
+      }
+      let outcome = await inbox.wait(number, for: expect.kind, from: address(expect.device))
+      timeout.cancel()
+      switch outcome {
+      case .heard:
+        print("Step \(number): heard.")
+      case .expired:
         print("Step \(number): not heard within \(step.seconds) seconds.")
         unseen.append(number)
-      } else {
-        print("Step \(number): \(step.expect == nil ? "done" : "heard").")
+      case .closed:
+        throw BenchFailure.refused("Step \(number): the modem stopped listening, so this says nothing about the device.")
       }
     }
     return unseen
   }
 
-  /// Takes one step, and says whether its message arrived. A step with no message is done once switched.
-  private func take(_ step: LivePlan.Step) async throws -> Bool {
-    // Listening starts before the switch, so a message it causes isn't missed.
-    let messages = await step.expect == nil ? nil : bench.messages()
-    if let load = step.load { try await bench.setLoad(of: address(load.device), to: load.level) }
-    guard let expect = step.expect, let messages else { return true }
-    let wanted = address(expect.device)
-    let sleep = self.sleep
-    return await withTaskGroup(of: Bool.self) { group in
-      group.addTask {
-        for await message in messages where Self.matches(message, expect.kind, from: wanted) { return true }
-        return false
-      }
-      group.addTask {
-        try? await sleep(.seconds(step.seconds))
-        return false
-      }
-      let first = await group.next() ?? false
-      group.cancelAll()
-      return first
-    }
+  /// An error in words that name the device by its label, never its address.
+  private func reason(_ error: any Error, _ label: String) -> String {
+    String(describing: error).replacingOccurrences(of: address(label).description, with: label, options: .caseInsensitive)
   }
 
   static func matches(_ message: LiveMessage, _ kind: LivePlan.Expectation.Kind, from device: InsteonAddress) -> Bool {
@@ -122,5 +139,44 @@ public struct LiveRun: Sendable {
       parts.append("Waiting for \(what) from \(expect.device)")
     }
     return parts.joined(separator: ". ")
+  }
+}
+
+/// The messages heard and not yet taken, and the one wait for them.
+private actor Inbox {
+  enum Outcome { case heard, expired, closed }
+
+  private var heard: [LiveMessage] = []
+  private var isClosed = false
+  private var waiting: (step: Int, kind: LivePlan.Expectation.Kind, device: InsteonAddress, continuation: CheckedContinuation<Outcome, Never>)?
+
+  func deliver(_ message: LiveMessage) {
+    guard let waiting else {
+      heard.append(message)
+      return
+    }
+    if LiveRun.matches(message, waiting.kind, from: waiting.device) { finish(.heard) }
+  }
+
+  func wait(_ step: Int, for kind: LivePlan.Expectation.Kind, from device: InsteonAddress) async -> Outcome {
+    while !heard.isEmpty {
+      if LiveRun.matches(heard.removeFirst(), kind, from: device) { return .heard }
+    }
+    if isClosed { return .closed }
+    return await withCheckedContinuation { waiting = (step, kind, device, $0) }
+  }
+
+  func expire(_ step: Int) {
+    if waiting?.step == step { finish(.expired) }
+  }
+
+  func close() {
+    isClosed = true
+    finish(.closed)
+  }
+
+  private func finish(_ outcome: Outcome) {
+    waiting?.continuation.resume(returning: outcome)
+    waiting = nil
   }
 }

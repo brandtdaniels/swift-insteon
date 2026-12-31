@@ -51,8 +51,11 @@ public struct LivePlan: Sendable, Equatable {
     } catch {
       throw BenchFailure.refused("The plan isn't the JSON a plan has: \(Self.reason(error)).")
     }
+    try Self.refuseUnknownKeys(json)
     var devices: [String: InsteonAddress] = [:]
     for (label, text) in file.devices {
+      // Labels and what a step says are printed, and the print goes in a pull request.
+      try PublicText.check(label, as: "A device's label")
       guard let address = InsteonAddress(text) else { throw BenchFailure.refused("The device \(label) has no address such as 11.22.33.") }
       devices[label] = address
     }
@@ -72,6 +75,7 @@ public struct LivePlan: Sendable, Equatable {
 
   private static func step(_ step: File.Step, number: Int, devices: [String: InsteonAddress]) throws -> Step {
     func refuse(_ reason: String) -> BenchFailure { .refused("Step \(number) \(reason).") }
+    if let say = step.say { try PublicText.check(say, as: "What step \(number) says") }
     func known(_ label: String) throws -> String {
       guard devices[label] != nil else { throw refuse("names the device \(label), which the plan doesn't list") }
       return label
@@ -102,6 +106,23 @@ public struct LivePlan: Sendable, Equatable {
     let seconds = step.seconds ?? defaultSeconds
     guard (1...3600).contains(seconds) else { throw refuse("waits outside 1 to 3600 seconds") }
     return Step(say: step.say, load: load, expect: expect, seconds: seconds)
+  }
+
+  /// Refuses a key no plan has, so that a misspelled one can't quietly ask for less.
+  private static func refuseUnknownKeys(_ json: Data) throws {
+    func check(_ value: Any?, _ known: Set<String>) throws -> [String: Any] {
+      let object = value as? [String: Any] ?? [:]
+      if let key = object.keys.sorted().first(where: { !known.contains($0) }) {
+        throw BenchFailure.refused("The plan has a key no plan has: \(key).")
+      }
+      return object
+    }
+    let file = try check(try JSONSerialization.jsonObject(with: json), ["devices", "steps"])
+    for value in file["steps"] as? [Any] ?? [] {
+      let step = try check(value, ["say", "load", "expect", "seconds"])
+      _ = try check(step["load"], ["device", "level"])
+      _ = try check(step["expect"], ["device", "group", "command", "setButton"])
+    }
   }
 
   private static func reason(_ error: any Error) -> String {

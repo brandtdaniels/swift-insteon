@@ -4,25 +4,34 @@ import Testing
 
 @testable import BenchRecord
 
-/// A bench that hands out scripted messages and records, in order, what the run asked of it.
+/// A bench whose stream hands out scripted messages, then more as its loads are switched, and records
+/// in order what the run asked of it. The stream ends after the script unless it is kept open.
 private final class ScriptedBench: LiveBench, @unchecked Sendable {
   private let lock = NSLock()
-  private var scripts: [[LiveMessage]]
-  private var entries: [String] = []
+  private let script: [LiveMessage]
+  private let staysOpen: Bool
+  private let failsToRead: Bool
   private let failsToSwitch: Bool
+  private var entries: [String] = []
+  private var continuation: AsyncStream<LiveMessage>.Continuation?
 
-  init(_ scripts: [[LiveMessage]] = [], failsToSwitch: Bool = false) {
-    self.scripts = scripts
+  init(_ script: [LiveMessage] = [], staysOpen: Bool = false, failsToRead: Bool = false, failsToSwitch: Bool = false) {
+    self.script = script
+    self.staysOpen = staysOpen
+    self.failsToRead = failsToRead
     self.failsToSwitch = failsToSwitch
   }
 
   var log: [String] { lock.withLock { entries } }
   func note(_ entry: String) { lock.withLock { entries.append(entry) } }
 
-  struct Failure: Error {}
+  struct Failure: Error, CustomStringConvertible {
+    let description = "Device 11.22.33 didn't answer."
+  }
 
   func settings(of device: InsteonAddress) async throws -> [String] {
     note("settings")
+    if failsToRead { throw Failure() }
     return ["Beep: on"]
   }
 
@@ -33,10 +42,9 @@ private final class ScriptedBench: LiveBench, @unchecked Sendable {
 
   func messages() async -> AsyncStream<LiveMessage> {
     note("listen")
-    let script = lock.withLock { scripts.isEmpty ? [] : scripts.removeFirst() }
     let (stream, continuation) = AsyncStream<LiveMessage>.makeStream()
     for message in script { continuation.yield(message) }
-    continuation.finish()
+    if staysOpen { lock.withLock { self.continuation = continuation } } else { continuation.finish() }
     return stream
   }
 }
@@ -47,18 +55,29 @@ private func plan(_ steps: String) throws -> LivePlan {
   try LivePlan(json: Data(#"{"devices": {"dimmer": "11.22.33"}, "steps": [\#(steps)]}"#.utf8))
 }
 
-/// Runs a plan whose waits never run out, so a test ends only when the messages do.
-private func run(_ plan: LivePlan, _ bench: ScriptedBench) async throws -> [Int] {
-  try await LiveRun(plan: plan, bench: bench, print: { bench.note($0) }, ready: { bench.note("ready") }, sleep: { _ in try await Task.sleep(for: .seconds(3600)) }).run()
+/// Runs a plan whose waits never run out unless `expires`, so a test ends only when the messages do.
+private func run(_ plan: LivePlan, _ bench: ScriptedBench, ready: Bool = true, expires: Bool = false) async throws -> [Int] {
+  try await LiveRun(
+    plan: plan,
+    bench: bench,
+    print: { bench.note($0) },
+    ready: {
+      bench.note("ready")
+      return ready
+    },
+    sleep: { _ in if !expires { try await Task.sleep(for: .seconds(3600)) } }
+  ).run()
 }
 
 @Suite("A live run")
 struct LiveRunTests {
   private let press = #"{"say": "Press the top button", "expect": {"device": "dimmer", "group": 1, "command": "0x11"}}"#
+  private let setButton = #"{"say": "Press SET", "expect": {"device": "dimmer", "setButton": true}}"#
+  private let on = LiveMessage.group(lamp, group: 1, command1: 0x11)
 
   @Test("settings are read and every step is listed before the person is waited for")
   func order() async throws {
-    let bench = ScriptedBench([[.group(lamp, group: 1, command1: 0x11)]])
+    let bench = ScriptedBench([on])
     _ = try await run(try plan(press), bench)
     let log = bench.log
     let settings = try #require(log.firstIndex(of: "settings"))
@@ -71,50 +90,77 @@ struct LiveRunTests {
   @Test("a wait ends at the expected message and passes over any other")
   func matching() async throws {
     let other = InsteonAddress("44.55.66")!
-    let bench = ScriptedBench([[.group(other, group: 1, command1: 0x11), .group(lamp, group: 2, command1: 0x11), .group(lamp, group: 1, command1: 0x13), .group(lamp, group: 1, command1: 0x11)]])
+    let bench = ScriptedBench([.group(other, group: 1, command1: 0x11), .group(lamp, group: 2, command1: 0x11), .group(lamp, group: 1, command1: 0x13), on])
     #expect(try await run(try plan(press), bench) == [])
   }
 
-  @Test("a step whose message never comes is reported and the next still runs")
+  @Test("one stream serves every step, so each takes a message of its own")
+  func oneStream() async throws {
+    let bench = ScriptedBench([on, .setButton(lamp)])
+    #expect(try await run(try plan(press + ", " + setButton), bench) == [])
+    #expect(bench.log.filter { $0 == "listen" }.count == 1)
+  }
+
+  @Test("a step whose message never comes is reported and the next still runs", .timeLimit(.minutes(1)))
   func unheard() async throws {
-    let bench = ScriptedBench([[.setButton(lamp)], [.setButton(lamp)]])
-    let both = press + #", {"say": "Press SET", "expect": {"device": "dimmer", "setButton": true}}"#
-    #expect(try await run(try plan(both), bench) == [1])
+    let bench = ScriptedBench(staysOpen: true)
+    #expect(try await run(try plan(press + ", " + setButton), bench, expires: true) == [1, 2])
+  }
+
+  @Test("a modem that stops listening ends the run rather than blaming the device")
+  func closed() async throws {
+    await #expect(throws: BenchFailure.self) { try await run(try plan(press), ScriptedBench()) }
   }
 
   @Test("the run listens before it switches a load")
   func load() async throws {
-    let bench = ScriptedBench([[.group(lamp, group: 1, command1: 0x11)]])
+    let bench = ScriptedBench([on])
     _ = try await run(try plan(#"{"load": {"device": "dimmer", "level": 100}, "expect": {"device": "dimmer", "group": 1}}, {"load": {"device": "dimmer", "level": 0}}"#), bench)
     #expect(bench.log.filter { $0 == "listen" || $0.hasPrefix("load") } == ["listen", "load 100", "load 0"])
   }
 
-  @Test("a switch that fails ends the run and is not sent again")
+  @Test("settings that can't be read are said so, by label, and the run goes on")
+  func unreadSettings() async throws {
+    let bench = ScriptedBench([on], failsToRead: true)
+    #expect(try await run(try plan(press), bench) == [])
+    #expect(bench.log.contains("  Not read: Device dimmer didn't answer."))
+  }
+
+  @Test("a switch that fails ends the run, names the device by label and is not sent again")
   func failedSwitch() async throws {
     let bench = ScriptedBench(failsToSwitch: true)
     let steps = #"{"load": {"device": "dimmer", "level": 100}}, {"load": {"device": "dimmer", "level": 0}}"#
-    await #expect(throws: ScriptedBench.Failure.self) { try await run(try plan(steps), bench) }
+    do {
+      _ = try await run(try plan(steps), bench)
+      Issue.record("The run went on.")
+    } catch {
+      #expect("\(error)".contains("Device dimmer"))
+      #expect(!"\(error)".contains("11.22.33"))
+    }
     #expect(bench.log.filter { $0.hasPrefix("load") } == ["load 100"])
   }
 
-  @Test("what a run prints names no address")
-  func noAddresses() async throws {
+  @Test("nothing is switched when nobody can say the bench is ready")
+  func notReady() async throws {
     let bench = ScriptedBench()
-    _ = try await run(try plan(press), bench)
-    #expect(!bench.log.contains { $0.contains("11.22.33") })
+    await #expect(throws: BenchFailure.self) { try await run(try plan(#"{"load": {"device": "dimmer", "level": 100}}"#), bench, ready: false) }
+    #expect(!bench.log.contains { $0.hasPrefix("load") })
   }
 
   @Test(
-    "a plan that could fail partway is refused",
+    "a plan that could fail partway, ask less than it says or print an address is refused",
     arguments: [
       "",
       #"{"load": {"device": "other", "level": 0}}"#,
       #"{"load": {"device": "dimmer", "level": 101}}"#,
       #"{"say": "Press it"}"#,
       #"{"say": "Press it", "load": {"device": "dimmer", "level": 0}}"#,
+      #"{"say": "Press 11.22.33", "expect": {"device": "dimmer", "group": 1}}"#,
       #"{"expect": {"device": "dimmer"}}"#,
       #"{"expect": {"device": "dimmer", "group": 1, "setButton": true}}"#,
       #"{"expect": {"device": "dimmer", "group": 1, "command": "11"}}"#,
+      #"{"expect": {"device": "dimmer", "group": 1, "comand": "0x11"}}"#,
+      #"{"load": {"device": "dimmer", "level": 0}, "expects": {}}"#,
       #"{"expect": {"device": "dimmer", "group": 1}, "seconds": 0}"#
     ])
   func refused(_ steps: String) {
