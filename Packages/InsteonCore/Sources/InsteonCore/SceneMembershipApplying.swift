@@ -306,7 +306,7 @@ extension DeviceLinkingCoordinator {
 
       // A database that doesn't read whole, or read otherwise than the plan did, isn't the one the plan was made from.
       // Only an i2CS device sends checksums, as ``AllLinkDatabaseCache/database(of:engine:beforeReading:)`` takes it.
-      let sendsChecksums: Bool = await network.state(of: device)?.engine.map { (engine: InsteonEngine) -> Bool in engine == .i2cs } ?? true
+      let sendsChecksums: Bool = await network.state(of: device)?.engine.map { (engine: InsteonEngine) -> Bool in engine.has(.requiresChecksum) } ?? true
       guard
         !sendsChecksums || responses.allSatisfy(\.hasIntactChecksum),
         let planned = plan.deviceReads[device],
@@ -710,7 +710,7 @@ extension DeviceLinkingCoordinator {
 
         }
 
-      } catch ModemError.deviceRejected(_, .notLinked) where removesLastRecord && plan.devices.first(where: { (known: SceneMembershipDevice) -> Bool in known.address == device })?.engine == .i2cs {
+      } catch ModemError.deviceRejected(_, .notLinked) where removesLastRecord && plan.devices.first(where: { (known: SceneMembershipDevice) -> Bool in known.address == device })?.engine?.has(.rejectsUnlinkedModem) == true {
 
         found.deviceChecks[device] = .rejectsModemAfterUnlinking
 
@@ -723,50 +723,13 @@ extension DeviceLinkingCoordinator {
     }
 
     // The modem: its records in use as read, with the changes made.
-    var expectedModem: [AllLinkRecord] = reading.modemRecords.filter { (record: AllLinkRecord) -> Bool in record.flags.contains(.inUse) }
-
-    for result in results where result.outcome.isDone && result.step.endpoint == .modem {
-
-      let written: AllLinkRecord = Self.linkStep(result.step, reading: reading).written
-
-      switch result.step.kind {
-      case .addModemRecord:
-        expectedModem.append(written)
-      default:
-        var deleted: AllLinkRecord = written
-        deleted.flags.insert(.inUse)
-
-        if let index = expectedModem.firstIndex(where: { (record: AllLinkRecord) -> Bool in Self.isSameModemLink(record, deleted) }) {
-
-          expectedModem.remove(at: index)
-
-        }
-      }
-
-    }
+    let made: [(adds: Bool, written: AllLinkRecord)] = results.filter { result in result.outcome.isDone && result.step.endpoint == .modem }
+      .map { result in (adds: result.step.kind == .addModemRecord, written: Self.linkStep(result.step, reading: reading).written) }
 
     let foundModem: [AllLinkRecord] = try await modem.allLinkRecords().filter { (record: AllLinkRecord) -> Bool in record.flags.contains(.inUse) }
-    var unmatched: [AllLinkRecord] = foundModem
 
-    for want in expectedModem {
-
-      if let index = unmatched.firstIndex(where: { (record: AllLinkRecord) -> Bool in Self.isSameModemLink(record, want) }) {
-
-        unmatched.remove(at: index)
-
-      } else {
-
-        found.mismatches.append(SceneMembershipResult.Mismatch(device: nil, mismatch: DatabaseMismatch(isDevice: false, memoryAddress: nil, expected: LinkRecord(want), found: nil)))
-
-      }
-
-    }
-
-    for extra in unmatched {
-
-      found.mismatches.append(SceneMembershipResult.Mismatch(device: nil, mismatch: DatabaseMismatch(isDevice: false, memoryAddress: nil, expected: nil, found: LinkRecord(extra))))
-
-    }
+    found.mismatches += Self.modemMismatches(before: reading.modemRecords.filter { (record: AllLinkRecord) -> Bool in record.flags.contains(.inUse) }, made: made, found: foundModem)
+      .map { SceneMembershipResult.Mismatch(device: nil, mismatch: $0) }
 
     found.isModemChecked = true
 

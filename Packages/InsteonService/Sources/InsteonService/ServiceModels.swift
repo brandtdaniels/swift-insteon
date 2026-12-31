@@ -74,9 +74,13 @@ public struct ServiceCommand: Equatable, Sendable {
   public let action: Action
   /// A percentage, valid only for On and only when the group dims.
   public let levelPercent: Int?
+  /// Whether an identification may add an address the service has never heard. Whoever answers for the caller says so:
+  /// the HTTP API does for an `admin` credential only.
+  public var mayAddDevice: Bool
 
   /// Creates a command. The service validates percentages and device capabilities.
-  public init(address: InsteonAddress, action: Action, levelPercent: Int? = nil) {
+  public init(address: InsteonAddress, action: Action, levelPercent: Int? = nil, mayAddDevice: Bool = false) {
+    self.mayAddDevice = mayAddDevice
     self.address = address
     self.action = action
     self.levelPercent = levelPercent
@@ -388,7 +392,11 @@ public protocol SceneProviding: Sendable {
   ///   sent), ``ServiceControlError/databasesUnavailable`` for a network that doesn't give out its
   ///   databases, `CancellationError` when canceled, and the modem's error when the connection is
   ///   lost.
-  func refreshScenes() async throws -> SceneListing
+  ///
+  /// With `device`, it reads the modem's database and that device's only, which is quicker when
+  /// one device is what changed, and leaves the other devices as they were cached. An address the
+  /// service hasn't heard of is ``ServiceControlError/unknownDevice``.
+  func refreshScenes(device: InsteonAddress?) async throws -> SceneListing
 
   /// Runs a scene the modem controls: sends its group one Light On at full level or one Light Off,
   /// waits for the modem's ALL-Link cleanups, and publishes a ``ServiceEvent/scene(_:)`` event. It
@@ -459,6 +467,11 @@ public protocol SceneProviding: Sendable {
   /// - Returns: The meaning, or `nil` when the device's identity isn't known or the catalog
   ///   doesn't describe the bytes.
   func meaning(ofMemberData data: [UInt8], of device: InsteonAddress, group: UInt8) async -> LinkDataMeaning?
+}
+
+extension SceneProviding {
+  /// Reads every database, as ``refreshScenes(device:)`` does with no device.
+  public func refreshScenes() async throws -> SceneListing { try await refreshScenes(device: nil) }
 }
 
 /// The linking role of an Insteon service: planning the addition and removal of devices.

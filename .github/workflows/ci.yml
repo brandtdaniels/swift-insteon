@@ -123,21 +123,26 @@ jobs:
       # The app's shared screens build for the Mac and the iPhone from one source, and their
       # tests run on the Mac.
       - name: Build the app for iOS
-        run: xcodebuild build -scheme InsteonApp -destination 'generic/platform=iOS Simulator'
+        run: xcodebuild build -scheme InsteonApp-Package -destination 'generic/platform=iOS Simulator'
         working-directory: Apps/InsteonApp
       - name: Build the app for macOS
-        run: xcodebuild build -scheme InsteonApp -destination 'platform=macOS'
+        run: xcodebuild build -scheme InsteonApp-Package -destination 'platform=macOS'
         working-directory: Apps/InsteonApp
       - name: Test the app
         run: swift test
         working-directory: Apps/InsteonApp
+      - name: Package the Mac app
+        run: Scripts/package-mac-app.sh
 
   linux:
     name: Linux
     runs-on: ubuntu-latest
     timeout-minutes: 45
     # The image by digest, so a retagged image can't change what runs. The tag says which it is.
-    container: swift:6.3.3@sha256:1038d54c80063f5cdfabc4560990c30af64b5de8ebf28161deb22ca4ad5db866
+    # lldb attaches to a stalled test, which needs the capability to trace.
+    container:
+      image: swift:6.3.3@sha256:1038d54c80063f5cdfabc4560990c30af64b5de8ebf28161deb22ca4ad5db866
+      options: --cap-add SYS_PTRACE
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
       - name: Build
@@ -146,8 +151,12 @@ jobs:
         run: swift test --skip-build
       - name: Build optional server
         run: swift build --package-path Packages/InsteonServer --build-tests --explicit-target-dependency-import-check error -Xswiftc -warnings-as-errors
+      # These tests froze once for the whole job. Five minutes is many times what they take, and a
+      # run that passes it prints where each process stands before it is ended.
+      - name: Test the stall report
+        run: Scripts/test-run-with-stacks.sh
       - name: Test optional server
-        run: swift test --package-path Packages/InsteonServer --skip-build
+        run: Scripts/run-with-stacks.sh 300 swift test --package-path Packages/InsteonServer --skip-build
       - name: Build the bench record
         run: swift build --package-path Tools/BenchRecord --build-tests --explicit-target-dependency-import-check error -Xswiftc -warnings-as-errors
       - name: Test the bench record

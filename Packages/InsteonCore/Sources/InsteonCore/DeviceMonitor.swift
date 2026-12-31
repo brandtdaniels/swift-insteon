@@ -25,7 +25,8 @@ import InsteonProtocol
 /// from the identities the network's registry holds when the stream starts, and from any
 /// identity a device reports while it runs, such as when its SET button is pressed. The
 /// monitor records those identities in the registry, so the network's
-/// ``DeviceNetwork/snapshot()`` keeps them. It records nothing else: not when a device was
+/// ``DeviceNetwork/snapshot()`` keeps them. When it hears a device switch its main group on
+/// or off, it drops the level held for the device. It records nothing else: not when a device was
 /// heard, which for a sensor would be a record of what happens in a home. A device's
 /// ``NetworkDeviceState/lastSeen`` stays the time it last answered a command.
 public struct DeviceMonitor: Sendable {
@@ -617,6 +618,13 @@ final class MonitorFeed<C: Clock>: @unchecked Sendable where C.Duration == Durat
       }
 
       pending = interpretation.events
+
+      // A device switched at its own buttons says it sent a command, not what level it's at.
+      for case let .groupCommand(command) in pending where command.isOn != nil {
+
+        await network.forgetLevel(of: command.device, switching: command.group)
+
+      }
 
       // The broadcast that answers this network's own ID Request is not a press of the button.
       if let sender = interpretation.pressedBy, await network.takeAwaitedIdentityBroadcast(of: sender) {

@@ -287,15 +287,15 @@ public actor InsteonService: InsteonServiceAPI {
   /// the modem isn't connected it throws ``ServiceControlError/modemUnavailable(_:)`` before
   /// sending anything. A device that doesn't answer is listed as unreadable. A refresh that fails
   /// partway saves a checkpoint of what it read, then throws the original error.
-  public func refreshScenes() async throws -> SceneListing {
+  public func refreshScenes(device: InsteonAddress? = nil) async throws -> SceneListing {
     guard !busy else { throw ServiceControlError.busy }
     busy = true
     defer { busy = false }
     if case let .unavailable(cause) = connection { throw ServiceControlError.modemUnavailable(cause) }
     do {
       let network = network
-      let reasons = try await cancelableRead { try await network.refreshDatabases() }
-      unreadReasons = reasons
+      let reasons = try await cancelableRead { try await network.refreshDatabases(only: device) }
+      if let device { unreadReasons[device] = reasons[device] } else { unreadReasons = reasons }
     } catch {
       // What was read before the failure is already in the cache, so it is saved too.
       lastExchange = now()
@@ -469,7 +469,7 @@ public actor InsteonService: InsteonServiceAPI {
       result = interrupted.result
       // A step that was only read leaves the databases as they were; the plan is as usable as before the request.
       guard result.steps.contains(where: { $0.outcome != .notReached }) else { throw interrupted.cause }
-      interruption = interrupted.cause is CancellationError ? .canceled : .failed(Self.detail(of: interrupted.cause, result: result))
+      interruption = interrupted.cause is CancellationError ? .canceled : .failed(Self.detail(of: interrupted.cause, isDone: result.steps.map(\.outcome.isDone)))
     } catch DatabaseLinkRefusal.changedSincePlanned, DatabaseLinkRefusal.damagedRecords, DatabaseLinkRefusal.noEndOfDatabase {
       // Nothing was written, and the databases are not as the plan read them, so the plan can't be applied. Asking
       // again says so again, not that the plan was applied.
@@ -492,21 +492,6 @@ public actor InsteonService: InsteonServiceAPI {
     // No suspension between publishing and releasing admission in defer, as for a device command.
     publish(.linkChanged(LinkChanged(device: plan.change.device, source: .api, outcome: application.outcome, stepsMade: result.madeSteps.count, stepsNotMade: result.unmadeSteps.count, firedAt: now())))
     return application
-  }
-
-  /// Why the steps stopped, from the typed cause, naming the step by its number and no device, address or credential.
-  private static func detail(of cause: any Error, result: DatabaseLinkResult) -> String {
-    let total = result.steps.count
-    let made = result.madeSteps.count
-    // The step that stopped is the first one not made.
-    let number = (result.steps.firstIndex { !$0.outcome.isDone } ?? max(total - 1, 0)) + 1
-    let counts = "\(made) of \(total) steps were made"
-    switch cause {
-    case is DatabaseLinkSlotChanged:
-      return "A slot that step \(number) writes changed after \(counts). Step \(number) and the steps after it were not made, and nothing was undone."
-    default:
-      return "Step \(number) stopped after \(counts) because \(InsteonErrorDescription.scrubbedReason(for: cause)). Nothing was undone."
-    }
   }
 
   /// The link plan with this identifier, if the service still keeps it: one it made less than five
@@ -584,7 +569,7 @@ public actor InsteonService: InsteonServiceAPI {
         // The plan is still open: nothing was written, so the same consent applies it again.
         throw interrupted.cause
       }
-      interruption = interrupted.cause is CancellationError ? .canceled : .failed(Self.detail(of: interrupted.cause, result: result))
+      interruption = interrupted.cause is CancellationError ? .canceled : .failed(Self.detail(of: interrupted.cause, isDone: result.steps.map(\.outcome.isDone)))
     } catch SceneMembershipRefusal.planStale {
       // Nothing was written, and the databases are not as the plan read them, so the plan can't be applied. Asking
       // again says so again, not that the plan was applied.
@@ -618,19 +603,22 @@ public actor InsteonService: InsteonServiceAPI {
     return application
   }
 
-  /// Why the steps stopped, from the typed cause, naming the step by its number and no device, address or credential.
-  private static func detail(of cause: any Error, result: SceneMembershipResult) -> String {
-    let total = result.steps.count
-    let made = result.madeSteps.count
+  /// Why the steps of a link or scene apply stopped, from the typed cause, naming the step by its number and no device,
+  /// address or credential.
+  ///
+  /// - Parameters:
+  ///   - cause: What stopped the steps.
+  ///   - isDone: Whether each step of the plan was made, in order.
+  private static func detail(of cause: any Error, isDone: [Bool]) -> String {
+    let total = isDone.count
+    let made = isDone.filter { $0 }.count
     // The step that stopped is the first one not made.
-    let number = (result.steps.firstIndex { !$0.outcome.isDone } ?? max(total - 1, 0)) + 1
+    let number = (isDone.firstIndex(of: false) ?? max(total - 1, 0)) + 1
     let counts = "\(made) of \(total) steps were made"
-    switch cause {
-    case is SceneMembershipSlotChanged:
+    if cause is DatabaseLinkSlotChanged || cause is SceneMembershipSlotChanged {
       return "A slot that step \(number) writes changed after \(counts). Step \(number) and the steps after it were not made, and nothing was undone."
-    default:
-      return "Step \(number) stopped after \(counts) because \(InsteonErrorDescription.scrubbedReason(for: cause)). Nothing was undone."
     }
+    return "Step \(number) stopped after \(counts) because \(InsteonErrorDescription.scrubbedReason(for: cause)). Nothing was undone."
   }
 
   /// What a scene member's link data bytes mean, from the catalog and the identity the service
@@ -644,12 +632,17 @@ public actor InsteonService: InsteonServiceAPI {
   /// before sending anything. A device that isn't identified or isn't linked to the modem throws
   /// ``ServiceControlError/notIdentified`` or ``ServiceControlError/notLinked``. A failed
   /// operation is never repeated.
+  ///
+  /// An address the service hasn't heard of is ``ServiceControlError/unknownDevice``, except to identify
+  /// it with ``ServiceCommand/mayAddDevice`` on a network that gives out its databases: a device that
+  /// answers joins the list, so it can then be read and planned.
   public func execute(_ command: ServiceCommand) async throws -> CommandReceipt {
     guard !busy else { throw ServiceControlError.busy }
     busy = true
     defer { busy = false }
     let network = network
-    guard Self.addresses(in: await network.snapshot()).contains(command.address) else { throw ServiceControlError.unknownDevice }
+    let isKnown = Self.addresses(in: await network.snapshot()).contains(command.address)
+    guard isKnown || (command.action == .identify && command.mayAddDevice && network.servesDatabases) else { throw ServiceControlError.unknownDevice }
     if let level = command.levelPercent, command.action != .on || !(0...100).contains(level) { throw ServiceControlError.invalidLevel }
     if case let .unavailable(cause) = connection { throw ServiceControlError.modemUnavailable(cause) }
     let device = network.operations(of: command.address)
@@ -689,7 +682,8 @@ public actor InsteonService: InsteonServiceAPI {
       deviceAnswered(command.address)
       throw ServiceControlError.notLinked
     } catch let ModemError.deviceTimedOut(address) {
-      unanswered.insert(command.address)
+      // An address that isn't listed is no device of the network's to count as silent.
+      if isKnown { unanswered.insert(command.address) }
       throw ModemError.deviceTimedOut(address)
     } catch let ModemError.deviceRejected(address, reason) {
       deviceAnswered(command.address)

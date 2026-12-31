@@ -325,10 +325,10 @@ private struct Planning {
 
       }
     case .i2cs:
-      // A device linked to the modem has a record of it; an i2CS device with none rejects the modem.
-      guard database.records.contains(where: { (record: BackupRecord) -> Bool in record.isInUse && record.address == modem }) else {
+      // An i2CS device takes a modem's commands only through its responder record of it.
+      guard database.records.holdsResponderRecord(of: modem) else {
 
-        return refuse(.rejectsModem, "The device's cached database holds no record of the modem, and an i2CS device rejects a modem it isn't linked to.")
+        return refuse(.rejectsModem, "The device's cached database holds no responder record of the modem, and an i2CS device rejects a modem it doesn't respond to.")
 
       }
     }
@@ -828,7 +828,7 @@ private struct Planning {
     for (index, deviceHalf) in doomed.enumerated() {
 
       let isLast: Bool = index == doomed.count - 1
-      let risks: [SceneMembershipStep.Risk] = isLast && eligible.engine == .i2cs && !keepsResponderRecord ? [.rejectsModemOnceUnlinked] : []
+      let risks: [SceneMembershipStep.Risk] = isLast && eligible.engine.has(.rejectsUnlinkedModem) && !keepsResponderRecord ? [.rejectsModemOnceUnlinked] : []
 
       steps.append(SceneMembershipStep(kind: .removeDeviceRecord, endpoint: .device(address), record: LinkRecord(isController: false, isInUse: false, group: group, address: modem, data: deviceHalf.data, memoryAddress: deviceHalf.memoryAddress), risks: risks))
 

@@ -16,3 +16,4 @@ One record for each decision that outlives its pull request. A record says what 
 - [No AI tool authors a commit](0012-no-ai-commits.md)
 - [Docs are true at any time](0013-docs-are-true-at-any-time.md)
 - [A device test covers every command, for one firmware version](0014-device-tests-cover-every-command.md)
+- [The server downloads a catalog only when told to](0015-server-catalog-downloads-are-opt-in.md)

@@ -183,9 +183,10 @@ struct SceneAPI<Service: SceneProviding>: Sendable {
   /// enforced, and the request marker, so a page can't start a read of the hardware by accident.
   func refresh(_ request: Request) async throws -> Response {
     try HTTPBody.requireMarker(request)
+    let device = try Self.device(in: request)
     let listing: SceneListing
     do {
-      listing = try await service.refreshScenes()
+      listing = try await service.refreshScenes(device: device)
     } catch {
       // A refresh only reads, so a failure is classified as a read: safe to repeat, nothing sent.
       throw CommandFailure(action: .status, underlying: error)
@@ -195,6 +196,16 @@ struct SceneAPI<Service: SceneProviding>: Sendable {
       logger.warning("scene refresh left a device unread", metadata: ["address": "\(address)", "reason": "\(listing.unreadableReason(of: address).rawValue)"])
     }
     return try await answer(listing)
+  }
+
+  /// The device the `device` query parameter names, or `nil` when the request leaves it out.
+  ///
+  /// - Throws: ``QueryInputError/invalidQuery`` for a repeated parameter or one that isn't an address.
+  private static func device(in request: Request) throws -> InsteonAddress? {
+    let values = request.uri.queryParameters.getAll("device")
+    guard !values.isEmpty else { return nil }
+    guard values.count == 1, let address = InsteonAddress(String(values[0])) else { throw QueryInputError.invalidQuery }
+    return address
   }
 
   private func answer(_ listing: SceneListing) async throws -> Response {

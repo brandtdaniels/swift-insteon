@@ -35,7 +35,7 @@ scope each one needs. Never print the credential.
 | Add or remove a link by writing records, plan then apply | `/api/v1/links/plans` |
 | Change a scene's members, plan then apply | `/api/v1/scenes/{number}/plans` |
 | Run a scene the modem controls | `POST /api/v1/scenes/{number}/commands` |
-| Read the ALL-Link databases from the hardware | `POST /api/v1/scenes/refresh` |
+| Read the ALL-Link databases from the hardware | `POST /api/v1/scenes/refresh` (`?device=ADDRESS` reads the modem's and that one device's) |
 | Back up | `GET /api/v1/backup` |
 
 The backup and the plans come from the server's cache. Refresh, and check that the devices on
@@ -46,7 +46,6 @@ These have no route. Stop the server for them and start it again afterwards:
 - Linking and unlinking with the SET button or linking mode, cancelling linking, and factory reset
 - Ping, beep, instant change, fast on and off, self test, and other commands outside the catalog
   settings
-- Reading one device's ALL-Link database alone (the refresh reads them all)
 - Restoring from a backup, `transfer`, `observe`, `watch` with raw messages and `modem send`
 - Facts about the modem that the backup doesn't hold
 

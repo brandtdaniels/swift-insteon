@@ -114,20 +114,23 @@ struct DatabaseLinkPlannerTests {
 
   }
 
-  /// The module, holding a controller record of the modem in group 1 and a free slot below it.
+  /// The module, holding a controller record of the modem in group 1, a free slot below it, and a
+  /// responder record of another of the modem's groups, without which an i2CS module rejects the modem.
   var partlyLinked: [UInt16: AllLinkRecord] {
 
     [
       0x0FFF: controller(0x01, naming: modemAddress),
-      0x0FF7: deleted(responder(0x09, naming: DatabaseLinkingExample.lamp))
+      0x0FF7: deleted(responder(0x09, naming: DatabaseLinkingExample.lamp)),
+      0x0FEF: responder(0x05, naming: modemAddress)
     ]
 
   }
 
-  /// A device whose database holds only a record of the modem in group 1, with the end below it.
+  /// A device whose database holds a controller record of the modem in group 1 and a responder
+  /// record of another of its groups, with the end below them.
   var barelyLinked: [UInt16: AllLinkRecord] {
 
-    [0x0FFF: controller(0x01, naming: modemAddress)]
+    [0x0FFF: controller(0x01, naming: modemAddress), 0x0FF7: responder(0x05, naming: modemAddress)]
 
   }
 
@@ -306,6 +309,16 @@ struct DatabaseLinkPlannerTests {
 
   }
 
+  /// An i2CS device takes a modem's commands only through its responder record of it. A record
+  /// that reports to the modem is not enough.
+  @Test func refusesAnI2CSDeviceThatHoldsOnlyAControllerRecordOfTheModem() async throws {
+
+    let reportsOnly: [UInt16: AllLinkRecord] = [0x0FFF: controller(0x01, naming: modemAddress)]
+
+    #expect(refusal(backup(device: cached(reportsOnly)), registered: await registered()) == .rejectsModem(device))
+
+  }
+
   @Test func unlinkingAnI2CSDeviceThatHoldsNoRecordOfTheModemRemovesOnlyTheModemsRecords() async throws {
 
     let strangers: [UInt16: AllLinkRecord] = [0x0FFF: controller(0x01, naming: DatabaseLinkingExample.lamp)]
@@ -412,6 +425,7 @@ struct DatabaseLinkPlannerTests {
     while address >= lowest {
 
       full[address] = address == 0x0FFF ? controller(0x01, naming: modemAddress) : responder(0x40, naming: DatabaseLinkingExample.lamp)
+      if address == 0x0FF7 { full[address] = responder(0x05, naming: modemAddress) }
       address -= 8
 
     }

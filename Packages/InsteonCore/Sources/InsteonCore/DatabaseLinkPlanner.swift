@@ -374,7 +374,7 @@ public enum DatabaseLinkPlanner {
   }
 
   /// The engine the device runs when it takes remote database writes: i2CS, if the cached
-  /// database holds a record of the modem, so the device doesn't reject it, or i2 when the
+  /// database holds a responder record of the modem, so the device doesn't reject it, or i2 when the
   /// catalog says so.
   private static func checkedEngine(
     _ engine: BackupEngine?,
@@ -387,9 +387,9 @@ public enum DatabaseLinkPlanner {
 
     switch engine {
     case .i2cs?:
-      // A device linked to the modem has a record of it; an i2CS device with none rejects the modem, so
-      // nothing can be written to it. Removing it needs no write to the device when it holds none.
-      guard !needsRecordOfModem || modem == nil || records.contains(where: { (record: BackupRecord) -> Bool in record.isInUse && record.address == modem }) else {
+      // An i2CS device takes a modem's commands only through its responder record of it, so without one
+      // nothing can be written to it.
+      guard !needsRecordOfModem || modem.map(records.holdsResponderRecord(of:)) != false else {
 
         throw DatabaseLinkRefusal.rejectsModem(device)
 
@@ -472,6 +472,18 @@ extension Array where Element == BackupRecord {
     }
 
     return last?.state == .end && filter { (record: BackupRecord) -> Bool in record.state == .end }.count == 1
+
+  }
+
+}
+
+extension [BackupRecord] {
+
+  /// Whether a device's records hold a responder record naming the modem, without which an i2CS
+  /// device rejects it.
+  func holdsResponderRecord(of modem: InsteonAddress) -> Bool {
+
+    contains { (record: BackupRecord) -> Bool in record.isInUse && record.role == .responder && record.address == modem }
 
   }
 

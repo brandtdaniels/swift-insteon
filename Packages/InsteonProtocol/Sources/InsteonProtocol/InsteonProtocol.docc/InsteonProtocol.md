@@ -32,6 +32,7 @@ Every type is `Sendable` and has no dependencies beyond the Swift standard libra
 ### Messages
 
 - <doc:MessageFormat>
+- <doc:Engines>
 - ``StandardMessage``
 - ``ExtendedMessage``
 - ``Message``

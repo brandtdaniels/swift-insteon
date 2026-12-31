@@ -88,7 +88,8 @@ public actor HubConnection: ModemConnection {
   /// - Parameters:
   ///   - hub: The Hub to talk to.
   ///   - pollInterval: How long to wait between reads of the Hub's buffer. Defaults to
-  ///     ``HubConnection/defaultPollInterval``.
+  ///     ``HubConnection/defaultPollInterval``. Keep it well under the modem's answer timeout: a
+  ///     message that spans two polls further apart than that is taken for a stalled one.
   ///   - failureLimit: How many polls in a row can fail before the stream fails. At least 1.
   ///     Defaults to ``HubConnection/defaultFailureLimit``.
   ///   - clock: The clock that times polling. Defaults to a `ContinuousClock`; tests can pass a

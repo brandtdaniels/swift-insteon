@@ -264,7 +264,7 @@ enum ModemCommands {
 
     DatabaseLinkText.plan(plan).forEach(say)
 
-    let decision: DatabaseLinkText.Decision = try await DatabaseLinkText.decision(plan, isDryRun: options.isDryRun, asks: asks, confirm: Terminal.confirm)
+    let decision: DatabaseLinkText.Decision = try await DatabaseLinkText.decision(plan, isDryRun: options.isDryRun, cascades: options.cascades, asks: asks, confirm: Terminal.confirm)
 
     switch decision {
     case .nothingToWrite, .dryRun:

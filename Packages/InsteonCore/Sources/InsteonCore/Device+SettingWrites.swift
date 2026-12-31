@@ -141,7 +141,7 @@ extension Device {
 
     // An i2CS device gets the extended form with a checksum even when the flag names an
     // extendedWhen flag: i2CS is checked first, so the guarding flag isn't read for it.
-    if try await engine(description) == .i2cs {
+    if try await engine(description)?.has(.requiresExtendedFlagWrites) == true {
 
       await beforeSending()
       _ = try await request(ExtendedMessage(to: address, command: command), timeout: Modem.defaultExtendedRequestTimeout, for: purpose)

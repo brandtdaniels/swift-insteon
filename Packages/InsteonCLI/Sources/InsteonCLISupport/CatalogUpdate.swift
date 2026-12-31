@@ -72,21 +72,7 @@ public enum CatalogUpdate {
     }
 
     // The cached copy is compared with the published one only when it's the copy in use.
-    var current: Data? = nil
-    var cachedVersion: DeviceCatalogVersion? = nil
-    var currentVersion: DeviceCatalogVersion = bundled
-
-    if let cached = copies.cachedVersion(),
-      CatalogCache.source(bundled: bundled, cached: cached) == .cached,
-      let json = copies.cachedJSON(),
-      isReadable(json)
-    {
-
-      current = json
-      cachedVersion = cached
-      currentVersion = cached
-
-    }
+    let (current, cachedVersion, currentVersion) = copies.copyInUse(bundled: bundled, isReadable: isReadable)
 
     guard location.scheme?.lowercased() == "https" else {
 

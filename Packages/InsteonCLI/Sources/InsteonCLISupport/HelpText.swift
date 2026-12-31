@@ -315,7 +315,7 @@ public enum HelpText {
            insteon [--hub HOST[:PORT] | --serial PATH] unlink ADDRESS --all
                    [--timeout SECONDS] [--json]
            insteon [--hub HOST[:PORT] | --serial PATH] unlink ADDRESS --database
-                   [--orphans] [--dry-run] [--yes] [--json]
+                   [--orphans] [--cascade] [--dry-run] [--yes] [--json]
 
     Removes a link with a device's SET button and prints the unlinked device. With ADDRESS,
     only that device's unlink is accepted, and its own steps are shown when its identity is
@@ -360,6 +360,8 @@ public enum HelpText {
       --orphans           With --database, also clear the device's records that name a
                           device the modem has no record of, first. This breaks any working
                           link they hold with a device never linked to the modem.
+      --cascade           With --database, take the device out of the modem's scenes it is
+                          in. Without it, a device in a scene is left as it is.
       --dry-run           With --database, show the writes and make none.
       --yes, -y           With --database, write without asking. Needed when standard input
                           isn't a terminal.

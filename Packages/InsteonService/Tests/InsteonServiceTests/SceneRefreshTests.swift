@@ -46,6 +46,26 @@ struct SceneRefreshTests {
     #expect(await modem.databaseReads[lamp] == 1)
   }
 
+  @Test func readsOnlyTheModemAndTheDeviceAskedFor() async throws {
+    let modem = await modemWithOneScene()
+    let service = InsteonService(network: network(modem, knowing: [lamp, keypad]))
+
+    let listing = try await service.refreshScenes(device: lamp)
+
+    #expect(listing.scenes.first?.members.map(\.address) == [lamp])
+    #expect(await modem.modemDatabaseReads == 1)
+    #expect(await modem.databaseReads[lamp] == 1)
+    #expect(await modem.databaseReads[keypad] == nil)
+  }
+
+  @Test func refusesToReadADeviceItHasNeverHeardOf() async throws {
+    let modem = await modemWithOneScene()
+    let service = InsteonService(network: network(modem, knowing: [lamp]))
+
+    await #expect(throws: ServiceControlError.unknownDevice) { try await service.refreshScenes(device: keypad) }
+    #expect(await modem.databaseReads.isEmpty)
+  }
+
   @Test func readsADeviceOnlyTheModemNamesAsWellAsOnesTheRegistryKnows() async throws {
     let modem = await modemWithOneScene()
     await modem.setModemRecords([AllLinkRecord(flags: [.inUse, .controller], group: 3, address: lamp, data1: 0, data2: 0, data3: 0)])

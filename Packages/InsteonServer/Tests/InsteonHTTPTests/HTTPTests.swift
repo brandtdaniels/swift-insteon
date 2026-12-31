@@ -85,7 +85,7 @@ struct HTTPTests {
         #expect(String(buffer: response.body).contains("1A.2B.3C"))
       }
     }
-    #expect(await service.commands == [ServiceCommand(address: address, action: .on, levelPercent: 50)])
+    #expect(await service.commands == [ServiceCommand(address: address, action: .on, levelPercent: 50, mayAddDevice: true)])
     #expect(await service.subscriptions == 1)
   }
 
@@ -531,6 +531,7 @@ actor FakeService: InsteonServiceAPI {
   private(set) var sceneReads = 0
   /// How many times the service was asked to read the databases again, and the error it answers with.
   private(set) var refreshes = 0
+  private(set) var refreshedDevices: [InsteonAddress?] = []
   let refreshFailure: (any Error)?
   /// The scene commands the service was asked to run, what it answers and the error it answers with instead.
   private(set) var sceneCommands: [SceneCommand] = []
@@ -628,8 +629,9 @@ actor FakeService: InsteonServiceAPI {
     sceneReads += 1
     return scenes
   }
-  func refreshScenes() async throws -> SceneListing {
+  func refreshScenes(device: InsteonAddress?) async throws -> SceneListing {
     refreshes += 1
+    refreshedDevices.append(device)
     if let refreshFailure { throw refreshFailure }
     return scenes
   }

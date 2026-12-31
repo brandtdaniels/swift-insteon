@@ -331,7 +331,7 @@ extension DeviceLinkingCoordinator {
 
     var refusals: [DatabaseLinkRefusal] = []
 
-    if engine == .i2cs {
+    if engine.has(.requiresChecksum) {
 
       let damaged: Int = records.filter { (record: AllLinkRecordResponse) -> Bool in !record.hasIntactChecksum }.count
 
@@ -619,6 +619,30 @@ extension DeviceLinkingCoordinator {
 
   }
 
+  /// The groups the modem controls with the device in them, other than the group of its own
+  /// link. A group the catalog links a Hub through is that link while no other device is in it.
+  private static func scenesLeft(by reading: DatabaseReading) -> [UInt8] {
+
+    let legs: [HubLinkingLeg] = HubLinkingLeg.legs(of: reading.description, device: reading.device) ?? []
+    let linkGroups = Set(legs.filter { $0.modemRole == .controller }.map(\.modemGroup.rawValue))
+    let controlled: [AllLinkRecord] = reading.allModemRecords.filter { $0.flags.contains(.controller) }
+    // The device's half of a scene counts too, where the modem lost its record of the device.
+    let held: [AllLinkRecord] = reading.deviceRecords.map(\.record).filter { $0.flags.contains(.inUse) && !$0.flags.contains(.controller) }
+    let followed: [UInt8] = held.filter { $0.address == reading.modem }.map(\.group.rawValue)
+    let controlledGroups = Set(controlled.map(\.group.rawValue))
+    let named: [UInt8] = controlled.filter { $0.address == reading.device }.map(\.group.rawValue)
+    let groups = Set(named).union(followed.filter(controlledGroups.contains))
+
+    return groups.filter { (group: UInt8) -> Bool in
+
+      guard (1...254).contains(group) else { return false }
+
+      return !linkGroups.contains(group) || controlled.contains { $0.group.rawValue == group && $0.address != reading.device }
+
+    }.sorted()
+
+  }
+
   /// The plan that removes every record of a link between the device and the modem, and the
   /// orphans when asked.
   static func unlinkPlan(reading: DatabaseReading, removingOrphans: Bool) -> DatabaseLinkPlan {
@@ -671,7 +695,7 @@ extension DeviceLinkingCoordinator {
     // its responder records go last and it accepts each write before the final one.
     let steps: [DatabaseLinkStep] = (removingOrphans ? orphans : []) + modemLinks + deviceControllerLinks + deviceResponderLinks
 
-    return DatabaseLinkPlan(
+    var plan = DatabaseLinkPlan(
       device: device,
       modem: modem,
       direction: .unlink,
@@ -692,6 +716,9 @@ extension DeviceLinkingCoordinator {
       modemRecords: reading.modemRecords,
       allModemRecords: reading.allModemRecords
     )
+    plan.scenes = scenesLeft(by: reading)
+
+    return plan
 
   }
 
@@ -1051,7 +1078,7 @@ extension DeviceLinkingCoordinator {
         if step.isDeviceStep, let address = step.record.memoryAddress {
 
           // An i2CS device rejects the modem once its last responder record of the modem is gone.
-          let mayBecomeUnreadable: Bool = plan.engine == .i2cs && index == lastDeviceLinkIndex
+          let mayBecomeUnreadable: Bool = plan.engine.has(.rejectsUnlinkedModem) && index == lastDeviceLinkIndex
 
           outcome = try await writeDeviceRecord(step, of: device, engine: plan.engine, mayBecomeUnreadable: mayBecomeUnreadable)
 
@@ -1263,7 +1290,7 @@ extension DeviceLinkingCoordinator {
   /// - Throws: The device's timeout or rejection, and the modem's errors.
   func slotHolds(_ expected: AllLinkRecord, at address: UInt16, of device: InsteonAddress, engine: InsteonEngine) async throws -> Bool {
 
-    try await network.modem.slotHolds(expected, at: address, of: device, timeout: Modem.defaultExtendedRequestTimeout, checkingIntegrity: engine == .i2cs)
+    try await network.modem.slotHolds(expected, at: address, of: device, timeout: Modem.defaultExtendedRequestTimeout, checkingIntegrity: engine.has(.requiresChecksum))
 
   }
 
@@ -1377,7 +1404,7 @@ extension DeviceLinkingCoordinator {
 
     let modem: any LinkingModem = network.modem
 
-    return engine == .i2cs
+    return engine.has(.requiresChecksum)
       ? try await modem.readAllLinkRecordCheckingIntegrity(of: device, at: address, timeout: Modem.defaultExtendedRequestTimeout)
       : try await modem.readAllLinkRecord(of: device, at: address, timeout: Modem.defaultExtendedRequestTimeout)
 
@@ -1532,7 +1559,7 @@ extension DeviceLinkingCoordinator {
 
       }
 
-    } catch ModemError.deviceRejected(_, .notLinked) where plan.engine == .i2cs && plan.direction == .unlink {
+    } catch ModemError.deviceRejected(_, .notLinked) where plan.engine.has(.rejectsUnlinkedModem) && plan.direction == .unlink {
 
       found.deviceCheck = .rejectsModemAfterUnlinking
 
@@ -1543,25 +1570,8 @@ extension DeviceLinkingCoordinator {
     }
 
     // The modem: its records for the device as read, with the changes made.
-    var expectedModem: [AllLinkRecord] = plan.modemRecords
-
-    for result in results where !result.step.isDeviceStep && result.outcome.isDone {
-
-      switch result.step.kind {
-      case .addModemRecord:
-        expectedModem.append(result.step.written)
-      default:
-        var deleted: AllLinkRecord = result.step.written
-        deleted.flags.insert(.inUse)
-
-        if let index = expectedModem.firstIndex(where: { (record: AllLinkRecord) -> Bool in Self.isSameModemLink(record, deleted) }) {
-
-          expectedModem.remove(at: index)
-
-        }
-      }
-
-    }
+    let made: [(adds: Bool, written: AllLinkRecord)] = results.filter { result in !result.step.isDeviceStep && result.outcome.isDone }
+      .map { result in (adds: result.step.kind == .addModemRecord, written: result.step.written) }
 
     let foundModem: [AllLinkRecord] = try await modem.allLinkRecords().filter { (record: AllLinkRecord) -> Bool in
 
@@ -1569,17 +1579,55 @@ extension DeviceLinkingCoordinator {
 
     }
 
-    var unmatched: [AllLinkRecord] = foundModem
+    found.mismatches += Self.modemMismatches(before: plan.modemRecords, made: made, found: foundModem)
 
-    for want in expectedModem {
+    found.isModemChecked = true
 
-      if let index = unmatched.firstIndex(where: { (record: AllLinkRecord) -> Bool in Self.isSameModemLink(record, want) }) {
+  }
+
+  /// How the modem's records in use differ from the ones it should hold after a link or scene apply.
+  ///
+  /// - Parameters:
+  ///   - before: The records the modem held when the plan was made.
+  ///   - made: The modem's steps that were made: whether each added its record or deleted it.
+  ///   - found: The records the modem holds after the writes.
+  static func modemMismatches(before: [AllLinkRecord], made: [(adds: Bool, written: AllLinkRecord)], found: [AllLinkRecord]) -> [DatabaseMismatch] {
+
+    var expected: [AllLinkRecord] = before
+
+    for step in made {
+
+      if step.adds {
+
+        expected.append(step.written)
+
+        continue
+
+      }
+
+      var deleted: AllLinkRecord = step.written
+      deleted.flags.insert(.inUse)
+
+      if let index = expected.firstIndex(where: { (record: AllLinkRecord) -> Bool in isSameModemLink(record, deleted) }) {
+
+        expected.remove(at: index)
+
+      }
+
+    }
+
+    var unmatched: [AllLinkRecord] = found
+    var mismatches: [DatabaseMismatch] = []
+
+    for want in expected {
+
+      if let index = unmatched.firstIndex(where: { (record: AllLinkRecord) -> Bool in isSameModemLink(record, want) }) {
 
         unmatched.remove(at: index)
 
       } else {
 
-        found.mismatches.append(DatabaseMismatch(isDevice: false, memoryAddress: nil, expected: LinkRecord(want), found: nil))
+        mismatches.append(DatabaseMismatch(isDevice: false, memoryAddress: nil, expected: LinkRecord(want), found: nil))
 
       }
 
@@ -1587,11 +1635,11 @@ extension DeviceLinkingCoordinator {
 
     for extra in unmatched {
 
-      found.mismatches.append(DatabaseMismatch(isDevice: false, memoryAddress: nil, expected: nil, found: LinkRecord(extra)))
+      mismatches.append(DatabaseMismatch(isDevice: false, memoryAddress: nil, expected: nil, found: LinkRecord(extra)))
 
     }
 
-    found.isModemChecked = true
+    return mismatches
 
   }
 

@@ -109,4 +109,12 @@ extension ClientConnection {
     self.init(paths: (local.map { [$0] } ?? []) + plan.paths, skipped: plan.skipped)
   }
 
+  /// Creates a connection over the routes of a pairing document that need no transport, the direct
+  /// addresses, sending requests with a client for the local network, which uses no proxy.
+  public init(pairing: ClientPairing) {
+    // A list of devices or scenes is larger than a Hub's pages, and reading every database is slow.
+    let http = URLSessionHTTPClient.localNetwork(maximumResponseSize: 4 * 1024 * 1024, resourceTimeout: .seconds(600))
+    self.init(pairing: pairing, routeOpeners: [], http: http)
+  }
+
 }

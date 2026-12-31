@@ -220,12 +220,12 @@ struct SceneRoutesTests {
 
   // MARK: Refreshing
 
-  private func refresh(_ setup: Setup, authorization: String?, marker: Bool = true) async throws -> TestResponse {
+  private func refresh(_ setup: Setup, authorization: String?, marker: Bool = true, query: String = "") async throws -> TestResponse {
     var fields: HTTPFields = authorization.map { [.authorization: $0] } ?? [:]
     if marker { fields[HTTPField.Name("X-Insteon-Request")!] = "1" }
     let headers = fields
     return try await setup.app.test(.router) { client in
-      try await client.execute(uri: "/api/v1/scenes/refresh", method: .post, headers: headers)
+      try await client.execute(uri: "/api/v1/scenes/refresh\(query)", method: .post, headers: headers)
     }
   }
 
@@ -253,6 +253,24 @@ struct SceneRoutesTests {
 
     #expect(member["described"] as? Bool == true)
     #expect((member["bytes"] as? [[String: Any]])?.first?["name"] as? String == "onLevel")
+  }
+
+  @Test func refreshesOneDeviceWhenTheQueryNamesIt() async throws {
+    let setup = try Setup(password: password, service: FakeService(scenes: oneScene))
+    _ = try await refresh(setup, authorization: basic)
+    let response = try await refresh(setup, authorization: basic, query: "?device=\(lamp)")
+
+    #expect(response.status == .ok)
+    #expect(await setup.service.refreshedDevices == [nil, lamp])
+  }
+
+  @Test(arguments: ["?device=lamp", "?device=", "?device=1A.2B.3C&device=1A.2B.3C"])
+  func refusesARefreshOfSomethingThatIsNotOneDevice(query: String) async throws {
+    let setup = try Setup(password: password, service: FakeService(scenes: oneScene))
+    let response = try await refresh(setup, authorization: basic, query: query)
+
+    #expect(try object(response)["code"] as? String == "invalidQuery")
+    #expect(await setup.service.refreshes == 0)
   }
 
   @Test func sendsNoDeviceCommandWhenItRefreshes() async throws {
