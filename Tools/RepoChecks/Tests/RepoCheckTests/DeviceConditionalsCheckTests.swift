@@ -468,6 +468,17 @@ struct DeviceConditionalsCheckTests {
 
   // exemptions
 
+  @Test("holds test support to the branching rules, but not its invented identities")
+  func holdsTestSupportToBranching() throws {
+    let support = "Packages/InsteonTestSupport/Sources/InsteonLinkingTestSupport"
+    let fixture = Fixture()
+    try fixture.write("\(support)/InMemoryModem.swift", "let info = ModemInfo(category: .networkBridges, subcategory: 0x7E)\n")
+    #expect(try fixture.found().isEmpty)
+
+    try fixture.write("\(support)/InMemoryModem.swift", "if info.category == 0x01 {}\n")
+    #expect(try fixture.run().status == .failed)
+  }
+
   @Test("an exemption comment with a reason, on the line or the line above, excuses it")
   func exemptionComment() throws {
     let fixture = Fixture()

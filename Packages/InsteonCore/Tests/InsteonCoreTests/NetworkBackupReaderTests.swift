@@ -83,7 +83,7 @@ struct NetworkBackupReaderTests {
     #expect(backup.source == .modem)
     #expect(backup.modem?.address == BackupExample.oldModem)
     #expect(await modem.address == BackupExample.oldModem)
-    #expect(backup.modem?.identity == BackupIdentity(category: 0x03, subcategory: 0x15, firmwareVersion: 0x9E))
+    #expect(backup.modem?.identity == BackupIdentity(category: 0x03, subcategory: 0x7E, firmwareVersion: 0x9E))
     #expect(backup.modem?.allLinkDatabase?.map(\.address) == [Self.lamp, Self.plug])
     #expect(backup.modem?.allLinkDatabase?.first?.role == .controller)
     #expect(backup.modem?.allLinkDatabase?.first?.data == [0x01, 0x02, 0x03])

@@ -308,8 +308,9 @@ public struct LinkPlan: Hashable, Sendable {
     let core: DatabaseLinkPlan
     do {
       core = try DatabaseLinkPlanner.plan(direction, device: change.device, from: backup, registered: registered, modemLinkData: modemLinkData)
-    } catch let refusal as DatabaseLinkRefusal {
-      return LinkPlan(change: change, id: nil, steps: [], devices: [fact], warnings: [], refusals: [Self.finding(refusal)], linksInPlace: [], orphans: [])
+    } catch is DatabaseLinkRefusal {
+      let reasons = DatabaseLinkPlanner.refusals(direction, device: change.device, from: backup, registered: registered, modemLinkData: modemLinkData)
+      return LinkPlan(change: change, id: nil, steps: [], devices: [fact], warnings: [], refusals: reasons.map(Self.finding), linksInPlace: [], orphans: [])
     }
     fact.acceptsRemoteWrite = true
 
