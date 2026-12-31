@@ -441,6 +441,62 @@ struct DatabaseLinkingTests {
 
   }
 
+  // MARK: - Every reason at once
+
+  func everyRefusal(_ modem: InMemoryModem) async -> [DatabaseLinkRefusal]? {
+
+    let linking: DeviceLinkingCoordinator = network(modem).linking
+
+    return await #expect(throws: DatabaseLinkRefusals.self) {
+
+      try await linking.planDatabaseLink(device)
+
+    }?.refusals
+
+  }
+
+  @Test func namesTheEngineWithWhatTheCatalogLacksAndReadsNoDatabase() async {
+
+    let modem: InMemoryModem = await modem(identity: DatabaseLinkingExample.legless, engine: .i1)
+    let log: OperationLog = await OperationLog.logging(modem)
+
+    #expect(await everyRefusal(modem) == [.unsupportedEngine(device, .i1), .noCatalogLinks(device)])
+    #expect(log.writesAndExtendedMessages == 0)
+
+  }
+
+  @Test func namesADamagedDatabaseWithWhatTheCatalogLacks() async {
+
+    let modem: InMemoryModem = await modem(identity: DatabaseLinkingExample.legless)
+
+    await modem.setDatabase([0x0FFF: controller(0x01, naming: modemAddress)], of: device)
+    await modem.setDamaged(true, record: 0x0FFF, of: device)
+
+    #expect(await everyRefusal(modem) == [.damagedRecords(device, count: 1), .noCatalogLinks(device)])
+
+  }
+
+  @Test func oneReasonIsThrownAlone() async {
+
+    let modem: InMemoryModem = await modem(identity: DatabaseLinkingExample.legless)
+
+    await modem.setDatabase([0x0FFF: controller(0x01, naming: modemAddress)], of: device)
+
+    #expect(await refusal(modem) == .noCatalogLinks(device))
+
+  }
+
+  @Test func severalReasonsAreSaidToAPersonOnOneLine() {
+
+    let refusals = DatabaseLinkRefusals(refusals: [.notInCatalog(device), .rejectsModem(device)])
+
+    #expect(refusals.description.contains(DatabaseLinkRefusal.notInCatalog(device).description))
+    #expect(refusals.description.contains(DatabaseLinkRefusal.rejectsModem(device).description))
+    #expect(!refusals.description.contains("\n"))
+    #expect(InsteonErrorDescription.message(for: refusals) == refusals.description)
+
+  }
+
   @Test func refusesADamagedDatabase() async {
 
     let modem: InMemoryModem = await partlyLinked()

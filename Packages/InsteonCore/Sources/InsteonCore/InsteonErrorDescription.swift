@@ -82,6 +82,8 @@ public enum InsteonErrorDescription {
       return error.description
     case let error as DatabaseLinkRefusal:
       return error.description
+    case let error as DatabaseLinkRefusals:
+      return error.description
     case let error as RelayStateLinkingError:
       return error.description
     case let error as SceneMembershipRefusal:

@@ -307,6 +307,41 @@ extension DatabaseLinkRefusal: CustomStringConvertible, LocalizedError {
 
 }
 
+/// Two or more reasons a device can't be linked or unlinked, thrown together by a plan read from
+/// the devices so that a person can fix them together. A single reason is thrown as a
+/// ``DatabaseLinkRefusal``. Nothing is written.
+public struct DatabaseLinkRefusals: Error, Hashable, Sendable {
+
+  /// The reasons.
+  public let refusals: [DatabaseLinkRefusal]
+
+  /// The error that says why there's no plan: the reason alone, or all of them.
+  static func error(_ first: DatabaseLinkRefusal, _ others: [DatabaseLinkRefusal]) -> any Error {
+
+    others.isEmpty ? first : DatabaseLinkRefusals(refusals: [first] + others)
+
+  }
+
+}
+
+extension DatabaseLinkRefusals: CustomStringConvertible, LocalizedError {
+
+  /// Each reason's explanation, on one line.
+  public var description: String {
+
+    refusals.map(\.description).joined(separator: " ")
+
+  }
+
+  /// The same text as `description`, for `localizedDescription`.
+  public var errorDescription: String? {
+
+    description
+
+  }
+
+}
+
 /// What became of one step of a ``DatabaseLinkPlan``.
 public enum DatabaseLinkStepOutcome: String, Hashable, Sendable, CaseIterable {
 

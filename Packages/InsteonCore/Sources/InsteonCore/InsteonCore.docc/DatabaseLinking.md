@@ -52,7 +52,8 @@ is written as the new end, so the database always has an end. No record in use i
 A responder record the device keeps holds the data bytes the catalog gives for its group: a
 fixed value, the device's own group for a byte that holds it, full on for an on-level, and 0.5 s
 for a ramp rate. The plan is refused, as a ``DatabaseLinkRefusal``, for a byte the catalog gives
-no value for, and for a device the catalog gives no links for.
+no value for, and for a device the catalog gives no links for. When there's more than one reason,
+they're thrown together as ``DatabaseLinkRefusals``.
 
 With a ``RelayState``, a relay's responder record holds the state as Data 1, `0xFF` for on and
 `0x00` for off, so a group On sets the relay to it and a group Off to the opposite. That holds
@@ -125,6 +126,7 @@ Neither is undone exactly:
 - ``DatabaseLinkDirection``
 - ``DatabaseLinkStep``
 - ``DatabaseLinkRefusal``
+- ``DatabaseLinkRefusals``
 
 ### Results
 
