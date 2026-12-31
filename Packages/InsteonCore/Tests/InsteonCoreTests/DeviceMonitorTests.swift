@@ -258,6 +258,27 @@ struct DeviceMonitorTests {
 
   }
 
+  /// A device switched at its own buttons sends a group command, which doesn't say what level
+  /// it went to, so the level read before it isn't shown as current. A group that doesn't
+  /// switch the device's main load leaves the level as it was.
+  @Test(.timeLimit(.minutes(1)), arguments: [(1, nil), (3, UInt8(0x80))])
+  func forgetsALevelOnlyWhenTheMainGroupIsSwitched(_ group: Int, _ level: UInt8?) async throws {
+
+    let modem = InMemoryModem()
+    let network = DeviceNetwork(
+      modem: modem, catalog: ControlExample.catalog,
+      snapshot: NetworkSnapshot(registry: DeviceRegistrySnapshot(identities: [ControlExample.keypad: ControlExample.keypadIdentity]))
+    )
+    var changes = await network.monitor.changes().makeAsyncIterator()
+
+    await network.recordAnswer(of: ControlExample.keypad, level: 0x80)
+    await modem.broadcastGroupCommand(from: ControlExample.keypad, group: UInt8(group), command1: 0x13)
+    _ = await changes.next()
+
+    #expect(await network.state(of: ControlExample.keypad)?.level == level)
+
+  }
+
   @Test(.timeLimit(.minutes(1))) func readsAHeartbeatToTheProfilesHeartbeatGroup() async throws {
 
     let modem = MonitorModem()

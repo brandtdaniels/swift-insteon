@@ -177,7 +177,8 @@ public struct NetworkDeviceState: Hashable, Sendable {
 
   /// The level the device last reported in its acknowledgment of a status request, from
   /// `0x00` for off to `0xFF` for fully on, or `nil` if it hasn't reported one. An on/off
-  /// device reports `0x00` for off and any other level for on.
+  /// device reports `0x00` for off and any other level for on. A ``DeviceMonitor`` sets it to
+  /// `nil` when it hears the device switch its main group on or off, which doesn't say the level.
   public var level: UInt8?
 
   /// When the device last answered the modem, to the second, or `nil` if it hasn't.
