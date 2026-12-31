@@ -486,11 +486,13 @@ struct DatabaseLinkingTests {
 
   }
 
-  @Test func severalReasonsAreSaidToAPersonOneToALine() {
+  @Test func severalReasonsAreSaidToAPersonOnOneLine() {
 
     let refusals = DatabaseLinkRefusals(refusals: [.notInCatalog(device), .rejectsModem(device)])
 
-    #expect(refusals.description.split(separator: "\n").count == 2)
+    #expect(refusals.description.contains(DatabaseLinkRefusal.notInCatalog(device).description))
+    #expect(refusals.description.contains(DatabaseLinkRefusal.rejectsModem(device).description))
+    #expect(!refusals.description.contains("\n"))
     #expect(InsteonErrorDescription.message(for: refusals) == refusals.description)
 
   }

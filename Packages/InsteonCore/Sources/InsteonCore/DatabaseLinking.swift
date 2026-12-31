@@ -326,10 +326,10 @@ public struct DatabaseLinkRefusals: Error, Hashable, Sendable {
 
 extension DatabaseLinkRefusals: CustomStringConvertible, LocalizedError {
 
-  /// Each reason's explanation, one to a line.
+  /// Each reason's explanation, on one line.
   public var description: String {
 
-    refusals.map(\.description).joined(separator: "\n")
+    refusals.map(\.description).joined(separator: " ")
 
   }
 
