@@ -14,12 +14,15 @@ private actor ScriptedSettings: DeviceSettingsEditing {
   private var answer: Result<DeviceSettingOutcome, any Error> = .failure(ServiceControlError.unknownSetting)
   private var entries: [DeviceSettings.Entry]
 
+  private var answered: Bool?
+
   init(_ entries: [DeviceSettings.Entry]) { self.entries = entries }
+  func setAnswered(_ answered: Bool) { self.answered = answered }
   func setAnswer(_ answer: Result<DeviceSettingOutcome, any Error>) { self.answer = answer }
 
   func deviceSettings(of address: InsteonAddress) async throws -> DeviceSettings {
     reads += 1
-    return DeviceSettings(address: address, productName: "Example Dimmer", entries: entries)
+    return DeviceSettings(address: address, productName: "Example Dimmer", entries: entries, deviceAnswered: answered)
   }
 
   func setDeviceSetting(of address: InsteonAddress, key: String, value: String, button: Int?, idempotencyKey: String?) async throws -> DeviceSettingOutcome {
@@ -114,6 +117,40 @@ struct DeviceSettingsScreenTests {
 
     #expect(screen.notice == "The change may have been made. Read the settings again to see.")
     #expect(await network.writes.count == 1)
+  }
+
+  /// The alert closes, and so cancels, before the task that confirms runs.
+  @Test func theAcceptedChangeIsSentThoughTheAlertClosesFirst() async {
+    let network = ScriptedSettings([Self.entry("beeper", verification: "inferred")])
+    let screen = await screen(network)
+    await network.setAnswer(.success(Self.outcome(.applied)))
+    await screen.change(screen.rows[0], to: "on")
+
+    let accepted = screen.acceptChange()
+    screen.cancelChange()
+    await screen.send(accepted)
+
+    #expect(await network.writes.map(\.value) == ["on"])
+  }
+
+  @Test func whatElseChangedIsNamed() async {
+    let network = ScriptedSettings([Self.entry("beeper")])
+    let screen = await screen(network)
+    let other = DeviceSettingOutcome.AlsoChanged(key: "light", label: "Status light", button: nil, before: "on", after: "off")
+    await network.setAnswer(.success(DeviceSettingOutcome(address: Self.device, key: "beeper", button: nil, result: .applied, before: "off", requested: "on", reported: "on", alsoChanged: [other], persistence: nil)))
+
+    await screen.change(screen.rows[0], to: "on")
+
+    #expect(screen.notice == "Beeper was changed. Also changed: Status light.")
+  }
+
+  @Test func aDeviceThatDidNotAnswerAndOneWithNoSettingsAreSaid() async {
+    let silent = ScriptedSettings([Self.entry("beeper")])
+    await silent.setAnswered(false)
+    let none = ScriptedSettings([])
+
+    #expect(await screen(silent).status == "The device didn't answer, so its values aren't known.")
+    #expect(await screen(none).status == "The device catalog gives this device no settings.")
   }
 
   @Test func aSettingThatCannotBeWrittenIsNotSent() async {

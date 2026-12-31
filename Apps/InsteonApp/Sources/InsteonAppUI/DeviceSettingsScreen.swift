@@ -40,6 +40,8 @@ public final class DeviceSettingsScreen<Network: DeviceSettingsEditing> {
   public private(set) var failure: String?
   /// What became of the last change, or `nil`.
   public var notice: String?
+  /// What the person should know about the settings shown, or `nil`.
+  public private(set) var status: String?
   /// What to accept before the change waiting on it is sent, or `nil`.
   public private(set) var warning: String?
 
@@ -66,6 +68,11 @@ public final class DeviceSettingsScreen<Network: DeviceSettingsEditing> {
       let settings = try await network.deviceSettings(of: device)
       rows = settings.entries.map(Self.row)
       failure = nil
+      if settings.deviceAnswered == false {
+        status = "The device didn't answer, so its values aren't known."
+      } else {
+        status = settings.entries.isEmpty ? "The device catalog gives this device no settings." : nil
+      }
     } catch is CancellationError {
       return
     } catch {
@@ -84,11 +91,29 @@ public final class DeviceSettingsScreen<Network: DeviceSettingsEditing> {
     await write(row, value)
   }
 
+  /// A change a person accepted, to be sent.
+  public struct Accepted: Sendable {
+    fileprivate let row: SettingRow
+    fileprivate let value: String
+  }
+
+  /// Takes the change that waited on the warning. A view takes it as the button is tapped, before the closing alert
+  /// cancels what is waiting.
+  public func acceptChange() -> Accepted? {
+    let accepted = waiting.map { Accepted(row: $0.row, value: $0.value) }
+    cancelChange()
+    return accepted
+  }
+
+  /// Sends an accepted change.
+  public func send(_ accepted: Accepted?) async {
+    guard let accepted, !isBusy else { return }
+    await write(accepted.row, accepted.value)
+  }
+
   /// Sends the change that waited on the warning.
   public func confirmChange() async {
-    guard let waiting else { return }
-    cancelChange()
-    await write(waiting.row, waiting.value)
+    await send(acceptChange())
   }
 
   /// Drops the change that waited on the warning.
@@ -104,12 +129,14 @@ public final class DeviceSettingsScreen<Network: DeviceSettingsEditing> {
     do {
       let outcome = try await network.setDeviceSetting(of: device, key: row.key, value: value, button: row.button)
       notice = switch outcome.result {
-      case .applied: "\(row.title) was changed."
+      case .applied: "\(row.title) was changed.\(Self.also(outcome.alsoChanged))"
       case .appliedUnverified: "\(row.title) was sent the change, which couldn't be read back. Read the settings again to see."
       case let .other(name): "The service gave an answer this app doesn't know (\(name)). Read the settings again to see."
       }
     } catch is CancellationError {
       return
+    } catch let error as DeviceSettingNotChanged {
+      notice = AppErrorText.message(for: error, during: .settingsWrite) + Self.also(error.alsoChanged)
     } catch {
       notice = AppErrorText.message(for: error, during: .settingsWrite)
     }
@@ -123,6 +150,11 @@ public final class DeviceSettingsScreen<Network: DeviceSettingsEditing> {
     case .toggle, .choice, .number, .byte: true
     default: false
     }
+  }
+
+  /// Names the other settings a write changed.
+  private static func also(_ changes: [DeviceSettingOutcome.AlsoChanged]) -> String {
+    changes.isEmpty ? "" : " Also changed: \(changes.map(\.label).joined(separator: ", "))."
   }
 
   private static func row(_ entry: DeviceSettings.Entry) -> SettingRow {
