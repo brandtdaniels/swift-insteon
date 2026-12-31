@@ -364,8 +364,7 @@ public struct AcknowledgmentListener: Sendable {
       let accepted = Accepted()
       do {
         try await source.replies(after: await last.id, opened: { await accepted.record() }) { reply in
-          await last.record(reply.id)
-          await handle(reply)
+          if await last.record(reply.id) { await handle(reply) }
         }
         failures = 0
       } catch is CancellationError {
@@ -401,7 +400,15 @@ public struct AcknowledgmentListener: Sendable {
 
 private actor LastReply {
   private(set) var id: String?
-  func record(_ id: String) { self.id = id }
+  private var seen: [String] = []
+  /// Whether `id` is new. ntfy can send a message taken just before a subscription twice, from its cache and as it
+  /// arrives, so the latest ids are kept.
+  func record(_ id: String) -> Bool {
+    guard !seen.contains(id) else { return false }
+    seen = seen.suffix(63) + [id]
+    self.id = id
+    return true
+  }
 }
 
 private actor LateAnswers {
