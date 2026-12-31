@@ -79,7 +79,7 @@ public struct LinkChanged: Equatable, Sendable {
   /// What started the change.
   public let source: Source
 
-  /// What the apply came to. Anything but ``LinkApplication/Outcome/applied`` says the device may hold only some of the
+  /// What the apply came to. Anything but ``ApplyOutcome/applied`` says the device may hold only some of the
   /// planned records, or that what was written isn't confirmed, so a client reads the databases again.
   public let outcome: LinkApplication.Outcome
 

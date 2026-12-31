@@ -84,9 +84,9 @@ struct ModemSendTests {
 
   // MARK: - Cancellation
 
-  /// A cancelled wait for replies reports cancellation: what had arrived is not what the
-  /// whole time would have collected.
-  @Test(.timeLimit(.minutes(1))) func aCancelledSendReportsNoReplies() async throws {
+  /// Stopping the wait for replies early ends it with what arrived, so a person who stops
+  /// waiting still sees it.
+  @Test(.timeLimit(.minutes(1))) func aCanceledWaitReturnsInsteadOfThrowing() async throws {
 
     let catalog: ProductCatalog = try Self.catalog()
     let clock: TestClock = TestClock()
@@ -103,11 +103,7 @@ struct ModemSendTests {
       await clock.waitForSleeper(until: .seconds(5))
       send.cancel()
 
-      await #expect(throws: CancellationError.self) {
-
-        try await send.value
-
-      }
+      try await send.value
 
     }
 

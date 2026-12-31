@@ -276,7 +276,7 @@ public struct SceneChanged: Equatable, Sendable {
   public let number: UInt8
   /// What started the change.
   public let source: Source
-  /// What the apply came to. Anything but ``SceneMembershipApplication/Outcome/applied`` says the scene may hold only
+  /// What the apply came to. Anything but ``ApplyOutcome/applied`` says the scene may hold only
   /// some of the planned members, or that what was written isn't confirmed, so a client reads the scenes again.
   public let outcome: SceneMembershipApplication.Outcome
   /// How many steps were made.

@@ -262,16 +262,16 @@ public struct ModemSession: Sendable {
 
     try await modem.write(rawCommand: bytes)
 
-    let received: [ModemReply] = try await Self.collect(replies, within: duration, clock: clock)
+    let received: [ModemReply] = await Self.collect(replies, within: duration, clock: clock)
 
     return received.map { (reply: ModemReply) -> RawModemReply in RawModemReply(reply) }
 
   }
 
   /// Everything that arrives within a time, in order. The time is waited out in full unless
-  /// the modem closes first. A cancelled wait throws, since what arrived by then isn't what the
-  /// whole time would have collected.
-  static func collect(_ replies: AsyncStream<ModemReply>, within duration: Duration, clock: any Clock<Duration>) async throws -> [ModemReply] {
+  /// the modem closes first. Canceling ends the wait early and returns what arrived by then, so
+  /// a person who stops waiting still sees it.
+  static func collect(_ replies: AsyncStream<ModemReply>, within duration: Duration, clock: any Clock<Duration>) async -> [ModemReply] {
 
     let collector = Task { () -> [ModemReply] in
 
@@ -295,7 +295,6 @@ public struct ModemSession: Sendable {
 
     try? await clock.sleep(for: duration)
     collector.cancel()
-    try Task.checkCancellation()
 
     return await collector.value
 

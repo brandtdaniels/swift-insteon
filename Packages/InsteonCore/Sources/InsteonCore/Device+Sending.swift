@@ -374,7 +374,7 @@ extension Device {
 
     onAcknowledgment(ReceivedFrame(acknowledgment))
 
-    let received: [ModemReply] = try await ModemSession.collect(replies, within: duration, clock: network.clock)
+    let received: [ModemReply] = await ModemSession.collect(replies, within: duration, clock: network.clock)
     var skippedAcknowledgment = false
     var frames: [ReceivedFrame] = []
 
