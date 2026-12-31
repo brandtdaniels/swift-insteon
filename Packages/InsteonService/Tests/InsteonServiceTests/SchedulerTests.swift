@@ -506,6 +506,27 @@ struct SchedulerTests {
     #expect(try await scheduler.timers().map(\.timer.id) == ["b"])
   }
 
+  @Test func anEditOfAnotherScheduleKeepsADueRunForTheNextStart() async throws {
+    let h = SchedulerHarness(at: "2026-03-08T14:59:59Z")
+    _ = try await h.scheduler.putSchedule(lampSchedule("a", when: daily(8, 0), catchUp: true))
+    h.wall.set("2026-03-08T15:00:01Z")
+    _ = try await h.scheduler.putSchedule(lampSchedule("b", when: daily(9, 0)))
+
+    await h.restarted(clock: TestClock()).scheduler.tick()
+    #expect(h.host.commands.count == 1)
+  }
+
+  @Test func renamingAScheduleJustAfterItComesDueKeepsTheRun() async throws {
+    let h = SchedulerHarness(at: "2026-03-08T14:59:59Z")
+    _ = try await h.scheduler.putSchedule(lampSchedule(when: daily(8, 0)))
+    h.wall.set("2026-03-08T15:00:01Z")
+    _ = try await h.scheduler.putSchedule(lampSchedule(when: daily(8, 0)))
+
+    await h.scheduler.tick()
+    await h.scheduler.tick()
+    #expect(h.host.commands.count == 1)
+  }
+
   private func waitForAQueuedChange(_ scheduler: Scheduler) async {
     while await scheduler.changesWaiting == 0 { await Task.yield() }
   }
