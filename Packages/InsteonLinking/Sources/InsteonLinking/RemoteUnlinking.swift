@@ -83,8 +83,8 @@ public enum UnlinkingModeMessage: Hashable, Sendable {
   /// A standard message, whatever the device's engine, as most devices take it.
   case standard
 
-  /// An extended message with a checksum for an i2CS device, as battery-powered i2CS devices
-  /// take it, and a standard message otherwise.
+  /// An extended message with a checksum for an i2CS device, as some i2CS devices take it,
+  /// and a standard message otherwise.
   case extendedForI2cs
 
 }
@@ -125,7 +125,7 @@ extension Unlinker {
   ///   - device: The device to unlink.
   ///   - unlinkingMode: How the device is sent Enter Unlinking Mode. Defaults to
   ///     ``UnlinkingModeMessage/standard``; pass ``UnlinkingModeMessage/extendedForI2cs``
-  ///     for a battery-powered i2CS device.
+  ///     for a device that takes the extended form.
   ///   - linkingTimeout: How long to wait for the modem to report each link removed.
   ///     Defaults to `Linker.defaultRemoteLinkingTimeout`.
   ///   - willUnlink: Called before each link is removed.

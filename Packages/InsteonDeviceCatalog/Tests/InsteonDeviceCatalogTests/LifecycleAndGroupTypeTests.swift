@@ -10,9 +10,10 @@ struct LifecycleAndGroupTypeTests {
       "model": "1",
       "name": "Test Keypad",
       "identities": [{ "category": "0x01", "subcategory": "0x7A" }],
+      "enterUnlinkingMode": { "i2cs": "extended", "verification": { "status": "inferred", "note": "Made up." } },
       "groups": [
         { "number": "0x01", "name": "Load", "role": "both", "type": "load" },
-        { "number": "0x09", "name": "Detached load", "role": "responder", "type": "load",
+        { "number": "0x09", "name": "Detached load", "role": "responder", "type": "load", "perButtonSettings": true,
           "activeWhen": { "flag": "detachedLoad", "set": true } }
       ],
       "capabilities": [],
@@ -146,8 +147,18 @@ struct LifecycleAndGroupTypeTests {
 
     #expect(groups == [
       .init(number: 0x01, name: "Load", role: .both, type: "load"),
-      .init(number: 0x09, name: "Detached load", role: .responder, type: "load", activeWhen: DeviceProfile.Group.Condition(flag: "detachedLoad", isSet: true)),
+      .init(number: 0x09, name: "Detached load", role: .responder, type: "load", activeWhen: DeviceProfile.Group.Condition(flag: "detachedLoad", isSet: true), hasPerButtonSettings: true),
     ])
+
+  }
+
+  @Test(arguments: ["extended", "standard", "somethingNewer", nil])
+  func readsHowAProfileTakesEnterUnlinkingMode(form: String?) throws {
+
+    let member: String = form.map { (form: String) -> String in #""enterUnlinkingMode": { "i2cs": "\#(form)" },"# } ?? ""
+    let profile = #"{ "model": "1", "name": "A", "identities": [{ "category": "0x01", "subcategory": "0x01" }], \#(member) "capabilities": [], "sources": ["A"] }"#
+
+    #expect(try DeviceCatalog(json: DeviceCatalogTests.json(profile)).profiles.first?.takesExtendedEnterUnlinkingMode == (form == "extended"))
 
   }
 

@@ -430,8 +430,9 @@ enum ControlExample {
       ]),
       profile(model: "9106", name: "Example Buttons", identity: buttonsIdentity, commands: buttonsCommands, groups: [
         DeviceProfile.Group(number: 1, name: "Button 1", role: .both, type: "light"),
-        DeviceProfile.Group(number: 2, name: "Button 2", role: .controller),
-        DeviceProfile.Group(number: 3, name: "Button 3", role: .controller)
+        DeviceProfile.Group(number: 2, name: "Button 2", role: .controller, hasPerButtonSettings: true),
+        DeviceProfile.Group(number: 3, name: "Button 3", role: .controller, hasPerButtonSettings: true),
+        DeviceProfile.Group(number: 4, name: "Scene only", role: .controller)
       ]),
       profile(model: "9107", name: "Example Guarded", identity: guardedIdentity, commands: guardedCommands, groups: [
         DeviceProfile.Group(number: 1, name: "Load", role: .both, type: "light")

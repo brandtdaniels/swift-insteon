@@ -953,8 +953,8 @@ extension Device {
 
   }
 
-  /// Button 1, then, when some of the items are values per button, the device's other groups,
-  /// leaving out group 255.
+  /// Button 1, then, when some of the items are values per button, the device's other groups
+  /// that the catalog says have their own values.
   static func buttons(for items: [SettingItem], in commands: CommandSet, description: DeviceDescription) -> [UInt8] {
 
     guard
@@ -969,8 +969,8 @@ extension Device {
     }
 
     let others: [UInt8] = profile.groups
+      .filter { (group: DeviceProfile.Group) -> Bool in group.hasPerButtonSettings && group.number.rawValue != 0x01 }
       .map { (group: DeviceProfile.Group) -> UInt8 in group.number.rawValue }
-      .filter { (number: UInt8) -> Bool in number > 1 && number < 0xFF }
 
     return [0x01] + Array(Set(others)).sorted()
 

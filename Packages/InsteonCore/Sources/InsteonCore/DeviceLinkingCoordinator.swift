@@ -34,7 +34,7 @@ import InsteonProtocol
 /// - the links made when a device is linked by its address, from its linking from a Hub:
 ///   its legs, in order, whether Enter Linking Mode works for it, and whether it goes first;
 /// - how a device is sent Enter Unlinking Mode when its links are removed without its SET
-///   button: extended for a battery-powered i2CS device;
+///   button: extended for an i2CS device whose catalog profile says so;
 /// - the steps to restore a removed device's factory settings, which a person follows.
 ///
 /// Operating flags aren't read or written around a link or unlink, apart from those the
@@ -479,8 +479,8 @@ public struct DeviceLinkingCoordinator: Sendable {
   /// Removes every link between the modem and a device, in both directions, without its SET
   /// button, as `Unlinker.unlinkAllRemotely(_:unlinkingMode:timeout:willUnlink:)` does.
   ///
-  /// The links the device controls go first, and the link in the modem's group 0 last. A
-  /// battery-powered i2CS device is sent Enter Unlinking Mode extended. When a link can't be
+  /// The links the device controls go first, and the link in the modem's group 0 last. An
+  /// i2CS device is sent Enter Unlinking Mode extended when its catalog profile says so. When a link can't be
   /// removed, the observer is told which links are left and how to remove them with the
   /// device's SET button, with the catalog's steps, and ``RemoteUnlinkingError`` is thrown.
   ///
@@ -1094,9 +1094,9 @@ public struct DeviceLinkingCoordinator: Sendable {
     let known: RegisteredDevice? = await network.registry.device(device)
     let info: DeviceInfo? = known?.info
     let description: DeviceDescription? = known?.deviceDescription
-    // Battery-powered i2CS devices take Enter Unlinking Mode extended.
-    let isBatteryPowered: Bool = description?.profile?.isBatteryPowered ?? false
-    let unlinkingMode: UnlinkingModeMessage = isBatteryPowered ? .extendedForI2cs : .standard
+    // The catalog says which products take Enter Unlinking Mode extended on i2CS.
+    let takesExtended: Bool = description?.profile?.takesExtendedEnterUnlinkingMode ?? false
+    let unlinkingMode: UnlinkingModeMessage = takesExtended ? .extendedForI2cs : .standard
 
     await observer.linking(.readingModemLinks(device, purpose: .findingLinksToRemove))
 

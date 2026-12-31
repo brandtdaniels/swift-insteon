@@ -200,8 +200,8 @@ enum SideEffectExample {
       ]),
       ControlExample.profile(model: "9204", name: "Example Keys", identity: keysIdentity, commands: keysCommands, groups: [
         DeviceProfile.Group(number: 1, name: "Button 1", role: .both, type: "light"),
-        DeviceProfile.Group(number: 2, name: "Button 2", role: .controller),
-        DeviceProfile.Group(number: 3, name: "Button 3", role: .controller)
+        DeviceProfile.Group(number: 2, name: "Button 2", role: .controller, hasPerButtonSettings: true),
+        DeviceProfile.Group(number: 3, name: "Button 3", role: .controller, hasPerButtonSettings: true)
       ]),
       ControlExample.profile(model: "9205", name: "Example Sealed", identity: sealedIdentity, commands: sealedCommands, groups: [
         DeviceProfile.Group(number: 1, name: "Load", role: .both, type: "light")
@@ -211,8 +211,8 @@ enum SideEffectExample {
       ]),
       ControlExample.profile(model: "9207", name: "Example Mixed", identity: mixedIdentity, commands: mixedCommands, groups: [
         DeviceProfile.Group(number: 1, name: "Button 1", role: .both, type: "light"),
-        DeviceProfile.Group(number: 2, name: "Button 2", role: .controller),
-        DeviceProfile.Group(number: 3, name: "Button 3", role: .controller)
+        DeviceProfile.Group(number: 2, name: "Button 2", role: .controller, hasPerButtonSettings: true),
+        DeviceProfile.Group(number: 3, name: "Button 3", role: .controller, hasPerButtonSettings: true)
       ])
     ],
     commandSets: [lampCommands, panelCommands, singleCommands, keysCommands, sealedCommands, latchedCommands, mixedCommands]

@@ -281,7 +281,7 @@ struct DeviceCatalogTests {
     let version = try DeviceCatalog.bundledVersion()
 
     #expect(version.major == 0)
-    #expect(version.minor == 12)
+    #expect(version.minor == 13)
 
   }
 

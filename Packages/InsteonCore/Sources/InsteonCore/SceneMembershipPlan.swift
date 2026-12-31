@@ -24,10 +24,10 @@ public struct SceneMembershipChange: Hashable, Sendable {
     /// The device.
     public var device: InsteonAddress
 
-    /// What the device's responder record holds for the on-level, or `nil` for full on (`0xFF`).
+    /// What the device's responder record holds for the on-level, or `nil` for the catalog's default.
     public var onLevel: UInt8?
 
-    /// What the device's responder record holds for the ramp rate, or `nil` for `0x1C` (0.5 s).
+    /// What the device's responder record holds for the ramp rate, or `nil` for the catalog's default.
     public var rampRate: UInt8?
 
     /// The device's own group that answers the scene, such as one button of a keypad, or `nil` for

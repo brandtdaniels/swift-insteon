@@ -32070,42 +32070,49 @@
         {
           "name": "Button B",
           "number": "0x02",
+          "perButtonSettings": true,
           "role": "both",
           "type": "button"
         },
         {
           "name": "Button C",
           "number": "0x03",
+          "perButtonSettings": true,
           "role": "both",
           "type": "button"
         },
         {
           "name": "Button D",
           "number": "0x04",
+          "perButtonSettings": true,
           "role": "both",
           "type": "button"
         },
         {
           "name": "Button E",
           "number": "0x05",
+          "perButtonSettings": true,
           "role": "both",
           "type": "button"
         },
         {
           "name": "Button F",
           "number": "0x06",
+          "perButtonSettings": true,
           "role": "both",
           "type": "button"
         },
         {
           "name": "Button G",
           "number": "0x07",
+          "perButtonSettings": true,
           "role": "both",
           "type": "button"
         },
         {
           "name": "Button H",
           "number": "0x08",
+          "perButtonSettings": true,
           "role": "both",
           "type": "button"
         },
@@ -32116,6 +32123,7 @@
           },
           "name": "Detached load",
           "number": "0x09",
+          "perButtonSettings": true,
           "role": "responder",
           "type": "light"
         }
@@ -32657,6 +32665,13 @@
           "subcategory": "0x19"
         }
       ],
+      "enterUnlinkingMode": {
+        "i2cs": "extended",
+        "verification": {
+          "note": "No document gives the form for this product. It's read as the extended form an i2CS device expects, and no device test of this product records it.",
+          "status": "inferred"
+        }
+      },
       "identities": [
         {
           "category": "0x00",
@@ -35859,6 +35874,13 @@
       ],
       "batteryPowered": true,
       "capabilities": [],
+      "enterUnlinkingMode": {
+        "i2cs": "extended",
+        "verification": {
+          "note": "No document gives the form for this product. It's read as the extended form an i2CS device expects, and no device test of this product records it.",
+          "status": "inferred"
+        }
+      },
       "groups": [
         {
           "name": "Scene A",
@@ -37173,6 +37195,13 @@
           "subcategory": "0x12"
         }
       ],
+      "enterUnlinkingMode": {
+        "i2cs": "extended",
+        "verification": {
+          "note": "No document gives the form for this product. It's read as the extended form an i2CS device expects, and no device test of this product records it.",
+          "status": "inferred"
+        }
+      },
       "groups": [
         {
           "name": "Cooling",
@@ -38963,6 +38992,13 @@
           "subcategory": "0x10"
         }
       ],
+      "enterUnlinkingMode": {
+        "i2cs": "extended",
+        "verification": {
+          "note": "No document gives the form for this product. It's read as the extended form an i2CS device expects, and no device test of this product records it.",
+          "status": "inferred"
+        }
+      },
       "groups": [
         {
           "name": "Scene 1",
@@ -39379,6 +39415,13 @@
           "subcategory": "0x12"
         }
       ],
+      "enterUnlinkingMode": {
+        "i2cs": "extended",
+        "verification": {
+          "note": "No document gives the form for this product. It's read as the extended form an i2CS device expects, and no device test of this product records it.",
+          "status": "inferred"
+        }
+      },
       "groups": [
         {
           "name": "Button B",
@@ -39779,6 +39822,13 @@
           "subcategory": "0x11"
         }
       ],
+      "enterUnlinkingMode": {
+        "i2cs": "extended",
+        "verification": {
+          "note": "No document gives the form for this product. It's read as the extended form an i2CS device expects, and no device test of this product records it.",
+          "status": "inferred"
+        }
+      },
       "groups": [
         {
           "name": "On/Off",
@@ -40618,6 +40668,13 @@
         }
       ],
       "description": "A battery-powered display that shows the power, monthly cost and monthly energy of up to three iMeters, and the room temperature.",
+      "enterUnlinkingMode": {
+        "i2cs": "extended",
+        "verification": {
+          "note": "No document gives the form for this product. It's read as the extended form an i2CS device expects, and no device test of this product records it.",
+          "status": "inferred"
+        }
+      },
       "groups": [
         {
           "name": "Meter 1",
@@ -43212,7 +43269,7 @@
               "reason": "The flag was already clear, so no effect could be told apart."
             }
           ],
-          "observedWith": "A Hub 2 and the insteon command. Writable flags and values were written, read back and restored, and the rest only read; no physical effect was observed.",
+          "observedWith": "A Hub 2 and the insteon command, on three devices that gave the same results. Writable flags and values were written, read back and restored, the load commands were checked by reading the status back, and the rest were only read. The load itself wasn't watched.",
           "subcategory": "0x09",
           "supported": [
             "read/engineVersion",
@@ -43255,6 +43312,23 @@
             ]
           },
           "subcategory": "0x09"
+        },
+        {
+          "category": "0x02",
+          "engine": "i2",
+          "firmware": {
+            "only": [
+              "0x38"
+            ]
+          },
+          "subcategory": "0x09",
+          "verification": {
+            "firmware": [
+              "0x38"
+            ],
+            "note": "Seen on a device running firmware 0x38: Get Insteon Engine Version (cmd1 0x0D) was acknowledged with cmd2 0x01, i2.",
+            "status": "observed"
+          }
         }
       ],
       "groups": [
@@ -44108,7 +44182,7 @@
             },
             {
               "item": "value/ledDimming",
-              "reason": "Read as 0x0F. An extended Set with D1 0x01 and D2 0x07, giving D3 0x7F and then 0x20, was acknowledged and the value read back unchanged. D1 0x00 was not tried and the LED's brightness was not watched."
+              "reason": "Inconclusive: extended Sets were acknowledged and the LED looked unchanged to a camera that could miss a small change. Which byte of the extended Get reply holds this value on this firmware was not confirmed."
             },
             {
               "item": "flagCommand/cleanupReportOff",
@@ -44149,6 +44223,75 @@
             "command/onAtRampRate",
             "command/offAtRampRate",
             "command/beep"
+          ]
+        },
+        {
+          "category": "0x01",
+          "firmware": "0x3B",
+          "notSupported": [
+            {
+              "item": "flagCommand/cleanupReportOn",
+              "reason": "Acknowledged, and the flags read the same afterwards."
+            }
+          ],
+          "notTested": [
+            {
+              "item": "read/allLinkDatabase",
+              "reason": "No result was reported for this firmware."
+            },
+            {
+              "item": "command/beep",
+              "reason": "Acknowledged. Nobody listened for the beep."
+            },
+            {
+              "item": "read/productData",
+              "reason": "No result was reported for this firmware."
+            },
+            {
+              "item": "flag/programmingLock",
+              "reason": "Read. Turning it on was not tested."
+            },
+            {
+              "item": "value/ledDimming",
+              "reason": "Read as 0x00. Writing it was not tried, and which byte of the extended Get reply holds it was not confirmed."
+            },
+            {
+              "item": "flagCommand/cleanupReportOff",
+              "reason": "Acknowledged with the flag already clear, so no effect could be told apart."
+            }
+          ],
+          "observedWith": "A Hub 2 and the insteon command. Writable flags and values were written, read back and restored, the load commands were checked by reading the status back, and the rest were only read.",
+          "subcategory": "0x0E",
+          "supported": [
+            "read/engineVersion",
+            "read/idRequest",
+            "read/ping",
+            "flag/ledOnTransmit",
+            "flag/resumeDim",
+            "flag/ledOff",
+            "flag/loadSense",
+            "flag/cleanupReport",
+            "reading/databaseDelta",
+            "reading/crcErrorCount",
+            "value/x10HouseCode",
+            "value/x10UnitCode",
+            "value/rampRate",
+            "value/onLevel",
+            "value/signalToNoiseThreshold",
+            "value/signalToNoiseCount",
+            "value/signalToNoiseLastFailure",
+            "command/lightOn",
+            "command/lightOff",
+            "command/readStatus",
+            "command/lightOnFast",
+            "command/lightOffFast",
+            "command/brightenOneStep",
+            "command/dimOneStep",
+            "command/startManualChange",
+            "command/stopManualChange",
+            "command/instantChange",
+            "command/onAtRampRate",
+            "command/offAtRampRate"
           ]
         }
       ],
@@ -48013,16 +48156,19 @@
         {
           "name": "Input 1 Open",
           "number": "0x02",
+          "perButtonSettings": true,
           "role": "controller"
         },
         {
           "name": "Input 2 Closed",
           "number": "0x03",
+          "perButtonSettings": true,
           "role": "controller"
         },
         {
           "name": "Input 2 Open",
           "number": "0x04",
+          "perButtonSettings": true,
           "role": "controller"
         }
       ],
@@ -48419,6 +48565,7 @@
         {
           "name": "Fan",
           "number": "0x02",
+          "perButtonSettings": true,
           "role": "responder",
           "type": "fan"
         }
@@ -55014,24 +55161,28 @@
         {
           "name": "Button A",
           "number": "0x03",
+          "perButtonSettings": true,
           "role": "both",
           "type": "button"
         },
         {
           "name": "Button B",
           "number": "0x04",
+          "perButtonSettings": true,
           "role": "both",
           "type": "button"
         },
         {
           "name": "Button C",
           "number": "0x05",
+          "perButtonSettings": true,
           "role": "both",
           "type": "button"
         },
         {
           "name": "Button D",
           "number": "0x06",
+          "perButtonSettings": true,
           "role": "both",
           "type": "button"
         },
@@ -55042,6 +55193,7 @@
           },
           "name": "Detached load",
           "number": "0x09",
+          "perButtonSettings": true,
           "role": "responder",
           "type": "light"
         }
@@ -55484,42 +55636,49 @@
         {
           "name": "Button B",
           "number": "0x02",
+          "perButtonSettings": true,
           "role": "both",
           "type": "button"
         },
         {
           "name": "Button C",
           "number": "0x03",
+          "perButtonSettings": true,
           "role": "both",
           "type": "button"
         },
         {
           "name": "Button D",
           "number": "0x04",
+          "perButtonSettings": true,
           "role": "both",
           "type": "button"
         },
         {
           "name": "Button E",
           "number": "0x05",
+          "perButtonSettings": true,
           "role": "both",
           "type": "button"
         },
         {
           "name": "Button F",
           "number": "0x06",
+          "perButtonSettings": true,
           "role": "both",
           "type": "button"
         },
         {
           "name": "Button G",
           "number": "0x07",
+          "perButtonSettings": true,
           "role": "both",
           "type": "button"
         },
         {
           "name": "Button H",
           "number": "0x08",
+          "perButtonSettings": true,
           "role": "both",
           "type": "button"
         },
@@ -55530,6 +55689,7 @@
           },
           "name": "Detached load",
           "number": "0x09",
+          "perButtonSettings": true,
           "role": "responder",
           "type": "light"
         }
@@ -55983,24 +56143,28 @@
         {
           "name": "Button A",
           "number": "0x03",
+          "perButtonSettings": true,
           "role": "both",
           "type": "button"
         },
         {
           "name": "Button B",
           "number": "0x04",
+          "perButtonSettings": true,
           "role": "both",
           "type": "button"
         },
         {
           "name": "Button C",
           "number": "0x05",
+          "perButtonSettings": true,
           "role": "both",
           "type": "button"
         },
         {
           "name": "Button D",
           "number": "0x06",
+          "perButtonSettings": true,
           "role": "both",
           "type": "button"
         },
@@ -56011,6 +56175,7 @@
           },
           "name": "Detached load",
           "number": "0x09",
+          "perButtonSettings": true,
           "role": "responder",
           "type": "load"
         }
@@ -56488,24 +56653,28 @@
         {
           "name": "Button A",
           "number": "0x03",
+          "perButtonSettings": true,
           "role": "both",
           "type": "button"
         },
         {
           "name": "Button B",
           "number": "0x04",
+          "perButtonSettings": true,
           "role": "both",
           "type": "button"
         },
         {
           "name": "Button C",
           "number": "0x05",
+          "perButtonSettings": true,
           "role": "both",
           "type": "button"
         },
         {
           "name": "Button D",
           "number": "0x06",
+          "perButtonSettings": true,
           "role": "both",
           "type": "button"
         },
@@ -56516,6 +56685,7 @@
           },
           "name": "Detached load",
           "number": "0x09",
+          "perButtonSettings": true,
           "role": "responder",
           "type": "load"
         }
@@ -58956,6 +59126,7 @@
         {
           "name": "Outlet 2",
           "number": "0x02",
+          "perButtonSettings": true,
           "role": "both",
           "type": "bottomOutlet"
         }
@@ -60406,6 +60577,13 @@
     {
       "batteryPowered": true,
       "capabilities": [],
+      "enterUnlinkingMode": {
+        "i2cs": "extended",
+        "verification": {
+          "note": "No document gives the form for this product. It's read as the extended form an i2CS device expects, and no device test of this product records it.",
+          "status": "inferred"
+        }
+      },
       "groups": [
         {
           "name": "Height 1",
@@ -60793,6 +60971,13 @@
           "subcategory": "0x05"
         }
       ],
+      "enterUnlinkingMode": {
+        "i2cs": "extended",
+        "verification": {
+          "note": "No document gives the form for this product. It's read as the extended form an i2CS device expects, and no device test of this product records it.",
+          "status": "inferred"
+        }
+      },
       "groups": [
         {
           "name": "Motion",
@@ -61125,6 +61310,13 @@
         }
       ],
       "description": "A wireless, battery-powered door sensor that reports when the door opens or closes.",
+      "enterUnlinkingMode": {
+        "i2cs": "extended",
+        "verification": {
+          "note": "No document gives the form for this product. It's read as the extended form an i2CS device expects, and no device test of this product records it.",
+          "status": "inferred"
+        }
+      },
       "groups": [
         {
           "name": "Open/close",
@@ -61572,6 +61764,13 @@
           "subcategory": "0x07"
         }
       ],
+      "enterUnlinkingMode": {
+        "i2cs": "extended",
+        "verification": {
+          "note": "No document gives the form for this product. It's read as the extended form an i2CS device expects, and no device test of this product records it.",
+          "status": "inferred"
+        }
+      },
       "groups": [
         {
           "name": "Open/close",
@@ -62060,6 +62259,13 @@
         }
       ],
       "description": "A wireless, battery-powered motion sensor that can turn Insteon-controlled lights on when someone enters a room and off after they leave.",
+      "enterUnlinkingMode": {
+        "i2cs": "extended",
+        "verification": {
+          "note": "No document gives the form for this product. It's read as the extended form an i2CS device expects, and no device test of this product records it.",
+          "status": "inferred"
+        }
+      },
       "groups": [
         {
           "name": "Motion",
@@ -62455,6 +62661,13 @@
         }
       ],
       "description": "A wireless, battery-powered sensor recessed into a door frame that reports when the door opens or closes. It can trigger lights and other Insteon devices.",
+      "enterUnlinkingMode": {
+        "i2cs": "extended",
+        "verification": {
+          "note": "No document gives the form for this product. It's read as the extended form an i2CS device expects, and no device test of this product records it.",
+          "status": "inferred"
+        }
+      },
       "groups": [
         {
           "name": "Open/close",
@@ -62880,6 +63093,13 @@
           "subcategory": "0x08"
         }
       ],
+      "enterUnlinkingMode": {
+        "i2cs": "extended",
+        "verification": {
+          "note": "No document gives the form for this product. It's read as the extended form an i2CS device expects, and no device test of this product records it.",
+          "status": "inferred"
+        }
+      },
       "groups": [
         {
           "name": "Dry",
@@ -63935,6 +64155,13 @@
           "subcategory": "0x09"
         }
       ],
+      "enterUnlinkingMode": {
+        "i2cs": "extended",
+        "verification": {
+          "note": "No document gives the form for this product. It's read as the extended form an i2CS device expects, and no device test of this product records it.",
+          "status": "inferred"
+        }
+      },
       "identities": [
         {
           "category": "0x0F",
@@ -65500,42 +65727,49 @@
         {
           "name": "Button B",
           "number": "0x02",
+          "perButtonSettings": true,
           "role": "both",
           "type": "button"
         },
         {
           "name": "Button C",
           "number": "0x03",
+          "perButtonSettings": true,
           "role": "both",
           "type": "button"
         },
         {
           "name": "Button D",
           "number": "0x04",
+          "perButtonSettings": true,
           "role": "both",
           "type": "button"
         },
         {
           "name": "Button E",
           "number": "0x05",
+          "perButtonSettings": true,
           "role": "both",
           "type": "button"
         },
         {
           "name": "Button F",
           "number": "0x06",
+          "perButtonSettings": true,
           "role": "both",
           "type": "button"
         },
         {
           "name": "Button G",
           "number": "0x07",
+          "perButtonSettings": true,
           "role": "both",
           "type": "button"
         },
         {
           "name": "Button H",
           "number": "0x08",
+          "perButtonSettings": true,
           "role": "both",
           "type": "button"
         }
@@ -66113,42 +66347,49 @@
         {
           "name": "Button B",
           "number": "0x02",
+          "perButtonSettings": true,
           "role": "both",
           "type": "button"
         },
         {
           "name": "Button C",
           "number": "0x03",
+          "perButtonSettings": true,
           "role": "both",
           "type": "button"
         },
         {
           "name": "Button D",
           "number": "0x04",
+          "perButtonSettings": true,
           "role": "both",
           "type": "button"
         },
         {
           "name": "Button E",
           "number": "0x05",
+          "perButtonSettings": true,
           "role": "both",
           "type": "button"
         },
         {
           "name": "Button F",
           "number": "0x06",
+          "perButtonSettings": true,
           "role": "both",
           "type": "button"
         },
         {
           "name": "Button G",
           "number": "0x07",
+          "perButtonSettings": true,
           "role": "both",
           "type": "button"
         },
         {
           "name": "Button H",
           "number": "0x08",
+          "perButtonSettings": true,
           "role": "both",
           "type": "button"
         }
@@ -66390,42 +66631,49 @@
         {
           "name": "Button B",
           "number": "0x02",
+          "perButtonSettings": true,
           "role": "both",
           "type": "button"
         },
         {
           "name": "Button C",
           "number": "0x03",
+          "perButtonSettings": true,
           "role": "both",
           "type": "button"
         },
         {
           "name": "Button D",
           "number": "0x04",
+          "perButtonSettings": true,
           "role": "both",
           "type": "button"
         },
         {
           "name": "Button E",
           "number": "0x05",
+          "perButtonSettings": true,
           "role": "both",
           "type": "button"
         },
         {
           "name": "Button F",
           "number": "0x06",
+          "perButtonSettings": true,
           "role": "both",
           "type": "button"
         },
         {
           "name": "Button G",
           "number": "0x07",
+          "perButtonSettings": true,
           "role": "both",
           "type": "button"
         },
         {
           "name": "Button H",
           "number": "0x08",
+          "perButtonSettings": true,
           "role": "both",
           "type": "button"
         }
@@ -71098,18 +71346,21 @@
         {
           "name": "Button 2",
           "number": "0x02",
+          "perButtonSettings": true,
           "role": "both",
           "type": "button"
         },
         {
           "name": "Button 3",
           "number": "0x03",
+          "perButtonSettings": true,
           "role": "both",
           "type": "button"
         },
         {
           "name": "Button 4",
           "number": "0x04",
+          "perButtonSettings": true,
           "role": "both",
           "type": "button"
         }
