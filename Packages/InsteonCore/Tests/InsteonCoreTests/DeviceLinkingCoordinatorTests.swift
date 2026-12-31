@@ -734,6 +734,42 @@ struct DeviceLinkingCoordinatorTests {
 
   }
 
+  @Test(.timeLimit(.minutes(1))) func failsALinkBackWhenTheSETButtonLinksAnotherGroup() async throws {
+
+    let modem = InMemoryModem()
+    let lamp: InsteonAddress = LinkingExample.lamp
+    let network: DeviceNetwork = self.network(modem, identities: [lamp: LinkingExample.lampIdentity])
+    let recorder = LinkingRecorder(
+      readying: { (_: DeviceFirstPrompt) async throws -> Void in
+
+        await modem.setReportedGroup(7, of: lamp)
+        await modem.pressSetButton(of: lamp)
+
+      },
+      reacting: { (event: LinkingEvent) async -> Void in
+
+        if case .linkingBack = event {
+
+          await modem.setEngine(.i1, of: lamp)
+
+        }
+
+      })
+
+    let result: DeviceLinkingResult = try await network.linking.link(lamp, as: .controller, twoWay: .always, observer: recorder)
+
+    #expect(result.links.count == 1)
+
+    guard case .unexpectedLink? = result.linkBackFailure as? LinkingError else {
+
+      Issue.record("expected an unexpected link, not \(String(describing: result.linkBackFailure))")
+
+      return
+
+    }
+
+  }
+
   @Test(.timeLimit(.minutes(1))) func reportsALinkBackThatFailsWithoutThrowing() async throws {
 
     struct GaveUp: Error, Equatable {}

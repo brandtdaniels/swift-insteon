@@ -228,7 +228,8 @@ public enum HelpText {
     its responder, so the modem hears the device's buttons. It's linked back in the first
     group the catalog says it controls, group 1 when it controls that. A device that doesn't
     link back that way is linked with its SET button: the command says how to put it into
-    linking mode and waits for Return before the modem joins it.
+    linking mode and waits for Return before the modem joins it. With --relay-state, no SET
+    button is asked for.
 
       --group N           The modem's ALL-Link group, from 0 to 254. Defaults to 0, as
                           Insteon's Hub app links devices.

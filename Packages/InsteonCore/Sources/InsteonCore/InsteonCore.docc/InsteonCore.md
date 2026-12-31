@@ -247,7 +247,8 @@ modem and unlinks them, one at a time, and keeps the network's registry, cache a
 to date as it does. The Insteon device catalog decides what each device needs: whether it's
 turned on before it links, the steps a person takes on it, and whether it's linked back so
 the modem hears it. A ``LinkingObserver`` gets each ``LinkingEvent`` to show, and asks a
-person to put a device into its mode when the device goes first:
+person to put a device into its mode when the device goes first, or when it doesn't link
+back without its SET button:
 
 ```swift
 let result = try await network.linking.link(lamp, as: .controller, group: 0, observer: prompter)

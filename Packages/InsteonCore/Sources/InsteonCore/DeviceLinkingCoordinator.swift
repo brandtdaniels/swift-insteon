@@ -187,8 +187,10 @@ public struct DeviceLinkingCoordinator: Sendable {
   ///   `LinkingError.unexpectedLink(_:)` when it reports another kind of link,
   ///   `LinkingError.linkingTimedOut` if the device isn't linked in time, the observer's
   ///   errors, the modem's errors, and `CancellationError` if the task is canceled. A first
-  ///   leg of the catalog's linking from a Hub that fails throws its error. A link back, or a
-  ///   later leg, that fails doesn't throw; the result says why.
+  ///   leg of the catalog's linking from a Hub that fails throws its error. A device that
+  ///   doesn't link back without its SET button is linked back with it, after the observer's
+  ///   `waitUntilDeviceIsReady`. A link back, or a later leg, that still fails doesn't throw;
+  ///   the result says why.
   public func link(
     _ device: InsteonAddress,
     as role: ModemRole,
@@ -851,18 +853,7 @@ public struct DeviceLinkingCoordinator: Sendable {
 
     } catch {
 
-      if let reported = Self.reportedLink(in: error) {
-
-        await network.recordLinkChange(of: reported.address, answered: true)
-
-        // The link the modem reported was made even so, and its report names the device.
-        if let identity = ReportedIdentity(reported) {
-
-          await network.registry.record(identity, for: reported.address)
-
-        }
-
-      }
+      await recordReportedLink(in: error)
 
       if let device {
 
@@ -873,6 +864,26 @@ public struct DeviceLinkingCoordinator: Sendable {
       await turns.end()
 
       throw error
+
+    }
+
+  }
+
+  /// Records the link a failure carries, which the modem made even so: the device it names has
+  /// changed, and its report identifies it.
+  private func recordReportedLink(in error: any Error) async {
+
+    guard let reported = Self.reportedLink(in: error) else {
+
+      return
+
+    }
+
+    await network.recordLinkChange(of: reported.address, answered: true)
+
+    if let identity = ReportedIdentity(reported) {
+
+      await network.registry.record(identity, for: reported.address)
 
     }
 
@@ -1019,6 +1030,7 @@ public struct DeviceLinkingCoordinator: Sendable {
     } catch {
 
       await network.recordLinkChange(of: device, answered: true)
+      await recordReportedLink(in: error)
 
       return DeviceLinkingResult(links: [first], device: registered, linkBackFailure: error)
 
@@ -1045,16 +1057,9 @@ public struct DeviceLinkingCoordinator: Sendable {
 
     } catch {
 
-      // A canceled link isn't tried again, and another device's link or another kind of link
-      // isn't a device that didn't link.
-      let isAnotherLink: Bool
-      if case .unexpectedLink? = error as? LinkingError {
-        isAnotherLink = true
-      } else {
-        isAnotherLink = false
-      }
-
-      guard fallsBackToSETButton, !(error is CancellationError), !isAnotherLink else {
+      // Only a device that didn't link is linked with its SET button: a button mends no fault
+      // of the modem's, and another link isn't a failure to link.
+      guard fallsBackToSETButton, Self.isDeviceNotLinking(error) else {
 
         throw error
 
@@ -1069,7 +1074,28 @@ public struct DeviceLinkingCoordinator: Sendable {
     try await observer.waitUntilDeviceIsReady(DeviceFirstPrompt(direction: .linking, device: device, deviceDescription: description, steps: steps))
     await observer.linking(.modemJoining(timeout: setButtonTimeout))
 
-    return try await linker.linkManually(as: .responder, group: group, device: device, timeout: setButtonTimeout)
+    let back: AllLinkingCompleted = try await linker.linkManually(as: .responder, group: group, device: device, timeout: setButtonTimeout)
+
+    // A person's SET press links the group the device chose, which the modem has to hear.
+    guard back.group == group else {
+
+      throw LinkingError.unexpectedLink(back)
+
+    }
+
+    return back
+
+  }
+
+  /// Whether a link back failed because the device didn't link.
+  private static func isDeviceNotLinking(_ error: any Error) -> Bool {
+
+    switch error {
+    case LinkingError.remoteLinkingUnsupported, LinkingError.linkingTimedOut, ModemError.deviceRejected, ModemError.deviceTimedOut:
+      return true
+    default:
+      return false
+    }
 
   }
 

@@ -65,8 +65,8 @@ extension DeviceLinkingCoordinator {
   ///   - group: The modem's group. Defaults to ``DeviceLinkingCoordinator/defaultModemGroup``.
   ///   - twoWay: Whether to link the device back. Defaults to
   ///     ``TwoWayLinking/whenDeviceControls``.
-  ///   - setButtonTimeout: How long the modem waits in linking mode for a link back. Defaults
-  ///     to ``defaultSETButtonTimeout``.
+  ///   - setButtonTimeout: How long the modem waits in linking mode. A link back never asks
+  ///     for the relay's SET button. Defaults to ``defaultSETButtonTimeout``.
   ///   - observer: What a person is told.
   /// - Returns: The links made, the device, and the relay's ``RelayStateLink``.
   /// - Throws: ``RelayStateLinkingError`` when the relay can't record the state or doesn't
@@ -105,8 +105,8 @@ extension DeviceLinkingCoordinator {
   ///   - group: The modem's group. Defaults to ``DeviceLinkingCoordinator/defaultModemGroup``.
   ///   - twoWay: Whether to link the device back. Defaults to
   ///     ``TwoWayLinking/whenDeviceControls``.
-  ///   - setButtonTimeout: How long the modem waits in linking mode for a link back. Defaults
-  ///     to ``defaultSETButtonTimeout``.
+  ///   - setButtonTimeout: How long the modem waits in linking mode. A link back never asks
+  ///     for the relay's SET button. Defaults to ``defaultSETButtonTimeout``.
   ///   - observer: What a person is told.
   /// - Returns: The links made, the device, and the relay's ``RelayStateLink``.
   /// - Throws: ``RelayStateLinkingError/planChanged(old:new:)`` when the relay changed since
