@@ -15,7 +15,7 @@ server share it, so neither depends on the other's code.
 - `CachePaths`, `CatalogCache`, `CatalogCopies` and `CachedCatalogFiles`: where the per-user cache
   directory is, and which copy of the Insteon device catalog to use, the one the package ships
   with or the newer one `insteon catalog update` saved there. The server reads that copy when it
-  starts and downloads nothing
+  starts, and downloads into it only when its `--catalog-updates` setting is on
 - `ConfigurationError`, `EnvironmentFileError` and `DotEnvError`: why a configuration can't be
   used, each with a one-line message
 

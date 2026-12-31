@@ -38,6 +38,22 @@ struct CatalogRefreshTests {
     #expect(second == nil)
   }
 
+  @Test("keeps a newer copy saved while the download was on its way")
+  func keepsANewerCopySavedMeanwhile() async throws {
+    let directory = try cache()
+    defer { directory.remove() }
+    let older = try newer()
+    let latest = DeviceCatalogVersion(major: older.version.major, minor: older.version.minor, patch: older.version.patch + 1)
+
+    let saved = try await directory.files.refresh { _, _ in
+      _ = try await directory.files.refresh { _, _ in .updated(json: older.json, version: latest) }
+      return .updated(json: older.json, version: older.version)
+    }
+
+    #expect(saved == nil)
+    #expect(directory.files.cachedVersion() == latest)
+  }
+
   @Test("keeps the cache as it was when the download is refused")
   func keepsTheCacheWhenTheDownloadThrows() async throws {
     let directory = try cache()

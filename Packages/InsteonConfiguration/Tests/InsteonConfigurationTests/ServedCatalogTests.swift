@@ -4,7 +4,7 @@ import Testing
 
 @testable import InsteonConfiguration
 
-@Suite("the catalog a process that never downloads one uses")
+@Suite("the catalog a process uses without asking the site")
 struct ServedCatalogTests {
   /// A cache directory of its own, and the environment that names it.
   private func cache(saving version: DeviceCatalogVersion?) throws -> (environment: [String: String], remove: () -> Void) {

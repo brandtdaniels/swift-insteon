@@ -28,9 +28,13 @@ struct CatalogRefresher: Sendable {
         if let version = try await files.refresh(download: download) {
           logger.notice("Downloaded Insteon device catalog \(version). Restart the server to use it.")
         }
-      } catch is CancellationError {
-        return
+      } catch ProductCatalogUpdateError.incompatibleVersion(let published) {
+        logger.info("The published Insteon device catalog, \(published), needs a newer server, so it isn't downloaded.")
+      } catch ProductCatalogUpdateError.olderThanCurrent(let published) {
+        logger.info("The published Insteon device catalog, \(published), is older than the copy in use, so it isn't downloaded.")
       } catch {
+        // A stop cancels the request in flight, which URLSession reports as its own error.
+        if Task.isCancelled || error is CancellationError { return }
         logger.warning("The Insteon device catalog wasn't updated: \(error)")
       }
       do { try await clock.sleep(for: Self.interval) } catch { return }

@@ -45,7 +45,8 @@ public enum ServerRunner {
                    the option wins. An address is sensitive: don't paste an unmasked trace.
                    The trace never holds the Hub's user name or password.
   --catalog-updates  Download newer Insteon device catalogs from the catalog's site at start
-                   and once a day, for the next start (default: off). Or set INSTEON_CATALOG_UPDATES=1.
+                   and once a day, for the next start (default: off). The insteon command reads the
+                   same cache and uses a download at once. Or set INSTEON_CATALOG_UPDATES=1.
   --help           Show this help without connecting.
 
   Advanced settings. Each has an environment variable, read from

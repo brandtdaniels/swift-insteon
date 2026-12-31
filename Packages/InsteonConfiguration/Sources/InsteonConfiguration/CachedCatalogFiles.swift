@@ -71,6 +71,8 @@ extension CachedCatalogFiles {
     case .unchanged:
       return nil
     case let .updated(json, version):
+      // `insteon catalog update` may have saved a newer copy while this one was on its way, and it stays.
+      if let saved = cachedVersion(), saved != version, CatalogCache.source(bundled: version, cached: saved) == .cached { return nil }
       try store.save(json: json, version: version)
       return version
     }
@@ -89,7 +91,7 @@ public enum CatalogRefreshError: Error, Equatable {
 
 extension CatalogCache {
 
-  /// The catalog a process that never downloads one uses: the cached copy when
+  /// The catalog a process uses without asking the catalog's site: the cached copy when
   /// ``choose(_:reading:bundled:warn:)`` finds it usable, and the bundled copy otherwise.
   ///
   /// - Parameters:
