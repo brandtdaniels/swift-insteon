@@ -7,8 +7,13 @@ root=$(cd "$(dirname "$0")/.." && pwd)
 output=${1:-"$root/.build/mac-app"}
 app="$output/Insteon.app"
 
-swift build -c release --package-path "$root/Apps/InsteonApp" --product InsteonAppHost
-binaries=$(swift build -c release --package-path "$root/Apps/InsteonApp" --show-bin-path)
+# The versions Package.resolved names, so that what is packaged is what was reviewed.
+build() {
+  swift build -c release --force-resolved-versions --package-path "$root/Apps/InsteonApp" "$@"
+}
+
+build --product InsteonAppHost
+binaries=$(build --show-bin-path)
 
 rm -rf "$app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
@@ -17,6 +22,10 @@ cp "$binaries/InsteonAppHost" "$app/Contents/MacOS/Insteon"
 for bundle in "$binaries"/*.bundle; do
   [ -e "$bundle" ] && cp -R "$bundle" "$app/Contents/Resources/"
 done
+if [ ! -d "$app/Contents/Resources/swift-insteon_InsteonDeviceCatalog.bundle" ]; then
+  echo "The device catalog's bundle wasn't built beside the program." >&2
+  exit 1
+fi
 
 cat > "$app/Contents/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
