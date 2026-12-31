@@ -802,7 +802,7 @@ struct DeviceTests {
 
   }
 
-  @Test(.timeLimit(.minutes(1)), arguments: [4, 200])
+  @Test(.timeLimit(.minutes(1)), arguments: [0, 4, 200, 255])
   func refusesAButtonTheCatalogGivesNoValuesOfItsOwn(button: Int) async throws {
 
     let modem = SettingsModem(device: ControlExample.buttons, flags: 0x00, values: [8: 0xFF])
@@ -817,6 +817,38 @@ struct DeviceTests {
 
       #expect(Int(refused) == button)
       #expect(label == "On-level")
+
+    }
+
+    #expect(await modem.extendedMessages.isEmpty)
+
+  }
+
+  @Test(.timeLimit(.minutes(1)), arguments: [0, 255])
+  func refusesAByteThatIsNoButtonWhenTheCatalogKnowsNoButtons(button: Int) async throws {
+
+    let modem = SettingsModem(device: ControlExample.buttons, flags: 0x00, values: [8: 0xFF])
+    let catalog = DeviceCatalog(
+      profiles: [ControlExample.profile(model: "9199", name: "Example Unlisted", identity: ControlExample.buttonsIdentity, commands: ControlExample.buttonsCommands, groups: [])],
+      commandSets: [ControlExample.buttonsCommands]
+    )
+    let times: FixedTimes = self.times
+    let network = DeviceNetwork(
+      modem: modem,
+      catalog: catalog,
+      snapshot: NetworkSnapshot(registry: DeviceRegistrySnapshot(identities: ControlExample.identities)),
+      clock: clock,
+      now: { () -> Date in times.now() }
+    )
+
+    do {
+
+      _ = try await network.device(ControlExample.buttons).writeSetting("onLevel", to: "0x40", button: button)
+      Issue.record("Expected the button to be refused.")
+
+    } catch let DeviceSettingError.noSuchButton(refused, _) {
+
+      #expect(Int(refused) == button)
 
     }
 

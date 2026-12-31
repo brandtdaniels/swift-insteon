@@ -172,7 +172,8 @@ public struct DeviceProfile: Hashable, Sendable {
 
   /// The values besides `0x01` that D1 of an extended Get or Set takes, each holding its own
   /// settings, when the command set keeps them per button. They're often the numbers of the
-  /// button's groups, but not always. `nil` if the catalog doesn't know them.
+  /// button's groups, but not always. `nil` if the catalog doesn't know them. The catalog marks
+  /// some lists inferred, such as those with a detached load's `0x09`, which isn't read here.
   public var settingsButtons: [UInt8]?
 
   /// The product's ALL-Link groups.

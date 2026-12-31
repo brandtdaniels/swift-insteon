@@ -310,7 +310,7 @@ public enum SettingsText {
     case let .takesNoButton(label):
       return "\(label) is the whole device's, so it takes no --button."
     case let .noSuchButton(button, label):
-      return "Button \(button) has no \(label) of its own on this device. 'insteon device \(device) settings' lists the buttons that do."
+      return "Button \(button) has no \(label) of its own on this device. 'insteon device \(device) settings --advanced' lists the buttons that do."
     case let .unreadableState(text, label):
       return "'\(text)' isn't a state for \(label): expected on or off."
     case let .noCommandForState(label, isOn):
