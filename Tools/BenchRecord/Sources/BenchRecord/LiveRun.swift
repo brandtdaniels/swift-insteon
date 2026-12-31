@@ -20,6 +20,10 @@ public protocol LiveBench: Sendable {
 /// Runs a plan: reads every device's settings, lists every step before any wait starts, then takes the
 /// steps in turn, ending each wait as soon as its message arrives.
 public struct LiveRun: Sendable {
+  /// How long after a heard message a load is first switched. The sender is still sending its cleanups
+  /// then, and a command sent over them can go unanswered.
+  static let settle = Duration.seconds(5)
+
   private let plan: LivePlan
   private let bench: any LiveBench
   private let print: @Sendable (String) -> Void
@@ -70,8 +74,13 @@ public struct LiveRun: Sendable {
     defer { listening.cancel() }
 
     var unseen: [Int] = []
+    var deviceMayBeSending = false
     for (index, step) in plan.steps.enumerated() {
       let number = index + 1
+      if step.load != nil, deviceMayBeSending {
+        try await sleep(Self.settle)
+        deviceMayBeSending = false
+      }
       // What was heard before this step was asked for doesn't answer it, such as a press that came too late.
       await inbox.discard()
       print("Step \(number) of \(plan.steps.count): \(describe(step))")
@@ -95,6 +104,7 @@ public struct LiveRun: Sendable {
       switch outcome {
       case .heard:
         print("Step \(number): heard.")
+        deviceMayBeSending = true
       case .expired:
         print("Step \(number): not heard within \(step.seconds) seconds.")
         unseen.append(number)

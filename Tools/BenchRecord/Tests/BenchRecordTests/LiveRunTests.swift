@@ -71,7 +71,10 @@ private func run(_ plan: LivePlan, _ bench: ScriptedBench, ready: Bool = true, e
       bench.note("ready")
       return ready
     },
-    sleep: { _ in if !expires { try await Task.sleep(for: .seconds(3600)) } }
+    sleep: { duration in
+      guard duration != LiveRun.settle else { return bench.note("settle") }
+      if !expires { try await Task.sleep(for: .seconds(3600)) }
+    }
   ).run()
 }
 
@@ -132,6 +135,13 @@ struct LiveRunTests {
     let bench = ScriptedBench([[on]])
     _ = try await run(try plan(#"{"load": {"device": "dimmer", "level": 100}, "expect": {"device": "dimmer", "group": 1}}, {"load": {"device": "dimmer", "level": 0}}"#), bench)
     #expect(bench.log.filter { $0 == "listen" || $0.hasPrefix("load") } == ["listen", "load 100", "load 0"])
+  }
+
+  @Test("a load is switched after a heard message only once the sender has had time to finish")
+  func settles() async throws {
+    let bench = ScriptedBench([[on], []])
+    _ = try await run(try plan(press + #", {"load": {"device": "dimmer", "level": 0}}, {"load": {"device": "dimmer", "level": 100}}"#), bench)
+    #expect(bench.log.filter { $0 == "settle" || $0.hasPrefix("load") } == ["settle", "load 0", "load 100"])
   }
 
   @Test("settings that can't be read are said so, by label, and the run goes on")
