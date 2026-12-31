@@ -1,4 +1,5 @@
-/// What differs between engines, each defined once here and read by the code that acts on it.
+/// What differs between engines, each defined once here. Code that decides by one of these asks
+/// for the trait; a command's `minimumEngine` says which engines take it.
 ///
 /// A trait is what the engine alone decides. What one product does differently from the rest of
 /// its engine belongs in the Insteon device catalog.

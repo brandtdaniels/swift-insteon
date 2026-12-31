@@ -8,10 +8,10 @@ A device reports its ``InsteonEngine`` in the acknowledgment of
 ``StandardDirectCommand/getEngineVersion``. The three values are the only engines known. i3 is a
 family of products, and nothing seen so far shows that it runs a fourth engine.
 
-The table is what the code acts on: a test holds it to the engine traits in the source. **Seen**
-means a bench run showed it, on the products tested and not on every product or firmware.
-**Untested** means it rests on Insteon's documents, or, for a "No", that no run has looked.
-Nothing about i1 has been tested on hardware.
+A test holds the table to the engine traits in the source, ``InsteonEngine`` by
+``InsteonEngine``. **Seen** means a bench run showed it, on the products tested and not on every
+product or firmware. **Untested** means no bench run has shown it, so it's unverified. Nothing
+about i1 has been tested on hardware.
 
 | Trait | i1 | i2 | i2CS |
 | --- | --- | --- | --- |
@@ -24,10 +24,10 @@ Nothing about i1 has been tested on hardware.
 
 ### Where an engine isn't enough
 
-One i2 product, on firmware `0x30`, acknowledges Enter Linking Mode and makes no link, while
-another, on firmware `0x39`, links and unlinks that way. So the engine alone doesn't say that an
-i2 device links without its SET button. A link back falls back to the SET button.
+One i2 product, on firmware `0x30`, makes no link after Enter Linking Mode, while another, on
+firmware `0x39`, links and unlinks that way. So the engine alone doesn't say that an i2 device
+links without its SET button.
 
-An i1 device's database is read and written one byte at a time, with peek and poke, which
-hasn't been tested on hardware. The standard form of Set Operating Flags on an i2CS device is
+An i1 device's database is read and written one byte at a time, with peek and poke, which is
+unverified. The standard form of Set Operating Flags on an i2CS device is
 acknowledged and changes nothing.
