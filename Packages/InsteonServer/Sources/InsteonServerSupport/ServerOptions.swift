@@ -38,6 +38,9 @@ public struct ServerOptions: Sendable {
   /// `INSTEON_TRACE_ADDRESSES=1` in the process's environment, else false: addresses are masked.
   /// The option wins over the variable. A trace is written only at the `trace` log level.
   public let traceAddresses: Bool
+  /// Whether the server downloads newer Insteon device catalogs, from `--catalog-updates`, else
+  /// `INSTEON_CATALOG_UPDATES=1`, else false. A download is used from the next start.
+  public let downloadsCatalog: Bool
   /// The tuning the service runs with: each value from its flag, else its `INSTEON_` environment
   /// variable, else the standard value. Checked with ``ServiceTuning/validated()``.
   public let tuning: ServiceTuning
@@ -49,7 +52,7 @@ public struct ServerOptions: Sendable {
   public init(arguments: [String], environment: [String: String]) throws {
     var options: [String: String] = [:]
     let names: Set<String> = ["--listen", "--port", "--hub", "--serial", "--env-file", "--state", "--advertise-url", "--network-name", "--poll-interval", "--latitude", "--longitude", "--time-zone", "--log-level", "--scene-echo-wait-ms", "--scene-cleanup-quiet-ms", "--scene-cleanup-cap-ms", "--hub-poll-interval-ms"]
-    let flags: Set<String> = ["--trace-addresses"]
+    let flags: Set<String> = ["--trace-addresses", "--catalog-updates"]
     var givenFlags: Set<String> = []
     var index = 0
     while index < arguments.count {
@@ -108,6 +111,11 @@ public struct ServerOptions: Sendable {
     case nil, "0": self.traceAddresses = givenFlags.contains("--trace-addresses")
     case "1": self.traceAddresses = true
     default: throw ServerOptionError.invalidTraceAddresses
+    }
+    switch environment["INSTEON_CATALOG_UPDATES"] {
+    case nil, "0": downloadsCatalog = givenFlags.contains("--catalog-updates")
+    case "1": downloadsCatalog = true
+    default: throw ServerOptionError.invalidCatalogUpdates
     }
     var scenes = ServiceTuning.Scenes.standard
     var sources: [String: TuningSource] = [:]
@@ -185,6 +193,8 @@ public enum ServerOptionError: Error, CustomStringConvertible {
   case invalidLogLevel
   /// `INSTEON_TRACE_ADDRESSES` isn't `0` or `1`.
   case invalidTraceAddresses
+  /// `INSTEON_CATALOG_UPDATES` isn't `0` or `1`.
+  case invalidCatalogUpdates
   /// `--scene-echo-wait-ms` or its variable isn't a whole number of milliseconds from 1 through 60000.
   case invalidSceneEchoWait
   /// `--scene-cleanup-quiet-ms` or its variable isn't a whole number of milliseconds from 2150
