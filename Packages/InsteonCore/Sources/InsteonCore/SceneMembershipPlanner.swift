@@ -667,9 +667,7 @@ private struct Planning {
         data[byte.position - 1] = main.number.rawValue
         groupPosition = byte.position
 
-      } else if name == "onLevel" || name == "rampRate" {
-
-        let value: UInt8 = asked ?? (name == "onLevel" ? DeviceLinkingCoordinator.fullOnLevel : DeviceLinkingCoordinator.halfSecondRampRate)
+      } else if let value = asked ?? byte.defaultValue {
 
         if let range = byte.range, !range.contains(value) {
 

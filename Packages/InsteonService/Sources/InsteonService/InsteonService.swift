@@ -268,7 +268,7 @@ public actor InsteonService: InsteonServiceAPI {
   /// The listing of the cached databases, with the reason the last refresh left each unreadable
   /// device unread in place of "not cached".
   private func listing() async -> SceneListing {
-    var listing = SceneListing(await networkBackup())
+    var listing = SceneListing(await networkBackup()).withoutModemOnlyGroups()
     for address in listing.unreadable where listing.unreadableReasons[address] == .notCached {
       if let reason = unreadReasons[address] { listing.unreadableReasons[address] = reason }
     }

@@ -144,10 +144,29 @@ enum ControlExample {
     actions: [
       GroupType.Action(name: "on", label: "On", command: "lightOn", value: 0xFF),
       GroupType.Action(name: "off", label: "Off", command: "lightOff")
-    ]
+    ],
+    recordsSwitchedState: true
   )
 
   // MARK: - Command sets
+
+  static let dimmingFallback = CommandSet(
+    id: "exampleDimmingFallback",
+    name: "Example dimming fallback",
+    summary: "For a dimming device no profile describes.",
+    standardCommands: [lightOn, lightOff, readLevel],
+    groupTypes: [light],
+    categoryFallback: CategoryFallbackRule(category: 0x01, linksAtLoadLevel: true)
+  )
+
+  static let switchingFallback = CommandSet(
+    id: "exampleSwitchingFallback",
+    name: "Example switching fallback",
+    summary: "For a switching device no profile describes.",
+    standardCommands: [lightOn, lightOff, readOnOff],
+    groupTypes: [load],
+    categoryFallback: CategoryFallbackRule(category: 0x02, linksAtLoadLevel: true)
+  )
 
   static let dimmerCommands = CommandSet(
     id: "exampleDimmer",
@@ -418,7 +437,7 @@ enum ControlExample {
         DeviceProfile.Group(number: 1, name: "Load", role: .both, type: "light")
       ])
     ],
-    commandSets: [dimmerCommands, relayCommands, fanCommands, outletCommands, keypadCommands, buttonsCommands, guardedCommands]
+    commandSets: [dimmerCommands, relayCommands, fanCommands, outletCommands, keypadCommands, buttonsCommands, guardedCommands, dimmingFallback, switchingFallback]
   )
 
 }

@@ -14,3 +14,4 @@ One record for each decision that outlives its pull request. A record says what 
 - [Agent rules live in the repository and are checked](0010-agent-rules-live-in-the-repository.md)
 - [The server is offered ready-built](0011-ready-built-server-packages.md)
 - [No AI tool authors a commit](0012-no-ai-commits.md)
+- [Docs are true at any time](0013-docs-are-true-at-any-time.md)

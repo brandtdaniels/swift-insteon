@@ -23,8 +23,8 @@ struct SceneMembershipPlanServiceTests {
       label: "Load",
       kind: .dimmer,
       linkData: GroupType.LinkData(responder: [
-        LinkDataByte(position: 1, name: "onLevel", summary: "The on-level."),
-        LinkDataByte(position: 2, name: "rampRate", summary: "The ramp rate."),
+        LinkDataByte(position: 1, name: "onLevel", summary: "The on-level.", defaultValue: 0xFF),
+        LinkDataByte(position: 2, name: "rampRate", summary: "The ramp rate.", defaultValue: 0x1C),
         LinkDataByte(position: 3, name: "button", summary: "The device's own group.", isPerGroup: true)
       ])
     )
@@ -158,6 +158,17 @@ struct SceneMembershipPlanServiceTests {
     await #expect(throws: ServiceControlError.unknownScene) {
       try await service.planSceneMembership(change(7, add: [.init(device: lamp, onLevel: nil, rampRate: nil)]))
     }
+  }
+
+  @Test func leavesAGroupOnlyTheModemAnswersOutOfTheListing() async throws {
+    let clock = WallClock("2026-11-27T10:00:00Z")
+    let service = service(await modem(), clock: clock)
+
+    let listing = try await service.refreshScenes()
+
+    #expect(listing.scenes.map(\.number) == [3])
+    #expect(await service.scenes().scenes.map(\.number) == [3])
+    #expect(listing.isWhole)
   }
 
   @Test func keepsAtMostEightPlansAndDropsTheOldest() async throws {

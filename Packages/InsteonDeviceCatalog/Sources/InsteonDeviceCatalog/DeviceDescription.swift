@@ -10,7 +10,7 @@ import InsteonProtocol
 /// ```
 ///
 /// A device the catalog doesn't have is still described, with no profile, so code can treat
-/// every device alike and fall back on its category, as ``GroupType/Kind/fallback(for:)``
+/// every device alike and fall back on its category, as ``DeviceCatalog/categoryFallback(for:)``
 /// does.
 public struct DeviceDescription: Hashable, Sendable {
 
@@ -30,6 +30,9 @@ public struct DeviceDescription: Hashable, Sendable {
   /// The command set the profile names for the identity and firmware version, if any.
   public var commandSet: CommandSet?
 
+  /// What the catalog assumes for a device of this category whose profile names no group types.
+  public var categoryFallback: CategoryFallback?
+
   /// Looks a device's identity up in a catalog.
   ///
   /// - Parameters:
@@ -45,6 +48,7 @@ public struct DeviceDescription: Hashable, Sendable {
     self.firmwareVersion = firmwareVersion
     profile = catalog?.profile(category: category, subcategory: subcategory, firmwareVersion: firmwareVersion)
     commandSet = catalog?.commandSet(category: category, subcategory: subcategory, firmwareVersion: firmwareVersion)
+    categoryFallback = catalog?.categoryFallback(for: category)
 
   }
 

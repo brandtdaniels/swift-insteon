@@ -91,6 +91,10 @@ public struct CommandSet: Hashable, Sendable, Identifiable {
   /// allowlist: a flow changes and restores no other flag. Empty when the catalog names none.
   public var linkingChanges: [LinkingChange]
 
+  /// What makes this the command set for lighting devices whose profiles name no group types,
+  /// or `nil` for a command set profiles name. ``DeviceCatalog/categoryFallback(for:)`` reads it.
+  public var categoryFallback: CategoryFallbackRule?
+
   /// Where Insteon's documents disagree, and which one the command set follows.
   public var notes: [String]
 
@@ -118,6 +122,8 @@ public struct CommandSet: Hashable, Sendable, Identifiable {
   ///     restore afterward. Defaults to none.
   ///   - notes: Where Insteon's documents disagree.
   ///   - sources: The documents the command set comes from.
+  ///   - categoryFallback: The category whose devices the command set serves when their profiles
+  ///     name no group types. Defaults to `nil`.
   public init(
     id: CommandSetID,
     name: String,
@@ -135,9 +141,11 @@ public struct CommandSet: Hashable, Sendable, Identifiable {
     valueTables: [ValueTable] = [],
     linkingChanges: [LinkingChange] = [],
     notes: [String] = [],
-    sources: [String] = []
+    sources: [String] = [],
+    categoryFallback: CategoryFallbackRule? = nil
   ) {
 
+    self.categoryFallback = categoryFallback
     self.id = id
     self.name = name
     self.summary = summary
@@ -355,6 +363,10 @@ public struct OperatingFlag: Hashable, Sendable {
   /// guard from a later version of the catalog keeps its name.
   public var writeGuard: FlagGuard?
 
+  /// What setting or clearing the bit does, where that's more than changing a setting kept for
+  /// later, such as disarming a siren. `nil` is ``CommandEffect/configuration``.
+  public var effect: CommandEffect?
+
   /// Creates an operating flag.
   ///
   /// - Parameters:
@@ -375,6 +387,7 @@ public struct OperatingFlag: Hashable, Sendable {
   ///   - onCommand: The standard command that sets the bit. Defaults to `nil`.
   ///   - offCommand: The standard command that clears the bit. Defaults to `nil`.
   ///   - writeGuard: How an app writing the flag treats its bit. Defaults to `nil`.
+  ///   - effect: What writing the bit does, when it's more than configuration. Defaults to `nil`.
   public init(
     name: SettingName,
     summary: String,
@@ -390,9 +403,11 @@ public struct OperatingFlag: Hashable, Sendable {
     defaultValue: Bool? = nil,
     onCommand: SettingName? = nil,
     offCommand: SettingName? = nil,
-    writeGuard: FlagGuard? = nil
+    writeGuard: FlagGuard? = nil,
+    effect: CommandEffect? = nil
   ) {
 
+    self.effect = effect
     self.name = name
     self.summary = summary
     self.verification = verification

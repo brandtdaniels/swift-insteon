@@ -9,7 +9,7 @@ struct RepoCheckCommand: ParsableCommand {
     commandName: "repo-check",
     abstract: "Checks the repository against its rules.",
     discussion: "Each check exits with status 0 if it finds nothing and 1 if it finds a problem.",
-    subcommands: [AllCommand.self, AgentInstructionsCommand.self, WorkflowsCommand.self, TermsCommand.self, CLIThinCommand.self, AppThinCommand.self, ServerLayerCommand.self, CommandLayerCommand.self, InterfaceLayerCommand.self, GenericLibrariesCommand.self, DependenciesCommand.self, ConcurrencyCommand.self, CredentialsCommand.self, DeviceNeutralCommand.self, DeviceConditionalsCommand.self, DeviceVocabularyCommand.self, TimeLimitsCommand.self, PublicAPICommand.self, AllowListGrowthCommand.self, CatalogManifestCommand.self]
+    subcommands: [AllCommand.self, AgentInstructionsCommand.self, WorkflowsCommand.self, TermsCommand.self, CLIThinCommand.self, AppThinCommand.self, ServerLayerCommand.self, CommandLayerCommand.self, InterfaceLayerCommand.self, GenericLibrariesCommand.self, DependenciesCommand.self, ConcurrencyCommand.self, CredentialsCommand.self, DeviceNeutralCommand.self, DeviceConditionalsCommand.self, DeviceVocabularyCommand.self, TimeLimitsCommand.self, PublicAPICommand.self, TimelessDocsCommand.self, AllowListGrowthCommand.self, CatalogManifestCommand.self]
   )
 }
 
@@ -170,6 +170,19 @@ struct GenericLibrariesCommand: ParsableCommand {
 
   func run() throws {
     try GenericLibrariesCheck().runAsCommand(options)
+  }
+}
+
+struct TimelessDocsCommand: ParsableCommand {
+  static let configuration = CommandConfiguration(
+    commandName: "timeless-docs",
+    abstract: "Checks that no Markdown file is a dated report or holds a date in its prose."
+  )
+
+  @OptionGroup var options: RootOptions
+
+  func run() throws {
+    try TimelessDocsCheck().runAsCommand(options)
   }
 }
 

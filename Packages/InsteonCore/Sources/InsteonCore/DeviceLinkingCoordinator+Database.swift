@@ -6,14 +6,6 @@ import InsteonProtocol
 // Linking and unlinking a device by writing ALL-Link database records directly.
 extension DeviceLinkingCoordinator {
 
-  /// The on-level a responder record holds for a byte the catalog names `onLevel` without a
-  /// value: full on, the level linking by the device's address records.
-  static let fullOnLevel: UInt8 = 0xFF
-
-  /// The ramp rate a responder record holds for a byte the catalog names `rampRate` without a
-  /// value: `0x1C`, which the catalog's ramp rate table lists as 0.5 s.
-  static let halfSecondRampRate: UInt8 = 0x1C
-
   // MARK: - Planning
 
   /// Plans the writes that link a device to the modem by writing both ALL-Link databases
@@ -663,17 +655,9 @@ extension DeviceLinkingCoordinator {
 
       deviceGroup.rawValue
 
-    } else if byte.name.rawValue == "onLevel" {
-
-      fullOnLevel
-
-    } else if byte.name.rawValue == "rampRate" {
-
-      halfSecondRampRate
-
     } else {
 
-      nil
+      byte.defaultValue
 
     }
 

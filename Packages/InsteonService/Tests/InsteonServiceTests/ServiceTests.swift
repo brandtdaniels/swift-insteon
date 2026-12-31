@@ -1,5 +1,6 @@
 import Foundation
 import InsteonCore
+import InsteonDeviceCatalog
 import InsteonLinkingTestSupport
 import InsteonProtocol
 import Testing
@@ -320,7 +321,7 @@ struct ServiceTests {
   }
 
   private func network(_ modem: InMemoryModem) -> DeviceNetwork {
-    DeviceNetwork(modem: modem, catalog: nil, snapshot: NetworkSnapshot(registry: DeviceRegistrySnapshot(identities: [address: ReportedIdentity(category: 1, subcategory: 125, firmwareVersion: 69)])), now: { Date(timeIntervalSince1970: 1_800_000_000) })
+    DeviceNetwork(modem: modem, catalog: .madeUpFallback, snapshot: NetworkSnapshot(registry: DeviceRegistrySnapshot(identities: [address: ReportedIdentity(category: 1, subcategory: 125, firmwareVersion: 69)])), now: { Date(timeIntervalSince1970: 1_800_000_000) })
   }
 }
 

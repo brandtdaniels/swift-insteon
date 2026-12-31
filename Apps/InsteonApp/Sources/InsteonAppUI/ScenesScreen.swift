@@ -324,6 +324,7 @@ public final class ScenesScreen<Network: SceneManaging> {
       case .invalidBody: return .refused("The service couldn't read the request.")
       case .invalidLinkRequest: return .refused("The service doesn't take that link request.")
       case .invalidSetting: return .refused("The service doesn't take that setting change.")
+      case .invalidNotificationRule: return .refused("That isn't a notice the service can acknowledge.")
       case .modemUnavailable: return .refused("The service can't reach its modem right now.")
       case let .rejected(code, sent): return sent ? .mayHaveBeenSent : .refused("The service refused the request (\(code)).")
       }

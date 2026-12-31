@@ -16,7 +16,7 @@ import RepoCheckSupport
 ///   `repo-check cli-thin` holds device behavior out of those.
 /// - `group-kind`: a group kind or capability as a member, such as `.fan`.
 /// - `category`: a category as a member, such as `.climateControl`, compared or not. The catalog's
-///   reader is held to it too, and may name one only in ``categoryFallback``. Elsewhere it may
+///   reader is held to it too, and names none either. Elsewhere it may
 ///   not compare a category with a number or switch on one either, which
 ///   `repo-check device-conditionals` refuses in every other package.
 /// - `product-name`: a product's name, alias, model or command set in the code or strings of the
@@ -35,9 +35,6 @@ public struct DeviceVocabularyCheck: RepoCheck {
   static let catalogPackage = "Packages/InsteonDeviceCatalog/"
 
   static let catalogFile = catalogPackage + "Sources/InsteonDeviceCatalog/Resources/catalog.json"
-
-  /// The one file that goes from a category to what a device does, for a device the catalog lacks.
-  static let categoryFallback = catalogPackage + "Sources/InsteonDeviceCatalog/CategoryFallback.swift"
 
   /// The packages whose catalog is invented.
   static let fixturePackages = ["Packages/InsteonDemo/"]
@@ -135,7 +132,7 @@ public struct DeviceVocabularyCheck: RepoCheck {
 
       for entry in try SourceFiles.entries(under: base) where !entry.isDirectory && entry.components.last!.hasSuffix(".swift") {
         let path = directory + "/" + entry.relativePath
-        guard InterfaceSources.isSource([directory] + entry.components), path != Self.categoryFallback,
+        guard InterfaceSources.isSource([directory] + entry.components),
           !Self.fixturePackages.contains(where: { path.hasPrefix($0) })
         else { continue }
 
@@ -158,12 +155,12 @@ public struct DeviceVocabularyCheck: RepoCheck {
           if !trimmed.isEmpty { before = trimmed }
 
           if let name = category?.search(code)?.group(1) {
-            report("category", ".\(name)", "read what the device does from its profile. Only CategoryFallback.swift goes from a category to a behavior")
+            report("category", ".\(name)", "read what the device does from its profile or the catalog's category fallback")
           }
 
           if isCatalog {
             if Self.numberedCategory.search(line.code) != nil {
-              report("category", "a category by its number", "read what the device does from its profile. Only CategoryFallback.swift goes from a category to a behavior")
+              report("category", "a category by its number", "read what the device does from its profile or the catalog's category fallback")
             }
             continue
           }

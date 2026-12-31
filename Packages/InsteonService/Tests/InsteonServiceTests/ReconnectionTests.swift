@@ -23,7 +23,7 @@ struct ReconnectionTests {
     let snapshot = NetworkSnapshot(registry: DeviceRegistrySnapshot(identities: [address: identity]), devices: [address: NetworkDeviceState(level: 77, lastSeen: now)])
     let current = now
     return InsteonService(
-      network: DeviceNetwork.offline(catalog: nil, snapshot: snapshot, hub: nil),
+      network: DeviceNetwork.offline(catalog: ProductCatalog.madeUpFallback, snapshot: snapshot, hub: nil),
       opener: opener,
       persistence: store.map(NetworkSnapshotPersistence.init(store:)),
       snapshotSavedAt: savedAt,

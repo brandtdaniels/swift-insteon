@@ -94,6 +94,7 @@
             "responder": [
               {
                 "byte": 1,
+                "default": "0xFF",
                 "description": "0x00 turns the load off when the controller's On arrives, 0xFF on.",
                 "label": "On or off",
                 "name": "onLevel",
@@ -106,6 +107,7 @@
             ]
           },
           "name": "load",
+          "recordsSwitchedState": true,
           "state": {
             "command": "readStatus",
             "ranges": [
@@ -347,8 +349,8 @@
             "firmware": [
               "0x48"
             ],
-            "note": "Seen on a device running firmware 0x48: the command was acknowledged in three bench runs, but the load did not do what was asked. In two the load stayed on when asked to go off, and in the third the load did not change and no group 1 message was heard.",
-            "status": "observed"
+            "note": "The Insteon documents give it, but a device didn't do what was asked; the catalog keeps the documented value. Seen on a device running firmware 0x48: the command was acknowledged in three bench runs, but the load did not do what was asked. In two the load stayed on when asked to go off, and in the third the load did not change and no group 1 message was heard.",
+            "status": "conflicting"
           }
         }
       ],
@@ -470,6 +472,7 @@
             "responder": [
               {
                 "byte": 1,
+                "default": "0xFF",
                 "description": "0x00 turns the load off when the controller's On arrives, 0xFF on.",
                 "label": "On or off",
                 "name": "onLevel",
@@ -484,6 +487,7 @@
               },
               {
                 "byte": 2,
+                "default": "0x1C",
                 "description": "The ramp rate; the module switches at once.",
                 "label": "Ramp rate",
                 "name": "rampRate",
@@ -502,6 +506,7 @@
             ]
           },
           "name": "load",
+          "recordsSwitchedState": true,
           "state": {
             "command": "readStatus",
             "ranges": [
@@ -711,8 +716,8 @@
             "firmware": [
               "0x48"
             ],
-            "note": "Seen on a device running firmware 0x48: asked to turn on, the device kept reporting the flag off, in three bench runs.",
-            "status": "observed"
+            "note": "The Insteon documents give it, but a device didn't do what was asked; the catalog keeps the documented value. Seen on a device running firmware 0x48: asked to turn on, the device kept reporting the flag off, in three bench runs.",
+            "status": "conflicting"
           }
         }
       ],
@@ -1014,6 +1019,118 @@
       ]
     },
     {
+      "categoryFallback": {
+        "category": "0x01",
+        "linksAtLoadLevel": true,
+        "verification": {
+          "note": "Read from the On/Off Switch 2477S Owner's Manual and the On/Off Plug 2635-222 Owner's Manual, which say to set the load before linking a switched product as a responder, and applied to dimmers because a dimmer records its level in the same byte; no document says it of the whole category.",
+          "status": "inferred"
+        }
+      },
+      "description": "For a dimmable lighting device whose profile names no group types: one load that dims, with Light On, Light Off and Light Status Request.",
+      "groupTypes": [
+        {
+          "actions": [
+            {
+              "command": "lightOn",
+              "label": "On",
+              "name": "on"
+            },
+            {
+              "command": "lightOff",
+              "label": "Off",
+              "name": "off"
+            }
+          ],
+          "kind": "dimmer",
+          "label": "Light",
+          "linkData": {
+            "responder": [
+              {
+                "byte": 1,
+                "default": "0xFF",
+                "description": "What the load goes to when the controller's On arrives, 0x00 off to 0xFF full.",
+                "label": "On-level",
+                "name": "onLevel",
+                "range": {
+                  "from": "0x00",
+                  "through": "0xFF"
+                },
+                "verification": {
+                  "note": "The Insteon Developer's Guide (2009) gives Data 1 as link-specific data, for example the on-level, and Data 2, for example the ramp rate; no document says it of every device of the category.",
+                  "status": "inferred"
+                }
+              },
+              {
+                "byte": 2,
+                "default": "0x1C",
+                "description": "How fast the load goes to its on-level.",
+                "label": "Ramp rate",
+                "name": "rampRate",
+                "range": {
+                  "from": "0x00",
+                  "through": "0x1F"
+                },
+                "verification": {
+                  "note": "The Insteon Developer's Guide (2009) gives Data 1 as link-specific data, for example the on-level, and Data 2, for example the ramp rate; no document says it of every device of the category.",
+                  "status": "inferred"
+                }
+              }
+            ]
+          },
+          "name": "light",
+          "state": {
+            "command": "readStatus"
+          }
+        }
+      ],
+      "id": "dimmableLighting",
+      "name": "Dimmable lighting",
+      "sources": [
+        "Insteon Developer's Guide (2009)",
+        "On/Off Switch 2477S Owner's Manual",
+        "On/Off Plug 2635-222 Owner's Manual"
+      ],
+      "standardCommands": [
+        {
+          "command1": "0x11",
+          "description": "Turns the load on to the level in cmd2.",
+          "effect": "actuation",
+          "idempotent": true,
+          "name": "lightOn",
+          "parameter": {
+            "description": "The level to go to.",
+            "name": "onLevel",
+            "range": {
+              "from": 0,
+              "through": 255
+            }
+          }
+        },
+        {
+          "command1": "0x13",
+          "description": "Turns the load off.",
+          "effect": "actuation",
+          "idempotent": true,
+          "name": "lightOff"
+        },
+        {
+          "command1": "0x19",
+          "command2": "0x00",
+          "description": "Reads the load's level.",
+          "effect": "readOnly",
+          "idempotent": true,
+          "name": "readStatus",
+          "reply": {
+            "description": "The load's level.",
+            "name": "onLevel",
+            "scale": 0.39215686274509803,
+            "unit": "percent"
+          }
+        }
+      ]
+    },
+    {
       "description": "The on/off outlet with two separately controlled outlets, which runs the KeypadLinc code base with load sense for each outlet.",
       "enumerations": [
         {
@@ -1148,6 +1265,7 @@
             "responder": [
               {
                 "byte": 1,
+                "default": "0xFF",
                 "description": "0x00 turns the load off when the controller's On arrives, 0xFF on.",
                 "label": "On or off",
                 "name": "onLevel",
@@ -1159,6 +1277,7 @@
               },
               {
                 "byte": 2,
+                "default": "0x1C",
                 "description": "The ramp rate; the outlet switches at once.",
                 "label": "Ramp rate",
                 "name": "rampRate",
@@ -1174,6 +1293,7 @@
             ]
           },
           "name": "topOutlet",
+          "recordsSwitchedState": true,
           "state": {
             "bitPerGroup": true,
             "command": "readOutlets"
@@ -1206,6 +1326,7 @@
             "responder": [
               {
                 "byte": 1,
+                "default": "0xFF",
                 "description": "0x00 turns the load off when the controller's On arrives, 0xFF on.",
                 "label": "On or off",
                 "name": "onLevel",
@@ -1217,6 +1338,7 @@
               },
               {
                 "byte": 2,
+                "default": "0x1C",
                 "description": "The ramp rate; the outlet switches at once.",
                 "label": "Ramp rate",
                 "name": "rampRate",
@@ -1232,6 +1354,7 @@
             ]
           },
           "name": "bottomOutlet",
+          "recordsSwitchedState": true,
           "state": {
             "bitPerGroup": true,
             "command": "readOutlets"
@@ -5605,6 +5728,7 @@
             "responder": [
               {
                 "byte": 1,
+                "default": "0xFF",
                 "description": "The level the group goes to when its controller's On arrives, 0x00 (off) to 0xFF (full). 0x00 makes the link off only.",
                 "label": "On-level",
                 "name": "onLevel",
@@ -5613,14 +5737,23 @@
                   "through": "0xFF"
                 },
                 "scale": 0.392157,
-                "unit": "percent"
+                "unit": "percent",
+                "verification": {
+                  "note": "The catalog's choice for a link whose maker names no value: full on, a ramp rate of 0.5 s, or a lock that locks on On.",
+                  "status": "inferred"
+                }
               },
               {
                 "byte": 2,
+                "default": "0x1C",
                 "description": "How fast the group goes to its on-level.",
                 "label": "Ramp rate",
                 "name": "rampRate",
-                "table": "rampRate"
+                "table": "rampRate",
+                "verification": {
+                  "note": "The catalog's choice for a link whose maker names no value: full on, a ramp rate of 0.5 s, or a lock that locks on On.",
+                  "status": "inferred"
+                }
               },
               {
                 "byte": 3,
@@ -5683,10 +5816,15 @@
               },
               {
                 "byte": 2,
+                "default": "0x1C",
                 "description": "The ramp rate, which the FanLinc Developer Notes list for every record.",
                 "label": "Ramp rate",
                 "name": "rampRate",
-                "table": "rampRate"
+                "table": "rampRate",
+                "verification": {
+                  "note": "The catalog's choice for a link whose maker names no value: full on, a ramp rate of 0.5 s, or a lock that locks on On.",
+                  "status": "inferred"
+                }
               },
               {
                 "byte": 3,
@@ -6373,6 +6511,7 @@
             "responder": [
               {
                 "byte": 1,
+                "default": "0xFF",
                 "description": "The level the group goes to when its controller's On arrives, 0x00 (off) to 0xFF (full). 0x00 makes the link off only.",
                 "label": "On-level",
                 "name": "onLevel",
@@ -6389,6 +6528,7 @@
               },
               {
                 "byte": 2,
+                "default": "0x1C",
                 "description": "How fast the group goes to its on-level.",
                 "label": "Ramp rate",
                 "name": "rampRate",
@@ -6425,6 +6565,7 @@
             "responder": [
               {
                 "byte": 1,
+                "default": "0xFF",
                 "description": "0x00 turns the load off when the controller's On arrives, 0xFF on.",
                 "label": "On or off",
                 "name": "onLevel",
@@ -6437,6 +6578,7 @@
             ]
           },
           "name": "load",
+          "recordsSwitchedState": true,
           "state": {
             "command": "readStatus",
             "ranges": [
@@ -9010,6 +9152,7 @@
             "responder": [
               {
                 "byte": 1,
+                "default": "0xFF",
                 "description": "The level the group goes to when its controller's On arrives, 0x00 (off) to 0xFF (full). 0x00 makes the link off only.",
                 "label": "On-level",
                 "name": "onLevel",
@@ -9018,14 +9161,23 @@
                   "through": "0xFF"
                 },
                 "scale": 0.392157,
-                "unit": "percent"
+                "unit": "percent",
+                "verification": {
+                  "note": "The catalog's choice for a link whose maker names no value: full on, a ramp rate of 0.5 s, or a lock that locks on On.",
+                  "status": "inferred"
+                }
               },
               {
                 "byte": 2,
+                "default": "0x1C",
                 "description": "How fast the group goes to its on-level.",
                 "label": "Ramp rate",
                 "name": "rampRate",
-                "table": "rampRate"
+                "table": "rampRate",
+                "verification": {
+                  "note": "The catalog's choice for a link whose maker names no value: full on, a ramp rate of 0.5 s, or a lock that locks on On.",
+                  "status": "inferred"
+                }
               },
               {
                 "byte": 3,
@@ -10397,6 +10549,7 @@
               }
             ],
             "description": "Sets the LEDs that are on.",
+            "effect": "actuation",
             "name": "ledMask",
             "perButton": false,
             "selector": "0x09"
@@ -10512,6 +10665,7 @@
             "responder": [
               {
                 "byte": 1,
+                "default": "0xFF",
                 "description": "The level the group goes to when its controller's On arrives, 0x00 (off) to 0xFF (full). 0x00 makes the link off only.",
                 "label": "On-level",
                 "name": "onLevel",
@@ -10520,14 +10674,23 @@
                   "through": "0xFF"
                 },
                 "scale": 0.392157,
-                "unit": "percent"
+                "unit": "percent",
+                "verification": {
+                  "note": "The catalog's choice for a link whose maker names no value: full on, a ramp rate of 0.5 s, or a lock that locks on On.",
+                  "status": "inferred"
+                }
               },
               {
                 "byte": 2,
+                "default": "0x1C",
                 "description": "How fast the group goes to its on-level.",
                 "label": "Ramp rate",
                 "name": "rampRate",
-                "table": "rampRate"
+                "table": "rampRate",
+                "verification": {
+                  "note": "The catalog's choice for a link whose maker names no value: full on, a ramp rate of 0.5 s, or a lock that locks on On.",
+                  "status": "inferred"
+                }
               },
               {
                 "byte": 3,
@@ -10550,6 +10713,7 @@
             "responder": [
               {
                 "byte": 1,
+                "default": "0xFF",
                 "description": "Whether the button's LED turns on (0xFF) or off (0x00) when its controller's On arrives.",
                 "label": "LED",
                 "name": "onLevel",
@@ -10561,10 +10725,15 @@
               },
               {
                 "byte": 2,
+                "default": "0x1C",
                 "description": "How fast the group goes to its on-level.",
                 "label": "Ramp rate",
                 "name": "rampRate",
-                "table": "rampRate"
+                "table": "rampRate",
+                "verification": {
+                  "note": "The catalog's choice for a link whose maker names no value: full on, a ramp rate of 0.5 s, or a lock that locks on On.",
+                  "status": "inferred"
+                }
               },
               {
                 "byte": 3,
@@ -10594,8 +10763,7 @@
         "The extended Set also takes selector 0x11, LED flags, per group, which the documents don't describe.",
         "Inferred: seen on two i2CS devices (Outdoor On/Off Plug 2634-222 firmware 0x42, On/Off Plug 2635-222 firmware 0x48) linked to a Hub 2245, the device itself writes its responder record when it's linked remotely or with the SET button, and takes Data 1 from the load's state at that moment: the two plugs wrote 0x00 when the load was off and 0xFF when it was on. So Data 1 (on-level) of the light group's responder records is the state the load was in when the device was linked. The On/Off Plug 2635-222 Owner's Manual says to make sure the module is on before linking it as a responder. The values its link data give are what to write when writing the record by hand.",
         "groupOn, groupOff and triggerGroup, as the i3 Keypad (Insteon Developer Documentation, October 2025) gives them, broadcast a group command and clean it up with every responder, and a responder's reply to a second one, such as a toggle or a momentary relay acting again, isn't something the sender can see, so each is actuation and not idempotent.",
-        "nightModeOn and nightModeOff are configuration as direct commands. Sent as group commands, they set night mode on every responder at once, which the direct commands' effect doesn't describe.",
-        "The ledMask write is an extended Set, so it's configuration, though it turns LEDs on and off at once: the catalog has no field that gives an extended settings write another effect."
+        "nightModeOn and nightModeOff are configuration as direct commands. Sent as group commands, they set night mode on every responder at once, which the direct commands' effect doesn't describe."
       ],
       "operatingFlags": [
         {
@@ -11920,6 +12088,7 @@
             "responder": [
               {
                 "byte": 1,
+                "default": "0xFF",
                 "description": "The level the group goes to when its controller's On arrives, 0x00 (off) to 0xFF (full). 0x00 makes the link off only.",
                 "label": "On-level",
                 "name": "onLevel",
@@ -11928,14 +12097,23 @@
                   "through": "0xFF"
                 },
                 "scale": 0.392157,
-                "unit": "percent"
+                "unit": "percent",
+                "verification": {
+                  "note": "The catalog's choice for a link whose maker names no value: full on, a ramp rate of 0.5 s, or a lock that locks on On.",
+                  "status": "inferred"
+                }
               },
               {
                 "byte": 2,
+                "default": "0x1C",
                 "description": "How fast the group goes to its on-level.",
                 "label": "Ramp rate",
                 "name": "rampRate",
-                "table": "rampRate"
+                "table": "rampRate",
+                "verification": {
+                  "note": "The catalog's choice for a link whose maker names no value: full on, a ramp rate of 0.5 s, or a lock that locks on On.",
+                  "status": "inferred"
+                }
               },
               {
                 "byte": 3,
@@ -12850,6 +13028,7 @@
             "responder": [
               {
                 "byte": 1,
+                "default": "0xFF",
                 "description": "The level the group goes to when its controller's On arrives, 0x00 (off) to 0xFF (full). 0x00 makes the link off only.",
                 "label": "On-level",
                 "name": "onLevel",
@@ -12866,6 +13045,7 @@
               },
               {
                 "byte": 2,
+                "default": "0x1C",
                 "description": "How fast the group goes to its on-level.",
                 "label": "Ramp rate",
                 "name": "rampRate",
@@ -12902,6 +13082,7 @@
             "responder": [
               {
                 "byte": 1,
+                "default": "0xFF",
                 "description": "0x00 turns the load off when the controller's On arrives, 0xFF on.",
                 "label": "On or off",
                 "name": "onLevel",
@@ -12914,6 +13095,7 @@
             ]
           },
           "name": "load",
+          "recordsSwitchedState": true,
           "state": {
             "command": "readStatus",
             "ranges": [
@@ -13569,6 +13751,7 @@
             "responder": [
               {
                 "byte": 1,
+                "default": "0xFF",
                 "description": "In dimmer mode, the on-level, 0x00 (off) to 0xFF (full). In relay mode, the relays to close: bit 0 relay 1, bit 1 relay 2.",
                 "label": "On-level",
                 "name": "onLevel",
@@ -14412,6 +14595,7 @@
             "responder": [
               {
                 "byte": 1,
+                "default": "0xFF",
                 "description": "0x00 turns the load off when the controller's On arrives, 0xFF on.",
                 "label": "On or off",
                 "name": "onLevel",
@@ -14424,6 +14608,7 @@
             ]
           },
           "name": "load",
+          "recordsSwitchedState": true,
           "state": {
             "command": "readStatus",
             "ranges": [
@@ -15199,6 +15384,7 @@
             "responder": [
               {
                 "byte": 1,
+                "default": "0xFF",
                 "description": "0x00 sets the relay off when the controller's On arrives, 0xFF on. A controller's Off sets the opposite state. This holds with the momentary flags off.",
                 "label": "On or off",
                 "name": "onLevel",
@@ -15214,6 +15400,7 @@
             ]
           },
           "name": "relay",
+          "recordsSwitchedState": true,
           "state": {
             "command": "readStatus",
             "ranges": [
@@ -15807,6 +15994,7 @@
               }
             ],
             "description": "Turns the button LEDs on and off.",
+            "effect": "actuation",
             "name": "ledMask",
             "perButton": false,
             "selector": "0x09"
@@ -15925,6 +16113,7 @@
             "responder": [
               {
                 "byte": 1,
+                "default": "0xFF",
                 "description": "The level the group goes to when its controller's On arrives, 0x00 (off) to 0xFF (full). 0x00 makes the link off only.",
                 "label": "On-level",
                 "name": "onLevel",
@@ -15933,14 +16122,23 @@
                   "through": "0xFF"
                 },
                 "scale": 0.392157,
-                "unit": "percent"
+                "unit": "percent",
+                "verification": {
+                  "note": "The catalog's choice for a link whose maker names no value: full on, a ramp rate of 0.5 s, or a lock that locks on On.",
+                  "status": "inferred"
+                }
               },
               {
                 "byte": 2,
+                "default": "0x1C",
                 "description": "How fast the group goes to its on-level.",
                 "label": "Ramp rate",
                 "name": "rampRate",
-                "table": "rampRate"
+                "table": "rampRate",
+                "verification": {
+                  "note": "The catalog's choice for a link whose maker names no value: full on, a ramp rate of 0.5 s, or a lock that locks on On.",
+                  "status": "inferred"
+                }
               },
               {
                 "byte": 3,
@@ -15980,17 +16178,27 @@
             "responder": [
               {
                 "byte": 1,
+                "default": "0xFF",
                 "description": "0x00 turns the load off when the controller's On arrives, 0xFF on.",
                 "label": "On or off",
                 "name": "onLevel",
-                "table": "onOff"
+                "table": "onOff",
+                "verification": {
+                  "note": "The catalog's choice for a link whose maker names no value: full on, a ramp rate of 0.5 s, or a lock that locks on On.",
+                  "status": "inferred"
+                }
               },
               {
                 "byte": 2,
+                "default": "0x1C",
                 "description": "The ramp rate; an on/off keypad switches at once.",
                 "label": "Ramp rate",
                 "name": "rampRate",
-                "table": "rampRate"
+                "table": "rampRate",
+                "verification": {
+                  "note": "The catalog's choice for a link whose maker names no value: full on, a ramp rate of 0.5 s, or a lock that locks on On.",
+                  "status": "inferred"
+                }
               },
               {
                 "byte": 3,
@@ -16006,6 +16214,7 @@
             ]
           },
           "name": "load",
+          "recordsSwitchedState": true,
           "state": {
             "command": "readStatus",
             "ranges": [
@@ -16041,6 +16250,7 @@
             "responder": [
               {
                 "byte": 1,
+                "default": "0xFF",
                 "description": "Whether the button's LED turns on (0xFF) or off (0x00) when its controller's On arrives.",
                 "label": "LED",
                 "name": "onLevel",
@@ -16081,8 +16291,7 @@
         "With the load detached, group 9 controls the load: cmd1 0x19 with cmd2 0x00 reads its level, D11 of the extended Get reply holds the LEDs of groups 1 through 8, a group 1 On or Off sets the group 1 LEDs, and the LED mask Set sets the others.",
         "To make buttons act as radio buttons, set both the on mask and the off mask of each button to the other buttons in the group, and link each button as a controller with an off-only link (on-level 0x00) to the devices the other buttons control.",
         "Inferred: seen on two i2CS devices (Outdoor On/Off Plug 2634-222 firmware 0x42, On/Off Plug 2635-222 firmware 0x48) linked to a Hub 2245, the device itself writes its responder record when it's linked remotely or with the SET button, and takes Data 1 from the load's state at that moment: the two plugs wrote 0x00 when the load was off and 0xFF when it was on. So Data 1 (on-level) of the light and load groups' responder records is the state the load was in when the device was linked. The On/Off Plug 2635-222 Owner's Manual says to make sure the module is on before linking it as a responder; the Dimmer Keypad 2334 Owner's Manual, the Dimmer Keypad, 6 Buttons 2486DWH6 Owner's Manual, the Dimmer Keypad, 8 Buttons 2486DWH8 Owner's Manual and the On/Off Keypad 2487S Owner's Manual say to set the load to the state the link should recall before linking it as a responder. The values its link data give are what to write when writing the record by hand.",
-        "triggerGroup, as the KeypadLinc Line Developer Notes give it, sends a group command to the group's responders, and a responder's reply to a second one, such as a toggle or a momentary relay acting again, isn't something the sender can see, so it's actuation and not idempotent.",
-        "The ledMask write is an extended Set, so it's configuration, though it turns LEDs on and off at once: the catalog has no field that gives an extended settings write another effect."
+        "triggerGroup, as the KeypadLinc Line Developer Notes give it, sends a group command to the group's responders, and a responder's reply to a second one, such as a toggle or a momentary relay acting again, isn't something the sender can see, so it's actuation and not idempotent."
       ],
       "operatingFlags": [
         {
@@ -16832,6 +17041,7 @@
               }
             ],
             "description": "Sets the countdown (D3 seconds, D4 minutes, D5 hours) and the level the load turns on to (D6). A level of 0x00 keeps the local on-level when the load is off and leaves the level alone when it's on.",
+            "effect": "actuation",
             "name": "countdown",
             "perButton": false,
             "selector": "0x02"
@@ -16896,6 +17106,7 @@
               }
             ],
             "description": "Turns the timer LEDs on and off.",
+            "effect": "actuation",
             "name": "ledMask",
             "perButton": false,
             "selector": "0x09"
@@ -16974,6 +17185,7 @@
             "responder": [
               {
                 "byte": 1,
+                "default": "0xFF",
                 "description": "The level the group goes to when its controller's On arrives, 0x00 (off) to 0xFF (full). 0x00 makes the link off only.",
                 "label": "On-level",
                 "name": "onLevel",
@@ -16990,6 +17202,7 @@
               },
               {
                 "byte": 2,
+                "default": "0x1C",
                 "description": "How fast the group goes to its on-level.",
                 "label": "Ramp rate",
                 "name": "rampRate",
@@ -17026,6 +17239,7 @@
             "responder": [
               {
                 "byte": 1,
+                "default": "0xFF",
                 "description": "0x00 turns the load off when the controller's On arrives, 0xFF on.",
                 "label": "On or off",
                 "name": "onLevel",
@@ -17038,6 +17252,7 @@
             ]
           },
           "name": "load",
+          "recordsSwitchedState": true,
           "state": {
             "command": "readStatus",
             "ranges": [
@@ -17066,7 +17281,6 @@
         "The keypad is built on the KeypadLinc code base, but Insteon's documents don't say which of the KeypadLinc's other operating flags it accepts.",
         "Setting the hours and minutes starts the countdown, and the matching LED lights a second later.",
         "lightOn, as the Insteon Developer's Guide (2009) gives it, turns the load on, and on this device the load can be held by a countdown timer; it doesn't say whether a second one restarts the countdown, so it's actuation and not idempotent.",
-        "The ledMask write is an extended Set, so it's configuration, though it turns LEDs on and off at once: the catalog has no field that gives an extended settings write another effect.",
         "buttonFourOff and buttonFourOffAlternate are Set Operating Flags, so they're configuration; whether either also turns button 4's load or LED off at once is unverified."
       ],
       "operatingFlags": [
@@ -17553,6 +17767,7 @@
               }
             ],
             "description": "Turns the button LEDs on and off.",
+            "effect": "actuation",
             "name": "ledMask",
             "perButton": false,
             "selector": "0x09"
@@ -17792,6 +18007,7 @@
             "responder": [
               {
                 "byte": 1,
+                "default": "0xFF",
                 "description": "The level the group goes to when its controller's On arrives, 0x00 (off) to 0xFF (full). 0x00 makes the link off only.",
                 "label": "On-level",
                 "name": "onLevel",
@@ -17808,6 +18024,7 @@
               },
               {
                 "byte": 2,
+                "default": "0x1C",
                 "description": "How fast the group goes to its on-level.",
                 "label": "Ramp rate",
                 "name": "rampRate",
@@ -17844,6 +18061,7 @@
             "responder": [
               {
                 "byte": 1,
+                "default": "0xFF",
                 "description": "0x00 turns the load off when the controller's On arrives, 0xFF on.",
                 "label": "On or off",
                 "name": "onLevel",
@@ -17856,6 +18074,7 @@
             ]
           },
           "name": "load",
+          "recordsSwitchedState": true,
           "state": {
             "command": "readStatus",
             "ranges": [
@@ -17892,8 +18111,7 @@
         "A Get with 0x01 in D3 returns the on and off times of group D1 in D3 through D10, and a Get with 0x02 in D3 returns the time of day in D3 through D6, in the layout the Sets use.",
         "The Insteon Developer's Guide (2009) gives ramp rates 0x00 through 0x1F as 0.1 second to 9 minutes; the table makes 0x01 8 minutes and 0x00 2 seconds.",
         "Earlier sources and the Insteon Developer's Guide (2009) give D14 of the reply as the trigger mask; later sources moved the trigger mask to query 0x08 and use D14 for the radio group mask.",
-        "The Insteon Developer's Guide (2009) sets selectors 0x08 through 0x0C one button at a time; other sources write the whole mask.",
-        "The ledMask write is an extended Set, so it's configuration, though it turns LEDs on and off at once: the catalog has no field that gives an extended settings write another effect."
+        "The Insteon Developer's Guide (2009) sets selectors 0x08 through 0x0C one button at a time; other sources write the whole mask."
       ],
       "operatingFlags": [
         {
@@ -18337,6 +18555,7 @@
             "responder": [
               {
                 "byte": 1,
+                "default": "0xFF",
                 "description": "The level the group goes to when its controller's On arrives, 0x00 (off) to 0xFF (full). 0x00 makes the link off only.",
                 "label": "On-level",
                 "name": "onLevel",
@@ -18353,6 +18572,7 @@
               },
               {
                 "byte": 2,
+                "default": "0x1C",
                 "description": "How fast the group goes to its on-level.",
                 "label": "Ramp rate",
                 "name": "rampRate",
@@ -18786,6 +19006,7 @@
             "responder": [
               {
                 "byte": 1,
+                "default": "0xFF",
                 "description": "The level the group goes to when its controller's On arrives, 0x00 (off) to 0xFF (full). 0x00 makes the link off only.",
                 "label": "On-level",
                 "name": "onLevel",
@@ -18794,14 +19015,23 @@
                   "through": "0xFF"
                 },
                 "scale": 0.392157,
-                "unit": "percent"
+                "unit": "percent",
+                "verification": {
+                  "note": "The catalog's choice for a link whose maker names no value: full on, a ramp rate of 0.5 s, or a lock that locks on On.",
+                  "status": "inferred"
+                }
               },
               {
                 "byte": 2,
+                "default": "0x1C",
                 "description": "How fast the group goes to its on-level.",
                 "label": "Ramp rate",
                 "name": "rampRate",
-                "table": "rampRate"
+                "table": "rampRate",
+                "verification": {
+                  "note": "The catalog's choice for a link whose maker names no value: full on, a ramp rate of 0.5 s, or a lock that locks on On.",
+                  "status": "inferred"
+                }
               }
             ]
           },
@@ -20702,13 +20932,48 @@
     },
     {
       "description": "The Morning Industry RF Doorknob/Deadbolt Controller: once linked by hand, a door lock receiver that locks or unlocks on a direct or group On command.",
+      "groupTypes": [
+        {
+          "kind": "lock",
+          "label": "Lock",
+          "linkData": {
+            "responder": [
+              {
+                "byte": 1,
+                "default": "0xFF",
+                "description": "Whether the group command locks or unlocks the door.",
+                "label": "Lock or unlock",
+                "name": "lockState",
+                "table": "lockState",
+                "verification": {
+                  "note": "The catalog's choice for a link whose maker names no value: full on, a ramp rate of 0.5 s, or a lock that locks on On.",
+                  "status": "inferred"
+                }
+              },
+              {
+                "byte": 3,
+                "default": "0x00",
+                "description": "Which group command the record answers. Data 2 is ignored.",
+                "label": "Answers",
+                "name": "answers",
+                "table": "lockAnswers",
+                "verification": {
+                  "note": "The catalog's choice for a link whose maker names no value: full on, a ramp rate of 0.5 s, or a lock that locks on On.",
+                  "status": "inferred"
+                }
+              }
+            ]
+          },
+          "name": "lock"
+        }
+      ],
       "id": "morningLinc",
       "name": "MorningLinc",
       "notes": [
         "The device ignores every message, direct commands included, until it has been linked by hand with its SET button. After that a program can lock and unlock it with direct commands.",
         "Linked by hand to a controller's On command, Off command, or both, the device uses the state the lock was in at linking (the statelock) to choose between locking and unlocking when a group command arrives. A direct On with cmd2 0xFF or 0x00 doesn't depend on that state.",
-        "ALL-Link record data in a responder record, which a program edits only when it manages the ALL-Link database: Data 1 is 0xFF to lock and 0x00 to unlock when the group command arrives. Data 2 is ignored. Data 3 is 0x00 for a record that answers On and 0x01 for one that answers Off. A controller that locks with On and unlocks with Off has two records, one with Data 1 0xFF and Data 3 0x00 and one with Data 1 0x00 and Data 3 0x01.",
-        "The Developer Notes give no operating flags, extended settings, or command that reads the lock's state."
+        "The Developer Notes give no operating flags, extended settings, or command that reads the lock's state.",
+        "A record holds one command's answer. A controller that locks with On and unlocks with Off has two records, one with Data 1 0xFF and Data 3 0x00 and one with Data 1 0x00 and Data 3 0x01."
       ],
       "sources": [
         "MorningLinc Developer Notes"
@@ -20729,6 +20994,36 @@
           "effect": "actuation",
           "idempotent": true,
           "name": "unlock"
+        }
+      ],
+      "valueTables": [
+        {
+          "description": "Whether a record locks or unlocks.",
+          "name": "lockState",
+          "values": [
+            {
+              "label": "Lock",
+              "value": "0xFF"
+            },
+            {
+              "label": "Unlock",
+              "value": "0x00"
+            }
+          ]
+        },
+        {
+          "description": "Which group command a record answers.",
+          "name": "lockAnswers",
+          "values": [
+            {
+              "label": "On",
+              "value": "0x00"
+            },
+            {
+              "label": "Off",
+              "value": "0x01"
+            }
+          ]
         }
       ]
     },
@@ -22342,6 +22637,7 @@
             ]
           },
           "name": "load",
+          "recordsSwitchedState": true,
           "state": {
             "command": "readStatus",
             "ranges": [
@@ -22661,6 +22957,7 @@
             ]
           },
           "name": "load",
+          "recordsSwitchedState": true,
           "state": {
             "command": "readStatus",
             "ranges": [
@@ -23164,6 +23461,7 @@
             "responder": [
               {
                 "byte": 1,
+                "default": "0xFF",
                 "description": "The level the group goes to when its controller's On arrives, 0x00 (off) to 0xFF (full). 0x00 makes the link off only.",
                 "label": "On-level",
                 "name": "onLevel",
@@ -23172,14 +23470,23 @@
                   "through": "0xFF"
                 },
                 "scale": 0.392157,
-                "unit": "percent"
+                "unit": "percent",
+                "verification": {
+                  "note": "The catalog's choice for a link whose maker names no value: full on, a ramp rate of 0.5 s, or a lock that locks on On.",
+                  "status": "inferred"
+                }
               },
               {
                 "byte": 2,
+                "default": "0x1C",
                 "description": "How fast the group goes to its on-level.",
                 "label": "Ramp rate",
                 "name": "rampRate",
-                "table": "rampRate"
+                "table": "rampRate",
+                "verification": {
+                  "note": "The catalog's choice for a link whose maker names no value: full on, a ramp rate of 0.5 s, or a lock that locks on On.",
+                  "status": "inferred"
+                }
               }
             ]
           },
@@ -23841,6 +24148,7 @@
             "responder": [
               {
                 "byte": 1,
+                "default": "0xFF",
                 "description": "0x00 turns the load off when the controller's On arrives, 0xFF on.",
                 "label": "On or off",
                 "name": "onLevel",
@@ -23853,6 +24161,7 @@
             ]
           },
           "name": "load",
+          "recordsSwitchedState": true,
           "state": {
             "command": "readStatus",
             "ranges": [
@@ -25100,8 +25409,7 @@
         "An alert record's data holds the delay and duration, the alert type and a record type; an arm record's data holds a record type. The Siren Module Developer Notes also say linking to an arm group stores the countdown behavior.",
         "The siren adds or modifies a record with ALL-Link database command D2 0x03, matching on group and ID, and answers 0x2F with NAK 0xF9 when its database is full.",
         "The Siren Module Developer Notes give arm as Set Operating Flags with cmd2 0x05, which arms the siren at once, so it's actuation rather than configuration; it starts no countdown that a second one could restart, so it's idempotent.",
-        "soundAlert, as the Siren Module Developer Notes give it, sounds the alert at once or after the delay its cmd2 sets, and they don't say whether a second one restarts the delay or the sound, so it's actuation and not idempotent.",
-        "The disarmed flag's on, Set Operating Flags with cmd2 0x04, disarms the siren, and like every operating flag write it's configuration, so software that grants configuration can disarm it: the catalog has no field that gives an operating flag another effect."
+        "soundAlert, as the Siren Module Developer Notes give it, sounds the alert at once or after the delay its cmd2 sets, and they don't say whether a second one restarts the delay or the sound, so it's actuation and not idempotent."
       ],
       "operatingFlags": [
         {
@@ -25134,6 +25442,7 @@
         {
           "bit": "0x04",
           "description": "The siren is disarmed. The arm command clears it.",
+          "effect": "actuation",
           "label": "Disarmed",
           "name": "disarmed",
           "on": "0x04",
@@ -25715,6 +26024,7 @@
             "responder": [
               {
                 "byte": 1,
+                "default": "0xFF",
                 "description": "The level the group goes to when its controller's On arrives, 0x00 (off) to 0xFF (full). 0x00 makes the link off only.",
                 "label": "On-level",
                 "name": "onLevel",
@@ -25731,6 +26041,7 @@
               },
               {
                 "byte": 2,
+                "default": "0x1C",
                 "description": "How fast the group goes to its on-level.",
                 "label": "Ramp rate",
                 "name": "rampRate",
@@ -26439,6 +26750,7 @@
             "responder": [
               {
                 "byte": 1,
+                "default": "0xFF",
                 "description": "The level the group goes to when its controller's On arrives, 0x00 (off) to 0xFF (full). 0x00 makes the link off only.",
                 "label": "On-level",
                 "name": "onLevel",
@@ -26455,6 +26767,7 @@
               },
               {
                 "byte": 2,
+                "default": "0x1C",
                 "description": "How fast the group goes to its on-level.",
                 "label": "Ramp rate",
                 "name": "rampRate",
@@ -27073,6 +27386,7 @@
             "responder": [
               {
                 "byte": 1,
+                "default": "0xFF",
                 "description": "0x00 turns the load off when the controller's On arrives, 0xFF on.",
                 "label": "On or off",
                 "name": "onLevel",
@@ -27085,6 +27399,7 @@
             ]
           },
           "name": "load",
+          "recordsSwitchedState": true,
           "state": {
             "command": "readStatus",
             "ranges": [
@@ -27724,6 +28039,7 @@
             "responder": [
               {
                 "byte": 1,
+                "default": "0xFF",
                 "description": "0x00 turns the load off when the controller's On arrives, 0xFF on.",
                 "label": "On or off",
                 "name": "onLevel",
@@ -27736,6 +28052,7 @@
             ]
           },
           "name": "load",
+          "recordsSwitchedState": true,
           "state": {
             "command": "readStatus",
             "ranges": [
@@ -28011,6 +28328,7 @@
             "responder": [
               {
                 "byte": 1,
+                "default": "0xFF",
                 "description": "0x00 turns the load off when the controller's On arrives, 0xFF on.",
                 "label": "On or off",
                 "name": "onLevel",
@@ -28023,6 +28341,7 @@
             ]
           },
           "name": "load",
+          "recordsSwitchedState": true,
           "state": {
             "command": "readStatus",
             "ranges": [
@@ -28178,6 +28497,115 @@
               "value": "0xFF"
             }
           ]
+        }
+      ]
+    },
+    {
+      "categoryFallback": {
+        "category": "0x02",
+        "linksAtLoadLevel": true,
+        "verification": {
+          "note": "Read from the On/Off Switch 2477S Owner's Manual and the On/Off Plug 2635-222 Owner's Manual, which say to set the load before linking the product as a responder; no document says it of the whole category.",
+          "status": "inferred"
+        }
+      },
+      "description": "For a switched lighting device whose profile names no group types: one load switched on and off, with Light On, Light Off and Light Status Request.",
+      "groupTypes": [
+        {
+          "actions": [
+            {
+              "command": "lightOn",
+              "label": "On",
+              "name": "on",
+              "value": "0xFF"
+            },
+            {
+              "command": "lightOff",
+              "label": "Off",
+              "name": "off"
+            }
+          ],
+          "kind": "relay",
+          "label": "Load",
+          "linkData": {
+            "responder": [
+              {
+                "byte": 1,
+                "default": "0xFF",
+                "description": "What the load goes to when the controller's On arrives, 0x00 off to 0xFF full.",
+                "label": "On or off",
+                "name": "onLevel",
+                "range": {
+                  "from": "0x00",
+                  "through": "0xFF"
+                },
+                "verification": {
+                  "note": "The Insteon Developer's Guide (2009) gives Data 1 as link-specific data, for example the on-level, and Data 2, for example the ramp rate; no document says it of every device of the category.",
+                  "status": "inferred"
+                }
+              }
+            ]
+          },
+          "name": "load",
+          "recordsSwitchedState": true,
+          "state": {
+            "command": "readStatus",
+            "ranges": [
+              {
+                "from": "0x00",
+                "label": "Off",
+                "through": "0x00"
+              },
+              {
+                "from": "0x01",
+                "label": "On",
+                "through": "0xFF"
+              }
+            ]
+          }
+        }
+      ],
+      "id": "switchedLighting",
+      "name": "Switched lighting",
+      "sources": [
+        "Insteon Developer's Guide (2009)",
+        "On/Off Switch 2477S Owner's Manual",
+        "On/Off Plug 2635-222 Owner's Manual"
+      ],
+      "standardCommands": [
+        {
+          "command1": "0x11",
+          "description": "Turns the load on to the level in cmd2.",
+          "effect": "actuation",
+          "idempotent": true,
+          "name": "lightOn",
+          "parameter": {
+            "description": "The level to go to.",
+            "name": "onLevel",
+            "range": {
+              "from": 0,
+              "through": 255
+            }
+          }
+        },
+        {
+          "command1": "0x13",
+          "description": "Turns the load off.",
+          "effect": "actuation",
+          "idempotent": true,
+          "name": "lightOff"
+        },
+        {
+          "command1": "0x19",
+          "command2": "0x00",
+          "description": "Reads the load's level.",
+          "effect": "readOnly",
+          "idempotent": true,
+          "name": "readStatus",
+          "reply": {
+            "description": "0x00 when off.",
+            "name": "onLevel"
+          }
         }
       ]
     },
@@ -40691,7 +41119,7 @@
           "category": "0x07",
           "productKey": "0x00001A",
           "productKeyVerification": {
-            "note": "Insteon Device Categories and Product Keys (October 2008) gives the IOLinc [2450] 0x00001A. The identity's observation saw no key because ID Request's reply, a SET Button Pressed broadcast, carries none; Product Data Request, which carries it, wasn't recorded.",
+            "note": "Insteon Device Categories and Product Keys (October 2008) gives the IOLinc [2450] 0x00001A. The identity's observation saw no key because ID Request's reply, a SET Button Pressed broadcast, carries none. Seen on a device running firmware 0x41: Product Data Request, which carries the key, sent from a Hub 2245, went unanswered on three of three tries, so no device has been seen reporting this key.",
             "status": "documented"
           },
           "subcategory": "0x00",
@@ -44196,6 +44624,18 @@
             ]
           },
           "subcategory": "0x06"
+        }
+      ],
+      "groups": [
+        {
+          "name": "Lock",
+          "number": "0x01",
+          "role": "responder",
+          "type": "lock",
+          "verification": {
+            "note": "Read from the product having one lock, which a controller linked to it by hand locks and unlocks, as the MorningLinc Developer Notes give; they name no group number.",
+            "status": "inferred"
+          }
         }
       ],
       "identities": [

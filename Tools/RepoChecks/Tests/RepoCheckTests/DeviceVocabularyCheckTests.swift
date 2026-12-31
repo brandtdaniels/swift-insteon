@@ -175,7 +175,7 @@ struct DeviceVocabularyCheckTests {
     for code in ["if identity.category == category {}", "subcategory == 0x01", "category: DeviceCategory(rawValue: byte)"] {
       #expect(try Fixture().rules(of: code, at: "\(reader)/DeviceDescription.swift") == [], "\(code)")
     }
-    #expect(try Fixture().rules(of: "case .gardenControl: .pump", at: "\(reader)/CategoryFallback.swift") == [])
+    #expect(try Fixture().rules(of: "case .gardenControl: .pump", at: "\(reader)/CategoryFallback.swift") == ["category"])
   }
 
   @Test("refuses a product in the code of a package that speaks the protocol, but not in its comments", arguments: [

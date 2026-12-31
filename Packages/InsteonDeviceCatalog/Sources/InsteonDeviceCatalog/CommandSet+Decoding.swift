@@ -20,6 +20,7 @@ extension CommandSet: Decodable {
     case groupTypes
     case valueTables
     case linkingChanges
+    case categoryFallback
     case notes
     case sources
 
@@ -50,6 +51,8 @@ extension CommandSet: Decodable {
     let advanced: Bool?
 
     let `default`: Bool?
+
+    let effect: String?
 
     let onCommand: String?
 
@@ -170,6 +173,8 @@ extension CommandSet: Decodable {
     let bytes: [Byte]
 
     let verification: Verification?
+
+    let effect: String?
 
   }
 
@@ -411,7 +416,8 @@ extension CommandSet: Decodable {
           defaultValue: flag.default,
           onCommand: flag.onCommand.map(SettingName.init(rawValue:)),
           offCommand: flag.offCommand.map(SettingName.init(rawValue:)),
-          writeGuard: flag.guard.map(FlagGuard.init(rawValue:))
+          writeGuard: flag.guard.map(FlagGuard.init(rawValue:)),
+          effect: flag.effect.map(CommandEffect.init(rawValue:))
         )
 
       },
@@ -455,7 +461,8 @@ extension CommandSet: Decodable {
 
       },
       notes: try container.decodeIfPresent([String].self, forKey: .notes) ?? [],
-      sources: try container.decode([String].self, forKey: .sources)
+      sources: try container.decode([String].self, forKey: .sources),
+      categoryFallback: try container.decodeIfPresent(CategoryFallbackRule.self, forKey: .categoryFallback)
     )
 
     try decodeMessages(from: container)
@@ -807,7 +814,8 @@ extension CommandSet: Decodable {
         selector: write.selector.value,
         isPerButton: write.perButton,
         bytes: write.bytes.map { SettingWrite.Byte(position: $0.position, value: SettingName(rawValue: $0.value)) },
-        verification: write.verification ?? .documented
+        verification: write.verification ?? .documented,
+        effect: write.effect.map(CommandEffect.init(rawValue:))
       )
 
     }

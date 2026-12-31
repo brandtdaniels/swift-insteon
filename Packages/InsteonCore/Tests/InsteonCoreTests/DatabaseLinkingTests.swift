@@ -45,8 +45,8 @@ enum DatabaseLinkingExample {
   ]
 
   static let responderBytes: [LinkDataByte] = [
-    LinkDataByte(position: 1, name: "onLevel", summary: "The level the link turns the load to.", table: "onOff"),
-    LinkDataByte(position: 2, name: "rampRate", summary: "How fast the load ramps."),
+    LinkDataByte(position: 1, name: "onLevel", summary: "The level the link turns the load to.", table: "onOff", defaultValue: 0xFF),
+    LinkDataByte(position: 2, name: "rampRate", summary: "How fast the load ramps.", defaultValue: 0x1C),
     LinkDataByte(position: 3, name: "button", summary: "The device's own group.", isPerGroup: true)
   ]
 
@@ -63,7 +63,7 @@ enum DatabaseLinkingExample {
         kind: .relay,
         linkData: GroupType.LinkData(responder: [LinkDataByte(position: 1, name: "speed", summary: "A speed.")])
       ),
-      GroupType(name: "plainLoad", label: "Load", kind: .relay),
+      GroupType(name: "plainLoad", label: "Load", kind: .relay, recordsSwitchedState: true),
       GroupType(
         name: "holdingLoad",
         label: "Relay",
@@ -72,8 +72,9 @@ enum DatabaseLinkingExample {
           GroupType.Action(name: "on", label: "On", command: "lightOn", value: 0xFF),
           GroupType.Action(name: "off", label: "Off", command: "lightOff")
         ],
-        linkData: GroupType.LinkData(responder: [LinkDataByte(position: 1, name: "onLevel", summary: "On or off.", table: "onOff")]),
-        stateHolding: GroupType.StateHolding(releasedBy: ["pulse"], restState: "off", pulsesOnEveryCommandWhen: [["pulse", "pulseBoth"]])
+        linkData: GroupType.LinkData(responder: [LinkDataByte(position: 1, name: "onLevel", summary: "On or off.", table: "onOff", defaultValue: 0xFF)]),
+        stateHolding: GroupType.StateHolding(releasedBy: ["pulse"], restState: "off", pulsesOnEveryCommandWhen: [["pulse", "pulseBoth"]]),
+        recordsSwitchedState: true
       ),
       GroupType(
         name: "alwaysHoldingLoad",
@@ -83,8 +84,9 @@ enum DatabaseLinkingExample {
           GroupType.Action(name: "on", label: "On", command: "lightOn", value: 0xFF),
           GroupType.Action(name: "off", label: "Off", command: "lightOff")
         ],
-        linkData: GroupType.LinkData(responder: [LinkDataByte(position: 1, name: "onLevel", summary: "On or off.", table: "onOff")]),
-        stateHolding: GroupType.StateHolding(releasedBy: [], restState: "off")
+        linkData: GroupType.LinkData(responder: [LinkDataByte(position: 1, name: "onLevel", summary: "On or off.", table: "onOff", defaultValue: 0xFF)]),
+        stateHolding: GroupType.StateHolding(releasedBy: [], restState: "off"),
+        recordsSwitchedState: true
       )
     ]
   )

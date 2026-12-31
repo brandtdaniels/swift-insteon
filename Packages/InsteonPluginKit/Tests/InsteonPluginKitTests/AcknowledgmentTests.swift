@@ -56,8 +56,16 @@ private final class RecordingAcknowledger: Acknowledging, @unchecked Sendable {
   private let usable: Bool
   var acknowledged: [String] { lock.withLock { ids } }
   var noticed: [String?] { lock.withLock { notices } }
-  init(usable: Bool = true) { self.usable = usable }
-  func isUsable() async throws -> Bool { usable }
+  private var unanswered: Int
+  init(usable: Bool = true, unanswered: Int = 0) { (self.usable, self.unanswered) = (usable, unanswered) }
+  func isUsable() async throws -> Bool {
+    let fails = lock.withLock {
+      unanswered -= 1
+      return unanswered >= 0
+    }
+    if fails { throw DeliveryError.unreachable }
+    return usable
+  }
   func acknowledge(ruleID: String, noticedAt: String?) async throws -> Bool {
     lock.withLock {
       ids.append(ruleID)
@@ -176,6 +184,23 @@ struct AcknowledgmentTests {
     let listener = AcknowledgmentListener(source: ScriptedReplies([], readable: topic), service: RecordingAcknowledger(usable: token), clock: RecordingClock(), answer: { answers.append($0) })
     try await listener.check()
     #expect(answers.values.count == expected.count && expected.allSatisfy(answers.values.contains))
+  }
+
+  @Test func severalLateTapsReplayedTogetherAreAnsweredOnce() async {
+    let answers = Recorder<AcknowledgmentAnswer>()
+    let reports = Recorder<AcknowledgmentReport>()
+    let replies = [reply("a1", "ack hub-down", age: 601), reply("a2", "ack hub-down", age: 601), reply("a3", "ack hub-down", age: 601)]
+    let listener = AcknowledgmentListener(source: ScriptedReplies([replies]), service: RecordingAcknowledger(), clock: RecordingClock(), now: { start }, report: { reports.append($0) }, answer: { answers.append($0) })
+    await #expect(throws: CancellationError.self) { try await listener.run() }
+    #expect(answers.values == [.tooLate])
+    #expect(reports.values.filter { $0 == .stale(ruleID: "hub-down") }.count == 3)
+  }
+
+  @Test func aStartupCheckThatKeepsGettingNoAnswerSaysSoOnce() async throws {
+    let reports = Recorder<AcknowledgmentReport>()
+    let listener = AcknowledgmentListener(source: ScriptedReplies([]), service: RecordingAcknowledger(unanswered: 5), clock: RecordingClock(), report: { reports.append($0) })
+    try await listener.check()
+    #expect(reports.values == [.checkUnanswered(check: "token")])
   }
 
   @Test func aWarningThatCouldNotBeSentIsSentAgain() async throws {

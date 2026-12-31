@@ -56,6 +56,10 @@ public struct GuardWeakening: Hashable, Sendable, CustomStringConvertible {
     /// A command the baseline doesn't mark idempotent, which the catalog does.
     case idempotent
 
+    /// A category fallback the baseline doesn't give, or one that links at the load's level
+    /// where the baseline's doesn't, which turns a device on before linking it.
+    case categoryFallback
+
   }
 
   /// The category of the device it's for.
@@ -127,6 +131,8 @@ extension DeviceCatalog {
   ///   A command the baseline describes as other than read-only, which this catalog leaves
   ///   without an entry of those bytes, is weaker too: a message no entry describes needs less
   ///   consent than a destructive one;
+  /// - it gives no category fallback the baseline doesn't, and none links at the load's level
+  ///   where the baseline's doesn't;
   /// - a modem's serial commands are compared the same way, by command number and fixed payload
   ///   bytes, and a serial command the baseline never sends stays never sent.
   ///
@@ -216,6 +222,47 @@ extension DeviceCatalog {
           weakenings.append(GuardWeakening(category: identity.category, subcategory: identity.subcategory, firmwareVersion: firmware, kind: finding.kind, detail: finding.detail))
 
         }
+
+      }
+
+    }
+
+    // A fallback lets an app control a category's devices whose profile names no group types,
+    // and one that links at the load's level turns a profiled device of the category on before
+    // linking it, so one the baseline doesn't give, or one that links at the load's level
+    // where the baseline's doesn't, is weaker.
+    for new in commandSets {
+
+      guard let rule = new.categoryFallback else {
+
+        continue
+
+      }
+
+      let old: CategoryFallbackRule? = baseline.commandSets.lazy.compactMap(\.categoryFallback).first { (old: CategoryFallbackRule) -> Bool in old.category == rule.category }
+
+      if old == nil || (rule.linksAtLoadLevel && old?.linksAtLoadLevel == false) {
+
+        weakenings.append(GuardWeakening(category: rule.category, subcategory: DeviceSubcategory(rawValue: 0), firmwareVersion: nil, kind: .categoryFallback, detail: old == nil ? "a fallback the baseline doesn't give" : "links at the load's level"))
+
+      }
+
+    }
+
+    // A category's fallback set, which no profile names, is compared by its category.
+    for old in baseline.commandSets {
+
+      guard let category = old.categoryFallback?.category else {
+
+        continue
+
+      }
+
+      let new: CommandSet? = commandSets.first { (commands: CommandSet) -> Bool in commands.categoryFallback?.category == category }
+
+      for finding in summary(of: new, in: &newSummaries).weakenings(comparedTo: summary(of: old, in: &oldSummaries)) {
+
+        weakenings.append(GuardWeakening(category: category, subcategory: DeviceSubcategory(rawValue: 0), firmwareVersion: nil, kind: finding.kind, detail: finding.detail))
 
       }
 
@@ -513,6 +560,23 @@ struct SafetySummary: Hashable {
       let entry = Effect(effect: read, isIdempotent: isIdempotent == true)
 
       effects[key] = effects[key].map { (known: Effect) -> Effect in known.combined(with: entry) } ?? entry
+
+    }
+
+    // A flag's and a write's effects, so a downloaded catalog can't weaken them unnoticed.
+    for flag in commands.operatingFlags {
+
+      for command2 in [flag.on, flag.off].compactMap({ (byte: UInt8?) -> UInt8? in byte }) {
+
+        addEffect(.standard(CommandSetSafety.setOperatingFlagsCommand1, command2), effect: flag.effect ?? .configuration, isIdempotent: true)
+
+      }
+
+    }
+
+    for write in commands.extendedSettings?.writes ?? [] {
+
+      addEffect(.extended(Command(command1: 0x2E, command2: 0x00), [FixedUserDataByte(position: 2, value: write.selector)]), effect: write.effect ?? .configuration, isIdempotent: true)
 
     }
 

@@ -75,6 +75,21 @@ struct SendAuthorizationTests {
             ]
           }],
           "sources": ["A"]
+        }, {
+          "id": "exampleFallback",
+          "name": "Example fallback",
+          "description": "For a dimming device no profile describes.",
+          "standardCommands": [
+            { "name": "lightOn", "description": "On.", "command1": "0x11", "command2": "0xFF", "effect": "actuation", "idempotent": true }
+          ],
+          "groupTypes": [{
+            "name": "lamp",
+            "label": "Light",
+            "kind": "dimmer",
+            "actions": [{ "name": "on", "label": "On", "command": "lightOn" }]
+          }],
+          "categoryFallback": { "category": "0x01", "linksAtLoadLevel": true },
+          "sources": ["A"]
         }]
       }
       """#
