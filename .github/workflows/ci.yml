@@ -131,6 +131,8 @@ jobs:
       - name: Test the app
         run: swift test
         working-directory: Apps/InsteonApp
+      - name: Package the Mac app
+        run: Scripts/package-mac-app.sh
 
   linux:
     name: Linux
