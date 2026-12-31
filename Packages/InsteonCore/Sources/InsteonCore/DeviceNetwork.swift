@@ -602,8 +602,17 @@ public actor DeviceNetwork {
 
   }
 
-  /// Drops the level held for a device, which something other than this network has changed.
-  func forgetLevel(of device: InsteonAddress) {
+  /// Drops the level held for a device when something other than this network switched the
+  /// group that the level is of. Another group, such as a keypad's button, leaves it.
+  func forgetLevel(of device: InsteonAddress, switching group: Int) async {
+
+    let model = DeviceControlModel.make(await registry.device(device)?.deviceDescription)
+
+    guard let switched = model.groups.first(where: { Int($0.number.rawValue) == group }), model.reportsDeviceLevel(switched) else {
+
+      return
+
+    }
 
     devices[device]?.level = nil
 
