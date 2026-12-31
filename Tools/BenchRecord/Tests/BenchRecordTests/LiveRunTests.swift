@@ -33,7 +33,7 @@ private final class ScriptedBench: LiveBench, @unchecked Sendable {
   }
 
   struct Failure: Error, CustomStringConvertible {
-    let description = "Device 11.22.33 didn't answer."
+    let description = "Device 11.22.33 didn't answer the modem at 44.55.66."
   }
 
   func settings(of device: InsteonAddress) async throws -> [String] {
@@ -138,7 +138,7 @@ struct LiveRunTests {
   func unreadSettings() async throws {
     let bench = ScriptedBench([[on]], failsToRead: true)
     #expect(try await run(try plan(press), bench) == [])
-    #expect(bench.log.contains("  Not read: Device dimmer didn't answer."))
+    #expect(bench.log.contains("  Not read: Device dimmer didn't answer the modem at another device."))
   }
 
   @Test("a switch that fails ends the run, names the device by label and is not sent again")

@@ -131,7 +131,10 @@ public struct LivePlan: Sendable, Equatable {
     switch error {
     case let DecodingError.keyNotFound(key, _): "\(key.stringValue) is missing"
     case let DecodingError.typeMismatch(_, context), let DecodingError.valueNotFound(_, context):
-      "\(context.codingPath.map(\.stringValue).joined(separator: ".")) has the wrong kind of value"
+      // A key under "devices" is the person's own text, which may be an address.
+      context.codingPath.first?.stringValue == "devices"
+        ? "a device's address has the wrong kind of value"
+        : "\(context.codingPath.map(\.stringValue).joined(separator: ".")) has the wrong kind of value"
     default: "it can't be read"
     }
   }

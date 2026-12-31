@@ -51,7 +51,7 @@ public struct LiveRun: Sendable {
       do {
         for line in try await bench.settings(of: address(label)) { print("  \(line)") }
       } catch {
-        print("  Not read: \(reason(error, label))")
+        print("  Not read: \(reason(error))")
       }
     }
     print("Steps:")
@@ -79,7 +79,7 @@ public struct LiveRun: Sendable {
         do {
           try await bench.setLoad(of: address(load.device), to: load.level)
         } catch {
-          throw BenchFailure.refused("Step \(number): switching \(load.device) failed, and it isn't sent again. \(reason(error, load.device))")
+          throw BenchFailure.refused("Step \(number): switching \(load.device) failed, and it isn't sent again. \(reason(error))")
         }
       }
       guard let expect = step.expect else {
@@ -105,9 +105,12 @@ public struct LiveRun: Sendable {
     return unseen
   }
 
-  /// An error in words that name the device by its label, never its address.
-  private func reason(_ error: any Error, _ label: String) -> String {
-    String(describing: error).replacingOccurrences(of: address(label).description, with: label, options: .caseInsensitive)
+  /// An error in words that name the plan's devices by label, and no address at all.
+  private func reason(_ error: any Error) -> String {
+    var text = String(describing: error)
+    for (label, address) in plan.devices { text = text.replacingOccurrences(of: address.description, with: label, options: .caseInsensitive) }
+    // Such as the modem's, or a linked device's.
+    return text.replacingOccurrences(of: #"\b[0-9A-Fa-f]{2}\.[0-9A-Fa-f]{2}\.[0-9A-Fa-f]{2}\b"#, with: "another device", options: .regularExpression)
   }
 
   static func matches(_ message: LiveMessage, _ kind: LivePlan.Expectation.Kind, from device: InsteonAddress) -> Bool {
