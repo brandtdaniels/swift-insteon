@@ -268,7 +268,8 @@ actor Scheduler {
       await tick()
       do { try await sleepUntilNeeded() } catch { break }
     }
-    try? await save(checkedThrough: now())
+    // A scheduler that never read the store holds nothing, and would replace a file since repaired with that.
+    if loaded { try? await save(checkedThrough: now()) }
   }
 
   private func sleepUntilNeeded() async throws {

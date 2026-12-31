@@ -427,6 +427,23 @@ struct SchedulerTests {
     #expect(h.host.commands.count == 2)
   }
 
+  /// The file may be repaired while the service runs, so stopping must not replace what was never read.
+  @Test(.timeLimit(.minutes(1))) func theLoopSavesNothingOnItsWayOutWhenItNeverReadTheStore() async throws {
+    let kept = StoredSchedules(schedules: [lampSchedule(when: daily(8, 0))], timers: [], checkedThrough: nil, settings: ScheduleSettings())
+    let h = SchedulerHarness(store: MemoryScheduleStore(kept))
+    h.store.failLoading(true)
+    let scheduler = h.scheduler
+    let loop = Task { await scheduler.run() }
+    await h.clock.waitForSleeper(until: .seconds(30))
+
+    h.store.failLoading(false)
+    loop.cancel()
+    await loop.value
+
+    #expect(h.store.stored == kept)
+    #expect(h.store.saves == 0)
+  }
+
   /// A wait that runs its whole time leaves the next one waiting: the loop doesn't turn over again
   /// until the clock moves or something is edited.
   @Test(.timeLimit(.minutes(1))) func theLoopSleepsAgainAfterAWaitRunsOut() async throws {
