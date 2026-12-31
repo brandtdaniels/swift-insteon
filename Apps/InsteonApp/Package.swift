@@ -10,7 +10,8 @@ let package = Package(
   // tvOS and visionOS join when a change builds them in CI.
   platforms: [.macOS(.v14), .iOS(.v17)],
   products: [
-    .library(name: "InsteonAppUI", targets: ["InsteonAppUI"])
+    .library(name: "InsteonAppUI", targets: ["InsteonAppUI"]),
+    .executable(name: "InsteonAppHost", targets: ["InsteonAppHost"])
   ],
   dependencies: [
     .package(name: "swift-insteon", path: "../..")
@@ -25,6 +26,8 @@ let package = Package(
         .product(name: "InsteonDemo", package: "swift-insteon")
       ]
     ),
+    // The app itself. `Scripts/package-mac-app.sh` puts it in a Mac app bundle.
+    .executableTarget(name: "InsteonAppHost", dependencies: ["InsteonAppUI"]),
     .testTarget(
       name: "InsteonAppUITests",
       dependencies: [
