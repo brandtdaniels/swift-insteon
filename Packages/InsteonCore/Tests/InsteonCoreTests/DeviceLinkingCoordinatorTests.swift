@@ -780,6 +780,43 @@ struct DeviceLinkingCoordinatorTests {
 
   }
 
+  @Test(.timeLimit(.minutes(1))) func linksBackWithTheSETButtonWhenTheModemDoesNotConfirmSendingToTheDevice() async throws {
+
+    let modem = InMemoryModem()
+    let lamp: InsteonAddress = LinkingExample.lamp
+    let network: DeviceNetwork = self.network(modem, identities: [lamp: LinkingExample.lampIdentity])
+    let recorder = LinkingRecorder(
+      readying: { (_: DeviceFirstPrompt) async throws -> Void in
+
+        await modem.setBeforeOperation(nil)
+        await modem.pressSetButton(of: lamp)
+
+      },
+      reacting: { (event: LinkingEvent) async -> Void in
+
+        if case .linkingBack = event {
+
+          await modem.setBeforeOperation { (operation: InMemoryModem.Operation) async throws -> Void in
+
+            if case let .standardRequest(message) = operation, message.command.command1 == 0x09 {
+
+              throw ModemError.timedOut(.sendMessage)
+
+            }
+
+          }
+
+        }
+
+      })
+
+    let result: DeviceLinkingResult = try await network.linking.link(lamp, as: .controller, twoWay: .always, observer: recorder)
+
+    #expect(result.links.count == 2)
+    #expect(result.linkBackFailure == nil)
+
+  }
+
   @Test(.timeLimit(.minutes(1))) func failsALinkBackWhenTheSETButtonLinksAnotherGroup() async throws {
 
     let modem = InMemoryModem()

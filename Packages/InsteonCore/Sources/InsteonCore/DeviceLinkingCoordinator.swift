@@ -1093,6 +1093,9 @@ public struct DeviceLinkingCoordinator: Sendable {
     switch error {
     case LinkingError.remoteLinkingUnsupported, LinkingError.linkingTimedOut, ModemError.deviceRejected, ModemError.deviceTimedOut:
       return true
+    // The modem didn't confirm sending to the device, which a modem still busy with that device does.
+    case ModemError.timedOut(.sendMessage):
+      return true
     default:
       return false
     }
