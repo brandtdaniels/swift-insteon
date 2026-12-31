@@ -210,6 +210,7 @@ extension Device {
     setting: DeviceSetting,
     to text: String,
     button: UInt8?,
+    description: DeviceDescription,
     commands: CommandSet,
     others: OtherSettingsCheck,
     beforeSending: @Sendable () async -> Void
@@ -230,6 +231,14 @@ extension Device {
     }
 
     let target: UInt8 = button ?? 0x01
+
+    // Button 1 is always one. A product whose profile lists no groups isn't held to any.
+    if target != 0x01, let groups = description.profile?.groups, !groups.isEmpty,
+      !groups.contains(where: { (group: DeviceProfile.Group) -> Bool in group.number.rawValue == target && group.hasPerButtonSettings }) {
+
+      throw DeviceSettingError.noSuchButton(target, label: item.label)
+
+    }
     let raw: UInt8
 
     do throws(SettingInputError) {

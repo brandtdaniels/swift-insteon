@@ -969,8 +969,9 @@ extension Device {
     }
 
     let others: [UInt8] = profile.groups
-      .filter { (group: DeviceProfile.Group) -> Bool in group.hasPerButtonSettings && group.number.rawValue != 0x01 }
+      .filter { (group: DeviceProfile.Group) -> Bool in group.hasPerButtonSettings }
       .map { (group: DeviceProfile.Group) -> UInt8 in group.number.rawValue }
+      .filter { (number: UInt8) -> Bool in number > 1 && number < 0xFF }
 
     return [0x01] + Array(Set(others)).sorted()
 

@@ -802,6 +802,28 @@ struct DeviceTests {
 
   }
 
+  @Test(.timeLimit(.minutes(1)), arguments: [4, 200])
+  func refusesAButtonTheCatalogGivesNoValuesOfItsOwn(button: Int) async throws {
+
+    let modem = SettingsModem(device: ControlExample.buttons, flags: 0x00, values: [8: 0xFF])
+    let device: Device = self.network(modem).device(ControlExample.buttons)
+
+    do {
+
+      _ = try await device.writeSetting("onLevel", to: "0x40", button: button)
+      Issue.record("Expected the button to be refused.")
+
+    } catch let DeviceSettingError.noSuchButton(refused, label) {
+
+      #expect(Int(refused) == button)
+      #expect(label == "On-level")
+
+    }
+
+    #expect(await modem.extendedMessages.isEmpty)
+
+  }
+
   @Test func writesAFlagToAnI2CSDeviceAsAnExtendedMessageWithAChecksum() async throws {
 
     let modem = SettingsModem(device: ControlExample.buttons, flags: 0x02, values: [:])
