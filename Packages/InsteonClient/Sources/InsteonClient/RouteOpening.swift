@@ -109,4 +109,10 @@ extension ClientConnection {
     self.init(paths: (local.map { [$0] } ?? []) + plan.paths, skipped: plan.skipped)
   }
 
+  /// Creates a connection over the routes of a pairing document that need no transport, the direct
+  /// addresses, sending requests with a client for the local network.
+  public init(pairing: ClientPairing) {
+    self.init(pairing: pairing, routeOpeners: [], http: URLSessionHTTPClient())
+  }
+
 }

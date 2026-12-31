@@ -1,3 +1,4 @@
+import Foundation
 import InsteonClient
 import InsteonCore
 import SwiftUI
@@ -7,9 +8,13 @@ public struct AppRootView: View {
   @State private var model: AppModel
   @State private var linking: Linking?
 
-  /// Creates the view from the process's launch arguments.
+  /// Creates the view from the process's launch arguments. A pairing is kept in the app's support
+  /// directory, its credential in the Keychain.
   public init(arguments: [String]) {
-    _model = State(initialValue: AppModel(arguments: arguments))
+    let store = PairingStore(
+      directory: URL.applicationSupportDirectory.appendingPathComponent("Insteon", isDirectory: true),
+      secrets: KeychainSecretStore(service: "Insteon pairing"))
+    _model = State(initialValue: AppModel(arguments: arguments, store: store))
   }
 
   public var body: some View {
@@ -22,6 +27,10 @@ public struct AppRootView: View {
           .tabItem { Label("Devices", systemImage: "lightbulb") }
         NavigationStack { ScenesView(screen: scenes) }
           .tabItem { Label("Scenes", systemImage: "square.grid.2x2") }
+        if let name = model.pairedName {
+          NavigationStack { PairedNetworkView(model: model, name: name) }
+            .tabItem { Label("Network", systemImage: "network") }
+        }
       }
       .id(model.identity)
       .sheet(item: $linking) { item in
@@ -29,12 +38,10 @@ public struct AppRootView: View {
       }
     } else {
       NavigationStack {
-        VStack(spacing: 16) {
-          Text("Run the app on a network")
-          Button("Try the demo") { model.choose(.demo) }
-        }
-        .navigationTitle("Insteon")
+        PairingView(model: model)
+          .navigationTitle("Insteon")
       }
+      .task { await model.restore() }
     }
   }
 
