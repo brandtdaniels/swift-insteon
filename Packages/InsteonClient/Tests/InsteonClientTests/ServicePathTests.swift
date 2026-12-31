@@ -37,6 +37,15 @@ struct ServicePathTests {
     #expect(await http.requests.first?.value(forHTTPHeaderField: "Authorization") == "Bearer " + token)
   }
 
+  @Test func theProbeGivesUpSoonAndAWriteWaitsForTheHardware() async throws {
+    let http = FakeHTTPClient { request in request.httpMethod == "GET" ? healthy : json("{}", status: 503) }
+
+    let open = try await calls(http)
+    _ = try? await open.refreshScenes()
+
+    #expect(await http.requests.map(\.timeoutInterval) == [15, 600])
+  }
+
   @Test func aServiceThatDoesNotAnswerIsNotReached() async {
     let http = FakeHTTPClient { _ in throw Unplugged() }
 

@@ -40,6 +40,10 @@ public actor PairingStore {
   public func save(_ pairing: ClientPairing) async throws {
     await begin()
     defer { end() }
+    try await add(pairing)
+  }
+
+  private func add(_ pairing: ClientPairing) async throws {
     var records = try read()
     let previous = try await secrets.load(account: pairing.serviceID)
     try await secrets.save(pairing.credential, account: pairing.serviceID)
@@ -59,6 +63,30 @@ public actor PairingStore {
         try? await secrets.remove(account: pairing.serviceID)
       }
       throw error
+    }
+  }
+
+  /// Saves a pairing and forgets every other, so it is the only one and the next to load.
+  public func replace(with pairing: ClientPairing) async throws {
+    await begin()
+    defer { end() }
+    try await add(pairing)
+    let others = try read().map(\.serviceID).filter { $0 != pairing.serviceID }
+    guard !others.isEmpty else { return }
+    try write(try read().filter { $0.serviceID == pairing.serviceID })
+    // The record is gone first: a credential that can't be removed is never loaded without it.
+    for account in others { try? await secrets.remove(account: account) }
+  }
+
+  /// Forgets every pairing and its credential.
+  public func removeAll() async throws {
+    await begin()
+    defer { end() }
+    var records = try read()
+    while let record = records.first {
+      try await secrets.remove(account: record.serviceID)
+      records.removeFirst()
+      try write(records)
     }
   }
 
@@ -87,6 +115,20 @@ public actor PairingStore {
     // The credential goes first. If that fails the record stays, and removing again finishes the job.
     try await secrets.remove(account: serviceID)
     try write(records.filter { $0.serviceID != serviceID })
+  }
+
+  /// Throws away a file that can't be read, so that pairing works again. A file that reads, and one
+  /// a later version of the app wrote, are left as they are.
+  public func discardUnreadable() async throws {
+    await begin()
+    defer { end() }
+    // A file that can't be opened for the moment may be a good one.
+    guard (try? Data(contentsOf: file)) != nil else { return }
+    do {
+      _ = try read()
+    } catch Failure.unreadable {
+      do { try FileManager.default.removeItem(at: file) } catch { throw Failure.notSaved }
+    }
   }
 
   /// Waits for any operation under way to finish. An operation suspends while it waits on the

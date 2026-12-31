@@ -20,6 +20,9 @@ let devices = try await connection.devices()
 let receipt = try await connection.execute(ServiceCommand(address: lamp, action: .on))
 ```
 
+A ``PairingStore`` keeps what a device paired with, the credential in a ``SecretStore``; on Apple
+platforms that is the Keychain.
+
 A read that loses its path is asked again on a path found afresh. A command that may have reached a
 device is never sent again: the connection says it was interrupted, and the caller reads the device's
 status before deciding.
