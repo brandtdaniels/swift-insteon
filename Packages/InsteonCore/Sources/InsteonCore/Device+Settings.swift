@@ -152,7 +152,7 @@ extension Device {
   ///   ``DeviceSettingError/leavesProgrammingLocked(label:)`` for a setting that isn't written,
   ///   or ``DeviceSettingError/notChanged(title:requested:reported:)`` when the device reports
   ///   another value afterward; ``DeviceSettingError/noSuchButton(_:label:)`` for button
-  ///   `0x00` or `0xFF`, or one the catalog's ``DeviceProfile/settingsButtons`` leaves out,
+  ///   `0x00` or `0xFF`, or one the catalog's `DeviceProfile.settingsButtons` leaves out,
   ///   button 1 apart; ``DeviceControlError/noSuchGroup(_:product:)`` for a button
   ///   that isn't a group number; and the modem's errors.
   public func writeSetting(_ key: String, to text: String, button: Int? = nil, beforeSending: @Sendable () async -> Void = {}) async throws -> DeviceSettingChange {
