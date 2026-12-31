@@ -6,6 +6,7 @@ import SwiftUI
 public struct AppRootView: View {
   @State private var model: AppModel
   @State private var linking: Linking?
+  @State private var editing: Editing?
 
   /// Creates the view from the process's launch arguments.
   public init(arguments: [String]) {
@@ -17,7 +18,9 @@ public struct AppRootView: View {
       // One set of tabs on every platform: the tab bar on iPhone, and the same tabs on iPad and Mac.
       TabView {
         NavigationStack {
-          DevicesView(screen: devices, add: { open(.add, nil) }, remove: { open(.remove, $0.id) })
+          DevicesView(
+            screen: devices, add: { open(.add, nil) }, remove: { open(.remove, $0.id) },
+            settings: { row in if let screen = model.settingsScreen(of: row.id) { editing = Editing(screen: screen) } })
         }
           .tabItem { Label("Devices", systemImage: "lightbulb") }
         NavigationStack { ScenesView(screen: scenes) }
@@ -26,6 +29,9 @@ public struct AppRootView: View {
       .id(model.identity)
       .sheet(item: $linking) { item in
         DeviceLinkView(screen: item.screen) { linking = nil }
+      }
+      .sheet(item: $editing) { item in
+        DeviceSettingsView(screen: item.screen) { editing = nil }
       }
     } else {
       NavigationStack {
@@ -47,4 +53,10 @@ public struct AppRootView: View {
 private struct Linking: Identifiable {
   let id = UUID()
   let screen: DeviceLinkScreen<AppNetwork>
+}
+
+/// A device's settings, presented in a sheet.
+private struct Editing: Identifiable {
+  let id = UUID()
+  let screen: DeviceSettingsScreen<AppNetwork>
 }
