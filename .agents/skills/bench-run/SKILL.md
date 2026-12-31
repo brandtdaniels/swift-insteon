@@ -67,7 +67,8 @@ The health route reports the Hub or modem only. It says ready while no device an
 
 ## After the run
 
-- Paste what `bench-record report` prints as the pull request's Hardware test section. It refuses
+- Paste what `bench-record report` prints as the pull request's Hardware test section. Its "Models:" line is
+  what a run is matched to devices by; a pull request waiting for a run has one already. It refuses
   while an item is open or the head isn't the commit tested.
 - Restore each device from its backup if the run left it other than it was, and say so.
 - Give each tested device's `bench-record support` output to the catalog's `commandSupport`,

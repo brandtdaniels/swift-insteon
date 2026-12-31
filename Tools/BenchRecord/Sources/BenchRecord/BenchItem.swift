@@ -95,6 +95,18 @@ extension BenchDevice {
     )
   }
 
+  /// The device as a "Models:" line names it: its product's model, or else its category and
+  /// subcategory, with its firmware.
+  func modelEntry(in catalog: DeviceCatalog) -> String {
+    let profile = catalog.profile(
+      category: DeviceCategory(rawValue: category),
+      subcategory: DeviceSubcategory(rawValue: subcategory),
+      firmwareVersion: FirmwareVersion(rawValue: firmware)
+    )
+    let model = profile?.model.rawValue ?? "\(BenchRecord.hex(category))/\(BenchRecord.hex(subcategory))"
+    return "\(model) (firmware \(BenchRecord.hex(firmware)))"
+  }
+
   /// Everything a run tests on the device: the standard reads, then what the catalog lists for it.
   public func items(in catalog: DeviceCatalog) -> [BenchItem] {
     let commands = commands(in: catalog)

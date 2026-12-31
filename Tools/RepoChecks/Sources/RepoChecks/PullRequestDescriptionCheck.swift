@@ -4,8 +4,8 @@ import RepoCheckSupport
 /// Checks that a pull request's description follows `.github/pull_request_template.md`.
 ///
 /// The description keeps the template's sections in order with no other `## ` heading, no section
-/// is empty, Hardware test says whether a test is needed, a ready pull request that needs one
-/// names its head commit, and no attribution line is in it. HTML comments and fenced code blocks
+/// is empty, Hardware test says whether a test is needed, a test that's needed names the models it
+/// takes, a ready pull request that needs one names its head commit, and no attribution line is in it. HTML comments and fenced code blocks
 /// aren't read.
 ///
 /// The Why job runs it. The description is the author's text, so it arrives in the environment and
@@ -104,6 +104,11 @@ public struct PullRequestDescriptionCheck: RepoCheck {
       return PythonPattern(python: #"\w"#).search(answer.group(2) ?? "") == nil ? #""Needed: no" says why not on the same line."# : nil
     }
 
+    // Drafts too: a run is matched to the devices on the bench while the pull request waits.
+    if !namesModels(section) {
+      return #"A hardware test names the models it takes, on one line: "- Models: 9701 (firmware 0x41); 9702A", or "- Models: any" when any device will do."#
+    }
+
     if isDraft {
       return nil
     }
@@ -117,5 +122,22 @@ public struct PullRequestDescriptionCheck: RepoCheck {
 
     return "A pull request that needs a hardware test is ready only once the test ran on its head commit: \"- Head commit tested:\" names "
       + (head.isEmpty ? "the head commit" : String(head.prefix(12))) + "."
+  }
+
+  /// Whether the section has a "Models:" line that is `any` or a list of models, each with the
+  /// firmware versions that matter, if any do.
+  private func namesModels(_ section: String) -> Bool {
+    let line = PythonPattern(python: #"(?im)^[-*][ \t]+Models:[ \t]*(.*)$"#).search(section)
+
+    guard let list = line?.group(1).map(PythonText.strip), !list.isEmpty else {
+      return false
+    }
+
+    if list == "any" {
+      return true
+    }
+
+    let model = #"([0-9A-Z]+(-[0-9A-Z]+)*|0x[0-9A-F]{2}/0x[0-9A-F]{2})( \(firmware 0x[0-9A-F]{2}(, 0x[0-9A-F]{2})*\))?"#
+    return PythonPattern(python: "^\(model)(; \(model))*$").match(list) != nil
   }
 }
