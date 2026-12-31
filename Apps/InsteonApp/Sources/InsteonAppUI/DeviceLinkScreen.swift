@@ -128,7 +128,7 @@ public final class DeviceLinkScreen<Network: DeviceLinking & DeviceCommanding & 
     phase = .planning
     do {
       switch action {
-      case let .identify(address): _ = try await network.execute(ServiceCommand(address: address, action: .identify))
+      case let .identify(address): _ = try await network.execute(ServiceCommand(address: address, action: .identify, mayAddDevice: true))
       case .refresh: _ = try await network.refreshScenes()
       }
     } catch is CancellationError {
@@ -220,7 +220,8 @@ public final class DeviceLinkScreen<Network: DeviceLinking & DeviceCommanding & 
     func rows(_ findings: [DeviceLinkPlan.Finding]) -> [PlanFindingRow] {
       findings.enumerated().map { index, finding in
         let action: FindingAction? = switch finding.code {
-        case .notIdentified: .identify(finding.device ?? plan.device)
+        // Identifying a device that refuses the modem changes nothing: it needs a link first.
+        case .notIdentified where !plan.refusals.contains { $0.code == .rejectsModem }: .identify(finding.device ?? plan.device)
         case .databaseNotCached: .refresh
         default: nil
         }

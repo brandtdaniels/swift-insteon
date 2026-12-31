@@ -85,7 +85,7 @@ struct HTTPTests {
         #expect(String(buffer: response.body).contains("1A.2B.3C"))
       }
     }
-    #expect(await service.commands == [ServiceCommand(address: address, action: .on, levelPercent: 50)])
+    #expect(await service.commands == [ServiceCommand(address: address, action: .on, levelPercent: 50, mayAddDevice: true)])
     #expect(await service.subscriptions == 1)
   }
 

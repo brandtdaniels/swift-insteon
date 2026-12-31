@@ -85,7 +85,8 @@ struct LinkPlanServiceTests {
     let service = InsteonService(network: network, now: { clock.now })
 
     await #expect(throws: ServiceControlError.unknownDevice) { try await service.execute(ServiceCommand(address: lamp, action: .status)) }
-    _ = try await service.execute(ServiceCommand(address: lamp, action: .identify))
+    await #expect(throws: ServiceControlError.unknownDevice) { try await service.execute(ServiceCommand(address: lamp, action: .identify)) }
+    _ = try await service.execute(ServiceCommand(address: lamp, action: .identify, mayAddDevice: true))
     _ = try await service.refreshScenes()
     let receipt = try await service.planLink(add(lamp))
 
@@ -105,7 +106,7 @@ struct LinkPlanServiceTests {
     let network = DeviceNetwork(modem: modem, catalog: Self.catalog, snapshot: NetworkSnapshot(), now: { clock.now })
     let service = InsteonService(network: network, now: { clock.now })
 
-    await #expect(throws: (any Error).self) { try await service.execute(ServiceCommand(address: silent, action: .identify)) }
+    await #expect(throws: (any Error).self) { try await service.execute(ServiceCommand(address: silent, action: .identify, mayAddDevice: true)) }
 
     #expect(try await service.devices().isEmpty)
     #expect(await service.health().unansweredDevices == 0)
