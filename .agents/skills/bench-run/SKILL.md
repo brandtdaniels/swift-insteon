@@ -61,8 +61,8 @@ The health route reports the Hub or modem only. It says ready while no device an
 - Battery devices answer only when awake. A silent answer says nothing about the device.
 - A device test covers every command, for the one firmware version the device reports, and
   nothing is carried from another version. `bench-record list` gives what to test on each device;
-  `bench-record mark` each item as it's done. Mark `unsupported` only what the device refused or
-  did nothing with.
+  `bench-record mark` each item as it's done. Mark `unsupported` only what a device that was reached
+  refused or did nothing with; no answer is `differed`.
 - Unlink or remove a device only after `bench-record unlink` gives the step. It refuses while an
   item is open.
 

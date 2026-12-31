@@ -7,7 +7,8 @@ public struct BenchMark: Codable, Equatable {
     /// Tested, and the device did what the catalog says.
     case passed
 
-    /// Tested, and the device did something else, or what it did couldn't be confirmed.
+    /// Tested, and the device did something else, didn't answer, or what it did couldn't be
+    /// confirmed.
     case differed
 
     /// Could be tested and wasn't: nothing was sent.
@@ -16,7 +17,8 @@ public struct BenchMark: Codable, Equatable {
     /// Can't be tested on this bench: nothing was sent.
     case untestable
 
-    /// Sent, and the device refused it or did nothing with it.
+    /// Sent to a device that was reached, which refused it or did nothing with it. A device
+    /// that didn't answer is ``differed``.
     case unsupported
   }
 
@@ -215,6 +217,8 @@ public struct BenchRecord: Codable, Equatable {
       }
 
       switch mark.outcome {
+      case .passed where item.isWriteGuarded:
+        record.notTested.append(.init(item: item.name, reason: "Only read: the catalog guards its write, so a run never sends it."))
       case .passed:
         record.supported.append(item.name)
       case .unsupported:

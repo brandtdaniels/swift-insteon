@@ -144,7 +144,7 @@ struct Mark: ParsableCommand {
   @Option(help: "The device's name in the record.")
   var device: String
 
-  @Option(help: "What the run did. Use skipped or untestable only when nothing was sent, unsupported when the device refused it or did nothing, and differed for anything sent and not confirmed.")
+  @Option(help: "What the run did. Use skipped or untestable only when nothing was sent, unsupported only when the device was reached and refused it or did nothing, and differed for anything not confirmed, no answer included.")
   var outcome: BenchMark.Outcome
 
   @Option(help: "Why, for every outcome but passed. It goes in the pull request.")

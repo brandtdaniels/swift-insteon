@@ -46,4 +46,12 @@ struct SupportExportTests {
     #expect(exported.notTested.contains { $0.item == "command/eraseAll" })
     #expect((exported.supported + exported.notSupported.map(\.item) + exported.notTested.map(\.item)).sorted() == items.sorted())
   }
+
+  @Test("a flag the catalog guards is only read, so passing it doesn't make it supported")
+  func guardedFlag() throws {
+    let exported = try export(try BenchCatalog.finishedRecord())
+
+    #expect(!exported.supported.contains("flag/silence"))
+    #expect(exported.notTested.first { $0.item == "flag/silence" }?.reason.hasPrefix("Only read") == true)
+  }
 }
