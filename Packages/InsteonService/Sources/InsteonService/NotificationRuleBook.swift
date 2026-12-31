@@ -227,9 +227,10 @@ struct NotificationRuleBook: Sendable {
   ///     outage acknowledges nothing.
   /// - Returns: Whether the rule had notified of the current outage and this acknowledged it.
   mutating func acknowledge(_ id: String, noticedAt: Date? = nil) -> Bool {
-    guard notifiedInOutage[id] != nil else { return false }
-    // A notice's time travels as whole seconds, so it can read up to a second early.
-    if let noticedAt, let outageBegan, noticedAt <= outageBegan.addingTimeInterval(-1) { return false }
+    guard let notified = notifiedInOutage[id] else { return false }
+    // A notice's time travels as whole seconds, so it can read up to a second early. The latest notice's own button
+    // counts even if the clock was set back since the outage began.
+    if let noticedAt, let outageBegan, noticedAt <= outageBegan.addingTimeInterval(-1), abs(noticedAt.timeIntervalSince(notified.last)) >= 1 { return false }
     acknowledgedInOutage.insert(id)
     return true
   }

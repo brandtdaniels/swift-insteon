@@ -113,6 +113,7 @@ if !replyTopic.isEmpty {
       case let .stale(id): "ignored an old tap for \(id); check this computer's clock if the tap was just now"
       case .tokenRefused: "the service refuses INSTEON_ACK_TOKEN, so the Acknowledge button won't work"
       case .replyTopicUnreadable: "the reply topic can't be read, so the Acknowledge button won't work"
+      case let .checkUnanswered(check): "can't yet tell whether the \(check) works for the Acknowledge button; still asking"
       case let .disconnected(reason): "disconnected: \(reason) Reconnecting."
       }
       FileHandle.standardError.write(Data(("acknowledgments: " + text + "\n").utf8))

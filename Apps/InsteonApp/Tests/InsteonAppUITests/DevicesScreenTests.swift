@@ -27,6 +27,15 @@ struct DevicesScreenTests {
     #expect(screen.rows.map(\.canSwitch) == [true, false])
   }
 
+  @Test func aDeviceIsTitledWithTheNameAPersonGaveIt() async {
+    let named = ServiceDevice(address: InsteonAddress("7A.8B.9C")!, productName: "Lamp Module", canTurnOnAndOff: true, canDim: true, value: 0, lastAnsweredAt: nil, isIdentified: true, name: "Reading lamp")
+    let screen = DevicesScreen(network: ScriptedNetwork(devices: [named]))
+
+    await screen.load()
+
+    #expect(screen.rows.map(\.title) == ["Reading lamp"])
+  }
+
   @Test func aLoadDuringACommandDoesNotMoveTheCommandsResultToAnotherDevice() async {
     let other = ServiceDevice(address: InsteonAddress("7A.8B.9C")!, productName: "Other", canTurnOnAndOff: true, canDim: false, value: 0, lastAnsweredAt: nil, isIdentified: true)
     let network = ScriptedNetwork(devices: [lamp, other])

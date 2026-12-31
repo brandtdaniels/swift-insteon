@@ -57,7 +57,7 @@ public struct ServicePath: ConnectionPath, CustomStringConvertible, CustomDebugS
   }
 
   /// The address of an API path, under the base address's own path.
-  private func address(_ path: String) throws -> URL {
+  private func address(_ path: String, query: [URLQueryItem] = []) throws -> URL {
     guard var components = URLComponents(url: baseURL, resolvingAgainstBaseURL: false),
       let scheme = components.scheme?.lowercased(), scheme == "http" || scheme == "https",
       let host = components.host, !host.isEmpty
@@ -65,7 +65,7 @@ public struct ServicePath: ConnectionPath, CustomStringConvertible, CustomDebugS
     if scheme == "http", !LocalAddress.isLocal(host: host) {
       throw ConnectionPathError.notReached("the token is never sent over HTTP to a host outside the local network")
     }
-    components.query = nil
+    components.queryItems = query.isEmpty ? nil : query
     components.fragment = nil
     let base = components.path.split(separator: "/", omittingEmptySubsequences: true).joined(separator: "/")
     components.path = (base.isEmpty ? "" : "/" + base) + path
@@ -73,8 +73,8 @@ public struct ServicePath: ConnectionPath, CustomStringConvertible, CustomDebugS
     return url
   }
 
-  fileprivate func request(_ method: String, _ path: String, body: Data? = nil) throws -> URLRequest {
-    var request = URLRequest(url: try address(path))
+  fileprivate func request(_ method: String, _ path: String, body: Data? = nil, query: [URLQueryItem] = []) throws -> URLRequest {
+    var request = URLRequest(url: try address(path, query: query))
     request.httpMethod = method
     request.setValue("Bearer " + token, forHTTPHeaderField: "Authorization")
     if method != "GET" { request.setValue("1", forHTTPHeaderField: "X-Insteon-Request") }
@@ -133,6 +133,19 @@ private struct ServiceCalls: ConnectionCalls {
       return try JSONDecoder().decode(WireReceipt.self, from: response.body).receipt()
     } catch {
       // The command was accepted and its answer can't be read: it may have taken effect.
+      throw ConnectionPathError.badResponse
+    }
+  }
+
+  func acknowledgeNotification(ruleID: String, noticedAt: Date) async throws -> Bool {
+    let time = ISO8601DateFormatter().string(from: noticedAt)
+    let request = try path.request("POST", "/api/v1/notification-rules/\(ruleID)/acknowledgment", query: [URLQueryItem(name: "noticedAt", value: time)])
+    let response = try await path.send(request)
+    guard (200..<300).contains(response.statusCode) else { throw try failure(response) }
+    do {
+      return try JSONDecoder().decode(WireAcknowledgment.self, from: response.body).acknowledged
+    } catch {
+      // The service accepted it and its answer can't be read. Acknowledging again is harmless.
       throw ConnectionPathError.badResponse
     }
   }
@@ -458,4 +471,9 @@ private struct ServiceCalls: ConnectionCalls {
     }
   }
 
+}
+
+/// The acknowledgment route's answer.
+private struct WireAcknowledgment: Decodable {
+  let acknowledged: Bool
 }

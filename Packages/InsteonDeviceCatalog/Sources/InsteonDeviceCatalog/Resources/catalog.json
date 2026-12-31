@@ -342,7 +342,14 @@
               "name": "rampRate"
             }
           ],
-          "perButton": true
+          "perButton": true,
+          "verification": {
+            "firmware": [
+              "0x48"
+            ],
+            "note": "Seen on a device running firmware 0x48: the command was acknowledged in three bench runs, but the load did not do what was asked. In two the load stayed on when asked to go off, and in the third the load did not change and no group 1 message was heard.",
+            "status": "observed"
+          }
         }
       ],
       "extendedSettings": {
@@ -699,7 +706,14 @@
           "off": "0x1D",
           "on": "0x1C",
           "query": "0x05",
-          "section": "Communication"
+          "section": "Communication",
+          "verification": {
+            "firmware": [
+              "0x48"
+            ],
+            "note": "Seen on a device running firmware 0x48: asked to turn on, the device kept reporting the flag off, in three bench runs.",
+            "status": "observed"
+          }
         }
       ],
       "readings": [
@@ -874,7 +888,7 @@
               },
               {
                 "byte": 5,
-                "description": "How long the sensor waits before sending, in steps of about 0.067 second, up to about 17 seconds.",
+                "description": "The shortest time between one group command the sensor sends and the next, in steps of about 0.067 second, up to about 17 seconds.",
                 "name": "holdoff",
                 "scale": 0.067,
                 "unit": "seconds"
@@ -889,6 +903,13 @@
                 }
               }
             ]
+          },
+          "verification": {
+            "firmware": [
+              "0x30"
+            ],
+            "note": "Seen on a device running firmware 0x30: it answered with a trigger threshold of 11, a holdoff of 20 and a hysteresis of 5, and read back each setting written to it.",
+            "status": "observed"
           }
         },
         {
@@ -923,7 +944,7 @@
             },
             {
               "byte": 5,
-              "description": "How long the sensor waits before sending, in steps of about 0.067 second, up to about 17 seconds.",
+              "description": "The shortest time between one group command the sensor sends and the next, in steps of about 0.067 second, up to about 17 seconds.",
               "name": "holdoff",
               "scale": 0.067,
               "unit": "seconds"
@@ -937,7 +958,14 @@
                 "through": 255
               }
             }
-          ]
+          ],
+          "verification": {
+            "firmware": [
+              "0x30"
+            ],
+            "note": "Seen on a device running firmware 0x30: it stored and read back thresholds of 0, 1800 and 3600, though the SynchroLinc Developer Notes give 1800 as the highest. With a hysteresis of 1, a lamp marked 13 W kept the sensor on at a threshold of 9 and off at 12, which fits a threshold in watts and not in half watts. With a holdoff of 255, Light Off followed Light On by about 18 seconds whether the load dropped 0, 5 or 12 seconds after the Light On, while Light On came about 1 second after the load rose: the holdoff is a minimum time between commands, and the scale of about 0.067 second a step fits. With a threshold of 4, the same lamp, on a Dimmer Plug 2457D2, always triggered the sensor at a hysteresis of 8 or less and never at 15 or more.",
+            "status": "observed"
+          }
         }
       ],
       "id": "applianceStatusSensor",
@@ -948,6 +976,41 @@
       ],
       "sources": [
         "SynchroLinc Developer Notes"
+      ],
+      "standardCommands": [
+        {
+          "command1": "0x19",
+          "command2": "0x00",
+          "description": "Asks for the sensor's state. The acknowledgment's cmd2 doesn't reliably say whether the load is over the trigger threshold. Its cmd1 carries the ALL-Link database delta.",
+          "effect": "readOnly",
+          "idempotent": true,
+          "name": "readStatus",
+          "reply": {
+            "description": "0x00 or 0xFF, and once 0x01. Not a reliable load state.",
+            "name": "loadState"
+          },
+          "verification": {
+            "firmware": [
+              "0x30"
+            ],
+            "note": "Seen on a device running firmware 0x30: the acknowledgment's cmd2 was 0xFF and 0x00 as the trigger threshold was moved below and above what a lamp was drawing, but was often 0x00 just after the sensor sent Light On, and once 0x01. What it means isn't known. This was not read from a document.",
+            "status": "observed"
+          }
+        },
+        {
+          "command1": "0x30",
+          "description": "Asks the device to beep once.",
+          "effect": "actuation",
+          "idempotent": true,
+          "name": "beep",
+          "verification": {
+            "firmware": [
+              "0x30"
+            ],
+            "note": "Seen on a device running firmware 0x30: the device acknowledged Beep (cmd1 0x30), sent from a USB Modem 2413U. This was not read from a document, and whether it sounded wasn't noted.",
+            "status": "observed"
+          }
+        }
       ]
     },
     {
@@ -20670,6 +20733,1150 @@
       ]
     },
     {
+      "description": "The Motion Sensor II on firmware 0x46, as its Developer Notes describe it.",
+      "extendedCommands": [
+        {
+          "command1": "0x2E",
+          "command2": "0x01",
+          "description": "Reads the motion, temperature, battery and heartbeat settings.",
+          "effect": "readOnly",
+          "idempotent": true,
+          "name": "readMotionSettings",
+          "reply": {
+            "command2": "0x01",
+            "integrity": "checksum",
+            "match": [
+              {
+                "position": 2,
+                "value": "0x01"
+              }
+            ],
+            "values": [
+              {
+                "bits": [
+                  {
+                    "description": "Only when it's dark.",
+                    "mask": "0x01",
+                    "name": "nightOnly"
+                  },
+                  {
+                    "description": "Only when it's light.",
+                    "mask": "0x02",
+                    "name": "dayOnly"
+                  },
+                  {
+                    "description": "Only above the hot setpoint.",
+                    "mask": "0x04",
+                    "name": "hotOnly"
+                  },
+                  {
+                    "description": "Only below the cold setpoint.",
+                    "mask": "0x08",
+                    "name": "coldOnly"
+                  },
+                  {
+                    "description": "On to group 5 when motion stops.",
+                    "mask": "0x10",
+                    "name": "twoGroups"
+                  },
+                  {
+                    "description": "No off when motion stops.",
+                    "mask": "0x20",
+                    "name": "onOnly"
+                  },
+                  {
+                    "description": "Harvest mode.",
+                    "mask": "0x40",
+                    "name": "lightHarvest"
+                  },
+                  {
+                    "description": "Nothing is sent to group 1.",
+                    "mask": "0x80",
+                    "name": "motionOff"
+                  }
+                ],
+                "byte": 3,
+                "description": "What the sensor does on motion.",
+                "kind": "flags",
+                "name": "motionFlags"
+              },
+              {
+                "byte": 4,
+                "description": "How sensitive the motion detector is.",
+                "name": "motionSensitivity",
+                "range": {
+                  "from": 0,
+                  "through": 15
+                }
+              },
+              {
+                "byte": 5,
+                "description": "How long without motion before the sensor sends off.",
+                "name": "motionTimeout",
+                "range": {
+                  "from": 10,
+                  "through": 2550
+                },
+                "scale": 10,
+                "unit": "seconds"
+              },
+              {
+                "byte": 6,
+                "description": "The cold setpoint, as a raw temperature.",
+                "name": "coldSetpoint"
+              },
+              {
+                "bits": [
+                  {
+                    "description": "Only when it's dark.",
+                    "mask": "0x01",
+                    "name": "nightOnly"
+                  },
+                  {
+                    "description": "Only when it's light.",
+                    "mask": "0x02",
+                    "name": "dayOnly"
+                  },
+                  {
+                    "description": "Sends to group 16 on tampering.",
+                    "mask": "0x04",
+                    "name": "tamperGroup"
+                  },
+                  {
+                    "description": "Sends to group 15 when the sensor is moved.",
+                    "mask": "0x08",
+                    "name": "movedGroup"
+                  },
+                  {
+                    "description": "On to group 10 when no longer cold.",
+                    "mask": "0x10",
+                    "name": "twoGroups"
+                  },
+                  {
+                    "description": "No off when no longer cold.",
+                    "mask": "0x20",
+                    "name": "onOnly"
+                  },
+                  {
+                    "description": "Also sends to group 17 on tampering.",
+                    "mask": "0x40",
+                    "name": "tamperTwoGroups"
+                  },
+                  {
+                    "description": "Nothing is sent to group 8.",
+                    "mask": "0x80",
+                    "name": "coldOff"
+                  }
+                ],
+                "byte": 7,
+                "description": "What the sensor does when cold, and its tamper groups.",
+                "kind": "flags",
+                "name": "coldFlags"
+              },
+              {
+                "byte": 8,
+                "description": "The setpoint at which it's no longer cold.",
+                "name": "notColdSetpoint",
+                "verification": {
+                  "note": "The Motion Sensor II Developer Notes call this byte the cold hysteresis in the reply and the not cold setpoint in the message that writes it.",
+                  "status": "conflicting"
+                }
+              },
+              {
+                "byte": 9,
+                "description": "The hot setpoint, as a raw temperature.",
+                "name": "hotSetpoint"
+              },
+              {
+                "bits": [
+                  {
+                    "description": "Only when it's dark.",
+                    "mask": "0x01",
+                    "name": "nightOnly"
+                  },
+                  {
+                    "description": "Only when it's light.",
+                    "mask": "0x02",
+                    "name": "dayOnly"
+                  },
+                  {
+                    "description": "On to group 9 when no longer hot.",
+                    "mask": "0x10",
+                    "name": "twoGroups"
+                  },
+                  {
+                    "description": "No off when no longer hot.",
+                    "mask": "0x20",
+                    "name": "onOnly"
+                  },
+                  {
+                    "description": "Nothing is sent to group 238.",
+                    "mask": "0x40",
+                    "name": "temperatureChangeOff"
+                  },
+                  {
+                    "description": "Nothing is sent to group 7.",
+                    "mask": "0x80",
+                    "name": "hotOff"
+                  }
+                ],
+                "byte": 10,
+                "description": "What the sensor does when hot.",
+                "kind": "flags",
+                "name": "hotFlags"
+              },
+              {
+                "byte": 11,
+                "description": "The setpoint at which it's no longer hot.",
+                "name": "notHotSetpoint",
+                "verification": {
+                  "note": "The Motion Sensor II Developer Notes call this byte the hot hysteresis in the reply and the not hot setpoint in the message that writes it.",
+                  "status": "conflicting"
+                }
+              },
+              {
+                "byte": 12,
+                "description": "The battery level below which the sensor sends low battery.",
+                "name": "lowBatteryLevel"
+              },
+              {
+                "byte": 13,
+                "description": "The time between heartbeats.",
+                "name": "heartbeatInterval",
+                "range": {
+                  "from": 0,
+                  "through": 5865
+                },
+                "scale": 23,
+                "unit": "minutes"
+              }
+            ]
+          }
+        },
+        {
+          "command1": "0x2E",
+          "command2": "0x02",
+          "description": "Reads the light and dark settings.",
+          "effect": "readOnly",
+          "idempotent": true,
+          "name": "readLightSettings",
+          "reply": {
+            "command2": "0x02",
+            "integrity": "checksum",
+            "match": [
+              {
+                "position": 2,
+                "value": "0x01"
+              }
+            ],
+            "values": [
+              {
+                "byte": 3,
+                "description": "The light level below which it's dark.",
+                "name": "nightThreshold"
+              },
+              {
+                "byte": 4,
+                "description": "The light level above which it's light.",
+                "name": "dayThreshold"
+              },
+              {
+                "bits": [
+                  {
+                    "description": "Harvests toward a light level.",
+                    "mask": "0x02",
+                    "name": "targetHarvest"
+                  },
+                  {
+                    "description": "Only above the hot setpoint.",
+                    "mask": "0x04",
+                    "name": "hotOnly"
+                  },
+                  {
+                    "description": "Only below the cold setpoint.",
+                    "mask": "0x08",
+                    "name": "coldOnly"
+                  },
+                  {
+                    "description": "Also uses group 6.",
+                    "mask": "0x10",
+                    "name": "twoGroups"
+                  },
+                  {
+                    "description": "Only the dawn command.",
+                    "mask": "0x20",
+                    "name": "onOnly"
+                  },
+                  {
+                    "description": "Nothing is sent to group 239.",
+                    "mask": "0x40",
+                    "name": "lightChangeOff"
+                  },
+                  {
+                    "description": "Nothing is sent on dawn.",
+                    "mask": "0x80",
+                    "name": "lightOff"
+                  }
+                ],
+                "byte": 5,
+                "description": "What the sensor does at dawn.",
+                "kind": "flags",
+                "name": "lightFlags"
+              },
+              {
+                "bits": [
+                  {
+                    "description": "Only above the hot setpoint.",
+                    "mask": "0x04",
+                    "name": "hotOnly"
+                  },
+                  {
+                    "description": "Only below the cold setpoint.",
+                    "mask": "0x08",
+                    "name": "coldOnly"
+                  },
+                  {
+                    "description": "Two groups.",
+                    "mask": "0x10",
+                    "name": "twoGroups"
+                  },
+                  {
+                    "description": "Only the dusk command.",
+                    "mask": "0x20",
+                    "name": "onOnly"
+                  },
+                  {
+                    "description": "Uses group 14.",
+                    "mask": "0x40",
+                    "name": "offTwoGroups"
+                  },
+                  {
+                    "description": "Nothing is sent on dusk.",
+                    "mask": "0x80",
+                    "name": "darkOff"
+                  }
+                ],
+                "byte": 6,
+                "description": "What the sensor does at dusk.",
+                "kind": "flags",
+                "name": "darkFlags",
+                "verification": {
+                  "note": "The Motion Sensor II Developer Notes' Dark Flags table and their light and dark settings messages disagree on bits 0x01 and 0x02, so those bits have no name, and on whether 0x10 is used.",
+                  "status": "conflicting"
+                }
+              },
+              {
+                "byte": 7,
+                "description": "The low byte of the light poll interval, in seconds.",
+                "name": "lightPollIntervalLow"
+              },
+              {
+                "byte": 8,
+                "description": "The high byte of the light poll interval.",
+                "name": "lightPollIntervalHigh"
+              },
+              {
+                "byte": 9,
+                "description": "How far the light level must cross back to count.",
+                "name": "lightHysteresis"
+              },
+              {
+                "byte": 10,
+                "description": "The light harvest constant.",
+                "name": "lightHarvestConstant"
+              },
+              {
+                "byte": 11,
+                "description": "The off button timeout.",
+                "name": "offButtonTimeout"
+              }
+            ]
+          }
+        },
+        {
+          "command1": "0x2E",
+          "command2": "0x03",
+          "description": "Reads the last recorded and current battery, light and temperature values.",
+          "effect": "readOnly",
+          "idempotent": true,
+          "name": "readSensorValues",
+          "reply": {
+            "command2": "0x03",
+            "integrity": "checksum",
+            "match": [
+              {
+                "position": 2,
+                "value": "0x01"
+              }
+            ],
+            "values": [
+              {
+                "byte": 3,
+                "description": "The last recorded battery level.",
+                "name": "recordedBatteryLevel"
+              },
+              {
+                "byte": 4,
+                "description": "The last recorded light level.",
+                "name": "recordedLightLevel"
+              },
+              {
+                "byte": 5,
+                "description": "The last recorded temperature, raw.",
+                "name": "recordedTemperature"
+              },
+              {
+                "byte": 6,
+                "description": "The battery level now.",
+                "name": "batteryLevel"
+              },
+              {
+                "byte": 7,
+                "description": "The light level now.",
+                "name": "lightLevel"
+              },
+              {
+                "byte": 8,
+                "description": "The temperature now, raw.",
+                "name": "temperature"
+              },
+              {
+                "byte": 9,
+                "description": "The temperature calibration value.",
+                "name": "temperatureOffset"
+              }
+            ]
+          }
+        },
+        {
+          "command1": "0x2E",
+          "command2": "0x04",
+          "description": "Reads the accelerometer's settings and the very hot and very cold thresholds.",
+          "effect": "readOnly",
+          "idempotent": true,
+          "name": "readAccelerometerSettings",
+          "reply": {
+            "command2": "0x04",
+            "integrity": "checksum",
+            "match": [
+              {
+                "position": 2,
+                "value": "0x01"
+              }
+            ],
+            "values": [
+              {
+                "byte": 6,
+                "description": "The accelerometer's threshold.",
+                "name": "accelerometerThreshold"
+              },
+              {
+                "byte": 7,
+                "description": "The accelerometer's sensitivity.",
+                "name": "accelerometerSensitivity"
+              },
+              {
+                "byte": 8,
+                "description": "The accelerometer's trigger point.",
+                "name": "accelerometerTriggerPoint"
+              },
+              {
+                "byte": 10,
+                "description": "The very hot threshold, raw.",
+                "name": "veryHotSetpoint"
+              },
+              {
+                "byte": 11,
+                "description": "The very cold threshold, raw.",
+                "name": "veryColdSetpoint"
+              }
+            ]
+          }
+        },
+        {
+          "command1": "0x2E",
+          "command2": "0x00",
+          "description": "Sets the motion flags, sensitivity and timeout.",
+          "effect": "configuration",
+          "fixed": [
+            {
+              "position": 2,
+              "value": "0x06"
+            }
+          ],
+          "idempotent": true,
+          "integrity": "checksum",
+          "name": "setMotionSettings",
+          "parameters": [
+            {
+              "bits": [
+                {
+                  "description": "Only when it's dark.",
+                  "mask": "0x01",
+                  "name": "nightOnly"
+                },
+                {
+                  "description": "Only when it's light.",
+                  "mask": "0x02",
+                  "name": "dayOnly"
+                },
+                {
+                  "description": "Only above the hot setpoint.",
+                  "mask": "0x04",
+                  "name": "hotOnly"
+                },
+                {
+                  "description": "Only below the cold setpoint.",
+                  "mask": "0x08",
+                  "name": "coldOnly"
+                },
+                {
+                  "description": "On to group 5 when motion stops.",
+                  "mask": "0x10",
+                  "name": "twoGroups"
+                },
+                {
+                  "description": "No off when motion stops.",
+                  "mask": "0x20",
+                  "name": "onOnly"
+                },
+                {
+                  "description": "Harvest mode.",
+                  "mask": "0x40",
+                  "name": "lightHarvest"
+                },
+                {
+                  "description": "Nothing is sent to group 1.",
+                  "mask": "0x80",
+                  "name": "motionOff"
+                }
+              ],
+              "byte": 3,
+              "description": "What the sensor does on motion.",
+              "kind": "flags",
+              "name": "motionFlags"
+            },
+            {
+              "byte": 4,
+              "description": "How sensitive the motion detector is.",
+              "name": "motionSensitivity",
+              "range": {
+                "from": 0,
+                "through": 15
+              }
+            },
+            {
+              "byte": 5,
+              "description": "How long without motion before the sensor sends off.",
+              "name": "motionTimeout",
+              "range": {
+                "from": 10,
+                "through": 2550
+              },
+              "scale": 10,
+              "unit": "seconds"
+            }
+          ]
+        },
+        {
+          "command1": "0x2E",
+          "command2": "0x00",
+          "description": "Sets the cold and hot setpoints and flags.",
+          "effect": "configuration",
+          "fixed": [
+            {
+              "position": 2,
+              "value": "0x07"
+            }
+          ],
+          "idempotent": true,
+          "integrity": "checksum",
+          "name": "setTemperatureSettings",
+          "parameters": [
+            {
+              "byte": 3,
+              "description": "The cold setpoint, raw.",
+              "name": "coldSetpoint"
+            },
+            {
+              "bits": [
+                {
+                  "description": "Only when it's dark.",
+                  "mask": "0x01",
+                  "name": "nightOnly"
+                },
+                {
+                  "description": "Only when it's light.",
+                  "mask": "0x02",
+                  "name": "dayOnly"
+                },
+                {
+                  "description": "Sends to group 16 on tampering.",
+                  "mask": "0x04",
+                  "name": "tamperGroup"
+                },
+                {
+                  "description": "Sends to group 15 when the sensor is moved.",
+                  "mask": "0x08",
+                  "name": "movedGroup"
+                },
+                {
+                  "description": "On to group 10 when no longer cold.",
+                  "mask": "0x10",
+                  "name": "twoGroups"
+                },
+                {
+                  "description": "No off when no longer cold.",
+                  "mask": "0x20",
+                  "name": "onOnly"
+                },
+                {
+                  "description": "Also sends to group 17 on tampering.",
+                  "mask": "0x40",
+                  "name": "tamperTwoGroups"
+                },
+                {
+                  "description": "Nothing is sent to group 8.",
+                  "mask": "0x80",
+                  "name": "coldOff"
+                }
+              ],
+              "byte": 4,
+              "description": "What the sensor does when cold, and its tamper groups.",
+              "kind": "flags",
+              "name": "coldFlags"
+            },
+            {
+              "byte": 5,
+              "description": "The setpoint at which it's no longer cold.",
+              "name": "notColdSetpoint"
+            },
+            {
+              "byte": 6,
+              "description": "The hot setpoint, raw.",
+              "name": "hotSetpoint"
+            },
+            {
+              "bits": [
+                {
+                  "description": "Only when it's dark.",
+                  "mask": "0x01",
+                  "name": "nightOnly"
+                },
+                {
+                  "description": "Only when it's light.",
+                  "mask": "0x02",
+                  "name": "dayOnly"
+                },
+                {
+                  "description": "On to group 9 when no longer hot.",
+                  "mask": "0x10",
+                  "name": "twoGroups"
+                },
+                {
+                  "description": "No off when no longer hot.",
+                  "mask": "0x20",
+                  "name": "onOnly"
+                },
+                {
+                  "description": "Nothing is sent to group 238.",
+                  "mask": "0x40",
+                  "name": "temperatureChangeOff"
+                },
+                {
+                  "description": "Nothing is sent to group 7.",
+                  "mask": "0x80",
+                  "name": "hotOff"
+                }
+              ],
+              "byte": 7,
+              "description": "What the sensor does when hot.",
+              "kind": "flags",
+              "name": "hotFlags"
+            },
+            {
+              "byte": 8,
+              "description": "The setpoint at which it's no longer hot.",
+              "name": "notHotSetpoint"
+            },
+            {
+              "byte": 9,
+              "description": "The very hot threshold, raw.",
+              "name": "veryHotSetpoint"
+            },
+            {
+              "byte": 10,
+              "description": "The very cold threshold, raw.",
+              "name": "veryColdSetpoint"
+            }
+          ]
+        },
+        {
+          "command1": "0x2E",
+          "command2": "0x00",
+          "description": "Sets the light and dark settings.",
+          "effect": "configuration",
+          "fixed": [
+            {
+              "position": 2,
+              "value": "0x08"
+            }
+          ],
+          "idempotent": true,
+          "integrity": "checksum",
+          "name": "setLightSettings",
+          "parameters": [
+            {
+              "byte": 3,
+              "description": "The light level below which it's dark.",
+              "name": "nightThreshold"
+            },
+            {
+              "byte": 4,
+              "description": "The light level above which it's light.",
+              "name": "dayThreshold"
+            },
+            {
+              "bits": [
+                {
+                  "description": "Harvests toward a light level.",
+                  "mask": "0x02",
+                  "name": "targetHarvest"
+                },
+                {
+                  "description": "Only above the hot setpoint.",
+                  "mask": "0x04",
+                  "name": "hotOnly"
+                },
+                {
+                  "description": "Only below the cold setpoint.",
+                  "mask": "0x08",
+                  "name": "coldOnly"
+                },
+                {
+                  "description": "Also uses group 6.",
+                  "mask": "0x10",
+                  "name": "twoGroups"
+                },
+                {
+                  "description": "Only the dawn command.",
+                  "mask": "0x20",
+                  "name": "onOnly"
+                },
+                {
+                  "description": "Nothing is sent to group 239.",
+                  "mask": "0x40",
+                  "name": "lightChangeOff"
+                },
+                {
+                  "description": "Nothing is sent on dawn.",
+                  "mask": "0x80",
+                  "name": "lightOff"
+                }
+              ],
+              "byte": 5,
+              "description": "What the sensor does at dawn.",
+              "kind": "flags",
+              "name": "lightFlags"
+            },
+            {
+              "bits": [
+                {
+                  "description": "Only above the hot setpoint.",
+                  "mask": "0x04",
+                  "name": "hotOnly"
+                },
+                {
+                  "description": "Only below the cold setpoint.",
+                  "mask": "0x08",
+                  "name": "coldOnly"
+                },
+                {
+                  "description": "Two groups.",
+                  "mask": "0x10",
+                  "name": "twoGroups"
+                },
+                {
+                  "description": "Only the dusk command.",
+                  "mask": "0x20",
+                  "name": "onOnly"
+                },
+                {
+                  "description": "Uses group 14.",
+                  "mask": "0x40",
+                  "name": "offTwoGroups"
+                },
+                {
+                  "description": "Nothing is sent on dusk.",
+                  "mask": "0x80",
+                  "name": "darkOff"
+                }
+              ],
+              "byte": 6,
+              "description": "What the sensor does at dusk.",
+              "kind": "flags",
+              "name": "darkFlags",
+              "verification": {
+                "note": "The Motion Sensor II Developer Notes' Dark Flags table and their light and dark settings messages disagree on bits 0x01 and 0x02, so those bits have no name, and on whether 0x10 is used.",
+                "status": "conflicting"
+              }
+            },
+            {
+              "byte": 7,
+              "description": "The low byte of the light poll interval, in seconds.",
+              "name": "lightPollIntervalLow"
+            },
+            {
+              "byte": 8,
+              "description": "The high byte of the light poll interval.",
+              "name": "lightPollIntervalHigh"
+            },
+            {
+              "byte": 9,
+              "description": "How far the light level must cross back to count.",
+              "name": "lightHysteresis"
+            },
+            {
+              "byte": 10,
+              "description": "The light harvest constant.",
+              "name": "lightHarvestConstant"
+            },
+            {
+              "byte": 11,
+              "description": "The off button timeout.",
+              "name": "offButtonTimeout"
+            }
+          ]
+        },
+        {
+          "command1": "0x2E",
+          "command2": "0x00",
+          "description": "Sets the low battery level and the heartbeat interval.",
+          "effect": "configuration",
+          "fixed": [
+            {
+              "position": 2,
+              "value": "0x09"
+            }
+          ],
+          "idempotent": true,
+          "integrity": "checksum",
+          "name": "setBatteryAndHeartbeat",
+          "parameters": [
+            {
+              "byte": 3,
+              "description": "The battery level below which the sensor sends low battery.",
+              "name": "lowBatteryLevel"
+            },
+            {
+              "byte": 4,
+              "description": "The time between heartbeats.",
+              "name": "heartbeatInterval",
+              "range": {
+                "from": 0,
+                "through": 5865
+              },
+              "scale": 23,
+              "unit": "minutes"
+            }
+          ]
+        },
+        {
+          "command1": "0x2E",
+          "command2": "0x00",
+          "description": "Sets the temperature calibration value.",
+          "effect": "configuration",
+          "fixed": [
+            {
+              "position": 2,
+              "value": "0x0D"
+            }
+          ],
+          "idempotent": true,
+          "integrity": "checksum",
+          "name": "setTemperatureOffset",
+          "parameters": [
+            {
+              "byte": 3,
+              "description": "The temperature calibration value.",
+              "name": "temperatureOffset"
+            }
+          ]
+        },
+        {
+          "command1": "0x36",
+          "command2": "0x00",
+          "description": "Returns the sensor to its factory state. The sensor sends no reply.",
+          "effect": "destructive",
+          "idempotent": true,
+          "integrity": "checksum",
+          "name": "factoryReset"
+        }
+      ],
+      "flagCommands": [
+        {
+          "command2": "0x14",
+          "description": "The LED doesn't blink after a success report.",
+          "effect": "configuration",
+          "idempotent": true,
+          "name": "successBlinkOff"
+        },
+        {
+          "command2": "0x15",
+          "description": "The LED blinks after a success report.",
+          "effect": "configuration",
+          "idempotent": true,
+          "name": "successBlinkOn"
+        },
+        {
+          "command2": "0x18",
+          "description": "Keeps the sensor awake for 255 seconds.",
+          "effect": "configuration",
+          "idempotent": true,
+          "name": "stayAwakeOn"
+        },
+        {
+          "command2": "0x19",
+          "description": "Lets the sensor sleep again.",
+          "effect": "configuration",
+          "idempotent": true,
+          "name": "stayAwakeOff"
+        },
+        {
+          "command2": "0x1C",
+          "description": "Stops the sensor acting on motion for 12 hours, as its enable and disable button does.",
+          "effect": "configuration",
+          "idempotent": true,
+          "name": "disableMotion"
+        },
+        {
+          "command2": "0x1D",
+          "description": "Lets the sensor act on motion again.",
+          "effect": "configuration",
+          "idempotent": true,
+          "name": "enableMotion"
+        }
+      ],
+      "id": "motionSensorII",
+      "name": "Motion Sensor II",
+      "notes": [
+        "The sensor sleeps to save its battery, and hears commands only while awake or powered over USB.",
+        "The Motion Sensor II Developer Notes send Set Operating Flags as extended messages with a checksum in D14.",
+        "The Motion Sensor II Developer Notes also give occupancy mode II commands (0x1A, 0x1B) and a 0x1F 0x00 reading for firmware 0x47 and later, which this command set, for 0x46, leaves out.",
+        "Temperature calibration (cmd1 0x37, the current temperature in cmd2) is left out: the command set format has no extended command whose cmd2 the caller gives.",
+        "The LED brightness property is left out: the Developer Notes say firmware 0x46 doesn't use it."
+      ],
+      "operatingFlags": [
+        {
+          "advanced": true,
+          "bit": "0x01",
+          "default": true,
+          "description": "The sensor broadcasts a cleanup report after each group broadcast.",
+          "label": "Send cleanup reports",
+          "name": "cleanupReport",
+          "off": "0x16",
+          "on": "0x17",
+          "query": "0x02",
+          "section": "Communication",
+          "verification": {
+            "note": "The Motion Sensor II Developer Notes' Global Bit Flags table says bit 0 prevents the cleanup report; their 0x1F 0x02 reply and their Set Extended Property 0x0A table say it enables it. The catalog uses the enable, which Set Operating Flags 0x17 turns on.",
+            "status": "conflicting"
+          }
+        },
+        {
+          "advanced": true,
+          "bit": "0x02",
+          "default": false,
+          "description": "The sensor sends its alternate heartbeat to group 11.",
+          "label": "Alternate heartbeat",
+          "name": "alternateHeartbeat",
+          "off": "0x0B",
+          "on": "0x0A",
+          "query": "0x02",
+          "section": "Battery"
+        },
+        {
+          "bit": "0x04",
+          "default": true,
+          "description": "The LED flashes red after a communication error.",
+          "label": "Blink on error",
+          "name": "errorBlink",
+          "query": "0x02",
+          "section": "LEDs",
+          "verification": {
+            "note": "The Motion Sensor II Developer Notes' Global Bit Flags table says bit 2 stops the sensor showing cleanup errors; their 0x1F 0x02 reply and their Set Extended Property 0x0A table say it shows them. The catalog uses the latter. No Set Operating Flags command is given for it.",
+            "status": "conflicting"
+          }
+        },
+        {
+          "bit": "0x08",
+          "default": false,
+          "description": "The sensor doesn't beep.",
+          "label": "Beeper off",
+          "name": "beeperOff",
+          "off": "0x05",
+          "on": "0x04",
+          "query": "0x02",
+          "section": "LEDs"
+        },
+        {
+          "bit": "0x10",
+          "default": false,
+          "description": "The sensor broadcasts to group 3 when its battery is low.",
+          "label": "Send low battery",
+          "name": "lowBatteryGroup",
+          "off": "0x07",
+          "on": "0x06",
+          "query": "0x02",
+          "section": "Battery"
+        },
+        {
+          "bit": "0x20",
+          "default": false,
+          "description": "The LED is off.",
+          "label": "LED off",
+          "name": "ledOff",
+          "off": "0x03",
+          "on": "0x02",
+          "query": "0x02",
+          "section": "LEDs"
+        },
+        {
+          "bit": "0x40",
+          "default": false,
+          "description": "The sensor broadcasts its heartbeat to group 4.",
+          "label": "Send heartbeat",
+          "name": "heartbeatGroup",
+          "off": "0x09",
+          "on": "0x08",
+          "query": "0x02",
+          "section": "Battery",
+          "verification": {
+            "note": "The Motion Sensor II Developer Notes' Global Bit Flags table says bit 6 disables the heartbeat; their 0x1F 0x02 reply and their Set Extended Property 0x0A table say it enables it. The catalog uses the enable, which Set Operating Flags 0x08 turns on.",
+            "status": "conflicting"
+          }
+        },
+        {
+          "bit": "0x80",
+          "default": false,
+          "description": "Linking from the sensor's SET button is locked out.",
+          "guard": "neverSet",
+          "label": "Programming lock",
+          "name": "programmingLock",
+          "off": "0x01",
+          "on": "0x00",
+          "query": "0x02",
+          "section": "Linking"
+        }
+      ],
+      "readings": [
+        {
+          "advanced": true,
+          "description": "A count that goes up whenever the ALL-Link database or a property changes.",
+          "label": "ALL-Link database changes",
+          "name": "databaseDelta",
+          "query": "0x01",
+          "section": "Diagnostics"
+        }
+      ],
+      "sources": [
+        "Motion Sensor II Developer Notes"
+      ],
+      "standardCommands": [
+        {
+          "command1": "0x19",
+          "command2": "0x00",
+          "description": "Reads the sensor's state.",
+          "effect": "readOnly",
+          "idempotent": true,
+          "name": "readStatus",
+          "reply": {
+            "bits": [
+              {
+                "description": "Motion detection is disabled.",
+                "mask": "0x01",
+                "name": "motionDisabled"
+              },
+              {
+                "description": "It's powered over USB.",
+                "mask": "0x02",
+                "name": "usbPowered"
+              },
+              {
+                "description": "It's cold.",
+                "mask": "0x04",
+                "name": "cold"
+              },
+              {
+                "description": "It's hot.",
+                "mask": "0x08",
+                "name": "hot"
+              },
+              {
+                "description": "It's day.",
+                "mask": "0x10",
+                "name": "day"
+              },
+              {
+                "description": "It's night.",
+                "mask": "0x20",
+                "name": "night"
+              },
+              {
+                "description": "Motion was sensed and the timeout is running.",
+                "mask": "0x40",
+                "name": "motionHold"
+              },
+              {
+                "description": "The battery is good.",
+                "mask": "0x80",
+                "name": "batteryGood"
+              }
+            ],
+            "description": "The sensor's state.",
+            "kind": "flags",
+            "name": "status"
+          }
+        },
+        {
+          "command1": "0x19",
+          "command2": "0x01",
+          "description": "Reads the temperature.",
+          "effect": "readOnly",
+          "idempotent": true,
+          "name": "readTemperature",
+          "reply": {
+            "description": "The Motion Sensor II Developer Notes give temperatures as raw values, which convert differently on battery and on USB power.",
+            "name": "temperature"
+          }
+        },
+        {
+          "command1": "0x19",
+          "command2": "0x02",
+          "description": "Reads the light level.",
+          "effect": "readOnly",
+          "idempotent": true,
+          "name": "readLightLevel",
+          "reply": {
+            "description": "The light level.",
+            "name": "lightLevel"
+          }
+        },
+        {
+          "command1": "0x19",
+          "command2": "0x03",
+          "description": "Reads the battery level.",
+          "effect": "readOnly",
+          "idempotent": true,
+          "name": "readBatteryLevel",
+          "reply": {
+            "description": "The battery level.",
+            "name": "batteryLevel"
+          }
+        }
+      ]
+    },
+    {
       "description": "Products with no operating flags, extended settings or commands that the catalog models: they send Insteon messages, repeat them or take part in setup, and software has nothing to read or write on them.",
       "id": "noSettings",
       "name": "No settings",
@@ -31313,6 +32520,7 @@
         "Insteon Device Categories and Product Keys (October 2008) gives 0x03/0x0A to the 2412E PowerLinc Modem Ethernet."
       ],
       "radio": "powerline",
+      "role": "both",
       "sources": [
         "Insteon Device Categories (January 2014)",
         "Insteon Device Categories and Product Keys (October 2008)",
@@ -31556,12 +32764,17 @@
       },
       "model": "2411R",
       "name": "Infrared Receiver",
+      "role": "controller",
       "sources": [
         "HouseLinc Device Definitions (version 2.9.87)",
         "Infrared Receiver 2411R Owner's Manual",
         "Infrared Receiver 2411R Quick Start Guide",
         "Insteon Device Categories and Product Keys (October 2008)"
-      ]
+      ],
+      "verification": {
+        "note": "Role: the Infrared Receiver 2411R Owner's Manual describes linking it only as a controller, which sends Insteon commands for the infrared it receives; no document read says it can't respond.",
+        "status": "inferred"
+      }
     },
     {
       "aliases": [
@@ -32090,6 +33303,7 @@
         "Insteon Device Categories (January 2014) lists 0x03/0x1E as a version without EEPROM and without RF."
       ],
       "radio": "powerline",
+      "role": "both",
       "sources": [
         "HouseLinc Device Definitions (version 2.9.87)",
         "Insteon Device Categories (January 2014)",
@@ -32099,7 +33313,7 @@
         "Insteon Developer's Guide (2009)"
       ],
       "verification": {
-        "note": "Radio: the Insteon Developer's Guide (2009) lists this identity as the 2412S serial modem and describes the PowerLinc Modem, an RS232 module that plugs into a power outlet and uses a powerline modem chip that connects through the house wiring.",
+        "note": "Radio: the Insteon Developer's Guide (2009) lists this identity as the 2412S serial modem and describes the PowerLinc Modem, an RS232 module that plugs into a power outlet and uses a powerline modem chip that connects through the house wiring. Role: the Insteon Modem Developer's Guide has the modem ALL-Link as a controller or as a responder.",
         "status": "documented"
       }
     },
@@ -32252,6 +33466,7 @@
       "model": "2412SH",
       "name": "Serial Modem",
       "radio": "powerline",
+      "role": "both",
       "sources": [
         "HouseLinc Device Definitions (version 2.9.87)",
         "HouseLinc Owner's Manual",
@@ -32260,7 +33475,7 @@
         "Insteon Developer's Guide (2009)"
       ],
       "verification": {
-        "note": "Radio: no document read states it for this model. Read from the similar 2412S: the Insteon Developer's Guide (2009) describes the PowerLinc Modem as using a powerline modem chip.",
+        "note": "Radio and role: no document read states them for this model. Both are read from the similar 2412S: the Insteon Developer's Guide (2009) describes the PowerLinc Modem as using a powerline modem chip, and the Insteon Modem Developer's Guide has the modem ALL-Link as a controller or as a responder.",
         "status": "inferred"
       }
     },
@@ -32401,6 +33616,7 @@
       "model": "2412U",
       "name": "USB Modem",
       "radio": "powerline",
+      "role": "both",
       "sources": [
         "HouseLinc Device Definitions (version 2.9.87)",
         "HouseLinc Owner's Manual",
@@ -32409,7 +33625,7 @@
         "Insteon Developer's Guide (2009)"
       ],
       "verification": {
-        "note": "Radio: no document read states it for this model. Read from the similar 2412S: the Insteon Developer's Guide (2009) describes the PowerLinc Modem as using a powerline modem chip.",
+        "note": "Radio and role: no document read states them for this model. Both are read from the similar 2412S: the Insteon Developer's Guide (2009) describes the PowerLinc Modem as using a powerline modem chip, and the Insteon Modem Developer's Guide has the modem ALL-Link as a controller or as a responder.",
         "status": "inferred"
       }
     },
@@ -32562,6 +33778,7 @@
       "model": "2412UH",
       "name": "USB Modem",
       "radio": "powerline",
+      "role": "both",
       "sources": [
         "HouseLinc Device Definitions (version 2.9.87)",
         "HouseLinc Owner's Manual",
@@ -32570,7 +33787,7 @@
         "Insteon Developer's Guide (2009)"
       ],
       "verification": {
-        "note": "Radio: no document read states it for this model. Read from the similar 2412S: the Insteon Developer's Guide (2009) describes the PowerLinc Modem as using a powerline modem chip.",
+        "note": "Radio and role: no document read states them for this model. Both are read from the similar 2412S: the Insteon Developer's Guide (2009) describes the PowerLinc Modem as using a powerline modem chip, and the Insteon Modem Developer's Guide has the modem ALL-Link as a controller or as a responder.",
         "status": "inferred"
       }
     },
@@ -33658,10 +34875,50 @@
           "subcategory": "0x09"
         }
       ],
+      "engines": [
+        {
+          "category": "0x07",
+          "engine": "i2",
+          "firmware": {
+            "only": [
+              "0x30"
+            ]
+          },
+          "subcategory": "0x09",
+          "verification": {
+            "firmware": [
+              "0x30"
+            ],
+            "note": "Seen on a device running firmware 0x30: Get Insteon Engine Version (cmd1 0x0D) was acknowledged with cmd2 0x01, i2.",
+            "status": "observed"
+          }
+        }
+      ],
+      "groups": [
+        {
+          "name": "Load state",
+          "number": "0x01",
+          "role": "controller",
+          "verification": {
+            "firmware": [
+              "0x30"
+            ],
+            "note": "Seen on a device running firmware 0x30: linked to a Hub 2245 with its SET button, the device wrote its controller record for group 1, to the Hub. It sent a group 1 broadcast, then an ALL-Link cleanup to the Hub: Light On (cmd1 0x11) when its trigger threshold was lowered below what a lamp was drawing, and Light Off (cmd1 0x13) when the lamp was switched off by hand and when the threshold was raised above it. Group 2, for the low energy state, wasn't linked.",
+            "status": "observed"
+          }
+        }
+      ],
       "identities": [
         {
           "category": "0x07",
-          "subcategory": "0x09"
+          "subcategory": "0x09",
+          "verification": {
+            "firmware": [
+              "0x30"
+            ],
+            "note": "Seen on a device running firmware 0x30: the device's ID Request broadcast gave category 0x07, subcategory 0x09 and firmware 0x30. It acknowledged Product Data Request (cmd1 0x03) but sent no product data.",
+            "status": "observed"
+          }
         }
       ],
       "lifecycle": {
@@ -33802,11 +35059,19 @@
       },
       "model": "2423A5",
       "name": "Appliance Status Sensor",
+      "role": "controller",
       "sources": [
         "HouseLinc Device Definitions (version 2.9.87)",
         "SynchroLinc Developer Notes",
         "Appliance Status Sensor 2423A5 Owner's Manual"
-      ]
+      ],
+      "verification": {
+        "firmware": [
+          "0x30"
+        ],
+        "note": "Role: seen on a device running firmware 0x30: linked with its SET button while a Hub 2245's modem was joining as the responder, it became the controller of group 1. Linked with its SET button while the modem was ready for either role, it once became the controller of group 1 and once the responder in the modem's group 0, and wrote a responder record. What it does when it receives a group command wasn't tested, so the role stays controller. It didn't answer Enter Linking Mode from the modem. The Appliance Status Sensor 2423A5 Owner's Manual also calls it a controller and describes linking it only to responders.",
+        "status": "observed"
+      }
     },
     {
       "aliases": [
@@ -40986,12 +42251,18 @@
       },
       "model": "2456D2",
       "name": "Lamp Dimmer Module",
+      "radio": "powerline",
       "sources": [
         "HouseLinc Device Definitions (version 2.9.87)",
         "Lamp Dimmer Module 2456D2 Quick Start Guide",
         "Insteon Device Categories and Product Keys (October 2008)",
-        "Insteon Developer's Guide (2009)"
-      ]
+        "Insteon Developer's Guide (2009)",
+        "Dimmer Module 2456D3 Owner's Manual"
+      ],
+      "verification": {
+        "note": "Radio: the Dimmer Module 2456D3 Owner's Manual, which covers the 2456D2 and 2456D3 (revision of June 25, 2009), lists only a powerline frequency in its specifications, so the catalog reads it as powerline.",
+        "status": "inferred"
+      }
     },
     {
       "aliases": [
@@ -41260,13 +42531,18 @@
       },
       "model": "2456D3",
       "name": "Dimmer Module",
+      "radio": "powerline",
       "sources": [
         "HouseLinc Device Definitions (version 2.9.87)",
         "Dimmer Module 2456D3 Owner's Manual",
         "Dimmer Module 2456D3 Quick Start Guide",
         "Insteon Device Categories and Product Keys (October 2008)",
         "Insteon Developer's Guide (2009)"
-      ]
+      ],
+      "verification": {
+        "note": "Radio: the Dimmer Module 2456D3 Owner's Manual (revision of June 25, 2009) lists only a powerline frequency in its specifications, so the catalog reads it as powerline.",
+        "status": "inferred"
+      }
     },
     {
       "aliases": [
@@ -41542,12 +42818,17 @@
       },
       "model": "2456S3",
       "name": "On/Off Module",
+      "radio": "powerline",
       "sources": [
         "HouseLinc Device Definitions (version 2.9.87)",
         "On/Off Module 2456S3 Owner's Manual",
         "Insteon Device Categories and Product Keys (October 2008)",
         "Insteon Developer's Guide (2009)"
-      ]
+      ],
+      "verification": {
+        "note": "Radio: the On/Off Module 2456S3 Owner's Manual for the ApplianceLinc V2 (revision 050805) lists only a powerline frequency in its specifications, so the catalog reads it as powerline. The 2011 revision of the manual gives no specifications of its own.",
+        "status": "inferred"
+      }
     },
     {
       "aliases": [
@@ -42679,7 +43960,7 @@
             }
           ],
           "verification": {
-            "note": "Read from the Dimmer Plug 2457D2 Owner's Manual; no 2457D2X document was found.",
+            "note": "Read from the Dimmer Plug 2457D2 Owner's Manual. Its revision of May 2, 2011 also covers the 2457D2X; these steps haven't been checked against that revision.",
             "status": "inferred"
           }
         },
@@ -42850,7 +44131,7 @@
             }
           ],
           "verification": {
-            "note": "Read from the Dimmer Plug 2457D2 Owner's Manual; no 2457D2X document was found.",
+            "note": "Read from the Dimmer Plug 2457D2 Owner's Manual. Its revision of May 2, 2011 also covers the 2457D2X; these steps haven't been checked against that revision.",
             "status": "inferred"
           }
         },
@@ -42872,19 +44153,24 @@
             }
           ],
           "verification": {
-            "note": "Read from the Dimmer Plug 2457D2 Owner's Manual; no 2457D2X document was found.",
+            "note": "Read from the Dimmer Plug 2457D2 Owner's Manual. Its revision of May 2, 2011 also covers the 2457D2X; these steps haven't been checked against that revision.",
             "status": "inferred"
           }
         }
       },
       "model": "2457D2X",
       "name": "Dimmer Plug",
+      "radio": "powerline",
       "sources": [
         "HouseLinc Device Definitions (version 2.9.87)",
         "Dimmer Plug 2457D2 Owner's Manual",
         "Dimmer Plug 2457D2 Quick Start Guide",
         "Insteon Developer's Guide (2009)"
-      ]
+      ],
+      "verification": {
+        "note": "Radio: the Dimmer Plug 2457D2 Owner's Manual (revision of May 2, 2011) covers this model as the single-band one beside the dual-band 2457D2, gives phase bridging to the dual-band model only, and describes single-band devices as powerline devices, so the catalog reads it as powerline.",
+        "status": "inferred"
+      }
     },
     {
       "aliases": [
@@ -43498,6 +44784,7 @@
       "notes": [
         "HouseLinc lists subcategory 0x1F for firmware 0x3A and later."
       ],
+      "role": "both",
       "sources": [
         "HouseLinc Device Definitions (version 2.9.87)",
         "Toggle Dimmer Switch 2466DW Owner's Manual",
@@ -43863,6 +45150,7 @@
       "notes": [
         "HouseLinc lists subcategory 0x1A for firmware 0x3A and later."
       ],
+      "role": "both",
       "sources": [
         "HouseLinc Device Definitions (version 2.9.87)",
         "Toggle On/Off Switch 2466SW Owner's Manual",
@@ -48656,6 +49944,7 @@
       },
       "model": "2476D",
       "name": "Dimmer Switch",
+      "role": "both",
       "sources": [
         "HouseLinc Device Definitions (version 2.9.87)",
         "Dimmer Switch 2476D Owner's Manual",
@@ -49021,13 +50310,18 @@
       },
       "model": "2476DH",
       "name": "Dimmer Switch (High Wattage)",
+      "role": "both",
       "sources": [
         "HouseLinc Device Definitions (version 2.9.87)",
         "Dimmer Switch 2476D Owner's Manual",
         "Dimmer Switch 2476D Quick Start Guide",
         "Insteon Device Categories and Product Keys (October 2008)",
         "Insteon Developer's Guide (2009)"
-      ]
+      ],
+      "verification": {
+        "note": "Role: no document read names the high wattage model. Read from the similar 2476D: the Dimmer Switch 2476D Owner's Manual describes it as a controller and as a responder.",
+        "status": "inferred"
+      }
     },
     {
       "aliases": [
@@ -49386,6 +50680,7 @@
       "model": "2476S",
       "name": "On/Off Switch",
       "radio": "powerline",
+      "role": "both",
       "sources": [
         "HouseLinc Device Definitions (version 2.9.87)",
         "On/Off Switch 2476S Owner's Manual",
@@ -49394,7 +50689,7 @@
         "Insteon Developer's Guide (2009)"
       ],
       "verification": {
-        "note": "Radio: no document states it in so many words. The On/Off Switch 2476S Owner's Manual for revision 6.0 and later says the switch needs an Access Point 2443 or another dual-band device to communicate with RF-only devices, so the catalog reads it as powerline; no document says what earlier revisions have.",
+        "note": "Radio: no document states it in so many words. The On/Off Switch 2476S Owner's Manual for revision 6.0 and later says the switch needs an Access Point 2443 or another dual-band device to communicate with RF-only devices, so the catalog reads it as powerline; no document says what earlier revisions have. Role: the same manual says it can be added as both a controller and a responder.",
         "status": "inferred"
       }
     },
@@ -49578,12 +50873,18 @@
         "Insteon Device Categories and Product Keys (October 2008) lists 0x02/0x15 as model 2476S2.",
         "HouseLinc lists 0x02/0x15 under 2476S."
       ],
+      "role": "both",
       "sources": [
         "HouseLinc Device Definitions (version 2.9.87)",
         "Insteon Device Categories (January 2014)",
         "Insteon Device Categories and Product Keys (October 2008)",
-        "Insteon Developer's Guide (2009)"
-      ]
+        "Insteon Developer's Guide (2009)",
+        "On/Off Switch 2476S Owner's Manual"
+      ],
+      "verification": {
+        "note": "Role: no document read covers this model. Read from the similar 2476S: the On/Off Switch 2476S Owner's Manual says it can be added as both a controller and a responder.",
+        "status": "inferred"
+      }
     },
     {
       "aliases": [
@@ -52171,10 +53472,16 @@
       },
       "model": "2484DST6",
       "name": "Schedule Timer Dimmer Keypad",
+      "role": "both",
       "sources": [
         "HouseLinc Device Definitions (version 2.9.87)",
-        "Insteon Developer's Guide (2009)"
-      ]
+        "Insteon Developer's Guide (2009)",
+        "Countdown Timer Dimmer Keypad, 8 Buttons 2484D Owner's Manual"
+      ],
+      "verification": {
+        "note": "Role: no document read covers this model. Read from the similar 2484D: the Countdown Timer Dimmer Keypad, 8 Buttons 2484D Owner's Manual says it responds to and controls other Insteon devices.",
+        "status": "inferred"
+      }
     },
     {
       "aliases": [
@@ -52435,11 +53742,13 @@
         "Has one ALL-Link group."
       ],
       "radio": "powerline",
+      "role": "both",
       "sources": [
         "HouseLinc Device Definitions (version 2.9.87)",
         "Countdown Timer Dimmer Keypad, 8 Buttons 2484D Quick Start Guide",
         "Insteon Device Categories and Product Keys (October 2008)",
-        "Insteon Developer's Guide (2009)"
+        "Insteon Developer's Guide (2009)",
+        "Countdown Timer Dimmer Keypad, 8 Buttons 2484D Owner's Manual"
       ]
     },
     {
@@ -52711,11 +54020,17 @@
       "model": "2484SWH8",
       "name": "Countdown Timer On/Off Keypad, 8 Buttons",
       "radio": "powerline",
+      "role": "both",
       "sources": [
         "HouseLinc Device Definitions (version 2.9.87)",
         "Countdown Timer Dimmer Keypad, 8 Buttons 2484D Quick Start Guide",
-        "Insteon Developer's Guide (2009)"
-      ]
+        "Insteon Developer's Guide (2009)",
+        "Countdown Timer Dimmer Keypad, 8 Buttons 2484D Owner's Manual"
+      ],
+      "verification": {
+        "note": "Role: no document read covers this model. Read from the similar 2484D: the Countdown Timer Dimmer Keypad, 8 Buttons 2484D Owner's Manual says it responds to and controls other Insteon devices.",
+        "status": "inferred"
+      }
     },
     {
       "aliases": [
@@ -52876,10 +54191,16 @@
       },
       "model": "2485SWH6",
       "name": "Schedule Timer On/Off Keypad",
+      "role": "both",
       "sources": [
         "HouseLinc Device Definitions (version 2.9.87)",
-        "Insteon Developer's Guide (2009)"
-      ]
+        "Insteon Developer's Guide (2009)",
+        "Countdown Timer Dimmer Keypad, 8 Buttons 2484D Owner's Manual"
+      ],
+      "verification": {
+        "note": "Role: no document read covers this model. Read from the similar 2484D: the Countdown Timer Dimmer Keypad, 8 Buttons 2484D Owner's Manual says it responds to and controls other Insteon devices.",
+        "status": "inferred"
+      }
     },
     {
       "aliases": [
@@ -59970,6 +61291,18 @@
           "kind": "heartbeat"
         }
       ],
+      "commandSets": [
+        {
+          "category": "0x10",
+          "commandSet": "motionSensorII",
+          "firmware": {
+            "only": [
+              "0x46"
+            ]
+          },
+          "subcategory": "0x16"
+        }
+      ],
       "description": "A wireless, battery-powered motion sensor that can turn Insteon-controlled lights on when someone enters a room and off after they leave.",
       "groups": [
         {
@@ -60297,7 +61630,8 @@
       "sources": [
         "insteon.com product catalog",
         "Motion Sensor II 2844 Owner's Manual",
-        "Motion Sensor II 2844 Quick Start Guide"
+        "Motion Sensor II 2844 Quick Start Guide",
+        "Motion Sensor II Developer Notes"
       ]
     },
     {
@@ -61247,12 +62581,18 @@
       "notes": [
         "HouseLinc and Insteon Device Categories (January 2014) also list its identity under 2856D2B; Insteon Device Categories and Product Keys (October 2008) gives 2856D2."
       ],
+      "radio": "powerline",
       "sources": [
         "HouseLinc Device Definitions (version 2.9.87)",
         "Insteon Device Categories (January 2014)",
         "Insteon Device Categories and Product Keys (October 2008)",
-        "Insteon Developer's Guide (2009)"
-      ]
+        "Insteon Developer's Guide (2009)",
+        "ICON Dimmer Module 2856D2 Owner's Manual"
+      ],
+      "verification": {
+        "note": "Radio: the ICON Dimmer Module 2856D2 Owner's Manual, which covers the 2856D2 and 2856D2B (revision of June 24, 2009), lists only a powerline frequency in its specifications, so the catalog reads it as powerline.",
+        "status": "inferred"
+      }
     },
     {
       "aliases": [
@@ -61418,12 +62758,18 @@
         "Insteon Device Categories and Product Keys (October 2008) names it the Icon Appliance Adapter.",
         "HouseLinc lists 0x02/0x0C under 2856S3B."
       ],
+      "radio": "powerline",
       "sources": [
         "HouseLinc Device Definitions (version 2.9.87)",
         "Insteon Device Categories (January 2014)",
         "Insteon Device Categories and Product Keys (October 2008)",
-        "Insteon Developer's Guide (2009)"
-      ]
+        "Insteon Developer's Guide (2009)",
+        "ICON Appliance Module 2856S3 Owner's Manual"
+      ],
+      "verification": {
+        "note": "Radio: the ICON Appliance Module 2856S3 Owner's Manual, which covers the 2856S3 and 2856S3B (revision of June 25, 2009), lists only a powerline frequency in its specifications, so the catalog reads it as powerline.",
+        "status": "inferred"
+      }
     },
     {
       "capabilities": [
@@ -61584,11 +62930,17 @@
       "notes": [
         "HouseLinc also lists 0x02/0x0C, which Insteon Device Categories (January 2014) gives to the 2856S3, under 2856S3B."
       ],
+      "radio": "powerline",
       "sources": [
         "HouseLinc Device Definitions (version 2.9.87)",
         "Insteon Device Categories (January 2014)",
-        "Insteon Developer's Guide (2009)"
-      ]
+        "Insteon Developer's Guide (2009)",
+        "ICON Appliance Module 2856S3 Owner's Manual"
+      ],
+      "verification": {
+        "note": "Radio: the ICON Appliance Module 2856S3 Owner's Manual, which covers the 2856S3 and 2856S3B (revision of June 25, 2009), lists only a powerline frequency in its specifications, so the catalog reads it as powerline.",
+        "status": "inferred"
+      }
     },
     {
       "capabilities": [],
@@ -62563,11 +63915,17 @@
       },
       "model": "2876S",
       "name": "ICON On/Off Switch",
+      "radio": "powerline",
       "sources": [
         "HouseLinc Device Definitions (version 2.9.87)",
         "Insteon Device Categories and Product Keys (October 2008)",
-        "Insteon Developer's Guide (2009)"
-      ]
+        "Insteon Developer's Guide (2009)",
+        "ICON On/Off Switch 2876S Quick Start Guide"
+      ],
+      "verification": {
+        "note": "Radio: the ICON On/Off Switch 2876S Quick Start Guide (revision 121905) says the switches communicate using Insteon networking on the powerline and mentions no RF, so the catalog reads it as powerline.",
+        "status": "inferred"
+      }
     },
     {
       "capabilities": [],
@@ -63349,6 +64707,7 @@
       "model": "2993-222",
       "name": "Diagnostics Keypad",
       "radio": "powerline",
+      "role": "controller",
       "sources": [
         "Insteon Device Categories (January 2014)",
         "Diagnostics Keypad 2993-222 Owner's Manual"
