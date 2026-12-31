@@ -632,12 +632,17 @@ public actor InsteonService: InsteonServiceAPI {
   /// before sending anything. A device that isn't identified or isn't linked to the modem throws
   /// ``ServiceControlError/notIdentified`` or ``ServiceControlError/notLinked``. A failed
   /// operation is never repeated.
+  ///
+  /// An address the service hasn't heard of is ``ServiceControlError/unknownDevice``, except to identify
+  /// it on a network that gives out its databases: a device that answers joins the list, so it can then
+  /// be read and planned.
   public func execute(_ command: ServiceCommand) async throws -> CommandReceipt {
     guard !busy else { throw ServiceControlError.busy }
     busy = true
     defer { busy = false }
     let network = network
-    guard Self.addresses(in: await network.snapshot()).contains(command.address) else { throw ServiceControlError.unknownDevice }
+    let isKnown = Self.addresses(in: await network.snapshot()).contains(command.address)
+    guard isKnown || (command.action == .identify && network.servesDatabases) else { throw ServiceControlError.unknownDevice }
     if let level = command.levelPercent, command.action != .on || !(0...100).contains(level) { throw ServiceControlError.invalidLevel }
     if case let .unavailable(cause) = connection { throw ServiceControlError.modemUnavailable(cause) }
     let device = network.operations(of: command.address)
