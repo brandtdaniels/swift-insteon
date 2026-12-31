@@ -208,6 +208,9 @@ public actor InMemoryModem: LinkingModem {
   /// place of the one it was sent.
   public var answers: [InsteonAddress: [UInt8: Command]] = [:]
 
+  /// Devices that acknowledge Enter Linking Mode without entering it.
+  public var devicesIgnoringRemoteLinking: Set<InsteonAddress> = []
+
   /// Devices whose unlinks the modem carries out without reporting them.
   public var unreportedUnlinks: Set<InsteonAddress> = []
 
@@ -472,6 +475,14 @@ public actor InMemoryModem: LinkingModem {
   public func setUnlinkUnreported(_ device: InsteonAddress) {
 
     unreportedUnlinks.insert(device)
+
+  }
+
+  /// Makes a device acknowledge Enter Linking Mode and not enter it, so only its SET button
+  /// links it.
+  public func setIgnoresRemoteLinking(_ device: InsteonAddress) {
+
+    devicesIgnoringRemoteLinking.insert(device)
 
   }
 
@@ -1244,6 +1255,12 @@ public actor InMemoryModem: LinkingModem {
 
     switch command.command1 {
     case 0x09, 0x0A:
+      guard !devicesIgnoringRemoteLinking.contains(device) else {
+
+        return
+
+      }
+
       waitingDevice = (device, command.command1 == 0x0A)
       completeLink()
     case 0x08:

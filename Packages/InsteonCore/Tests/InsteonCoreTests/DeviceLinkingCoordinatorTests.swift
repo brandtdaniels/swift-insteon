@@ -734,6 +734,52 @@ struct DeviceLinkingCoordinatorTests {
 
   }
 
+  @Test(.timeLimit(.minutes(1))) func linksBackWithTheSETButtonADeviceThatAcknowledgesAndDoesNotLink() async throws {
+
+    let modem = InMemoryModem()
+    let lamp: InsteonAddress = LinkingExample.lamp
+    let network: DeviceNetwork = self.network(modem, identities: [lamp: LinkingExample.lampIdentity])
+    // The lamp links to the modem's group, then only acknowledges the link back, as some
+    // devices do.
+    let clock: TestClock = clock
+    let (linkingBack, sayLinkingBack) = AsyncStream<TestClock.Mark>.makeStream()
+    let recorder = LinkingRecorder(
+      readying: { (_: DeviceFirstPrompt) async throws -> Void in
+
+        await modem.pressSetButton(of: lamp)
+
+      },
+      reacting: { (event: LinkingEvent) async -> Void in
+
+        if case .linkingBack = event {
+
+          await modem.setIgnoresRemoteLinking(lamp)
+          sayLinkingBack.yield(clock.mark())
+
+        }
+
+      })
+
+    let linking: Task<DeviceLinkingResult, any Error> = Task { () async throws -> DeviceLinkingResult in
+
+      try await network.linking.link(lamp, as: .controller, twoWay: .always, observer: recorder)
+
+    }
+
+    // The first link's wait ends at the same time, so only a wait begun for the link back counts.
+    let mark: TestClock.Mark = try #require(await linkingBack.first { (_: TestClock.Mark) -> Bool in true })
+
+    await clock.waitForSleeper(until: Linker.defaultRemoteLinkingTimeout, after: mark)
+    clock.advance(by: Linker.defaultRemoteLinkingTimeout)
+
+    let result: DeviceLinkingResult = try await linking.value
+
+    #expect(result.links.count == 2)
+    #expect(result.linkBackFailure == nil)
+    #expect(await recorder.lines.contains("fallback: SET button linking \(lamp)"))
+
+  }
+
   @Test(.timeLimit(.minutes(1))) func failsALinkBackWhenTheSETButtonLinksAnotherGroup() async throws {
 
     let modem = InMemoryModem()
