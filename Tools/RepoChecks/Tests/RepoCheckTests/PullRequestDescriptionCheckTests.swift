@@ -104,22 +104,22 @@ struct PullRequestDescriptionCheckTests {
 
   @Test("lets a draft that needs a test wait for it")
   func acceptsADraftAwaitingItsTest() {
-    #expect(problems(description(hardware: "Needed: yes"), draft: true) == [])
+    #expect(problems(description(hardware: "Needed: yes\n\n- Models: any"), draft: true) == [])
   }
 
   @Test("holds a ready pull request until the test ran on its head commit")
   func requiresTheHeadCommit() {
     let refusal = "A pull request that needs a hardware test is ready only once the test ran on its head commit: \"- Head commit tested:\" names 0123456789ab."
-    #expect(problems(description(hardware: "Needed: yes\n\n- Head commit tested:")) == [refusal])
-    #expect(problems(description(hardware: "Needed: yes\n\n- Head commit tested: fedcba9")) == [refusal])
-    #expect(problems(description(hardware: "Needed: yes\n\n- Head commit tested: 012345")) == [refusal])
-    #expect(problems(description(hardware: "Needed: yes\n\n- Head commit tested: `0123456789AB`")) == [])
-    #expect(problems(description(hardware: "Needed: **Yes**\n\n* head commit tested: \(head)")) == [])
+    #expect(problems(description(hardware: "Needed: yes\n\n- Models: any\n- Head commit tested:")) == [refusal])
+    #expect(problems(description(hardware: "Needed: yes\n\n- Models: any\n- Head commit tested: fedcba9")) == [refusal])
+    #expect(problems(description(hardware: "Needed: yes\n\n- Models: any\n- Head commit tested: 012345")) == [refusal])
+    #expect(problems(description(hardware: "Needed: yes\n\n- Models: any\n- Head commit tested: `0123456789AB`")) == [])
+    #expect(problems(description(hardware: "Needed: **Yes**\n\n- Models: any\n* head commit tested: \(head)")) == [])
   }
 
   @Test("reads the pull request from the environment, and reports on the console")
   func readsTheEnvironment() throws {
-    let check = PullRequestDescriptionCheck(environment: ["PR_BODY": description(hardware: "Needed: yes"), "PR_DRAFT": "true", "HEAD_SHA": head])
+    let check = PullRequestDescriptionCheck(environment: ["PR_BODY": description(hardware: "Needed: yes\n\n- Models: any"), "PR_DRAFT": "true", "HEAD_SHA": head])
     let console = RecordingConsole()
     #expect(try check.run(in: URL(fileURLWithPath: "/"), console: console) == .passed)
     #expect(console.lines == ["The description has every section, filled in."])
@@ -128,4 +128,15 @@ struct PullRequestDescriptionCheckTests {
     #expect(try PullRequestDescriptionCheck(environment: [:]).run(in: URL(fileURLWithPath: "/"), console: empty) == .failed)
     #expect(empty.lines == [] && empty.errorLines.count == 1)
   }
+
+  @Test(arguments: ["any", "9701", "9701 (firmware 0x41); 9702A", "9703-222 (firmware 0x41, 0x45)", "0x01/0x7B (firmware 0x41)"])
+  func takesAHardwareTestThatNamesItsModels(list: String) {
+    #expect(problems(description(hardware: "Needed: yes\n\n- Models: \(list)"), draft: true) == [])
+  }
+
+  @Test(arguments: ["", "- Models:", "- Models: a plug", "- Models: 9701, 9702", "- Models: 9701 (0x41)"])
+  func refusesAHardwareTestThatDoesNotNameItsModels(line: String) {
+    #expect(problems(description(hardware: "Needed: yes\n\n\(line)"), draft: true).count == 1)
+  }
+
 }

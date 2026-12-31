@@ -154,6 +154,7 @@ struct BenchReportTests {
     #expect(report == """
       Needed: yes
 
+      - Models: 9701 (firmware 0x41)
       - Head commit tested: \(BenchCatalog.commit)
       - Devices and firmware: sparkler (category 0x01, subcategory 0x7B, firmware 0x41)
       - Plan and result: The write read back.
