@@ -175,6 +175,41 @@ struct DeviceLinkScreenTests {
     #expect(!screen.consentGiven)
   }
 
+  @Test func anApplyRefusedWithNothingWrittenCanBePlannedAgain() async {
+    let network = ScriptedLinks()
+    let screen = screen(network)
+    await network.queue(Self.plan())
+    await network.setApply(.failure(ServiceControlError.busy))
+    await screen.plan()
+    screen.setConsent(true)
+
+    await screen.apply()
+
+    #expect(screen.result?.kind == .refused)
+    #expect(screen.result?.offersPlanAgain == true)
+  }
+
+  @Test func consentNamesOnlyWhatIsRemoved() async {
+    let network = ScriptedLinks()
+    let screen = screen(network)
+    await network.queue(Self.plan())
+
+    await screen.plan()
+
+    #expect(screen.review?.consentText == "Remove 1 record in the modem. Nothing is undone if a write fails partway.")
+    #expect(screen.review?.steps.map(\.text) == ["Delete the modem's record for 1A.2B.3C for group 3 as controller."])
+  }
+
+  @Test func anAdditionRefusedForAnUnheardDeviceSaysHowToGetItIn() async {
+    let network = ScriptedLinks()
+    let screen = screen(network, action: .add)
+    await network.queue(Self.plan(action: .add, applicable: false, refusals: [DeviceLinkPlan.Finding(code: .notIdentified, device: Self.device, detail: nil)]))
+
+    await screen.plan()
+
+    #expect(screen.review?.warnings.map(\.text) == [DeviceLinkText.unknownDevice])
+  }
+
   @Test func theDemoNetworkPlansARemoval() async {
     let network = AppNetwork(.demo)
     let address = (try? await network.devices())?.first?.address
@@ -182,6 +217,8 @@ struct DeviceLinkScreenTests {
 
     await screen.plan()
 
-    #expect(screen.phase == .reviewing || screen.notice != nil)
+    #expect(screen.phase == .reviewing)
+    #expect(screen.notice == nil)
+    #expect(screen.review != nil)
   }
 }

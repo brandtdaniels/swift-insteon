@@ -230,15 +230,29 @@ public final class DeviceLinkScreen<Network: DeviceLinking & DeviceCommanding & 
     let modemSteps = plan.steps.filter { $0.target == .modem }.count
     let deviceSteps = plan.steps.count - modemSteps
     let removed = plan.scenes.filter(\.isRemoved).map { String($0.number) }
-    var consent = "Write \(modemSteps) \(modemSteps == 1 ? "record" : "records") in the modem and \(deviceSteps) in \(plan.device)."
-    if !removed.isEmpty { consent += " The device is taken out of scenes \(removed.joined(separator: ", "))." }
-    consent += " Nothing is undone if a write fails partway."
+    let consent = consentText(for: plan, modemSteps: modemSteps, deviceSteps: deviceSteps)
     let canApply = plan.isApplicable && plan.consent != nil && plan.id != nil && !plan.steps.isEmpty
+    var unknown: [PlanFindingRow] = []
+    if plan.action == .add, plan.refusals.contains(where: { $0.code == .notIdentified || $0.code == .databaseNotCached }) {
+      unknown.append(PlanFindingRow(id: plan.warnings.count, text: DeviceLinkText.unknownDevice, action: nil))
+    }
     return LinkReview(
       steps: plan.steps.map { PlanStepRow(id: $0.order, text: DeviceLinkText.step($0, device: plan.device), caution: DeviceLinkText.caution($0.risks)) },
-      scenes: plan.scenes.map(DeviceLinkText.scene), warnings: rows(plan.warnings), refusals: rows(plan.refusals),
+      scenes: plan.scenes.map(DeviceLinkText.scene), warnings: rows(plan.warnings) + unknown, refusals: rows(plan.refusals),
       canApply: canApply, consentText: canApply ? consent : nil,
       offersCascade: plan.action == .remove && plan.refusals.contains { $0.code == .deviceInScenes })
+  }
+
+  /// What a person agrees to: how many records are written or removed, and where.
+  private static func consentText(for plan: DeviceLinkPlan, modemSteps: Int, deviceSteps: Int) -> String {
+    func records(_ count: Int) -> String { "\(count) \(count == 1 ? "record" : "records")" }
+    var places: [String] = []
+    if modemSteps > 0 { places.append("\(records(modemSteps)) in the modem") }
+    if deviceSteps > 0 { places.append("\(records(deviceSteps)) in \(plan.device)") }
+    var text = "\(plan.action == .remove ? "Remove" : "Write") \(places.joined(separator: " and "))."
+    let removed = plan.scenes.filter(\.isRemoved).map { String($0.number) }
+    if !removed.isEmpty { text += " The device is taken out of \(removed.count == 1 ? "scene" : "scenes") \(removed.joined(separator: ", "))." }
+    return text + " Nothing is undone if a write fails partway."
   }
 
   private static func result(_ outcome: DeviceLinkOutcome) -> EditResult {
@@ -263,7 +277,7 @@ public final class DeviceLinkScreen<Network: DeviceLinking & DeviceCommanding & 
       let found = outcome.mismatches.isEmpty ? "" : " Reading the databases again found \(outcome.mismatches.count) \(outcome.mismatches.count == 1 ? "record" : "records") other than expected."
       return EditResult(
         kind: .incomplete, title: "The device was only partly \(done).",
-        message: "\(outcome.written) of \(outcome.written + outcome.notWritten) steps were written.\(found) Nothing was undone and no step was repeated beyond its one retry. Refresh and plan again.",
+        message: "\(outcome.written) of \(outcome.written + outcome.notWritten) steps were written.\(found) Nothing was undone and no step was repeated beyond its one retry. Refresh and plan again." + (outcome.message.map { " \($0)" } ?? ""),
         stepLines: lines, offersRefresh: true, offersPlanAgain: false)
     case let .other(name):
       return EditResult(
@@ -282,7 +296,7 @@ public final class DeviceLinkScreen<Network: DeviceLinking & DeviceCommanding & 
     }
     return EditResult(
       kind: .refused, title: "Nothing changed.", message: text(for: error) + " Nothing was written.", stepLines: [], offersRefresh: false,
-      offersPlanAgain: AppApplyError.planIsGone(error))
+      offersPlanAgain: true)
   }
 }
 

@@ -84,7 +84,7 @@ public struct DeviceLinkView<Network: DeviceLinking & DeviceCommanding & SceneMa
           }
         }
         if !review.scenes.isEmpty {
-          Section("Scenes") { ForEach(review.scenes, id: \.self) { Text($0) } }
+          Section("Scenes") { ForEach(Array(review.scenes.enumerated()), id: \.offset) { Text($0.element) } }
         }
         if !review.warnings.isEmpty {
           Section("Worth knowing") { ForEach(review.warnings) { Text($0.text) } }
@@ -120,7 +120,7 @@ public struct DeviceLinkView<Network: DeviceLinking & DeviceCommanding & SceneMa
           Text(result.message)
         }
         if !result.stepLines.isEmpty {
-          Section("Each step") { ForEach(result.stepLines, id: \.self) { Text($0).font(.footnote) } }
+          Section("Each step") { ForEach(Array(result.stepLines.enumerated()), id: \.offset) { Text($0.element).font(.footnote) } }
         }
         Section {
           if result.offersPlanAgain {

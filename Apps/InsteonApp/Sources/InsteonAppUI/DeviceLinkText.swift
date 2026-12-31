@@ -8,7 +8,9 @@ enum DeviceLinkText {
   static func step(_ step: DeviceLinkPlan.Step, device: InsteonAddress) -> String {
     let record = step.record
     let database = step.target == .modem ? "the modem" : device.description
-    let group = "for group \(record.group)"
+    // A removal can delete both roles of one group, so the role tells the two writes apart.
+    let role = record.role == .controller ? "as controller" : "as responder"
+    let group = "for group \(record.group) \(role)"
     return switch step.kind {
     case .addDeviceRecord: "Write a record in \(database) linking it with the modem \(group)."
     case .markEndOfDatabase: "Move the end marker of \(database)'s ALL-Link database down one slot, so there is room for a record."
@@ -27,7 +29,7 @@ enum DeviceLinkText {
       case .movesEndOfDatabase: "This moves the end of the device's ALL-Link database."
       case .removesLink: "This removes a link."
       case .rejectsModemOnceUnlinked: "The device stops answering the modem after this, so the change can't be read back."
-      case .other: nil
+      case let .other(name): "The service flags a risk this app doesn't know (\(name))."
       }
     }
     return words.isEmpty ? nil : words.joined(separator: " ")
@@ -48,6 +50,10 @@ enum DeviceLinkText {
     let fate = scene.isRemoved ? " It is taken out." : ""
     return "Scene \(scene.number): the device is \(role), controlled by \(controller).\(fate)"
   }
+
+  /// How to get a device the service has never heard into it: no call of the service's can.
+  static let unknownDevice =
+    "If the service has never heard this device, it can't be added from here yet. Link it once with its SET button or the insteon command, then add it."
 
   /// A finding in words. The service's own detail says what the code alone can't.
   static func finding(_ finding: DeviceLinkPlan.Finding) -> String {
