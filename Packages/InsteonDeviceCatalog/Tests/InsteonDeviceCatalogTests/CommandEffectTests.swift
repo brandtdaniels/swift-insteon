@@ -61,6 +61,23 @@ struct CommandEffectTests {
     }
     """#
 
+  /// Standard commands on the cmd1 of the protocol's Extended Get/Set and ALL-Link database
+  /// messages, which are different messages when sent extended.
+  static let ramps = #"""
+    {
+      "id": "testRamps",
+      "name": "Test Ramps",
+      "description": "A made-up command set with ramp commands.",
+      "standardCommands": [
+        { "name": "glideOn", "description": "Glides on.", "command1": "0x2E", "effect": "actuation", "idempotent": true,
+          "parameter": { "name": "glide", "description": "The glide." } },
+        { "name": "glideOff", "description": "Glides off.", "command1": "0x2F", "effect": "actuation", "idempotent": true,
+          "parameter": { "name": "glide", "description": "The glide." } }
+      ],
+      "sources": ["A"]
+    }
+    """#
+
   static let sensor = #"""
     {
       "model": "1",
@@ -313,6 +330,18 @@ struct CommandEffectTests {
     // A selector the command set doesn't list, and the extended Get, which no entry describes.
     #expect(Self.effect(0x2E, 0x00, userData: [1: 0x01, 2: 0x07, 3: 0x20], in: commands) == .undescribed)
     #expect(Self.effect(0x2E, 0x00, userData: [1: 0x01], in: commands) == .undescribed)
+
+  }
+
+  @Test(arguments: [0x2E, 0x2F] as [UInt8])
+  func authorizesAnExtendedMessageTheProtocolDefinesWithoutTheStandardCommandOnItsBytes(command1: UInt8) throws {
+
+    let json: String = #"{ "devices": [], "commandSets": [\#(Self.ramps)] }"#
+    let commands = try #require(try DeviceCatalog(json: Data(json.utf8)).commandSet(id: "testRamps"))
+    let command = Command(command1: command1, command2: 0x00)
+
+    #expect(CommandSetSafety.authorizationEffect(of: command, userData: UserData(), in: commands) == .undescribed)
+    #expect(CommandSetSafety.authorizationEffect(of: command, userData: nil, in: commands) == .described(.actuation, isIdempotent: true))
 
   }
 
