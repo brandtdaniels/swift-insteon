@@ -42,10 +42,12 @@ public protocol ServedNetwork: Sendable {
   ///
   /// - Returns: Why each device left unread was left unread.
   ///
-  /// - Throws: ``ServiceControlError/databasesUnavailable`` for a network that doesn't give out
+  /// With `device`, only the modem's database and that device's are read.
+  ///
+  /// - Throws: ``ServiceControlError/unknownDevice`` for a `device` the network doesn't name,
+  ///   ``ServiceControlError/databasesUnavailable`` for a network that doesn't give out
   ///   its databases, `CancellationError` when canceled, and the modem's error when the
   ///   connection is lost.
-  /// With `device`, only the modem's database and that device's are read.
   func refreshDatabases(only device: InsteonAddress?) async throws -> [InsteonAddress: BackupUnreadableReason]
 
   /// Sends one of the modem's scenes Light On or Light Off and waits for the modem's ALL-Link cleanups.

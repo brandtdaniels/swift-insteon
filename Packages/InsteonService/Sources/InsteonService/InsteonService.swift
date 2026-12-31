@@ -296,9 +296,6 @@ public actor InsteonService: InsteonServiceAPI {
       let network = network
       let reasons = try await cancelableRead { try await network.refreshDatabases(only: device) }
       if let device { unreadReasons[device] = reasons[device] } else { unreadReasons = reasons }
-    } catch ServiceControlError.unknownDevice {
-      // Nothing of the device was read, so there is nothing to save.
-      throw ServiceControlError.unknownDevice
     } catch {
       // What was read before the failure is already in the cache, so it is saved too.
       lastExchange = now()
