@@ -186,7 +186,7 @@ public actor AllLinkDatabaseCache {
 
     var records = try await modem.readAllLinkDatabase(of: device, timeout: timeout)
 
-    if let engine, engine != .i2cs {
+    if let engine, !engine.has(.requiresChecksum) {
 
       // An older device sends no checksum, so what D14 holds isn't one to check.
       for index in records.indices {

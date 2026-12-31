@@ -158,7 +158,7 @@ extension Device {
     }
 
     // Only an i2CS device sends checksums, so only its records can be damaged on the way.
-    let checksChecksums: Bool = identification.engine == .i2cs
+    let checksChecksums: Bool = identification.engine?.has(.requiresChecksum) == true
 
     if let database {
 

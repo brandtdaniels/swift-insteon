@@ -331,7 +331,7 @@ extension DeviceLinkingCoordinator {
 
     var refusals: [DatabaseLinkRefusal] = []
 
-    if engine == .i2cs {
+    if engine.has(.requiresChecksum) {
 
       let damaged: Int = records.filter { (record: AllLinkRecordResponse) -> Bool in !record.hasIntactChecksum }.count
 
@@ -1078,7 +1078,7 @@ extension DeviceLinkingCoordinator {
         if step.isDeviceStep, let address = step.record.memoryAddress {
 
           // An i2CS device rejects the modem once its last responder record of the modem is gone.
-          let mayBecomeUnreadable: Bool = plan.engine == .i2cs && index == lastDeviceLinkIndex
+          let mayBecomeUnreadable: Bool = plan.engine.has(.rejectsUnlinkedModem) && index == lastDeviceLinkIndex
 
           outcome = try await writeDeviceRecord(step, of: device, engine: plan.engine, mayBecomeUnreadable: mayBecomeUnreadable)
 
@@ -1290,7 +1290,7 @@ extension DeviceLinkingCoordinator {
   /// - Throws: The device's timeout or rejection, and the modem's errors.
   func slotHolds(_ expected: AllLinkRecord, at address: UInt16, of device: InsteonAddress, engine: InsteonEngine) async throws -> Bool {
 
-    try await network.modem.slotHolds(expected, at: address, of: device, timeout: Modem.defaultExtendedRequestTimeout, checkingIntegrity: engine == .i2cs)
+    try await network.modem.slotHolds(expected, at: address, of: device, timeout: Modem.defaultExtendedRequestTimeout, checkingIntegrity: engine.has(.requiresChecksum))
 
   }
 
@@ -1404,7 +1404,7 @@ extension DeviceLinkingCoordinator {
 
     let modem: any LinkingModem = network.modem
 
-    return engine == .i2cs
+    return engine.has(.requiresChecksum)
       ? try await modem.readAllLinkRecordCheckingIntegrity(of: device, at: address, timeout: Modem.defaultExtendedRequestTimeout)
       : try await modem.readAllLinkRecord(of: device, at: address, timeout: Modem.defaultExtendedRequestTimeout)
 
@@ -1559,7 +1559,7 @@ extension DeviceLinkingCoordinator {
 
       }
 
-    } catch ModemError.deviceRejected(_, .notLinked) where plan.engine == .i2cs && plan.direction == .unlink {
+    } catch ModemError.deviceRejected(_, .notLinked) where plan.engine.has(.rejectsUnlinkedModem) && plan.direction == .unlink {
 
       found.deviceCheck = .rejectsModemAfterUnlinking
 

@@ -306,7 +306,7 @@ extension DeviceLinkingCoordinator {
 
       // A database that doesn't read whole, or read otherwise than the plan did, isn't the one the plan was made from.
       // Only an i2CS device sends checksums, as ``AllLinkDatabaseCache/database(of:engine:beforeReading:)`` takes it.
-      let sendsChecksums: Bool = await network.state(of: device)?.engine.map { (engine: InsteonEngine) -> Bool in engine == .i2cs } ?? true
+      let sendsChecksums: Bool = await network.state(of: device)?.engine.map { (engine: InsteonEngine) -> Bool in engine.has(.requiresChecksum) } ?? true
       guard
         !sendsChecksums || responses.allSatisfy(\.hasIntactChecksum),
         let planned = plan.deviceReads[device],
@@ -710,7 +710,7 @@ extension DeviceLinkingCoordinator {
 
         }
 
-      } catch ModemError.deviceRejected(_, .notLinked) where removesLastRecord && plan.devices.first(where: { (known: SceneMembershipDevice) -> Bool in known.address == device })?.engine == .i2cs {
+      } catch ModemError.deviceRejected(_, .notLinked) where removesLastRecord && plan.devices.first(where: { (known: SceneMembershipDevice) -> Bool in known.address == device })?.engine?.has(.rejectsUnlinkedModem) == true {
 
         found.deviceChecks[device] = .rejectsModemAfterUnlinking
 

@@ -8,40 +8,26 @@ A device reports its ``InsteonEngine`` in the acknowledgment of
 ``StandardDirectCommand/getEngineVersion``. The three values are the only engines known. i3 is a
 family of products, and nothing seen so far shows that it runs a fourth engine.
 
-Each point below says how sure it is. **Seen on hardware** means a bench test showed it, on the
-devices tested and not on every product or firmware. **Not tested on hardware** means it rests on
-Insteon's documents. Nothing about i1 has been tested on hardware.
+The table is what the code acts on: a test holds it to the engine traits in the source. **Seen**
+means a bench run showed it, on the products tested and not on every product or firmware.
+**Untested** means it rests on Insteon's documents, or, for a "No", that no run has looked.
+Nothing about i1 has been tested on hardware.
 
-### Version reply
+| Trait | i1 | i2 | i2CS |
+| --- | --- | --- | --- |
+| Reports its own version (`0x00`, `0x01`, `0x02`) | Yes, untested | Yes, seen | Yes, seen |
+| Takes Enter Linking Mode | No, untested | Yes, seen | Yes, seen |
+| Database read and written by record | No, untested | Yes, seen | Yes, seen |
+| Requires a checksum | No, untested | No, untested | Yes, seen |
+| Rejects a modem it isn't linked to | No, untested | No, untested | Yes, seen |
+| Set Operating Flags only as extended | No, untested | No, untested | Yes, seen |
 
-| Engine | cmd2 | Sureness |
-| --- | --- | --- |
-| i1 | `0x00` | Not tested on hardware |
-| i2 | `0x01` | Seen on hardware |
-| i2CS | `0x02` | Seen on hardware |
+### Where an engine isn't enough
 
-### Linking without the SET button
+One i2 product, on firmware `0x30`, acknowledges Enter Linking Mode and makes no link, while
+another, on firmware `0x39`, links and unlinks that way. So the engine alone doesn't say that an
+i2 device links without its SET button. A link back falls back to the SET button.
 
-| Engine | Enter Linking Mode | Sureness |
-| --- | --- | --- |
-| i1 | Not accepted; the device is linked with its SET button | Not tested on hardware |
-| i2 | Standard message; one product on firmware `0x39` links and unlinks this way | Seen on hardware |
-| i2 | One product on firmware `0x30` reports i2 and makes no link | Seen on hardware |
-| i2CS | Extended message with a checksum | Seen on hardware |
-
-An engine alone therefore doesn't say whether an i2 device links this way.
-
-### ALL-Link database
-
-| Engine | Access | Sureness |
-| --- | --- | --- |
-| i1 | One byte at a time, with peek and poke | Not tested on hardware |
-| i2 | Extended read and write | Seen on hardware |
-| i2CS | Extended read and write with checksums | Seen on hardware |
-
-### i2CS only
-
-| Behavior | Sureness |
-| --- | --- |
-| A device the modem isn't linked to rejects most requests | Seen on hardware |
-| Set Operating Flags takes the extended form only: the standard form is acknowledged and changes nothing | Seen on hardware |
+An i1 device's database is read and written one byte at a time, with peek and poke, which
+hasn't been tested on hardware. The standard form of Set Operating Flags on an i2CS device is
+acknowledged and changes nothing.

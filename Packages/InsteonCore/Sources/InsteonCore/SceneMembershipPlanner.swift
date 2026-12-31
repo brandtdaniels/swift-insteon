@@ -828,7 +828,7 @@ private struct Planning {
     for (index, deviceHalf) in doomed.enumerated() {
 
       let isLast: Bool = index == doomed.count - 1
-      let risks: [SceneMembershipStep.Risk] = isLast && eligible.engine == .i2cs && !keepsResponderRecord ? [.rejectsModemOnceUnlinked] : []
+      let risks: [SceneMembershipStep.Risk] = isLast && eligible.engine.has(.rejectsUnlinkedModem) && !keepsResponderRecord ? [.rejectsModemOnceUnlinked] : []
 
       steps.append(SceneMembershipStep(kind: .removeDeviceRecord, endpoint: .device(address), record: LinkRecord(isController: false, isInUse: false, group: group, address: modem, data: deviceHalf.data, memoryAddress: deviceHalf.memoryAddress), risks: risks))
 

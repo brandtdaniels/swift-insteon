@@ -167,7 +167,7 @@ public struct DatabaseLinkPlan: Hashable, Sendable {
   /// as an i2CS device does, so that write can't be read back.
   public var rejectsModemOnceUnlinked: Bool {
 
-    direction == .unlink && engine == .i2cs && steps.contains { (step: DatabaseLinkStep) -> Bool in step.kind == .removeDeviceRecord }
+    direction == .unlink && engine.has(.rejectsUnlinkedModem) && steps.contains { (step: DatabaseLinkStep) -> Bool in step.kind == .removeDeviceRecord }
 
   }
 
