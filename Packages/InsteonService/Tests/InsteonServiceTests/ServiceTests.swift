@@ -123,7 +123,7 @@ struct ServiceTests {
     _ = try await net.modemInfo()
     let backup = await service.networkBackup()
     #expect(backup.modem?.address == InsteonAddress(0x11, 0x22, 0x33))
-    #expect(backup.modem?.identity == BackupIdentity(category: 0x03, subcategory: 0x15, firmwareVersion: 0x9E))
+    #expect(backup.modem?.identity == BackupIdentity(category: 0x03, subcategory: 0x7E, firmwareVersion: 0x9E))
   }
 
   @Test func scenesFromTheCacheSendNothingAndAreNotWholeWhileNoDatabaseIsCached() async throws {

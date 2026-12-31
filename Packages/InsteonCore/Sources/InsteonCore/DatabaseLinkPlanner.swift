@@ -34,7 +34,7 @@ public enum DatabaseLinkPlanner {
   /// - Returns: The plan, which ``DeviceLinkingCoordinator/apply(_:consent:)->DatabaseLinkResult``
   ///   carries out.
   /// - Throws: ``DatabaseLinkRefusal`` when the device can't be linked or unlinked this way, or a
-  ///   copy it needs is missing.
+  ///   copy it needs is missing: the first of ``refusals(_:device:from:registered:modemLinkData:)``.
   public static func plan(
     _ direction: DatabaseLinkDirection,
     device: InsteonAddress,
@@ -43,115 +43,300 @@ public enum DatabaseLinkPlanner {
     modemLinkData: ModemLinkData?
   ) throws -> DatabaseLinkPlan {
 
-    guard let modem = backup.modem, let modemRecords = modem.allLinkDatabase else {
+    switch review(direction, device: device, from: backup, registered: registered, modemLinkData: modemLinkData) {
+    case let .planned(plan):
+      return plan
+    case let .refused(first, _):
+      throw first
+    }
 
-      throw DatabaseLinkRefusal.databaseNotCached(nil)
+  }
+
+  /// Every reason a plan is refused that the copies and the catalog show at once, so that a person
+  /// can fix them together. It takes the parameters of
+  /// ``plan(_:device:from:registered:modemLinkData:)``.
+  ///
+  /// A reason that depends on something missing isn't guessed: room for the records, and responder
+  /// data the catalog can't fill for the records the device lacks, are judged only with the modem's
+  /// address and a whole copy laid out as a write assumes. A device the catalog doesn't know isn't
+  /// also refused for an engine only the catalog could confirm.
+  ///
+  /// - Returns: The reasons, or none when the plan can be made. The first is the one
+  ///   ``plan(_:device:from:registered:modemLinkData:)`` throws.
+  public static func refusals(
+    _ direction: DatabaseLinkDirection,
+    device: InsteonAddress,
+    from backup: NetworkBackup,
+    registered: RegisteredDevice?,
+    modemLinkData: ModemLinkData?
+  ) -> [DatabaseLinkRefusal] {
+
+    switch review(direction, device: device, from: backup, registered: registered, modemLinkData: modemLinkData) {
+    case .planned:
+      []
+    case let .refused(first, others):
+      [first] + others
+    }
+
+  }
+
+  /// A plan, or why there's none.
+  private enum Review {
+
+    case planned(DatabaseLinkPlan)
+
+    case refused(DatabaseLinkRefusal, others: [DatabaseLinkRefusal])
+
+  }
+
+  private static func review(
+    _ direction: DatabaseLinkDirection,
+    device: InsteonAddress,
+    from backup: NetworkBackup,
+    registered: RegisteredDevice?,
+    modemLinkData: ModemLinkData?
+  ) -> Review {
+
+    var refusals: [DatabaseLinkRefusal] = []
+    let modem: BackupModem? = backup.modem
+    let modemRecords: [BackupRecord]? = modem?.allLinkDatabase
+
+    if modemRecords == nil {
+
+      refusals.append(.databaseNotCached(nil))
 
     }
 
     if direction == .link {
 
-      guard let registered else {
+      if let registered {
 
-        throw DatabaseLinkRefusal.notIdentified(device)
+        if !registered.info.isInCatalog {
 
-      }
-
-      guard registered.info.isInCatalog else {
-
-        throw DatabaseLinkRefusal.notInCatalog(device)
-
-      }
-
-    }
-
-    guard let held = backup.devices.first(where: { (candidate: BackupDevice) -> Bool in candidate.address == device }) else {
-
-      throw DatabaseLinkRefusal.databaseNotCached(device)
-
-    }
-
-    let records: [BackupRecord]
-    let engine: InsteonEngine
-
-    if let database = held.allLinkDatabase {
-
-      guard database.isComplete else {
-
-        throw DatabaseLinkRefusal.noEndOfDatabase(device)
-
-      }
-
-      engine = try Self.checkedEngine(held.engine, of: device, registered: registered, records: database.records, modem: modem.address, needsRecordOfModem: direction == .link)
-
-      guard database.records.hasExpectedDatabaseLayout else {
-
-        throw DatabaseLinkRefusal.unexpectedDatabaseLayout(device)
-
-      }
-
-      records = database.records
-
-    } else if direction == .unlink, held.unreadable?.reason == .rejectedModem {
-
-      // An i2CS device that dropped the modem holds no record of it to remove, and its database can't be read.
-      // The plan removes the modem's records of the device, which is all there is to remove.
-      engine = .i2cs
-      records = []
-
-    } else {
-
-      switch held.unreadable?.reason {
-      case .rejectedModem?:
-        throw DatabaseLinkRefusal.rejectsModem(device)
-      case .damagedRecords?:
-        // The reading that found them says how many, in words the cache keeps; a copy that doesn't has no count.
-        if let count = held.unreadable?.detail.flatMap({ (detail: String) -> Int? in Int(detail.prefix(while: \.isNumber)) }) {
-
-          throw DatabaseLinkRefusal.damagedRecords(device, count: count)
+          refusals.append(.notInCatalog(device))
 
         }
 
-        throw DatabaseLinkRefusal.damagedCopy(device)
-      case .incomplete?:
-        throw DatabaseLinkRefusal.noEndOfDatabase(device)
-      default:
-        throw DatabaseLinkRefusal.databaseNotCached(device)
+      } else {
+
+        refusals.append(.notIdentified(device))
+
       }
+
+    }
+
+    let held: BackupDevice? = backup.devices.first(where: { (candidate: BackupDevice) -> Bool in candidate.address == device })
+    // The records a plan can be made from, when the copy of the device's database gives them, and the engine it takes writes with.
+    var records: [BackupRecord]?
+    var engine: InsteonEngine?
+
+    if let database = held?.allLinkDatabase {
+
+      // A copy that stopped short may have left out the modem's record.
+      if !database.isComplete {
+
+        refusals.append(.noEndOfDatabase(device))
+
+      }
+
+      do throws(DatabaseLinkRefusal) {
+
+        engine = try Self.checkedEngine(held?.engine, of: device, registered: registered, records: database.records, modem: modem?.address, needsRecordOfModem: direction == .link && database.isComplete)
+
+      } catch {
+
+        if !Self.followsFromIdentity(error, refusals) {
+
+          refusals.append(error)
+
+        }
+
+      }
+
+      if database.isComplete {
+
+        if database.records.hasExpectedDatabaseLayout {
+
+          records = database.records
+
+        } else {
+
+          refusals.append(.unexpectedDatabaseLayout(device))
+
+        }
+
+      }
+
+    } else {
+
+      if direction == .unlink, held?.unreadable?.reason == .rejectedModem {
+
+        // An i2CS device that dropped the modem holds no record of it to remove, and its database can't be read.
+        // The plan removes the modem's records of the device, which is all there is to remove.
+        records = []
+        engine = .i2cs
+
+      } else {
+
+        // The engine is known to be wrong without the database. One that isn't known isn't.
+        if held?.engine != nil {
+
+          do throws(DatabaseLinkRefusal) {
+
+            _ = try Self.checkedEngine(held?.engine, of: device, registered: registered, records: [], modem: modem?.address, needsRecordOfModem: false)
+
+          } catch {
+
+            if !Self.followsFromIdentity(error, refusals) {
+
+              refusals.append(error)
+
+            }
+
+          }
+
+        }
+
+        refusals.append(Self.unreadCopy(held, of: device))
+
+      }
+
+    }
+
+    var legs: [HubLinkingLeg]?
+
+    if direction == .link, let registered, registered.info.isInCatalog {
+
+      legs = HubLinkingLeg.legs(of: registered.deviceDescription, device: device)
+
+      if legs == nil {
+
+        refusals.append(.noCatalogLinks(device))
+
+      }
+
+    }
+
+    guard let modem, let records else {
+
+      return Self.refused(refusals)
 
     }
 
     let reading = DeviceLinkingCoordinator.DatabaseReading(
       device: device,
       modem: modem.address,
-      identification: DeviceIdentification(device: device, engine: engine, acceptsModem: true, identity: nil),
+      // A refused engine leaves what the records and the catalog lack to be judged, which no engine changes.
+      identification: DeviceIdentification(device: device, engine: engine ?? .i2cs, acceptsModem: true, identity: nil),
       identity: registered?.identity,
-      engine: engine,
+      engine: engine ?? .i2cs,
       description: registered?.deviceDescription,
       deviceRecords: records.map { (record: BackupRecord) -> AllLinkRecordResponse in Self.response(record, of: device) },
-      allModemRecords: modemRecords.filter(\.isInUse).map(Self.record),
+      allModemRecords: (modemRecords ?? []).filter(\.isInUse).map(Self.record),
       modemLinkData: modemLinkData
     )
 
+    if let legs {
+
+      refusals += DeviceLinkingCoordinator.deviceRecordRefusals(reading: reading, legs: legs)
+
+    }
+
+    guard refusals.isEmpty else {
+
+      return Self.refused(refusals)
+
+    }
+
     switch direction {
     case .link:
-      guard let legs = HubLinkingLeg.legs(of: reading.description, device: device) else {
+      // With nothing refused, the device is in the catalog and has legs.
+      guard let legs else {
 
-        throw DatabaseLinkRefusal.noCatalogLinks(device)
-
-      }
-
-      let plan: DatabaseLinkPlan = try DeviceLinkingCoordinator.linkPlan(reading: reading, legs: legs)
-
-      if let slot = overwrittenSlot(of: plan.deviceSteps, in: records) {
-
-        throw DatabaseLinkRefusal.wouldOverwriteRecord(device, memoryAddress: slot)
+        return .refused(.noCatalogLinks(device), others: [])
 
       }
 
-      return plan
+      do {
+
+        let plan: DatabaseLinkPlan = try DeviceLinkingCoordinator.linkPlan(reading: reading, legs: legs)
+
+        if let slot = overwrittenSlot(of: plan.deviceSteps, in: records) {
+
+          return .refused(.wouldOverwriteRecord(device, memoryAddress: slot), others: [])
+
+        }
+
+        return .planned(plan)
+
+      } catch let refusal as DatabaseLinkRefusal {
+
+        return .refused(refusal, others: [])
+
+      } catch {
+
+        // Only a relay state gives another error, and a plan from copies records none.
+        preconditionFailure("A link plan without a relay state is refused only with a DatabaseLinkRefusal: \(error)")
+
+      }
+
     case .unlink:
-      return DeviceLinkingCoordinator.unlinkPlan(reading: reading, removingOrphans: false)
+      return .planned(DeviceLinkingCoordinator.unlinkPlan(reading: reading, removingOrphans: false))
+    }
+
+  }
+
+  /// Whether an engine refusal only says again that the catalog doesn't know the device: an
+  /// engine that wasn't recorded, or an i2 one only the catalog could confirm.
+  private static func followsFromIdentity(_ refusal: DatabaseLinkRefusal, _ refusals: [DatabaseLinkRefusal]) -> Bool {
+
+    let unidentified: Bool = refusals.contains { (earlier: DatabaseLinkRefusal) -> Bool in
+
+      switch earlier {
+      case .notIdentified, .notInCatalog:
+        true
+      default:
+        false
+      }
+
+    }
+
+    guard unidentified, case let .unsupportedEngine(_, engine) = refusal else {
+
+      return false
+
+    }
+
+    return engine == nil || engine == .i2
+
+  }
+
+  private static func refused(_ refusals: [DatabaseLinkRefusal]) -> Review {
+
+    // Every path here has a reason: a plan without the modem's address or a usable copy was refused for it.
+    .refused(refusals[0], others: Array(refusals.dropFirst()))
+
+  }
+
+  /// Why the copy of a device's database that holds no records can't be planned from.
+  private static func unreadCopy(_ held: BackupDevice?, of device: InsteonAddress) -> DatabaseLinkRefusal {
+
+    switch held?.unreadable?.reason {
+    case .rejectedModem?:
+      return .rejectsModem(device)
+    case .damagedRecords?:
+      // The reading that found them says how many, in words the cache keeps; a copy that doesn't has no count.
+      if let count = held?.unreadable?.detail.flatMap({ (detail: String) -> Int? in Int(detail.prefix(while: \.isNumber)) }) {
+
+        return .damagedRecords(device, count: count)
+
+      }
+
+      return .damagedCopy(device)
+    case .incomplete?:
+      return .noEndOfDatabase(device)
+    default:
+      return .databaseNotCached(device)
     }
 
   }
@@ -196,15 +381,15 @@ public enum DatabaseLinkPlanner {
     of device: InsteonAddress,
     registered: RegisteredDevice?,
     records: [BackupRecord],
-    modem: InsteonAddress,
+    modem: InsteonAddress?,
     needsRecordOfModem: Bool
-  ) throws -> InsteonEngine {
+  ) throws(DatabaseLinkRefusal) -> InsteonEngine {
 
     switch engine {
     case .i2cs?:
       // A device linked to the modem has a record of it; an i2CS device with none rejects the modem, so
       // nothing can be written to it. Removing it needs no write to the device when it holds none.
-      guard !needsRecordOfModem || records.contains(where: { (record: BackupRecord) -> Bool in record.isInUse && record.address == modem }) else {
+      guard !needsRecordOfModem || modem == nil || records.contains(where: { (record: BackupRecord) -> Bool in record.isInUse && record.address == modem }) else {
 
         throw DatabaseLinkRefusal.rejectsModem(device)
 

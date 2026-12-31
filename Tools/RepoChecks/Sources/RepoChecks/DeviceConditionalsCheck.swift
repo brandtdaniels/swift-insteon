@@ -35,9 +35,10 @@ public struct DeviceConditionalViolation: Equatable {
 /// A test's assertions (`#expect`, `#require`, `XCTAssert`) state what the code did, so they
 /// are left out, and a test's invented fixture data isn't read by the literal rules. A test's
 /// branching, and an enumeration of kinds in a test, are read like any other code. The demo
-/// network (`Packages/InsteonDemo`) is invented fixture data too, shipped for an app to run on
-/// with no Hub: its own catalog gives its made-up devices their identities, so `identity-literal`
-/// leaves it out, and every other rule reads it.
+/// network (`Packages/InsteonDemo`), shipped for an app to run on with no Hub, and the in-memory
+/// hardware tests run on (`Packages/InsteonTestSupport`) are invented fixture data too: their
+/// made-up devices and modems report made-up identities, so `identity-literal` leaves them out,
+/// and every other rule reads them.
 ///
 /// The rules, each on one line of code (a line breaks a rule once however often it matches):
 ///
@@ -108,9 +109,10 @@ public struct DeviceConditionalsCheck: RepoCheck {
   ]
 
   /// The packages whose products are invented, like a test's fixture data: the demo network,
-  /// whose own catalog gives made-up devices the identities they report. Only the
-  /// `identity-literal` rule leaves them out; they branch by the same rules as any other code.
-  static let fixturePackages = ["Packages/InsteonDemo/"]
+  /// whose own catalog gives made-up devices the identities they report, and the in-memory
+  /// hardware tests run on. Only the `identity-literal` rule leaves them out; they branch by
+  /// the same rules as any other code.
+  static let fixturePackages = ["Packages/InsteonDemo/", "Packages/InsteonTestSupport/"]
 
   /// The package that defines what a category is.
   static let protocolPackage = "Packages/InsteonProtocol/"
