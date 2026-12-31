@@ -39,7 +39,8 @@ extension DeviceLinkingCoordinator {
   ///   - relayState: The state a relay records, or `nil` for the catalog's data bytes alone.
   ///     Defaults to `nil`.
   /// - Returns: The plan, which ``DeviceLinkingCoordinator/apply(_:)`` carries out.
-  /// - Throws: ``DatabaseLinkRefusal`` when the device can't be linked this way,
+  /// - Throws: ``DatabaseLinkRefusal`` when the device can't be linked this way, or
+  ///   ``DatabaseLinkRefusals`` when there's more than one reason,
   ///   ``RelayStateLinkingError`` when it can't record the relay state, the catalog doesn't
   ///   say how the relay holds one, or its flags can't be read, the modem's errors, such
   ///   as `ModemError.deviceTimedOut` when the device doesn't answer, and `CancellationError`
@@ -48,32 +49,65 @@ extension DeviceLinkingCoordinator {
 
     try await inTurn(changing: nil) { () async throws -> DatabaseLinkPlan in
 
-      let reading: DatabaseReading = try await readForPlan(device)
-
+      let read: PlanRead = try await readForPlan(device)
       // A description without a profile is the catalog not knowing the identity.
-      guard let description = reading.description, description.profile != nil else {
+      let description: DeviceDescription? = read.description?.profile == nil ? nil : read.description
+      var refusals: [DatabaseLinkRefusal] = []
 
-        throw reading.identity == nil ? DatabaseLinkRefusal.notIdentified(device) : DatabaseLinkRefusal.notInCatalog(device)
+      // A device that rejects the modem isn't asked for its identity, so none isn't a reason of its own.
+      if description == nil, !read.refusals.contains(.rejectsModem(device)) {
 
-      }
-
-      if relayState != nil, description.mainGroupType?.recordsSwitchedState != true {
-
-        throw RelayStateLinkingError.notARelay(device, product: DeviceControlModel.product(of: description))
+        refusals.append(read.identification.identity == nil ? .notIdentified(device) : .notInCatalog(device))
 
       }
 
-      // A relay the catalog doesn't say how it holds a state is refused before its flags are
-      // read.
-      if relayState != nil, description.mainGroupType?.stateHolding == nil {
+      // Only the catalog could confirm an i2 engine, so one it doesn't know isn't also refused for it.
+      refusals += read.refusals.filter { (refusal: DatabaseLinkRefusal) -> Bool in description != nil || refusal != .unsupportedEngine(device, .i2) }
 
-        throw RelayStateLinkingError.stateHoldingNotDescribed(device, product: DeviceControlModel.product(of: description))
+      var legs: [HubLinkingLeg]?
+
+      if let description {
+
+        if refusals.isEmpty, relayState != nil, description.mainGroupType?.recordsSwitchedState != true {
+
+          throw RelayStateLinkingError.notARelay(device, product: DeviceControlModel.product(of: description))
+
+        }
+
+        // A relay the catalog doesn't say how it holds a state is refused before its flags are
+        // read.
+        if refusals.isEmpty, relayState != nil, description.mainGroupType?.stateHolding == nil {
+
+          throw RelayStateLinkingError.stateHoldingNotDescribed(device, product: DeviceControlModel.product(of: description))
+
+        }
+
+        legs = HubLinkingLeg.legs(of: description, device: device)
+
+        if legs == nil {
+
+          refusals.append(.noCatalogLinks(device))
+
+        }
 
       }
 
-      guard let legs = HubLinkingLeg.legs(of: reading.description, device: device) else {
+      if let reading = read.reading, let legs {
 
-        throw DatabaseLinkRefusal.noCatalogLinks(device)
+        refusals += Self.deviceRecordRefusals(reading: reading, legs: legs)
+
+      }
+
+      if let first = refusals.first {
+
+        throw DatabaseLinkRefusals.error(first, Array(refusals.dropFirst()))
+
+      }
+
+      // With nothing refused, the databases were read and the catalog gives the legs.
+      guard let description, let reading = read.reading, let legs else {
+
+        preconditionFailure("A link plan without a reading or legs has a refusal.")
 
       }
 
@@ -111,13 +145,26 @@ extension DeviceLinkingCoordinator {
   ///   - removingOrphans: Whether to also remove the device's records that name a device the
   ///     modem doesn't know. Defaults to `false`.
   /// - Returns: The plan, which ``DeviceLinkingCoordinator/apply(_:)`` carries out.
-  /// - Throws: ``DatabaseLinkRefusal`` when the device can't be unlinked this way, the modem's
+  /// - Throws: ``DatabaseLinkRefusal`` when the device can't be unlinked this way, or
+  ///   ``DatabaseLinkRefusals`` when there's more than one reason, the modem's
   ///   errors, and `CancellationError` if the task is canceled.
   public func planDatabaseUnlink(_ device: InsteonAddress, removingOrphans: Bool = false) async throws -> DatabaseLinkPlan {
 
     try await inTurn(changing: nil) { () async throws -> DatabaseLinkPlan in
 
-      let reading: DatabaseReading = try await readForPlan(device)
+      let read: PlanRead = try await readForPlan(device)
+
+      if let first = read.refusals.first {
+
+        throw DatabaseLinkRefusals.error(first, Array(read.refusals.dropFirst()))
+
+      }
+
+      guard let reading = read.reading else {
+
+        preconditionFailure("The databases are read unless something refused the plan.")
+
+      }
 
       return Self.unlinkPlan(reading: reading, removingOrphans: removingOrphans)
 
@@ -159,28 +206,62 @@ extension DeviceLinkingCoordinator {
 
   }
 
+  /// What reading a device for a plan gave.
+  struct PlanRead {
+
+    var identification: DeviceIdentification
+
+    /// What the catalog says about the identity the device reported to this request.
+    var description: DeviceDescription?
+
+    /// Why the device's engine or database refuses a plan.
+    var refusals: [DatabaseLinkRefusal] = []
+
+    /// Both databases, when nothing above refused.
+    var reading: DatabaseReading?
+
+  }
+
   /// Identifies a device, checks that its engine takes database writes, and reads both
-  /// databases.
-  func readForPlan(_ device: InsteonAddress) async throws -> DatabaseReading {
+  /// databases. A device whose engine is refused isn't asked for its database.
+  func readForPlan(_ device: InsteonAddress) async throws -> PlanRead {
 
     let identification: DeviceIdentification = try await network.identify(device)
-    var description: DeviceDescription?
+    var read = PlanRead(identification: identification)
 
     // Only the identity the device reported to this request counts.
     if identification.identity != nil {
 
-      description = await network.registry.device(device)?.deviceDescription
+      read.description = await network.registry.device(device)?.deviceDescription
 
     }
 
-    let engine: InsteonEngine = try Self.checkedEngine(identification, description: description)
+    let engine: InsteonEngine
+
+    do {
+
+      engine = try Self.checkedEngine(identification, description: read.description)
+
+    } catch let refusal as DatabaseLinkRefusal {
+
+      read.refusals = [refusal]
+
+      return read
+
+    }
 
     // The copy the network holds may be old, so both databases are read from the devices.
     await network.cache.invalidate(device)
 
     let records: [AllLinkRecordResponse] = try await network.modem.readAllLinkDatabase(of: device, timeout: Modem.defaultExtendedRequestTimeout)
 
-    try Self.checkReadable(records, of: device, engine: engine)
+    read.refusals = Self.unreadableRefusals(records, of: device, engine: engine)
+
+    guard read.refusals.isEmpty else {
+
+      return read
+
+    }
 
     let modemInfo: ModemInfo = try await network.modemInfo()
     let modemRecords: [AllLinkRecord] = try await network.modem.allLinkRecords().filter { (record: AllLinkRecord) -> Bool in record.flags.contains(.inUse) }
@@ -190,17 +271,19 @@ extension DeviceLinkingCoordinator {
       firmwareVersion: modemInfo.firmwareVersion
     )
 
-    return DatabaseReading(
+    read.reading = DatabaseReading(
       device: device,
       modem: modemInfo.address,
       identification: identification,
       identity: identification.identity.map(ReportedIdentity.init),
       engine: engine,
-      description: description,
+      description: read.description,
       deviceRecords: records,
       allModemRecords: modemRecords,
       modemLinkData: modemProfile?.modemLinkData
     )
+
+    return read
 
   }
 
@@ -235,24 +318,39 @@ extension DeviceLinkingCoordinator {
   /// use, and, for an i2CS device, every record's checksum intact.
   static func checkReadable(_ records: [AllLinkRecordResponse], of device: InsteonAddress, engine: InsteonEngine) throws {
 
+    if let refusal = unreadableRefusals(records, of: device, engine: engine).first {
+
+      throw refusal
+
+    }
+
+  }
+
+  /// Each way a device's database didn't read whole.
+  static func unreadableRefusals(_ records: [AllLinkRecordResponse], of device: InsteonAddress, engine: InsteonEngine) -> [DatabaseLinkRefusal] {
+
+    var refusals: [DatabaseLinkRefusal] = []
+
     if engine == .i2cs {
 
       let damaged: Int = records.filter { (record: AllLinkRecordResponse) -> Bool in !record.hasIntactChecksum }.count
 
-      guard damaged == 0 else {
+      if damaged > 0 {
 
-        throw DatabaseLinkRefusal.damagedRecords(device, count: damaged)
+        refusals.append(.damagedRecords(device, count: damaged))
 
       }
 
     }
 
     // A last record that's marked in use isn't an end to write over.
-    guard let last = records.last, last.isEndOfDatabase, !last.record.flags.contains(.inUse) else {
+    if records.last.map({ (last: AllLinkRecordResponse) -> Bool in last.isEndOfDatabase && !last.record.flags.contains(.inUse) }) != true {
 
-      throw DatabaseLinkRefusal.noEndOfDatabase(device)
+      refusals.append(.noEndOfDatabase(device))
 
     }
+
+    return refusals
 
   }
 

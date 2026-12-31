@@ -787,6 +787,7 @@ internal(set) var DatabaseLinkStep.kind
 internal(set) var DatabaseLinkStep.record
 let DatabaseLinkInterrupted.cause
 let DatabaseLinkInterrupted.result
+let DatabaseLinkRefusals.refusals
 let DatabaseLinkSlotChanged.device
 let DatabaseLinkSlotChanged.made
 let DatabaseLinkSlotChanged.total
@@ -904,6 +905,7 @@ struct DatabaseLinkCacheReload
 struct DatabaseLinkConsent
 struct DatabaseLinkInterrupted
 struct DatabaseLinkPlan
+struct DatabaseLinkRefusals
 struct DatabaseLinkResult
 struct DatabaseLinkResult.StepResult
 struct DatabaseLinkSlotChanged
@@ -1094,6 +1096,8 @@ var DatabaseLinkPlan.rejectsModemOnceUnlinked
 var DatabaseLinkPlan.removesOrphans
 var DatabaseLinkRefusal.description
 var DatabaseLinkRefusal.errorDescription
+var DatabaseLinkRefusals.description
+var DatabaseLinkRefusals.errorDescription
 var DatabaseLinkResult.StepResult.outcome
 var DatabaseLinkResult.StepResult.step
 var DatabaseLinkResult.cacheReload
