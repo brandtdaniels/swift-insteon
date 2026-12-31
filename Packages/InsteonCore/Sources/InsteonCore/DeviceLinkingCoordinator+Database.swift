@@ -521,6 +521,25 @@ extension DeviceLinkingCoordinator {
 
   }
 
+  /// The groups the modem controls with the device in them, other than the group of its own
+  /// link. A group the catalog links a Hub through is that link while no other device is in it.
+  private static func scenesLeft(by reading: DatabaseReading) -> [UInt8] {
+
+    let legs: [HubLinkingLeg] = HubLinkingLeg.legs(of: reading.description, device: reading.device) ?? []
+    let linkGroups = Set(legs.filter { $0.modemRole == .controller }.map(\.modemGroup.rawValue))
+    let controlled: [AllLinkRecord] = reading.allModemRecords.filter { $0.flags.contains(.controller) }
+    let groups = Set(controlled.filter { $0.address == reading.device }.map(\.group.rawValue))
+
+    return groups.filter { (group: UInt8) -> Bool in
+
+      guard (1...254).contains(group) else { return false }
+
+      return !linkGroups.contains(group) || controlled.contains { $0.group.rawValue == group && $0.address != reading.device }
+
+    }.sorted()
+
+  }
+
   /// The plan that removes every record of a link between the device and the modem, and the
   /// orphans when asked.
   static func unlinkPlan(reading: DatabaseReading, removingOrphans: Bool) -> DatabaseLinkPlan {
@@ -573,7 +592,7 @@ extension DeviceLinkingCoordinator {
     // its responder records go last and it accepts each write before the final one.
     let steps: [DatabaseLinkStep] = (removingOrphans ? orphans : []) + modemLinks + deviceControllerLinks + deviceResponderLinks
 
-    return DatabaseLinkPlan(
+    var plan = DatabaseLinkPlan(
       device: device,
       modem: modem,
       direction: .unlink,
@@ -594,6 +613,9 @@ extension DeviceLinkingCoordinator {
       modemRecords: reading.modemRecords,
       allModemRecords: reading.allModemRecords
     )
+    plan.scenes = scenesLeft(by: reading)
+
+    return plan
 
   }
 

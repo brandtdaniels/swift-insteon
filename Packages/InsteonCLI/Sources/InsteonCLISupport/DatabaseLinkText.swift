@@ -53,6 +53,12 @@ public enum DatabaseLinkText {
 
     }
 
+    if !plan.scenes.isEmpty {
+
+      lines.append("Takes the device out of \(described(plan.scenes)).")
+
+    }
+
     if !plan.orphans.isEmpty {
 
       lines.append(plan.removesOrphans
@@ -167,6 +173,13 @@ public enum DatabaseLinkText {
 
   }
 
+  /// "scene 3" or "scenes 3, 7".
+  private static func described(_ scenes: [UInt8]) -> String {
+
+    "\(scenes.count == 1 ? "scene" : "scenes") \(scenes.map(String.init).joined(separator: ", "))"
+
+  }
+
   /// Decides what to do with a plan once it's shown: a plan with nothing to write stops
   /// there, dry run or not, a dry run stops there, the person is asked first when `asks` is
   /// `true`, and anything else is written.
@@ -174,10 +187,12 @@ public enum DatabaseLinkText {
   /// - Parameters:
   ///   - plan: The plan.
   ///   - isDryRun: Whether `--dry-run` was given.
+  ///   - cascades: Whether `--cascade` was given. Defaults to `false`.
   ///   - asks: Whether to ask before writing, as ``DatabaseWriteOptions/asksForConfirmation(readsFromTerminal:subcommand:)`` says.
   ///   - confirm: Asks a person a question, and returns whether they agreed.
   /// - Returns: What to do.
-  public static func decision(_ plan: DatabaseLinkPlan, isDryRun: Bool, asks: Bool, confirm: (String) async throws -> Bool) async throws -> Decision {
+  /// - Throws: ``CommandFailure`` for a plan that takes the device out of scenes without `cascades`.
+  public static func decision(_ plan: DatabaseLinkPlan, isDryRun: Bool, cascades: Bool = false, asks: Bool, confirm: (String) async throws -> Bool) async throws -> Decision {
 
     if plan.isEmpty {
 
@@ -188,6 +203,12 @@ public enum DatabaseLinkText {
     if isDryRun {
 
       return .dryRun
+
+    }
+
+    if !plan.scenes.isEmpty && !cascades {
+
+      throw CommandFailure(description: "The device is in \(described(plan.scenes)), and unlinking it takes it out of them. Run again with --cascade to agree, or take it out of the scenes first. Nothing was written.")
 
     }
 

@@ -123,6 +123,10 @@ public struct DatabaseLinkPlan: Hashable, Sendable {
   /// memory address. An unlink plan removes them only when asked to.
   public internal(set) var orphans: [LinkRecord]
 
+  /// The modem's groups an unlink takes the device out of, in order, other than the device's
+  /// own link. Empty for a link plan.
+  public internal(set) var scenes: [UInt8] = []
+
   /// The device's records as they were read, from its first record to the one that marks the
   /// end of its database.
   var deviceRecords: [AllLinkRecordResponse]
