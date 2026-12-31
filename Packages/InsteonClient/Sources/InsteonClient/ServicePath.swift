@@ -78,7 +78,13 @@ public struct ServicePath: ConnectionPath, CustomStringConvertible, CustomDebugS
     request.httpMethod = method
     // A probe of a path that isn't there gives up soon, so the next one is tried. A call that sends or reads
     // hardware can be silent for minutes while the service works, past URLSession's own minute.
-    if path == "/api/v1/health" { request.timeoutInterval = 15 } else if method != "GET" { request.timeoutInterval = 600 }
+    if path == "/api/v1/health" {
+      request.timeoutInterval = 15
+    } else if path.hasSuffix("/commands") {
+      request.timeoutInterval = 120
+    } else if method != "GET" || path.hasSuffix("/settings") {
+      request.timeoutInterval = 600
+    }
     request.setValue("Bearer " + token, forHTTPHeaderField: "Authorization")
     if method != "GET" { request.setValue("1", forHTTPHeaderField: "X-Insteon-Request") }
     if let body {

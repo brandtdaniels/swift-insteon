@@ -61,7 +61,7 @@ enum AppErrorText {
     case (.forbidden, _): "This pairing isn't allowed to do that. Ask for a pairing document with a wider scope."
     case (.modemUnavailable, _): "The service can't reach its modem right now."
     case (.badResponse, .settingsRead): "The service's answer couldn't be read. Try again."
-    case (.badResponse, _): "The service's answer couldn't be read. Check the current state before trying again."
+    case (.badResponse, _): "The service's answer couldn't be read. If you were changing something, check its current state before trying again."
     case (.rejected(_, sent: true), _): "The service refused the request after sending something. Check the current state."
     case (.rejected(_, sent: false), _): "The service refused the request. Nothing was sent."
     case (.invalidSetting, _): "The service doesn't take that setting change."

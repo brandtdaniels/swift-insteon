@@ -5,7 +5,7 @@ import Testing
 
 @Suite("A screen's words for a settings error")
 struct AppErrorTextTests {
-  @Test(arguments: [(ConnectionError.unauthorized(paths: ["lan"]), "pair again"), (.forbidden(path: "lan"), "wider scope"), (.badResponse(path: "lan"), "current state")])
+  @Test(arguments: [(ConnectionError.unauthorized(paths: ["lan"]), "pair again"), (.forbidden(path: "lan"), "wider scope"), (.badResponse(path: "lan"), "current state before")])
   func aRefusalAPersonCanActOnSaysHow(error: ConnectionError, way: String) {
     #expect(AppErrorText.message(for: error).contains(way))
   }

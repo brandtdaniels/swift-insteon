@@ -40,6 +40,10 @@ public actor PairingStore {
   public func save(_ pairing: ClientPairing) async throws {
     await begin()
     defer { end() }
+    try await add(pairing)
+  }
+
+  private func add(_ pairing: ClientPairing) async throws {
     var records = try read()
     let previous = try await secrets.load(account: pairing.serviceID)
     try await secrets.save(pairing.credential, account: pairing.serviceID)
@@ -64,9 +68,9 @@ public actor PairingStore {
 
   /// Saves a pairing and forgets every other, so it is the only one and the next to load.
   public func replace(with pairing: ClientPairing) async throws {
-    try await save(pairing)
     await begin()
     defer { end() }
+    try await add(pairing)
     let others = try read().map(\.serviceID).filter { $0 != pairing.serviceID }
     guard !others.isEmpty else { return }
     try write(try read().filter { $0.serviceID == pairing.serviceID })
