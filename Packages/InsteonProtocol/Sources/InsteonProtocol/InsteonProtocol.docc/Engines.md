@@ -25,11 +25,11 @@ Insteon's documents. Nothing about i1 has been tested on hardware.
 | Engine | Enter Linking Mode | Sureness |
 | --- | --- | --- |
 | i1 | Not accepted; the device is linked with its SET button | Not tested on hardware |
-| i2 | Standard message; most devices are expected to link | Not tested on hardware that a device links |
+| i2 | Standard message; one product on firmware `0x39` links and unlinks this way | Seen on hardware |
 | i2 | One product on firmware `0x30` reports i2 and makes no link | Seen on hardware |
 | i2CS | Extended message with a checksum | Seen on hardware |
 
-An engine alone therefore doesn't say that an i2 device links this way.
+An engine alone therefore doesn't say whether an i2 device links this way.
 
 ### ALL-Link database
 
