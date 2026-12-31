@@ -444,6 +444,43 @@ struct SchedulerTests {
     #expect(h.store.saves == 0)
   }
 
+  @Test(.timeLimit(.minutes(1))) func stoppingSavesOnlyAfterAnEditUnderWay() async throws {
+    let h = SchedulerHarness()
+    let scheduler = h.scheduler
+    let loop = Task { await scheduler.run() }
+    await h.clock.waitForSleeper(until: .seconds(30))
+    let saves = h.store.saves
+
+    h.store.holdNextSave()
+    let edit = Task { try await scheduler.putSchedule(lampSchedule(when: daily(8, 0))) }
+    await h.store.waitForHeldSave()
+    loop.cancel()
+    for _ in 0..<10_000 { await Task.yield() }
+    #expect(h.store.saves == saves)
+
+    h.store.release()
+    _ = try await edit.value
+    await loop.value
+    #expect(h.store.stored?.schedules.map(\.id) == ["porch"])
+  }
+
+  @Test(.timeLimit(.minutes(1))) func aRunThatCameDueAsTheLoopStoppedIsCaughtUpAfterARestart() async throws {
+    let h = SchedulerHarness(at: "2026-03-08T14:59:30Z")
+    _ = try await h.scheduler.putSchedule(lampSchedule(when: daily(8, 0), catchUp: true))
+    let scheduler = h.scheduler
+    let loop = Task { await scheduler.run() }
+    await h.clock.waitForSleeper(until: .seconds(30))
+
+    // The time arrives, and the service stops before the loop looks again.
+    h.wall.set("2026-03-08T15:00:01Z")
+    loop.cancel()
+    await loop.value
+    #expect(h.host.commands.isEmpty)
+
+    await h.restarted(clock: TestClock()).scheduler.tick()
+    #expect(h.host.commands.count == 1)
+  }
+
   /// A wait that runs its whole time leaves the next one waiting: the loop doesn't turn over again
   /// until the clock moves or something is edited.
   @Test(.timeLimit(.minutes(1))) func theLoopSleepsAgainAfterAWaitRunsOut() async throws {

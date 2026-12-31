@@ -108,7 +108,7 @@ actor Scheduler {
     timerList = (stored?.timers ?? []).map { RunningTimer(timer: $0.timer, deadline: current + .seconds(max(0, $0.remainingSeconds))) }
     loaded = true
     // The settings the host chose are remembered for the next start.
-    if (stored?.settings ?? ScheduleSettings()) != settings { try? await save() }
+    if (stored?.settings ?? ScheduleSettings()) != settings { await record() }
     wake()
   }
 
@@ -133,10 +133,11 @@ actor Scheduler {
       if let index = updated.firstIndex(where: { $0.id == schedule.id }) { updated[index] = schedule } else { updated.append(schedule) }
       let start = now()
       let next = nextRun(of: schedule, after: start)
+      let before = checkedThrough
       try await save(schedules: updated, checkedThrough: start)
       scheduleList = updated
       nextRuns[schedule.id] = next
-      checkedThrough = start
+      look(from: start, unlessMovedFrom: before)
       wake()
       return ScheduleEntry(schedule: schedule, nextRun: next)
     }
@@ -148,10 +149,11 @@ actor Scheduler {
       guard scheduleList.contains(where: { $0.id == id }) else { throw ScheduleError.unknownSchedule }
       let updated = scheduleList.filter { $0.id != id }
       let start = now()
+      let before = checkedThrough
       try await save(schedules: updated, checkedThrough: start)
       scheduleList = updated
       nextRuns[id] = nil
-      checkedThrough = start
+      look(from: start, unlessMovedFrom: before)
       wake()
     }
   }
@@ -258,6 +260,17 @@ actor Scheduler {
     StoredTimer(timer: running.timer, remainingSeconds: max(.zero, running.deadline - elapsed.now).inSeconds)
   }
 
+  /// Takes an edit's moment as the last one looked at, unless a run was handled while the edit was saved.
+  private func look(from start: Date, unlessMovedFrom before: Date?) {
+    if checkedThrough == before { checkedThrough = start }
+  }
+
+  /// Stores what the scheduler holds, after any edit under way, so an older list never lands on a newer one.
+  /// A failure is left for the next save to make good.
+  private func record(checkedThrough: Date? = nil) async {
+    await editing { try? await save(checkedThrough: checkedThrough) }
+  }
+
   // MARK: Running
 
   /// Looks for what is due, then sleeps until the next run, a timer, an edit or 30 seconds pass, until canceled.
@@ -269,7 +282,11 @@ actor Scheduler {
       do { try await sleepUntilNeeded() } catch { break }
     }
     // A scheduler that never read the store holds nothing, and would replace a file since repaired with that.
-    if loaded { try? await save(checkedThrough: now()) }
+    guard loaded else { return }
+    let stop = now()
+    // A run that came due since the last pass stays ahead of the saved moment, so the next start handles it.
+    let isOverdue = nextRuns.values.contains { $0 <= stop }
+    await record(checkedThrough: isOverdue ? nil : stop)
   }
 
   private func sleepUntilNeeded() async throws {
@@ -343,7 +360,7 @@ actor Scheduler {
   /// Sends what is due, then publishes what came of it. The next run is stored first, so a change made while
   /// the command is out can't make it run twice.
   private func report(_ schedule: ServiceSchedule, runs: [Date], missed: Bool, at start: Date) async {
-    if missed || !runs.isEmpty { try? await save(checkedThrough: start) }
+    if missed || !runs.isEmpty { await record() }
     if missed {
       await host.publish(ScheduleRun(source: .schedule, id: schedule.id, name: schedule.name, device: schedule.action.device, outcome: .missed, firedAt: start, nextRun: nextRuns[schedule.id]))
     }
@@ -360,7 +377,7 @@ actor Scheduler {
     timerList.removeAll { running in due.contains { $0.timer.id == running.timer.id } }
     // The timer is stored as gone before it fires, so a restart can't fire it again. A save that fails
     // still fires it: the person asked for the action, and the next edit stores the list again.
-    try? await save()
+    await record()
     for running in due {
       let outcome = await send(running.timer.action)
       await host.publish(ScheduleRun(source: .timer, id: running.timer.id, name: running.timer.name, device: running.timer.action.device, outcome: outcome, firedAt: now(), nextRun: nil))
