@@ -82,6 +82,37 @@ struct ModemSendTests {
 
   static let getInfo: [UInt8] = [0x02, 0x60]
 
+  // MARK: - Cancellation
+
+  /// A cancelled wait for replies reports cancellation: what had arrived is not what the
+  /// whole time would have collected.
+  @Test(.timeLimit(.minutes(1))) func aCancelledSendReportsNoReplies() async throws {
+
+    let catalog: ProductCatalog = try Self.catalog()
+    let clock: TestClock = TestClock()
+
+    try await Modem.withConnection(Self.connection()) { (modem: Modem) async throws -> Void in
+
+      let session = ModemSession(modem: modem, hub: nil, catalog: catalog)
+      let send = Task { () throws -> Void in
+
+        _ = try await session.write(rawCommand: [0x02, 0x60], collectingFor: .seconds(5), clock: clock)
+
+      }
+
+      await clock.waitForSleeper(until: .seconds(5))
+      send.cancel()
+
+      await #expect(throws: CancellationError.self) {
+
+        try await send.value
+
+      }
+
+    }
+
+  }
+
   // MARK: - With a command set
 
   @Test(.timeLimit(.minutes(1))) func sendsWhatTheModemsCommandSetCallsReadOnlyOrActuation() async throws {
