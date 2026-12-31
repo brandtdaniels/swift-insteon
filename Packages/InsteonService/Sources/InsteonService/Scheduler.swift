@@ -270,10 +270,14 @@ actor Scheduler {
     StoredTimer(timer: running.timer, remainingSeconds: max(.zero, running.deadline - elapsed.now).inSeconds)
   }
 
-  /// The moment to store as looked through at `time`: the last one, while a run is due and not yet taken, so
-  /// a restart still handles it. A pass takes every due run at once, so the last moment is past none of them.
-  private func moment(_ time: Date, ahead runs: [String: Date]) -> Date? {
-    runs.values.contains { $0 <= time } ? checkedThrough : time
+  /// The moment to store as looked through at `time`: just short of the earliest run that is due and not yet
+  /// taken, so a restart still handles it and nothing timed well before it. A pass takes every due run at once,
+  /// so the last moment is past none of them, and this never goes back behind it.
+  private func moment(_ time: Date, ahead runs: [String: Date]) -> Date {
+    guard let pending = runs.values.filter({ $0 <= time }).min() else { return time }
+    // The store keeps whole seconds.
+    let short = pending.addingTimeInterval(-1)
+    return checkedThrough.map { max($0, short) } ?? short
   }
 
   // MARK: Running

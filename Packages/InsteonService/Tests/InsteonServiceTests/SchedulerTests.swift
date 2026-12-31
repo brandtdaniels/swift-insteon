@@ -516,6 +516,16 @@ struct SchedulerTests {
     #expect(h.host.commands.count == 1)
   }
 
+  @Test func aScheduleAddedWhileARunIsPendingRunsNothingFromBeforeItExisted() async throws {
+    let h = SchedulerHarness(at: "2026-03-08T14:50:00Z")
+    _ = try await h.scheduler.putSchedule(lampSchedule("a", when: daily(8, 0), catchUp: true))
+    h.wall.set("2026-03-08T15:00:01Z")
+    _ = try await h.scheduler.putSchedule(lampSchedule("b", when: daily(7, 55), catchUp: true))
+
+    await h.restarted(clock: TestClock()).scheduler.tick()
+    #expect(h.host.commands.count == 1)
+  }
+
   @Test func renamingAScheduleJustAfterItComesDueKeepsTheRun() async throws {
     let h = SchedulerHarness(at: "2026-03-08T14:59:59Z")
     _ = try await h.scheduler.putSchedule(lampSchedule(when: daily(8, 0)))
