@@ -54,9 +54,16 @@ private func pendingRuns(of repository: String) throws -> [PendingRun] {
   guard parts.count >= 2 else {
     throw BenchFailure.refused("The repository's origin names no GitHub repository.")
   }
-  let owner = parts[parts.count - 2]
+  var owner = parts[parts.count - 2]
   let own = parts[parts.count - 1].replacingOccurrences(of: ".git", with: "")
   // The repositories whose pull requests name device models.
+  // A fork's pull requests are opened on the repository it was forked from.
+  let repositoryData = try gitHub("repos/\(owner)/\(own)")
+  if let parent = (try JSONSerialization.jsonObject(with: repositoryData) as? [String: Any])?["parent"] as? [String: Any],
+    let login = (parent["owner"] as? [String: Any])?["login"] as? String
+  {
+    owner = login
+  }
   let names = Set([own, "swift-insteon", "insteon-device-catalog"])
 
   return try names.sorted().flatMap { name in
@@ -216,7 +223,7 @@ struct Mark: ParsableCommand {
 }
 
 struct Unlink: ParsableCommand {
-  static let configuration = CommandConfiguration(abstract: "Prints how to unlink a device, once every item of it is marked.")
+  static let configuration = CommandConfiguration(abstract: "Prints how to unlink a device, once nothing else holds it.")
 
   @OptionGroup var options: RecordOptions
 
@@ -242,7 +249,16 @@ struct Release: ParsableCommand {
   func run() throws {
     let record = try options.file.read()
     let head = try cleanHead(of: record.repository)
-    print(try record.release(device, head: head, pending: pendingRuns(of: record.repository), in: record.loadCatalog()))
+    let pending = try pendingRuns(of: record.repository)
+    do {
+      print(try record.release(device, head: head, pending: pending, in: record.loadCatalog()))
+    } catch let failure as BenchFailure {
+      // Keep the unlink when it is all that was asked for and nothing else is open.
+      if case let .unresolved(open) = failure, open != ["\(device): \(BenchRecord.unlinked)"] {
+        try options.file.update { $0.forgetUnlink(of: device) }
+      }
+      throw failure
+    }
   }
 }
 

@@ -48,6 +48,7 @@ struct ReleaseTests {
   func skipped() throws {
     var record = try BenchCatalog.releasableRecord()
     try record.mark(["read/status"], of: "sparkler", as: BenchMark(outcome: .skipped, note: "No time"), replacing: true, in: BenchCatalog.catalog())
+    try record.mark([BenchRecord.unlinked], of: "sparkler", as: BenchMark(outcome: .passed), in: BenchCatalog.catalog())
 
     #expect(throws: BenchFailure.unresolved(["sparkler: read/status"])) { try Self.release(record) }
     #expect(throws: BenchFailure.unresolved(["sparkler: read/status"])) {
@@ -78,8 +79,8 @@ struct ReleaseTests {
     let pending = try Self.waiting(models)
     let record = try BenchCatalog.releasableRecord()
 
-    #expect(throws: BenchFailure.unresolved(["sparkler: pr/invented/sparks#7"])) { try Self.release(record, pending: pending) }
-    #expect(throws: BenchFailure.unresolved(["sparkler: pr/invented/sparks#7"])) {
+    #expect(throws: BenchFailure.unresolved(["sparkler: pr/invented/sparks#7@0123456789ab"])) { try Self.release(record, pending: pending) }
+    #expect(throws: BenchFailure.unresolved(["sparkler: pr/invented/sparks#7@0123456789ab"])) {
       try record.unlinkStep(for: "sparkler", head: Self.head, pending: pending, in: BenchCatalog.catalog())
     }
   }
@@ -109,6 +110,22 @@ struct ReleaseTests {
     }
   }
 
+  @Test("a run is needed when the section opens so, whatever it says later")
+  func laterNo() throws {
+    let body = "## Hardware test\n\nNeeded: yes\n\n- Models: any\n- Plan and result: a second run is needed: no writes after it\n"
+    let page: [[String: Any]] = [["number": 7, "body": body, "head": ["sha": Self.head]]]
+
+    #expect(try PendingRun.waiting(in: JSONSerialization.data(withJSONObject: page), repository: "invented/sparks").count == 1)
+  }
+
+  @Test("more testing after the unlink asks for the unlink again")
+  func testedAfterUnlink() throws {
+    var record = try BenchCatalog.releasableRecord()
+    try record.mark(["read/status"], of: "sparkler", as: BenchMark(outcome: .passed), replacing: true, in: BenchCatalog.catalog())
+
+    #expect(throws: BenchFailure.unresolved(["sparkler: release/unlinked"])) { try Self.release(record) }
+  }
+
   @Test("a run on the head, or none needed, isn't waiting")
   func notWaiting() throws {
     #expect(try Self.waiting("any", tested: "`\(Self.head.prefix(12))`").isEmpty)
@@ -122,9 +139,10 @@ struct ReleaseTests {
     var record = try BenchCatalog.releasableRecord()
 
     #expect(throws: BenchFailure.self) {
-      try record.mark(["pr/invented/sparks#7"], of: "sparkler", as: BenchMark(outcome: .passed), in: BenchCatalog.catalog())
+      try record.mark(["pr/invented/sparks#7@0123456789ab"], of: "sparkler", as: BenchMark(outcome: .passed), in: BenchCatalog.catalog())
     }
-    try record.mark(["pr/invented/sparks#7"], of: "sparkler", as: BenchMark(outcome: .untestable, note: "Needs a second device"), in: BenchCatalog.catalog())
+    try record.mark(["pr/invented/sparks#7@0123456789ab"], of: "sparkler", as: BenchMark(outcome: .untestable, note: "Needs a second device"), in: BenchCatalog.catalog())
+    try record.mark([BenchRecord.unlinked], of: "sparkler", as: BenchMark(outcome: .passed), in: BenchCatalog.catalog())
     #expect(throws: Never.self) { try Self.release(record, pending: pending) }
   }
 }

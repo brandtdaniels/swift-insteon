@@ -37,6 +37,14 @@ extension BenchRecord {
     return leftChangedWarning(of: device, in: catalog) + "\(name) may be unplugged."
   }
 
+  /// Forgets that a device was unlinked. A refused release means more testing, which may link it
+  /// again.
+  public mutating func forgetUnlink(of name: String) {
+    for index in devices.indices where devices[index].name == name {
+      devices[index].marks[Self.unlinked] = nil
+    }
+  }
+
   /// Everything but the unlink that holds a device, each as `DEVICE: ITEM`.
   public func openBeforeUnlink(of device: BenchDevice, pending: [PendingRun], in catalog: DeviceCatalog) -> [String] {
     let names =
@@ -71,7 +79,7 @@ extension BenchRecord {
 public struct PendingRun: Equatable, Sendable {
   static let prefix = "pr/"
 
-  /// `pr/OWNER/NAME#NUMBER`, as a record marks it.
+  /// `pr/OWNER/NAME#NUMBER@COMMIT`, as a record marks it, so a mark lasts only until the pull request changes.
   public let name: String
 
   /// The models its "Models:" line takes, each with the firmware versions that matter. `nil` when
@@ -91,7 +99,7 @@ public struct PendingRun: Equatable, Sendable {
         let rest = body[start.upperBound...]
         section = rest[..<(rest.firstRange(of: #/(?m)^## /#)?.lowerBound ?? rest.endIndex)]
       }
-      guard section.firstMatch(of: #/(?i)Needed:[ \t*_]*no\b/#) == nil else {
+      guard section.trimmingCharacters(in: .whitespacesAndNewlines).prefixMatch(of: #/(?i)[*_]*Needed:[ \t*_]*no\b/#) == nil else {
         return nil
       }
       let tested = section.firstMatch(of: #/(?im)^[-*][ \t]+Head commit tested:.*?\b([0-9a-f]{7,40})\b/#)
@@ -104,7 +112,7 @@ public struct PendingRun: Equatable, Sendable {
       let entry = #/([0-9A-Z]+(-[0-9A-Z]+)*|0x[0-9A-F]{2}/0x[0-9A-F]{2})( \(firmware 0x[0-9A-F]{2}(, 0x[0-9A-F]{2})*\))?/#.ignoresCase()
       let isList = line.lowercased() != "any" && entries.allSatisfy { $0.wholeMatch(of: entry) != nil }
       let models = isList ? entries : nil
-      return PendingRun(name: "\(prefix)\(repository)#\(pull.number)", models: models)
+      return PendingRun(name: "\(prefix)\(repository)#\(pull.number)@\(pull.head.sha.prefix(12))", models: models)
     }
   }
 

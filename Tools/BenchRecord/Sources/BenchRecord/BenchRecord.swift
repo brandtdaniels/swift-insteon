@@ -133,6 +133,10 @@ public struct BenchRecord: Codable, Equatable {
       }
     }
 
+    // More testing may have linked the device again, so the unlink is said anew after it.
+    if !names.contains(Self.unlinked) {
+      devices[index].marks[Self.unlinked] = nil
+    }
     for name in names {
       devices[index].marks[name] = mark
     }
