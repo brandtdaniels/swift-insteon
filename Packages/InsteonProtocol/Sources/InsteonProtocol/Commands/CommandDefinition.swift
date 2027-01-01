@@ -12,7 +12,8 @@
 /// and its firmware, and comes from the Insteon device catalog. So do the meanings of values that
 /// differ by product, such as the flags of Set Operating Flags.
 ///
-/// FX Commands aren't defined here, because users assign their numbers.
+/// FX Commands, cmd1 `0xF0` and above, aren't defined here: each maker chooses what they mean, so
+/// the Insteon device catalog holds them with the products that have them.
 ///
 /// ```swift
 /// CommandDefinition.lightOn.title        // "Light On"
@@ -83,6 +84,30 @@ public struct CommandDefinition: Hashable, Sendable {
 
     /// The Micro Module Shutter Developer Notes.
     case shutterDeveloperNotes
+
+    /// The FanLinc Developer Notes.
+    case fanLincDeveloperNotes
+
+    /// The On/Off Outlet Developer Notes.
+    case outletDeveloperNotes
+
+    /// The Siren Module Developer Notes.
+    case sirenDeveloperNotes
+
+    /// The Thermostat Developer Notes.
+    case thermostatDeveloperNotes
+
+    /// The Wireless Thermostat Developer Notes.
+    case wirelessThermostatDeveloperNotes
+
+    /// EZIOxx Advanced Details.
+    case ezioAdvancedDetails
+
+    /// The iMeter Developer Notes.
+    case meterDeveloperNotes
+
+    /// The Energy Display Developer Notes.
+    case energyDisplayDeveloperNotes
 
   }
 

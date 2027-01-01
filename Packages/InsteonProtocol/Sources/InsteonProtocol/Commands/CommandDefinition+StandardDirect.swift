@@ -716,6 +716,127 @@ extension CommandDefinition {
     isDeprecated: true
   )
 
+  /// Puts an i3 device into the mode that sets up its group.
+  public static let enterGroupMode = CommandDefinition(
+    name: "enterGroupMode",
+    title: "Enter Group Mode",
+    type: .standardDirect,
+    command1: 0x0B,
+    command2: 0x00,
+    categories: [0x01],
+    sources: [.i3DeveloperDocumentation]
+  )
+
+  /// Asks how many cleanups failed after the last press.
+  public static let getSuccessReport = CommandDefinition(
+    name: "getSuccessReport",
+    title: "Get Success Report",
+    type: .standardDirect,
+    command1: 0x31,
+    command2: 0x00,
+    categories: [0x01],
+    sources: [.i3DeveloperDocumentation]
+  )
+
+  /// Turns on the group in cmd2 as a group command would.
+  public static let directGroupOn = CommandDefinition(
+    name: "directGroupOn",
+    title: "Direct Group On",
+    type: .standardDirect,
+    command1: 0x32,
+    categories: [0x01, 0x02],
+    sources: [.i3DeveloperDocumentation, .outletDeveloperNotes]
+  )
+
+  /// Turns off the group in cmd2 as a group command would.
+  public static let directGroupOff = CommandDefinition(
+    name: "directGroupOff",
+    title: "Direct Group Off",
+    type: .standardDirect,
+    command1: 0x33,
+    categories: [0x01, 0x02],
+    sources: [.i3DeveloperDocumentation, .outletDeveloperNotes]
+  )
+
+  /// Turns the load on at the level and ramp rate that share cmd2.
+  public static let rampRateOn = CommandDefinition(
+    name: "rampRateOn",
+    title: "Ramp Rate On",
+    type: .standardDirect,
+    command1: 0x34,
+    categories: [0x01],
+    sources: [.i3DeveloperDocumentation]
+  )
+
+  /// Turns the load off at the ramp rate in cmd2. The document's formula and its example disagree
+  /// on how the ramp rate is written.
+  public static let rampRateOff = CommandDefinition(
+    name: "rampRateOff",
+    title: "Ramp Rate Off",
+    type: .standardDirect,
+    command1: 0x35,
+    categories: [0x01],
+    certainty: .conflicting,
+    sources: [.i3DeveloperDocumentation]
+  )
+
+  /// Brightens or dims the load by the amount in cmd2. The document's text and its example disagree
+  /// on how the sign is written.
+  public static let relativeBrightenDim = CommandDefinition(
+    name: "relativeBrightenDim",
+    title: "Brt/Dim (Relative)",
+    type: .standardDirect,
+    command1: 0x38,
+    categories: [0x01],
+    certainty: .conflicting,
+    sources: [.i3DeveloperDocumentation]
+  )
+
+  /// Turns the load on to the percentage in cmd2 of the way from the minimum on-level to the
+  /// maximum.
+  public static let onPercentage = CommandDefinition(
+    name: "onPercentage",
+    title: "On (Percentage)",
+    type: .standardDirect,
+    command1: 0x39,
+    categories: [0x01],
+    sources: [.i3DeveloperDocumentation]
+  )
+
+  /// Sets night mode.
+  public static let nightModeOn = CommandDefinition(
+    name: "nightModeOn",
+    title: "Night Mode On",
+    type: .standardDirect,
+    command1: 0x3B,
+    command2: 0x00,
+    categories: [0x01],
+    sources: [.i3DeveloperDocumentation]
+  )
+
+  /// Clears night mode. The document's table gives cmd1 `0x3B`; its heading and example give
+  /// `0x3C`.
+  public static let nightModeOff = CommandDefinition(
+    name: "nightModeOff",
+    title: "Night Mode Off",
+    type: .standardDirect,
+    command1: 0x3C,
+    command2: 0x00,
+    categories: [0x01],
+    certainty: .conflicting,
+    sources: [.i3DeveloperDocumentation]
+  )
+
+  /// Clears a power meter's energy count and log.
+  public static let resetAccumulatedEnergy = CommandDefinition(
+    name: "resetAccumulatedEnergy",
+    title: "Reset Accumulated Energy",
+    type: .standardDirect,
+    command1: 0x80,
+    categories: [0x09],
+    sources: [.meterDeveloperNotes]
+  )
+
   /// Every command defined for a standard-length direct message.
   static let standardDirect: [CommandDefinition] = [
     .assignToAllLinkGroup,
@@ -790,6 +911,17 @@ extension CommandDefinition {
     .thermostatSetHeatSetpoint,
     .leakDetectorAnnounce,
     .assignToCompanionGroup,
+    .enterGroupMode,
+    .getSuccessReport,
+    .directGroupOn,
+    .directGroupOff,
+    .rampRateOn,
+    .rampRateOff,
+    .relativeBrightenDim,
+    .onPercentage,
+    .nightModeOn,
+    .nightModeOff,
+    .resetAccumulatedEnergy,
   ]
 
 }
