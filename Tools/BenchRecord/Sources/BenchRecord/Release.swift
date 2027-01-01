@@ -125,10 +125,13 @@ public struct PendingRun: Equatable, Sendable {
       String(device.modelEntry(in: catalog).prefix { $0 != " " }),
       "\(BenchRecord.hex(device.category))/\(BenchRecord.hex(device.subcategory))"
     ]
+    let isDescribed = !own[0].hasPrefix("0x")
     return models.contains { entry in
       let model = String(entry.prefix { $0 != " " })
       let firmware = entry.dropFirst(model.count)
-      return own.contains { model.caseInsensitiveCompare($0) == .orderedSame }
+      // A product's model can't be ruled out for a device the catalog has no profile for.
+      let isThis = own.contains { model.caseInsensitiveCompare($0) == .orderedSame } || (!isDescribed && !model.hasPrefix("0x"))
+      return isThis
         && (firmware.isEmpty || firmware.localizedCaseInsensitiveContains(BenchRecord.hex(device.firmware)))
     }
   }

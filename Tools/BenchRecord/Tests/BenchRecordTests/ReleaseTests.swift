@@ -90,6 +90,17 @@ struct ReleaseTests {
     #expect(throws: Never.self) { try Self.release(BenchCatalog.releasableRecord(), pending: Self.waiting(models)) }
   }
 
+  @Test("a device with no profile is held by any product model, which can't be ruled out")
+  func undescribed() throws {
+    var record = try BenchCatalog.releasableRecord()
+    try record.add(BenchDevice(name: "unknown", category: 0x02, subcategory: 0x7C, firmware: 0x41), undescribed: true, in: BenchCatalog.catalog())
+    let device = try record.device(named: "unknown")
+
+    #expect(try Self.waiting("9702")[0].takes(device, in: BenchCatalog.catalog()))
+    #expect(try !Self.waiting("0x01/0x7B")[0].takes(device, in: BenchCatalog.catalog()))
+    #expect(try !Self.waiting("9702 (firmware 0x42)")[0].takes(device, in: BenchCatalog.catalog()))
+  }
+
   @Test("one whose models can't be read holds it")
   func unreadable() throws {
     #expect(throws: BenchFailure.self) { try Self.release(BenchCatalog.releasableRecord(), pending: Self.waiting("")) }
