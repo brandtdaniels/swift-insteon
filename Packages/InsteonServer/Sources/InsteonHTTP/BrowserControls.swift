@@ -34,10 +34,10 @@ enum BrowserControls {
     // Puts a card under the heading it names, making or dropping headings as needed.
     const file = card => {
       const list = document.querySelector('main.devices');
-      if (!list) return;
+      if (!list) return false;
       const { heading, order } = card.dataset;
       const old = card.parentElement?.closest('section');
-      if (old?.dataset.order === order) return;
+      if (old?.dataset.order === order) return false;
       const sections = Array.from(list.querySelectorAll('section'));
       let section = sections.find(node => node.dataset.order === order);
       if (!section) {
@@ -50,6 +50,7 @@ enum BrowserControls {
       }
       section.append(card);
       if (old && !old.querySelector('article[data-device-card]')) old.remove();
+      return Boolean(old);
     };
     // The control a person is on, by what it says: cards gain and lose controls.
     const controlName = element => element.matches('summary') ? 'summary' :
@@ -77,12 +78,18 @@ enum BrowserControls {
           document.activeElement === document.body ? rememberedFocus : null;
         const focused = focus ? controlName(focus) : null;
         card.replaceWith(replacement);
-        file(replacement);
+        const moved = file(replacement);
         if (focused) {
           const next = Array.from(replacement.querySelectorAll('summary, input:not([type="hidden"]), button'))
             .find(element => controlName(element) === focused);
           next?.focus({ preventScroll: true });
+          // A control inside a closed More can't take focus.
+          if (moved && next && document.activeElement !== next) replacement.querySelector('summary')?.focus({ preventScroll: true });
         }
+        window.scrollTo(x, y);
+        // The row a person was using follows them to its new heading.
+        if (moved && focused) replacement.scrollIntoView({ block: 'nearest' });
+        return;
       } else {
         document.querySelector('[data-empty-devices]')?.remove();
         file(replacement);

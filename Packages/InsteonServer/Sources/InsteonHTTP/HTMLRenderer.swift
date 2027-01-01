@@ -47,7 +47,11 @@ enum HTMLRenderer {
   /// move it when they change.
   private static func section(of device: ServiceDevice) -> (heading: String, order: String) {
     if !device.hasAnswered { return ("Never answered", "2") }
-    return device.room.map { ($0, "0" + $0) } ?? ("No room", "1")
+    // One heading for one room, however its capitals and accents were typed.
+    return device.room.map { room in
+      let heading = room.precomposedStringWithCanonicalMapping
+      return (heading, "0" + heading.lowercased())
+    } ?? ("No room", "1")
   }
 
   private static func sections(_ devices: [ServiceDevice], card: (ServiceDevice) -> String) -> String {
@@ -112,7 +116,7 @@ enum HTMLRenderer {
     let zoneNote = timeZone.map { "Times are in " + $0.identifier + ". A run it was stopped for still happens up to 15 minutes late." } ?? "The network's time zone isn't available on this computer, so schedules don't run."
     let body = """
     <h1>Schedules</h1>\(alert)
-    \(entries.isEmpty && loaded ? "<p>No schedules yet.</p>" : rows)
+    \(entries.isEmpty && loaded ? "<p>No schedules yet.</p>" : entries.isEmpty ? "" : "<h2>Your schedules</h2>" + rows)
     <h2>New schedule</h2>\(form)
     <p><small>\(escape(zoneNote))</small></p>
     """
@@ -172,7 +176,7 @@ enum HTMLRenderer {
     } else {
       value = "unknown"
     }
-    let summary = device.value.map { byte in byte == 0 ? "Off" : device.canDim ? "On, " + value : device.canTurnOnAndOff ? "On" : value } ?? "State unknown"
+    let summary = device.value.map { byte in !device.canTurnOnAndOff ? value : byte == 0 ? "Off" : device.canDim ? "On, " + value : "On" } ?? "State unknown"
     let answered = device.lastAnsweredAt.map { ISO8601DateFormatter().string(from: $0) } ?? "unknown"
     let alert = error.map { "<p role=\"alert\" class=\"error\">" + escape($0) + "</p>" } ?? ""
     let status = notice.map { "<p role=\"status\">" + escape($0) + "</p>" } ?? ""
@@ -185,7 +189,7 @@ enum HTMLRenderer {
     let room = device.room.map { "<p>" + escape($0) + "</p>" } ?? ""
     return """
     <article id="device-\(escape(device.address.description))" data-device-card data-heading="\(escape(section(of: device).heading))" data-order="\(escape(section(of: device).order))"><div class="row"><div class="grow"><h3>\(escape(device.name ?? title(of: device)))</h3><p class="state">\(escape(summary))</p></div>\(toggle)</div>
-    <details><summary>More</summary>\(room)\(product)<code>\(escape(device.address.description))</code>
+    <details\(error == nil ? "" : " open")><summary>More</summary>\(room)\(product)<code>\(escape(device.address.description))</code>
     <p>Cached: \(escape(value))</p><small>Last answered: \(escape(answered))</small>\(level)\(form("status", "Read status"))\(form("identify", "Identify"))\(naming)</details><div data-feedback>\(alert)\(status)</div></article>
     """
   }

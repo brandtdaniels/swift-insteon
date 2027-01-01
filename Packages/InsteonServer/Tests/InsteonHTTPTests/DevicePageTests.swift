@@ -70,10 +70,30 @@ struct DevicePageTests {
     #expect(!card.contains("aria-pressed"))
   }
 
+  @Test func oneRoomHasOneHeadingHoweverItWasTyped() throws {
+    let page = HTMLRenderer.page(devices: [lamp(1, name: "Sink", room: "Office"), lamp(2, name: "Sofa", room: "attic"), lamp(3, name: "Loft", room: "Attic")], formKey: "key")
+
+    #expect(page.components(separatedBy: "<h2>").count == 3)
+    let order = try positions(["data-order=\"0attic\"", "data-order=\"0office\""], in: page)
+    #expect(order == order.sorted())
+  }
+
+  @Test func aDeviceThatCannotBeSwitchedIsNotCalledOff() {
+    let sensor = ServiceDevice(address: InsteonAddress(0x1A, 0x2B, 0x01), productName: nil, canTurnOnAndOff: false, canDim: false, value: 0, lastAnsweredAt: nil, isIdentified: true)
+
+    #expect(HTMLRenderer.card(sensor, formKey: "key").contains("<p class=\"state\">value 0</p>"))
+  }
+
+  @Test func aCardWithAnErrorShowsTheControlsItsAdviceNames() {
+    let card = HTMLRenderer.card(lamp(1, name: "Sofa", room: nil), formKey: "key", error: "Read status first.")
+
+    #expect(card.contains("<details open>"))
+  }
+
   @Test func aCardSaysWhichHeadingItBelongsUnderSoItCanBeMoved() {
     let card = HTMLRenderer.card(lamp(1, name: "Sofa", room: "<Den>"), formKey: "key")
 
-    #expect(card.contains("data-heading=\"&lt;Den&gt;\" data-order=\"0&lt;Den&gt;\""))
+    #expect(card.contains("data-heading=\"&lt;Den&gt;\" data-order=\"0&lt;den&gt;\""))
   }
 
   @Test func settingALevelAsksForANumberFirst() {
