@@ -23,7 +23,7 @@ struct SelfTestTextTests {
         SelfTestCheck(kind: .modemLinks, outcome: .failed, detail: "A link is missing a record.", fixes: [.link(modemRole: nil, group: nil), .checkSignal]),
         SelfTestCheck(kind: .leftoverRecords, outcome: .warning, detail: "A record names a device that's gone.", fixes: [.reviewRecords([gone])])
       ],
-      checklist: [.pressButton(group: 1), .powerCycle]
+      checklist: [.pressButton(group: 1)]
     )
 
   }
@@ -59,10 +59,9 @@ struct SelfTestTextTests {
 
     let lines: [String] = SelfTestText.checklistLines(report)
 
-    #expect(lines.count == 3)
+    #expect(lines.count == 2)
     #expect(lines[0] == "Checks only a person can do, if you want to:")
     #expect(lines[1].hasPrefix("  1. With 'insteon watch' running, press the device's button for group 1"))
-    #expect(lines[2].hasPrefix("  2. Unplug the device"))
     #expect(SelfTestText.checklistLines(SelfTestReport(device: lamp, checks: [])).isEmpty)
 
   }
@@ -138,9 +137,8 @@ struct SelfTestTextTests {
     #expect(linkFixes[0]["text"] as? String == "Link the device to the modem: 'insteon link 1A.2B.3C'.")
     #expect(reviewFixes.first?["id"] as? String == "reviewRecords")
     #expect(reviewFixes.first?["addresses"] as? [String] == ["0E.0E.0E"])
-    #expect(checklist.map { (item: [String: Any]) -> String? in item["id"] as? String } == ["pressButton", "powerCycle"])
+    #expect(checklist.map { (item: [String: Any]) -> String? in item["id"] as? String } == ["pressButton"])
     #expect(checklist.first?["group"] as? Int == 1)
-    #expect(checklist.last?["group"] == nil)
 
   }
 

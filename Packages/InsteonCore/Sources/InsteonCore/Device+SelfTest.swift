@@ -58,8 +58,6 @@ extension Device {
 
       report.checks.append(answers)
       report.checks += Self.skipped(after: .answers, options: options, because: "The device didn't answer, so this wasn't checked.")
-      report.checklist = [.powerCycle]
-
       return report
 
     }
@@ -76,8 +74,6 @@ extension Device {
         fixes: [.link(modemRole: nil, group: nil)]
       ))
       report.checks += Self.skipped(after: .answers, options: options, because: "The device rejects the modem until it's linked, so this wasn't checked.")
-      report.checklist = [.powerCycle]
-
       return report
 
     }
@@ -1018,7 +1014,7 @@ extension Device {
   }
 
   /// What only a person can check: pressing a button for each group the device controls the
-  /// modem with, and cutting its power.
+  /// modem with.
   static func checklist(modem: InsteonAddress, deviceRecords: [LinkRecord], legs: [HubLinkingLeg]?) -> [SelfTestChecklistItem] {
 
     var groups: [Int] = []
@@ -1048,8 +1044,6 @@ extension Device {
       items.append(.pressButton(group: group))
 
     }
-
-    items.append(.powerCycle)
 
     return items
 

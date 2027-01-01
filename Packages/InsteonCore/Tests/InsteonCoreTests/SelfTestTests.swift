@@ -156,7 +156,7 @@ struct SelfTestTests {
     #expect(report.outcome == .passed)
     #expect(report.engine == .i2cs)
     #expect(report.identity == Example.plugIdentity)
-    #expect(report.checklist == [.powerCycle])
+    #expect(report.checklist.isEmpty)
 
     // Get Insteon Engine Version, ID Request, the status request, and the status request that
     // asks for the database's delta; then the database and the modem's are read. Nothing is
@@ -205,7 +205,7 @@ struct SelfTestTests {
     #expect(report.checks.map(\.kind) == kinds)
     #expect(report.checks.dropFirst().allSatisfy { (check: SelfTestCheck) -> Bool in check.outcome == .skipped })
     #expect(report.outcome == .failed)
-    #expect(report.checklist == [.powerCycle])
+    #expect(report.checklist.isEmpty)
 
   }
 
@@ -244,7 +244,7 @@ struct SelfTestTests {
     #expect(answers.fixes == [.link(modemRole: nil, group: nil)])
     #expect(report.checks.map(\.kind) == kinds + [.beep])
     #expect(report.checks.dropFirst().allSatisfy { (check: SelfTestCheck) -> Bool in check.outcome == .skipped })
-    #expect(report.checklist == [.powerCycle])
+    #expect(report.checklist.isEmpty)
     #expect(!log.standardCommands.contains(0x30))
 
   }
@@ -531,7 +531,7 @@ struct SelfTestTests {
 
     #expect(report.check(.modemLinks)?.outcome == .passed)
     #expect(report.check(.modemLinks)?.detail == "The device and the modem hold both records of the 2 links the Insteon device catalog gives.")
-    #expect(report.checklist == [.pressButton(group: 1), .powerCycle])
+    #expect(report.checklist == [.pressButton(group: 1)])
 
   }
 

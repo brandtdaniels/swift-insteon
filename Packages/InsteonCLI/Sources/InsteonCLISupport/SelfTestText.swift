@@ -51,14 +51,12 @@ public enum SelfTestText {
   /// A checklist item's stable name, as `--json` prints it.
   ///
   /// - Parameter item: The item.
-  /// - Returns: `"pressButton"` or `"powerCycle"`.
+  /// - Returns: `"pressButton"`.
   public static func id(_ item: SelfTestChecklistItem) -> String {
 
     switch item {
     case .pressButton:
       "pressButton"
-    case .powerCycle:
-      "powerCycle"
     }
 
   }
@@ -128,9 +126,6 @@ public enum SelfTestText {
     switch item {
     case let .pressButton(group):
       "With 'insteon watch' running, press the device's button for group \(group), and see that the modem hears it."
-    case .powerCycle:
-      "Unplug the device, or pull its air gap, for about ten seconds, then restore its power and run "
-        + "'insteon device \(device) selftest' again: it should answer, with its links and settings as they were."
     }
 
   }
@@ -274,7 +269,7 @@ public enum SelfTestText {
     /// Something only a person can check.
     public struct ChecklistItem: Encodable, Hashable, Sendable {
 
-      /// The item's stable name, `"pressButton"` or `"powerCycle"`.
+      /// The item's stable name, `"pressButton"`.
       public let id: String
 
       /// For `pressButton`, the group.

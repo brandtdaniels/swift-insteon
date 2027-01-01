@@ -570,8 +570,8 @@ public enum HelpText {
                           Each check passes, warns, fails or is skipped, with what may put
                           it right. It only reads; --actuate also sends Beep when the
                           catalog lists a Beep that's sent to the device. --checklist also
-                          lists the checks only a person can do, such as pressing a button
-                          or cutting the device's power. The command fails when a check does.
+                          lists the checks only a person can do, such as pressing a
+                          button. The command fails when a check does.
       settings [--advanced]
                           Read the settings the Insteon device catalog describes for the
                           device: its operating flags (Get Operating Flags), its values

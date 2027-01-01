@@ -222,10 +222,6 @@ public enum SelfTestChecklistItem: Hashable, Sendable {
   /// modem hears it.
   case pressButton(group: Int)
 
-  /// Cut the device's power for about ten seconds, by unplugging it or pulling its air gap,
-  /// restore it, and see that it answers again and keeps its links and settings.
-  case powerCycle
-
 }
 
 /// What ``Device/selfTest(_:)`` found.

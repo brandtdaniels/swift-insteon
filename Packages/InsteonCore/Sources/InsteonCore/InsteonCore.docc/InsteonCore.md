@@ -205,7 +205,7 @@ the device reported it. Each check has a ``SelfTestOutcome``, a sentence saying 
 to say how to carry out. The test only reads; ``SelfTestOptions/actuates`` also sends Beep when
 the catalog lists a Beep that's sent to the device. A device that doesn't answer fails the
 first check, and the rest are skipped. ``SelfTestReport/checklist`` lists what only a person
-can check, such as pressing a button or cutting the device's power, for a front end to show
+can check, such as pressing a button, for a front end to show
 once, after the checks:
 
 ```swift

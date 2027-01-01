@@ -16,11 +16,11 @@ struct AskTests {
   @Test("every unit and step is in one table, by the label's model and ID, button, gesture and count")
   func oneList() throws {
     let first = Self.unit(#"{"plugIn": true}, {"press": "SET", "gesture": "hold", "seconds": 3}, {"wait": 60}, {"press": "SET", "gesture": "tap", "times": 1}"#)
-    let second = Self.unit(#"{"press": "Bright", "gesture": "doubleTap", "times": 2}, {"powerCycle": 10}, {"also": "Put a lamp in it, switched off"}"#, id: "4D.5E.6F", model: "9702")
+    let second = Self.unit(#"{"press": "Bright", "gesture": "doubleTap", "times": 2}, {"also": "Put a lamp in it, switched off"}"#, id: "4D.5E.6F", model: "9702")
     let list = try Self.list("\(first), \(second)")
 
     #expect(list.contains("| 9701 | 1A.2B.3C | 1. Plug it in. 2. Hold SET for 3 seconds. 3. Wait 60 seconds. 4. Tap SET once. |"))
-    #expect(list.contains("| 9702 | 4D.5E.6F | 1. Double tap Bright 2 times. 2. Unplug it for 10 seconds, then plug it back in. 3. Put a lamp in it, switched off. |"))
+    #expect(list.contains("| 9702 | 4D.5E.6F | 1. Double tap Bright 2 times. 2. Put a lamp in it, switched off. |"))
     #expect(list.hasPrefix("Wait until I say I'm listening."))
   }
 
@@ -38,7 +38,9 @@ struct AskTests {
       #"{"also": "Flip the paddle up twice"}"#,
       #"{"plugIn": true, "wait": 3}"#,
       #"{"wait": 3, "seconds": 3}"#,
-      #"{}"#
+      #"{}"#,
+      // A power cut is never asked for.
+      #"{"powerCycle": 10}"#
     ]
   )
   func vague(step: String) {

@@ -360,7 +360,6 @@ case SelfTestCheckKind.modemLinks
 case SelfTestCheckKind.operatingFlags
 case SelfTestCheckKind.productKey
 case SelfTestCheckKind.status
-case SelfTestChecklistItem.powerCycle
 case SelfTestChecklistItem.pressButton(group:)
 case SelfTestFix.checkSignal
 case SelfTestFix.factoryReset
