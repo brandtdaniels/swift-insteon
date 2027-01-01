@@ -63,7 +63,7 @@ struct DeviceNamingTests {
   @Test func aNamedCardShowsItsNameRoomAndWhatItIs() {
     let device = ServiceDevice(address: InsteonAddress(0x1A, 0x2B, 0x3C), productName: "Example Lamp", canTurnOnAndOff: true, canDim: false, value: nil, lastAnsweredAt: nil, isIdentified: true, name: "<Tree>", room: "Den")
     let card = HTMLRenderer.card(device, formKey: "key")
-    #expect(card.contains("<h2>&lt;Tree&gt;</h2>"))
+    #expect(card.contains("<h3>&lt;Tree&gt;</h3>"))
     #expect(card.contains("<p>Den</p>Example Lamp <code>"))
     #expect(card.contains("Rename"))
   }

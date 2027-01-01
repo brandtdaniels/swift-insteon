@@ -182,8 +182,8 @@ for a browser page without signing in is sent to the form; any other request is 
 The page at `/` lists the devices under their rooms, then those with no room, then those the
 service has never identified or had an answer from. Each row switches its device with On and Off,
 marking the side the cached state is on. More on a row holds the level, Read status, Identify, the
-name and room, and what the device is. The tabs at the top lead to the schedules page. A device
-given another room moves under it when the page is next loaded.
+name and room, and what the device is. The tabs at the top lead to the schedules page. With
+scripting on, a row moves as soon as its room changes or its device first answers.
 
 ## Device names
 

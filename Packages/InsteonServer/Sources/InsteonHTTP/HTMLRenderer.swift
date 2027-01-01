@@ -11,14 +11,14 @@ enum HTMLRenderer {
     var path: String { self == .devices ? "/" : "/schedules" }
   }
 
-  /// The plain style every page uses: flat full-width rows with dividers, and controls that look
+  /// The plain style every signed-in page uses: flat full-width rows with dividers, and controls that look
   /// the same on every platform.
   private static let style = """
     :root{color-scheme:light dark;font-family:system-ui,sans-serif}body{margin:0;background:Canvas;color:CanvasText;line-height:1.4}
     nav{display:flex;max-width:40rem;margin:auto;border-bottom:1px solid GrayText}nav a{flex:1;text-align:center;padding:.9rem .3rem .7rem;border-bottom:3px solid transparent;color:GrayText;text-decoration:none}
     nav a[aria-current]{border-bottom-color:LinkText;color:LinkText}
-    .page{max-width:40rem;margin:auto;padding:1rem}h1{font-size:1.2rem;margin:0 0 .5rem}h2{font-size:1rem;font-weight:500;margin:0}
-    h3{font-size:.9rem;margin:1.2rem 0 0;padding-bottom:.3rem;border-bottom:2px solid}
+    .page{max-width:40rem;margin:auto;padding:1rem}h1{font-size:1.2rem;margin:0 0 .5rem}h3{font-size:1rem;font-weight:500;margin:0}
+    h2{font-size:.9rem;margin:1.2rem 0 0;padding-bottom:.3rem;border-bottom:2px solid}
     article{padding:.6rem 0;border-bottom:1px solid GrayText}.row{display:flex;align-items:center;gap:.75rem}.grow{flex:1;min-width:0}
     .state,small{display:block;margin:0;color:GrayText;font-size:.85rem}
     .switch{display:flex}.switch form{display:flex}.switch button{width:3.5rem;border-radius:0}.switch form:first-child button{border-radius:3px 0 0 3px;border-right:0}.switch form:last-child button{border-radius:0 3px 3px 0}
@@ -42,15 +42,19 @@ enum HTMLRenderer {
     """
   }
 
-  /// The devices under their rooms, then those with no room, then those that never answered.
+  /// The heading a device is listed under, and the key the headings sort by: rooms, then devices
+  /// with no room, then those that never answered. The card carries both, so the browser helper can
+  /// move it when they change.
+  private static func section(of device: ServiceDevice) -> (heading: String, order: String) {
+    if !device.hasAnswered { return ("Never answered", "2") }
+    return device.room.map { ($0, "0" + $0) } ?? ("No room", "1")
+  }
+
   private static func sections(_ devices: [ServiceDevice], card: (ServiceDevice) -> String) -> String {
-    let answering = devices.filter(\.hasAnswered)
-    let rooms = Set(answering.compactMap(\.room)).sorted()
-    var sections = rooms.map { room in (room, answering.filter { $0.room == room }) }
-    sections.append((rooms.isEmpty ? "All devices" : "Other devices", answering.filter { $0.room == nil }))
-    sections.append(("Never answered", devices.filter { !$0.hasAnswered }))
-    return sections.filter { !$0.1.isEmpty }.map { heading, members in
-      "<section><h3>" + escape(heading) + "</h3>" + members.map(card).joined(separator: "\n") + "</section>"
+    let groups = Dictionary(grouping: devices) { section(of: $0).order }
+    return groups.keys.sorted().map { order in
+      let members = groups[order, default: []]
+      return "<section data-order=\"" + escape(order) + "\"><h2>" + escape(section(of: members[0]).heading) + "</h2>" + members.map(card).joined(separator: "\n") + "</section>"
     }.joined(separator: "\n")
   }
 
@@ -92,7 +96,7 @@ enum HTMLRenderer {
       let chosen = schedule.when.weekdays.count == scheduleDays.count ? "every day" : scheduleDays.filter { schedule.when.weekdays.contains($0.day) }.map(\.label).joined(separator: ", ")
       let next = !schedule.isEnabled ? "Disabled" : entry.nextRun.map { "Next: " + formatter.string(from: $0) } ?? "No run to come"
       let name = schedule.name == ScheduleWebsiteName.standard ? "" : "<p>" + escape(schedule.name) + "</p>"
-      return "<article><h2>" + escape(action) + "</h2>" + name + "<p>" + escape(describe(schedule.when.time) + ", " + chosen) + "</p><small>" + escape(next) + "</small>"
+      return "<article><h3>" + escape(action) + "</h3>" + name + "<p>" + escape(describe(schedule.when.time) + ", " + chosen) + "</p><small>" + escape(next) + "</small>"
         + "<form method=\"post\" action=\"/schedules/" + escape(schedule.id) + "/delete\">" + hidden + "<button type=\"submit\">Remove</button></form></article>"
     }.joined(separator: "\n")
     let options = devices.filter(\.canTurnOnAndOff).map { "<option value=\"" + escape($0.address.description) + "\">" + escape(deviceName($0.address)) + "</option>" }.joined()
@@ -109,7 +113,7 @@ enum HTMLRenderer {
     let body = """
     <h1>Schedules</h1>\(alert)
     \(entries.isEmpty && loaded ? "<p>No schedules yet.</p>" : rows)
-    <h3>New schedule</h3>\(form)
+    <h2>New schedule</h2>\(form)
     <p><small>\(escape(zoneNote))</small></p>
     """
     return layout(title: "Schedules", tab: .schedules, script: false, body: body)
@@ -155,10 +159,11 @@ enum HTMLRenderer {
     var toggle = ""
     var level = ""
     if device.canTurnOnAndOff {
-      func pressed(_ on: Bool) -> String { " aria-pressed=\"" + String(device.value.map { ($0 > 0) == on } ?? false) + "\"" }
+      // An unknown state marks neither side, so neither is announced as not pressed.
+      func pressed(_ on: Bool) -> String { device.value.map { " aria-pressed=\"" + String(($0 > 0) == on) + "\"" } ?? "" }
       toggle = "<div class=\"switch\">" + form("on", "On", attributes: pressed(true)) + form("off", "Off", attributes: pressed(false)) + "</div>"
       if device.canDim {
-        level = form("on", "Set level", extra: "<label>Level % <input type=\"number\" name=\"levelPercent\" min=\"0\" max=\"100\" step=\"1\" placeholder=\"100\"></label>")
+        level = form("on", "Set level", extra: "<label>Level % <input type=\"number\" name=\"levelPercent\" min=\"0\" max=\"100\" step=\"1\" required></label>")
       }
     }
     let value: String
@@ -179,7 +184,7 @@ enum HTMLRenderer {
     let product = device.name == nil ? "" : escape(title(of: device)) + " "
     let room = device.room.map { "<p>" + escape($0) + "</p>" } ?? ""
     return """
-    <article id="device-\(escape(device.address.description))" data-device-card><div class="row"><div class="grow"><h2>\(escape(device.name ?? title(of: device)))</h2><p class="state">\(escape(summary))</p></div>\(toggle)</div>
+    <article id="device-\(escape(device.address.description))" data-device-card data-heading="\(escape(section(of: device).heading))" data-order="\(escape(section(of: device).order))"><div class="row"><div class="grow"><h3>\(escape(device.name ?? title(of: device)))</h3><p class="state">\(escape(summary))</p></div>\(toggle)</div>
     <details><summary>More</summary>\(room)\(product)<code>\(escape(device.address.description))</code>
     <p>Cached: \(escape(value))</p><small>Last answered: \(escape(answered))</small>\(level)\(form("status", "Read status"))\(form("identify", "Identify"))\(naming)</details><div data-feedback>\(alert)\(status)</div></article>
     """

@@ -22,20 +22,20 @@ struct DevicePageTests {
   @Test func aCardNamesTheProductWhenTheCatalogHasOne() {
     let page = HTMLRenderer.page(devices: [device("1A.2B.3C", productName: "Example Dimmer", isIdentified: true)], formKey: "key")
 
-    #expect(page.contains("<h2>Example Dimmer</h2>"))
+    #expect(page.contains("<h3>Example Dimmer</h3>"))
   }
 
   @Test func aDeviceTheServiceHasIdentifiedButTheCatalogHasNoProductForIsNotCalledUnidentified() {
     let page = HTMLRenderer.page(devices: [device("1A.2B.3C", productName: nil, isIdentified: true)], formKey: "key")
 
-    #expect(page.contains("<h2>Unknown product</h2>"))
+    #expect(page.contains("<h3>Unknown product</h3>"))
     #expect(!page.contains("Unidentified device"))
   }
 
   @Test func aDeviceTheServiceHasNotIdentifiedIsCalledUnidentified() {
     let page = HTMLRenderer.page(devices: [device("1A.2B.3C", productName: nil, isIdentified: false)], formKey: "key")
 
-    #expect(page.contains("<h2>Unidentified device</h2>"))
+    #expect(page.contains("<h3>Unidentified device</h3>"))
   }
 
   private func lamp(_ last: UInt8, name: String, room: String?, value: UInt8? = nil, answered: Bool = true) -> ServiceDevice {
@@ -49,9 +49,9 @@ struct DevicePageTests {
   @Test func devicesAreListedUnderTheirRoomsThenTheRestThenTheSilentOnes() throws {
     let page = HTMLRenderer.page(devices: [lamp(1, name: "Silent", room: "Attic", answered: false), lamp(2, name: "Loose", room: nil), lamp(3, name: "Sink", room: "Kitchen"), lamp(4, name: "Sofa", room: "Den")], formKey: "key")
 
-    let order = try positions(["<h3>Den</h3>", "<h2>Sofa</h2>", "<h3>Kitchen</h3>", "<h2>Sink</h2>", "<h3>Other devices</h3>", "<h2>Loose</h2>", "<h3>Never answered</h3>", "<h2>Silent</h2>"], in: page)
+    let order = try positions(["<h2>Den</h2>", "<h3>Sofa</h3>", "<h2>Kitchen</h2>", "<h3>Sink</h3>", "<h2>No room</h2>", "<h3>Loose</h3>", "<h2>Never answered</h2>", "<h3>Silent</h3>"], in: page)
     #expect(order == order.sorted())
-    #expect(!page.contains("<h3>Attic</h3>"))
+    #expect(!page.contains("<h2>Attic</h2>"))
   }
 
   @Test(arguments: [(UInt8(255), "On, 100%", "true", "false"), (UInt8(0), "Off", "false", "true")])
@@ -67,7 +67,19 @@ struct DevicePageTests {
     let card = HTMLRenderer.card(lamp(1, name: "Sofa", room: nil), formKey: "key")
 
     #expect(card.contains("State unknown"))
-    #expect(!card.contains("aria-pressed=\"true\""))
+    #expect(!card.contains("aria-pressed"))
+  }
+
+  @Test func aCardSaysWhichHeadingItBelongsUnderSoItCanBeMoved() {
+    let card = HTMLRenderer.card(lamp(1, name: "Sofa", room: "<Den>"), formKey: "key")
+
+    #expect(card.contains("data-heading=\"&lt;Den&gt;\" data-order=\"0&lt;Den&gt;\""))
+  }
+
+  @Test func settingALevelAsksForANumberFirst() {
+    let card = HTMLRenderer.card(lamp(1, name: "Sofa", room: nil), formKey: "key")
+
+    #expect(card.contains("name=\"levelPercent\" min=\"0\" max=\"100\" step=\"1\" required>"))
   }
 
   @Test func aCardKeepsItsOtherControlsBehindOneDisclosure() throws {
