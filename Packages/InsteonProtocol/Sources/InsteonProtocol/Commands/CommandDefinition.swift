@@ -73,7 +73,7 @@ public struct CommandDefinition: Hashable, Sendable {
 
   }
 
-  /// What a broadcast's To address holds, where that tells it from a command with the same bytes.
+  /// What the To address of a broadcast or an ALL-Link broadcast holds.
   public enum ToAddress: Hashable, Sendable {
 
     /// The sender's category, subcategory and firmware version.
@@ -81,6 +81,12 @@ public struct CommandDefinition: Hashable, Sendable {
 
     /// `00.00.00`.
     case zero
+
+    /// The ALL-Link group, in the low byte.
+    case group
+
+    /// The command, the member count and the group, as a Cleanup Report gives them.
+    case groupReport
 
   }
 
@@ -140,7 +146,7 @@ public struct CommandDefinition: Hashable, Sendable {
   /// Its cmd2, or `nil` when cmd2 carries a value or isn't read.
   public let command2: UInt8?
 
-  /// What the broadcast's To address holds, or `nil` when the bytes alone name the command.
+  /// What the To address holds, or `nil` for a direct command and where no document says.
   public let toAddress: ToAddress?
 
   /// The categories its source defines it for, or `nil` for every category.

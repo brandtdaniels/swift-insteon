@@ -17,7 +17,7 @@ A command's definition belongs to the core, not to a product's record. So that a
 - A new command is a change to the file and to the package. A new product that uses existing commands is a catalog change.
 - Software that reads the catalog needs a core of its own that defines the commands in the file.
 - Code may name a command and its categories where it defines them. It still doesn't decide what a device does by its category.
-- The catalog also holds command bytes, in its messages list and its command sets, which names are to replace.
+- The catalog's command sets also hold command bytes, which names are to replace.
 
 ## Sources
 
