@@ -7,8 +7,8 @@ import InsteonDeviceCatalog
 struct BenchRecordCommand: AsyncParsableCommand {
   static let configuration = CommandConfiguration(
     commandName: "bench-record",
-    abstract: "Keeps the record of a bench run, and refuses the unlink step and the report while anything is untested.",
-    subcommands: [Start.self, Add.self, List.self, Mark.self, Unlink.self, Report.self, Support.self, Live.self]
+    abstract: "Keeps the record of a bench run. release alone says a device may be unplugged.",
+    subcommands: [Start.self, Add.self, List.self, Mark.self, Unlink.self, Release.self, Report.self, Support.self, Live.self]
   )
 }
 
@@ -44,6 +44,47 @@ private func cleanHead(of repository: String) throws -> String {
     throw BenchFailure.refused("The working tree has changes or untracked files, so a build of it isn't the head commit.")
   }
   return try git(["rev-parse", "HEAD"], in: repository)
+}
+
+/// The open pull requests waiting for a hardware run: this repository's and its sibling
+/// repositories'. It refuses rather than leave one out when GitHub can't be read.
+private func pendingRuns(of repository: String) throws -> [PendingRun] {
+  let remote = try git(["remote", "get-url", "origin"], in: repository)
+  let parts = remote.split { $0 == "/" || $0 == ":" }.map(String.init)
+  guard parts.count >= 2 else {
+    throw BenchFailure.refused("The repository's origin names no GitHub repository.")
+  }
+  let owner = parts[parts.count - 2]
+  let own = parts[parts.count - 1].replacingOccurrences(of: ".git", with: "")
+  let names = Set([own, "swift-insteon", "insteon-device-catalog", "insteon-remote"])
+
+  return try names.sorted().flatMap { name in
+    var runs: [PendingRun] = []
+    var page = 1
+    while true {
+      let data = try gitHub("repos/\(owner)/\(name)/pulls?state=open&per_page=100&page=\(page)")
+      runs += try PendingRun.waiting(in: data, repository: "\(owner)/\(name)")
+      guard (try JSONSerialization.jsonObject(with: data) as? [Any])?.count == 100 else {
+        return runs
+      }
+      page += 1
+    }
+  }
+}
+
+private func gitHub(_ path: String) throws -> Data {
+  let process = Process()
+  let output = Pipe()
+  process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
+  process.arguments = ["gh", "api", path]
+  process.standardOutput = output
+  try process.run()
+  let data = output.fileHandleForReading.readDataToEndOfFile()
+  process.waitUntilExit()
+  guard process.terminationStatus == 0 else {
+    throw BenchFailure.refused("gh couldn't list the open pull requests, so what is waiting for this device isn't known. Sign in with gh and try again.")
+  }
+  return data
 }
 
 struct Start: ParsableCommand {
@@ -95,7 +136,7 @@ struct Add: ParsableCommand {
     try options.file.update { record in
       let catalog = try record.loadCatalog()
       try record.add(added, undescribed: undescribed, in: catalog)
-      print("Adding \(device): \(record.unresolved(of: [added], in: catalog).count) items to mark.")
+      print("Adding \(device): \(record.unresolved(of: [added], in: catalog).count) items and \(BenchRecord.observations.count) observations to mark.")
     }
   }
 }
@@ -129,6 +170,10 @@ struct List: ParsableCommand {
         let state = item.kind == .offLimits ? "off limits, never send it" : mark?.outcome.rawValue ?? "open"
         let guarded = item.guardedFlags.isEmpty ? "" : ", write as read: \(item.guardedFlags.joined(separator: " "))"
         print("  \(item.name)\(item.kind == .setting ? " (put back\(guarded))" : ""): \(state)")
+      }
+      let observed = BenchRecord.observations.map { ($0.name, " (\($0.asks))") } + [(BenchRecord.unlinked, "")]
+      for (name, asks) in observed where !open || device.marks[name] == nil {
+        print("  \(name)\(asks): \(device.marks[name]?.outcome.rawValue ?? "open")")
       }
     }
   }
@@ -179,7 +224,22 @@ struct Unlink: ParsableCommand {
   func run() throws {
     let record = try options.file.read()
     let head = try cleanHead(of: record.repository)
-    print(try record.unlinkStep(for: device, head: head, in: record.loadCatalog()))
+    let pending = try pendingRuns(of: record.repository)
+    print(try record.unlinkStep(for: device, head: head, pending: pending, in: record.loadCatalog()))
+  }
+}
+
+struct Release: ParsableCommand {
+  static let configuration = CommandConfiguration(abstract: "Says whether a device may be unplugged, and what is still open when it may not.")
+
+  @OptionGroup var options: RecordOptions
+
+  @Option(help: "The device's name in the record.")
+  var device: String
+
+  func run() throws {
+    let record = try options.file.read()
+    print(try record.release(device, pending: pendingRuns(of: record.repository), in: record.loadCatalog()))
   }
 }
 

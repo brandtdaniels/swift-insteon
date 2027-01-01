@@ -106,6 +106,7 @@ public struct BenchRecord: Codable, Equatable {
   public mutating func mark(_ names: [String], of device: String, as mark: BenchMark, replacing: Bool = false, in catalog: DeviceCatalog) throws {
     let index = try index(of: device)
     let items = devices[index].items(in: catalog)
+    let observed = Self.observations.map(\.name)
 
     if let note = mark.note {
       try PublicText.check(note, as: "The note")
@@ -114,13 +115,17 @@ public struct BenchRecord: Codable, Equatable {
     }
 
     for name in names {
-      guard let item = items.first(where: { $0.name == name }) else {
+      if let refusal = Self.releaseRefusal(of: name, mark, observations: observed) {
+        throw BenchFailure.refused(refusal)
+      }
+      let item = items.first { $0.name == name }
+      guard item != nil || observed.contains(name) || name == Self.unlinked || name.hasPrefix(PendingRun.prefix) else {
         throw BenchFailure.refused("\(device) has no item \(name).")
       }
-      guard item.kind != .offLimits else {
+      guard item?.kind != .offLimits else {
         throw BenchFailure.refused("\(name) is off limits: a run never sends it, and it needs no mark.")
       }
-      guard item.kind != .setting || mark.outcome != .passed || mark.putBack else {
+      guard item?.kind != .setting || mark.outcome != .passed || mark.putBack else {
         throw BenchFailure.refused("\(name) changes the device: put back what it changed, read it back, then mark it with --put-back.")
       }
       if let earlier = devices[index].marks[name], !replacing {
@@ -142,17 +147,16 @@ public struct BenchRecord: Codable, Equatable {
     }
   }
 
-  /// How to unlink a device, refused while any of its items is unresolved or when the head isn't
-  /// the commit the run tests, since the run would have to be repeated.
-  public func unlinkStep(for name: String, head: String, in catalog: DeviceCatalog) throws -> String {
+  /// How to unlink a device, refused while anything ``release(_:pending:in:)`` asks for but the
+  /// unlink is open, or when the head isn't the commit the run tests, since the run would have to
+  /// be repeated.
+  public func unlinkStep(for name: String, head: String, pending: [PendingRun], in catalog: DeviceCatalog) throws -> String {
     let device = try device(named: name)
     try requireHead(head)
-    try requireResolved([device], in: catalog)
+    try requireNothingOpen(openBeforeUnlink(of: device, pending: pending, in: catalog))
 
-    let changed = device.items(in: catalog).filter { Self.isLeftChanged($0, on: device) }.map { "\n  \($0.name)" }
-    let warning = changed.isEmpty ? "" : "Not put back, so tell the owner first:\(changed.joined())\n"
-    return warning + """
-      Every item of \(name) is marked. Once the owner agrees that nothing else is wanted from it, unlink it:
+    return leftChangedWarning(of: device, in: catalog) + """
+      Nothing is open on \(name). Unlink it, read both sides back, then mark \(Self.unlinked) and run release:
         insteon unlink ADDRESS --all
       """
   }
@@ -269,7 +273,7 @@ public struct BenchRecord: Codable, Equatable {
   }
 
   /// Whether a test changed the device and nobody put it back.
-  private static func isLeftChanged(_ item: BenchItem, on device: BenchDevice) -> Bool {
+  static func isLeftChanged(_ item: BenchItem, on device: BenchDevice) -> Bool {
     guard item.kind == .setting, let mark = device.marks[item.name] else {
       return false
     }
@@ -279,6 +283,12 @@ public struct BenchRecord: Codable, Equatable {
   private func requireHead(_ head: String) throws {
     guard head == commit else {
       throw BenchFailure.refused("The run tested \(commit) and the head is \(head). A run on another commit doesn't count.")
+    }
+  }
+
+  private func requireNothingOpen(_ open: [String]) throws {
+    guard open.isEmpty else {
+      throw BenchFailure.unresolved(open)
     }
   }
 
