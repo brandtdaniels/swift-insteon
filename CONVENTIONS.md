@@ -124,6 +124,6 @@ action, event, group type or group kind of the catalog written as a string, a gr
 category written as a member, and a product in the code of the packages that speak the protocol,
 whose comments may still say what hardware a fact was seen on. It has no allow-list. A name that is
 the protocol's own, such as `beep`, is in the check's `protocolNames`, where a change shows in
-review, and InsteonProtocol's `Commands` directory, where the protocol defines its commands, may
-use those names. The catalog's reader goes from a category to a behavior only through what the catalog's category
+review, and InsteonProtocol's `CommandDefinition` files, where the protocol defines its commands, may
+use a catalog name or a product's word. The catalog's reader goes from a category to a behavior only through what the catalog's category
 fallback says.

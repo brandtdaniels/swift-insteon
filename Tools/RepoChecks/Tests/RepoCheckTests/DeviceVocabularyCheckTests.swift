@@ -88,10 +88,10 @@ struct DeviceVocabularyCheckTests {
     #expect(try Fixture().rules(of: code) == ["group-kind"])
   }
 
-  @Test("lets the protocol's command definitions use a name the catalog has too, and nothing else there")
+  @Test("lets only the files that define the protocol's commands use the catalog's names, and never branch on a category")
   func commandDefinitions() throws {
-    let definitions = "Packages/InsteonProtocol/Sources/InsteonProtocol/Commands/S.swift"
-    let beside = "Packages/InsteonProtocol/Sources/InsteonProtocol/Messages/S.swift"
+    let definitions = "Packages/InsteonProtocol/Sources/InsteonProtocol/Commands/CommandDefinition+S.swift"
+    let beside = "Packages/InsteonProtocol/Sources/InsteonProtocol/Commands/S.swift"
     let code = #"static let all = [define(name: "startPump", title: "Garden Pump Control"), .pump]"#
     #expect(try Fixture().rules(of: code, at: definitions) == [])
     #expect(try Fixture().rules(of: code, at: beside) == ["group-kind", "catalog-name", "product-name"])

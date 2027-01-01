@@ -40,9 +40,9 @@ public struct DeviceVocabularyCheck: RepoCheck {
   /// The packages whose catalog is invented.
   static let fixturePackages = ["Packages/InsteonDemo/"]
 
-  /// Where the protocol defines its commands, some of which share a name with a product or a
+  /// The start of each file where the protocol defines its commands, some of which share a name with a product or a
   /// group kind the catalog has.
-  static let commandDefinitions = "Packages/InsteonProtocol/Sources/InsteonProtocol/Commands/"
+  static let commandDefinitions = "Packages/InsteonProtocol/Sources/InsteonProtocol/Commands/CommandDefinition"
 
   /// The names in the catalog that are the protocol's or an interface's own: the standard
   /// commands of the Insteon Developer's Guide, what the libraries talk through, the key of a

@@ -2,7 +2,8 @@
 
 extension CommandDefinition {
 
-  /// Answers Product Data Request with the product key, category and subcategory.
+  /// Answers Product Data Request with the product key, category and subcategory. Required of
+  /// devices made after February 1, 2007.
   public static let productDataResponse = CommandDefinition(
     name: "productDataResponse",
     title: "Product Data Response",
@@ -13,7 +14,7 @@ extension CommandDefinition {
     isSeenOnHardware: true
   )
 
-  /// Answers FX Username Request.
+  /// Answers FX Username Request. Only devices that take FX Commands need it.
   public static let fxUsernameResponse = CommandDefinition(
     name: "fxUsernameResponse",
     title: "FX Username Response",

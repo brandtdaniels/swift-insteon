@@ -13,7 +13,8 @@ extension CommandDefinition {
     isSeenOnHardware: true
   )
 
-  /// Identifies a device that only controls.
+  /// Identifies a device that only controls, which the Insteon Developer's Guide requires of such a
+  /// device.
   public static let setButtonPressedController = CommandDefinition(
     name: "setButtonPressedController",
     title: "SET Button Pressed Controller",

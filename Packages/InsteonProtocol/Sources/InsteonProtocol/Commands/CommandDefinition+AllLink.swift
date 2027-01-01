@@ -21,6 +21,7 @@ extension CommandDefinition {
     type: .allLink,
     command1: 0x11,
     requirement: .allDevices,
+    minimumEngine: .i1,
     isSeenOnHardware: true
   )
 
