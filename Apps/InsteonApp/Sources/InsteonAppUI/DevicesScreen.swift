@@ -123,6 +123,7 @@ public final class DevicesScreen<Network: DeviceQuerying & DeviceCommanding> {
       } else {
         await refresh(row.id)
       }
+      if receipt.isLinkRepaired, notice == nil { notice = "\(current.title) had lost its link, so it was linked again." }
     } catch is CancellationError {
       return
     } catch {

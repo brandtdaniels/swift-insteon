@@ -114,6 +114,9 @@ public actor InMemoryModem: LinkingModem {
   /// Devices that reject every request, as an i2CS device does before it's linked to the modem.
   public var unlinkedDevices: Set<InsteonAddress> = []
 
+  /// The devices that stop rejecting the modem once it links to them as controller.
+  private var devicesThatJoinAgain: Set<InsteonAddress> = []
+
   /// Devices that acknowledge writes without storing them.
   public var forgetfulDevices: Set<InsteonAddress> = []
 
@@ -636,6 +639,15 @@ public actor InMemoryModem: LinkingModem {
   public func setUnlinked(_ device: InsteonAddress) {
 
     unlinkedDevices.insert(device)
+
+  }
+
+  /// Makes a device reject every request until it's linked to the modem as controller, as an i2CS
+  /// device that lost its record of the modem does. Linking commands are taken all along.
+  public func setUnlinkedUntilLinked(_ device: InsteonAddress) {
+
+    unlinkedDevices.insert(device)
+    devicesThatJoinAgain.insert(device)
 
   }
 
@@ -1317,6 +1329,12 @@ public actor InMemoryModem: LinkingModem {
     if linkCode == AllLinkMode.controller.rawValue {
 
       memorizeResponderLink(of: waiting.address, group: link.group)
+
+      if devicesThatJoinAgain.remove(waiting.address) != nil {
+
+        unlinkedDevices.remove(waiting.address)
+
+      }
 
     }
 

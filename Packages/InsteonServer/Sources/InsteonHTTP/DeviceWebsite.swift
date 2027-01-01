@@ -24,7 +24,11 @@ actor DeviceWebsite<Service: DeviceQuerying & DeviceCommanding & HealthReporting
   }
 
   func index(_ request: Request) async throws -> Response {
-    let notice = request.uri.queryParameters["notice"] == "persistence-failed" ? "The device operation completed, but its snapshot could not be saved. Do not repeat the control just to retry storage." : nil
+    let notice = switch request.uri.queryParameters["notice"].map(String.init) {
+    case "persistence-failed": "The device operation completed, but its snapshot could not be saved. Do not repeat the control just to retry storage."
+    case "link-repaired": linkRepairedNotice
+    default: nil as String?
+    }
     var failure = request.uri.queryParameters["error"].flatMap { BrowserCommandFailure(rawValue: String($0)) }
     let failedAddress = request.uri.queryParameters["device"].flatMap { InsteonAddress(String($0))?.description }
     do {
@@ -80,11 +84,12 @@ actor DeviceWebsite<Service: DeviceQuerying & DeviceCommanding & HealthReporting
     do {
       let receipt = try await service.execute(command)
       if fragment {
-        let notice = receipt.persistence == .failed ? "The device operation completed, but its snapshot could not be saved. Do not repeat the control just to retry storage." : nil
+        let notice = receipt.persistence == .failed ? "The device operation completed, but its snapshot could not be saved. Do not repeat the control just to retry storage."
+          : receipt.isLinkRepaired ? linkRepairedNotice : nil
         return await cardResponse(address: command.address, notice: notice)
       }
       let address = command.address.description
-      let location = receipt.persistence == .failed ? "/?notice=persistence-failed&device=" + address : "/"
+      let location = receipt.persistence == .failed ? "/?notice=persistence-failed&device=" + address : receipt.isLinkRepaired ? "/?notice=link-repaired&device=" + address : "/"
       return Response(status: .seeOther, headers: [.location: location + "#device-" + address])
     } catch {
       let failure = BrowserCommandFailure(error, action: command.action)
@@ -204,3 +209,5 @@ private enum BrowserCommandFailure: String {
 
   var status: HTTPResponse.Status { code.status }
 }
+private let linkRepairedNotice = "The device had lost its link, so it was linked again and then answered."
+

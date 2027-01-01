@@ -6,7 +6,7 @@ A write to an ALL-Link database can be half done, and a lost answer leaves its o
 
 ## Decision
 
-A plan reads and reports and writes nothing. Applying takes consent that names the plan's read fingerprint and re-reads the hardware first. The outcomes `applied`, `appliedUnverified` and `incomplete` stay separate. A retry after an unknown outcome replays the same idempotency key.
+A plan reads and reports and writes nothing (but see [restoring a lost link](0019-lost-links-are-restored-without-a-plan.md)). Applying takes consent that names the plan's read fingerprint and re-reads the hardware first. The outcomes `applied`, `appliedUnverified` and `incomplete` stay separate. A retry after an unknown outcome replays the same idempotency key.
 
 ## Consequences
 

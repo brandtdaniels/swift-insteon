@@ -71,6 +71,12 @@ public protocol ServedNetwork: Sendable {
   ///   Pro's doesn't, and what `DeviceLinkingCoordinator.apply(_:consent:)` throws.
   func applyLink(_ plan: DatabaseLinkPlan, consent: DatabaseLinkConsent) async throws -> DatabaseLinkResult
 
+  /// Makes again the links the modem holds records for and a device has lost. See
+  /// `DeviceLinkingCoordinator.restoreModemLink(_:)`.
+  ///
+  /// - Returns: What was made, or `nil` when nothing was sent, as for a Hub Pro.
+  func restoreModemLink(_ address: InsteonAddress) async throws -> ModemLinkRestoration?
+
   /// Whether the network gives out its ALL-Link databases: a modem's does, a Hub Pro's doesn't. It
   /// sends nothing.
   var servesDatabases: Bool { get }
@@ -100,6 +106,8 @@ public protocol ServedNetwork: Sendable {
 extension ServedNetwork {
 
   func reportedLocalTime() async -> String? { nil }
+
+  func restoreModemLink(_ address: InsteonAddress) async throws -> ModemLinkRestoration? { nil }
 
 }
 
@@ -169,6 +177,10 @@ struct ModemServedNetwork: ServedNetwork {
 
   func applyLink(_ plan: DatabaseLinkPlan, consent: DatabaseLinkConsent) async throws -> DatabaseLinkResult {
     try await network.linking.apply(plan, consent: consent)
+  }
+
+  func restoreModemLink(_ address: InsteonAddress) async throws -> ModemLinkRestoration? {
+    try await network.linking.restoreModemLink(address)
   }
 
   func refreshDatabases(only device: InsteonAddress?) async throws -> [InsteonAddress: BackupUnreadableReason] {

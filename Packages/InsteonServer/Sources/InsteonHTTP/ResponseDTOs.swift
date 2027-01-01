@@ -204,10 +204,13 @@ struct ReceiptDTO: Encodable {
   let outcome: String
   let status: StatusDTO?
   let persistence: String
+  /// Present only when `true`.
+  let linkRepaired: Bool?
   init(_ receipt: CommandReceipt) {
     address = receipt.address.description
     outcome = (receipt.outcome == .acknowledged ? ReceiptOutcome.acknowledged : .read).rawValue
     status = receipt.status.map(StatusDTO.init)
+    linkRepaired = receipt.isLinkRepaired ? true : nil
     persistence = PersistenceName(receipt.persistence).rawValue
   }
 }
@@ -309,7 +312,7 @@ struct EventDTO: Encodable {
       case .incomplete: outcome = "incomplete"
       }
     } else if case let .linkChanged(changed) = event {
-      scheduleId = nil; source = SceneSourceName.api.rawValue; reason = nil; nextRun = nil
+      scheduleId = nil; source = changed.source == .repair ? "repair" : SceneSourceName.api.rawValue; reason = nil; nextRun = nil
       switch changed.outcome {
       case .applied: outcome = "applied"
       case .appliedUnverified: outcome = "appliedUnverified"
