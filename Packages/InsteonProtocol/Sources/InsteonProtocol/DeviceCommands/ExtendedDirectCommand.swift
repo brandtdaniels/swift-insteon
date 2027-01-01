@@ -47,17 +47,25 @@ extension ExtendedDirectCommand: CommandConvertible {
   /// The command's cmd1 and cmd2 bytes.
   public var command: Command {
 
+    if case let .getSet(variant) = self {
+
+      return definition.command(variant)
+
+    }
+
+    return definition.command()
+
+  }
+
+  /// The protocol's definition of the command.
+  public var definition: CommandDefinition {
+
     switch self {
-    case let .getSet(variant):
-      Command(command1: 0x2E, command2: variant)
-    case .readWriteAllLinkDatabase:
-      Command(command1: 0x2F)
-    case .triggerAllLinkGroup:
-      Command(command1: 0x30)
-    case .setAllLinkCommandAlias:
-      Command(command1: 0x03, command2: 0x04)
-    case .setAllLinkCommandAliasExtendedData:
-      Command(command1: 0x03, command2: 0x05)
+    case .getSet: .extendedSetGet
+    case .readWriteAllLinkDatabase: .readWriteAllLinkDatabase
+    case .triggerAllLinkGroup: .triggerAllLinkCommand
+    case .setAllLinkCommandAlias: .setAllLinkCommandAlias
+    case .setAllLinkCommandAliasExtendedData: .setAllLinkCommandAliasExtendedData
     }
 
   }
@@ -78,14 +86,13 @@ extension ExtendedDirectCommand {
   /// category, but whether a device accepts them depends on the product.
   public var minimumEngine: InsteonEngine? {
 
-    switch self {
-    case let .getSet(variant):
-      variant == 0x00 ? .i2 : nil
-    case .readWriteAllLinkDatabase, .triggerAllLinkGroup:
-      .i2
-    case .setAllLinkCommandAlias, .setAllLinkCommandAliasExtendedData:
-      nil
+    if case let .getSet(variant) = self, variant != 0x00 {
+
+      return nil
+
     }
+
+    return definition.minimumEngine
 
   }
 

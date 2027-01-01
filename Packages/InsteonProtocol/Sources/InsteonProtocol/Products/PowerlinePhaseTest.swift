@@ -44,7 +44,7 @@ public struct PowerlinePhaseTest: Hashable, Sendable {
   public init?(_ message: ReceivedMessage) {
 
     guard
-      message.isStandardBroadcast(command1: 0x03),
+      message.isStandardBroadcast(command1: CommandDefinition.testPowerlinePhase.command1),
       message.destination != RadioRangeTest.destination,
       let phase = Phase(rawValue: message.command.command2)
     else {

@@ -68,7 +68,7 @@ public struct ProductData: Hashable, Sendable {
     guard
       message.flags.messageType == .direct,
       // cmd2 0x00 is product data; other values carry other responses, such as text.
-      message.command == Command(command1: 0x03, command2: 0x00),
+      message.command == CommandDefinition.productDataResponse.command(),
       let data = message.userData
     else {
 
