@@ -15,7 +15,7 @@ extension BenchRecord {
     Observation(name: "observe/controller", asks: "What it sends when each of its controls, inputs or sensors is operated, by group"),
     Observation(name: "observe/responder", asks: "What it does when each group it answers is sent, and how it answers the cleanups"),
     Observation(name: "observe/linkRecords", asks: "The records it and the modem keep when linked each way"),
-    Observation(name: "observe/otherEffects", asks: "What else is seen or heard, and what it keeps through a loss of power")
+    Observation(name: "observe/otherEffects", asks: "What else is seen or heard")
   ]
 
   /// The mark that says every link the run made is gone from both sides, read back.

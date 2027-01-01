@@ -19,8 +19,6 @@ public struct Ask: Equatable, Sendable {
     case press(button: String, Gesture)
     /// Wait before the next step.
     case wait(seconds: Int)
-    /// Unplug it for this long, then plug it back in.
-    case powerCycle(seconds: Int)
     /// Something else to do. It asks for no press: a press is always a `press` step.
     case also(String)
   }
@@ -75,7 +73,7 @@ public struct Ask: Equatable, Sendable {
       let steps = try unit.steps.map { step in
         guard let read = Self.step(step) else {
           throw refuse(
-            "has a step that can't be followed. A step is one of plugIn, press (with gesture tap or doubleTap and times, or hold and seconds), wait, powerCycle or also, and also asks for no press"
+            "has a step that can't be followed. A step is one of plugIn, press (with gesture tap or doubleTap and times, or hold and seconds), wait or also, and also asks for no press"
           )
         }
         return read
@@ -108,7 +106,6 @@ public struct Ask: Equatable, Sendable {
     case let .press(button, .doubleTap(count)): return "Double tap \(button) \(times(count))"
     case let .press(button, .hold(duration)): return "Hold \(button) for \(seconds(duration))"
     case let .wait(duration): return "Wait \(seconds(duration))"
-    case let .powerCycle(duration): return "Unplug it for \(seconds(duration)), then plug it back in"
     case let .also(text): return text
     }
   }
@@ -119,7 +116,7 @@ public struct Ask: Equatable, Sendable {
 
   /// The step, or `nil` when it says two things, none, or not enough.
   private static func step(_ step: File.Step) -> Step? {
-    let kinds = [step.plugIn != nil, step.press != nil, step.wait != nil, step.powerCycle != nil, step.also != nil]
+    let kinds = [step.plugIn != nil, step.press != nil, step.wait != nil, step.also != nil]
     guard kinds.filter({ $0 }).count == 1 else { return nil }
     if step.press == nil, step.gesture != nil || step.times != nil || step.seconds != nil { return nil }
     if let button = step.press {
@@ -133,7 +130,6 @@ public struct Ask: Equatable, Sendable {
     }
     if step.plugIn == true { return .plugIn }
     if let seconds = step.wait, seconds > 0 { return .wait(seconds: seconds) }
-    if let seconds = step.powerCycle, seconds > 0 { return .powerCycle(seconds: seconds) }
     let asksForAPress = #"(?i)\b(press(es|ed|ing)?|(double[ -]?)?(tap(s|ped|ping)?|click(s|ed|ing)?)|hold(s|ing)?|held|push(es|ed|ing)?|toggl(e|es|ed|ing)|flip(s|ped|ping)?|buttons?)\b"#
     if let text = step.also, isCell(text), text.range(of: asksForAPress, options: .regularExpression) == nil {
       return .also(text)
@@ -154,7 +150,7 @@ public struct Ask: Equatable, Sendable {
     for value in file["units"] as? [Any] ?? [] {
       let unit = try check(value, ["model", "id", "steps"])
       for step in unit["steps"] as? [Any] ?? [] {
-        _ = try check(step, ["plugIn", "press", "gesture", "times", "seconds", "wait", "powerCycle", "also"])
+        _ = try check(step, ["plugIn", "press", "gesture", "times", "seconds", "wait", "also"])
       }
     }
   }
@@ -172,7 +168,6 @@ public struct Ask: Equatable, Sendable {
       let times: Int?
       let seconds: Int?
       let wait: Int?
-      let powerCycle: Int?
       let also: String?
     }
     let units: [Unit]

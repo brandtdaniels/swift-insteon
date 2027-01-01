@@ -23,7 +23,7 @@ struct SelfTestTextTests {
         SelfTestCheck(kind: .modemLinks, outcome: .failed, detail: "A link is missing a record.", fixes: [.link(modemRole: nil, group: nil), .checkSignal]),
         SelfTestCheck(kind: .leftoverRecords, outcome: .warning, detail: "A record names a device that's gone.", fixes: [.reviewRecords([gone])])
       ],
-      checklist: [.pressButton(group: 1), .powerCycle]
+      checklist: [.pressButton(group: 1)]
     )
 
   }
@@ -138,9 +138,8 @@ struct SelfTestTextTests {
     #expect(linkFixes[0]["text"] as? String == "Link the device to the modem: 'insteon link 1A.2B.3C'.")
     #expect(reviewFixes.first?["id"] as? String == "reviewRecords")
     #expect(reviewFixes.first?["addresses"] as? [String] == ["0E.0E.0E"])
-    #expect(checklist.map { (item: [String: Any]) -> String? in item["id"] as? String } == ["pressButton", "powerCycle"])
+    #expect(checklist.map { (item: [String: Any]) -> String? in item["id"] as? String } == ["pressButton"])
     #expect(checklist.first?["group"] as? Int == 1)
-    #expect(checklist.last?["group"] == nil)
 
   }
 

@@ -106,8 +106,7 @@ struct AskCommand: ParsableCommand {
           {"plugIn": true},
           {"press": "SET", "gesture": "hold", "seconds": 3},
           {"wait": 60},
-          {"press": "SET", "gesture": "tap", "times": 2},
-          {"powerCycle": 10}
+          {"press": "SET", "gesture": "tap", "times": 2}
         ]}]}
 
       "gesture" is "tap" or "doubleTap" with "times", or "hold" with "seconds". "also" says anything
