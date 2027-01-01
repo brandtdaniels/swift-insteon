@@ -41,10 +41,9 @@ struct CommandDefinitionTests {
 
         let sharesCommand2 = one.command2 == nil || other.command2 == nil || one.command2 == other.command2
         let sharesCategory = one.categories.map { !$0.isDisjoint(with: other.categories ?? $0) } ?? true
-        // The two tests have the same bytes, and only the To address tells them apart.
-        let isTestPair = Set([one.name, other.name]) == ["testPowerlinePhase", "testRadio"]
+        let sharesToAddress = one.toAddress == nil || other.toAddress == nil || one.toAddress == other.toAddress
 
-        #expect(!(sharesCommand2 && sharesCategory) || isTestPair, "\(one.name) and \(other.name)")
+        #expect(!(sharesCommand2 && sharesCategory && sharesToAddress), "\(one.name) and \(other.name)")
 
       }
 
@@ -150,6 +149,18 @@ struct CommandDefinitionTests {
     #expect(StandardDirectCommand.on(level: 0x80).definition == .lightOn)
     #expect(StandardDirectCommand.beep.definition == .beep)
     #expect(ExtendedDirectCommand.getSet().definition == .extendedSetGet)
+
+  }
+
+  @Test func theEnginesThatTakeACommandExtendedAreTheOnesThatAskForAChecksum() throws {
+
+    let extendedFrom = try #require(CommandDefinition.enterLinkingMode.extendedFrom)
+
+    for engine in InsteonEngine.allCases {
+
+      #expect(engine.has(.requiresChecksum) == (engine >= extendedFrom))
+
+    }
 
   }
 

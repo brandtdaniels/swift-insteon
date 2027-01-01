@@ -30,8 +30,7 @@ extension CommandDefinition {
     type: .standardDirect,
     command1: 0x03,
     command2: 0x00,
-    requirement: .someDevices,
-    isSeenOnHardware: true
+    requirement: .someDevices
   )
 
   /// Asks for the username that FX Commands are matched by. Only devices that take FX Commands need
@@ -55,14 +54,13 @@ extension CommandDefinition {
   )
 
   /// Takes the device out of linking or unlinking mode. The Insteon Developer's Guide reserves cmd1
-  /// `0x08`, and later documents disagree on which devices take it; the library sends it from i2.
+  /// `0x08`, and later documents disagree on which devices take it.
   public static let exitLinkingMode = CommandDefinition(
     name: "exitLinkingMode",
     title: "Exit Linking Mode",
     type: .standardDirect,
     command1: 0x08,
     command2: 0x00,
-    minimumEngine: .i2,
     certainty: .conflicting,
     sources: [.i3DeveloperDocumentation, .developersGuide]
   )
@@ -76,7 +74,7 @@ extension CommandDefinition {
     command1: 0x09,
     requirement: .allDevices,
     minimumEngine: .i2,
-    isSeenOnHardware: true,
+    extendedFrom: .i2cs,
     sources: [.developersGuide, .i2csDeveloperNotes]
   )
 
@@ -87,8 +85,7 @@ extension CommandDefinition {
     type: .standardDirect,
     command1: 0x0A,
     requirement: .allDevices,
-    minimumEngine: .i2,
-    isSeenOnHardware: true
+    minimumEngine: .i2
   )
 
   /// Asks which Insteon engine the device runs; the acknowledgment's cmd2 names it.
@@ -100,7 +97,6 @@ extension CommandDefinition {
     command2: 0x00,
     requirement: .allDevices,
     minimumEngine: .i1,
-    isSeenOnHardware: true,
     sources: [.developersGuide, .i2csDeveloperNotes]
   )
 
@@ -112,8 +108,7 @@ extension CommandDefinition {
     command1: 0x0F,
     command2: 0x00,
     requirement: .allDevices,
-    minimumEngine: .i1,
-    isSeenOnHardware: true
+    minimumEngine: .i1
   )
 
   /// Asks the device to identify itself with a SET Button Pressed broadcast.
@@ -124,8 +119,7 @@ extension CommandDefinition {
     command1: 0x10,
     command2: 0x00,
     requirement: .allDevices,
-    minimumEngine: .i1,
-    isSeenOnHardware: true
+    minimumEngine: .i1
   )
 
   /// Turns a light on, at the level in cmd2 and its saved ramp rate if it dims.
@@ -136,8 +130,7 @@ extension CommandDefinition {
     command1: 0x11,
     categories: [0x01, 0x02],
     requirement: .category,
-    minimumEngine: .i1,
-    isSeenOnHardware: true
+    minimumEngine: .i1
   )
 
   /// Turns a light on at once.
@@ -147,8 +140,7 @@ extension CommandDefinition {
     type: .standardDirect,
     command1: 0x12,
     categories: [0x01, 0x02],
-    minimumEngine: .i1,
-    isSeenOnHardware: true
+    minimumEngine: .i1
   )
 
   /// Turns a light off, at its saved ramp rate if it dims.
@@ -159,8 +151,7 @@ extension CommandDefinition {
     command1: 0x13,
     categories: [0x01, 0x02],
     requirement: .category,
-    minimumEngine: .i1,
-    isSeenOnHardware: true
+    minimumEngine: .i1
   )
 
   /// Turns a light off at once.
@@ -170,8 +161,7 @@ extension CommandDefinition {
     type: .standardDirect,
     command1: 0x14,
     categories: [0x01, 0x02],
-    minimumEngine: .i1,
-    isSeenOnHardware: true
+    minimumEngine: .i1
   )
 
   /// Brightens a light by one of its 32 steps.
@@ -182,8 +172,7 @@ extension CommandDefinition {
     command1: 0x15,
     categories: [0x01],
     requirement: .category,
-    minimumEngine: .i1,
-    isSeenOnHardware: true
+    minimumEngine: .i1
   )
 
   /// Dims a light by one of its 32 steps.
@@ -194,8 +183,7 @@ extension CommandDefinition {
     command1: 0x16,
     categories: [0x01],
     requirement: .category,
-    minimumEngine: .i1,
-    isSeenOnHardware: true
+    minimumEngine: .i1
   )
 
   /// Starts brightening or dimming a light; cmd2 is the direction.
@@ -205,8 +193,7 @@ extension CommandDefinition {
     type: .standardDirect,
     command1: 0x17,
     categories: [0x01],
-    minimumEngine: .i1,
-    isSeenOnHardware: true
+    minimumEngine: .i1
   )
 
   /// Stops a manual change.
@@ -216,8 +203,7 @@ extension CommandDefinition {
     type: .standardDirect,
     command1: 0x18,
     categories: [0x01],
-    minimumEngine: .i1,
-    isSeenOnHardware: true
+    minimumEngine: .i1
   )
 
   /// Asks for a light's level. Some products answer with other states when cmd2 isn't `0x00`.
@@ -227,8 +213,7 @@ extension CommandDefinition {
     type: .standardDirect,
     command1: 0x19,
     categories: [0x01, 0x02],
-    minimumEngine: .i1,
-    isSeenOnHardware: true
+    minimumEngine: .i1
   )
 
   /// Asks for the flags cmd2 names. What each flag means depends on the product.
@@ -238,8 +223,7 @@ extension CommandDefinition {
     type: .standardDirect,
     command1: 0x1F,
     categories: [0x00, 0x01, 0x02],
-    minimumEngine: .i2,
-    isSeenOnHardware: true
+    minimumEngine: .i2
   )
 
   /// Alters the flag cmd2 names. What each value means depends on the product.
@@ -249,8 +233,7 @@ extension CommandDefinition {
     type: .standardDirect,
     command1: 0x20,
     categories: [0x00, 0x01, 0x02],
-    minimumEngine: .i2,
-    isSeenOnHardware: true
+    minimumEngine: .i2
   )
 
   /// Sets a light to a level at the next zero crossing.
@@ -259,8 +242,7 @@ extension CommandDefinition {
     title: "Light Instant Change",
     type: .standardDirect,
     command1: 0x21,
-    categories: [0x01],
-    isSeenOnHardware: true
+    categories: [0x01]
   )
 
   /// Says that a light was turned off by hand.
@@ -360,8 +342,7 @@ extension CommandDefinition {
     title: "Light On at Ramp Rate",
     type: .standardDirect,
     command1: 0x2E,
-    categories: [0x01],
-    isSeenOnHardware: true
+    categories: [0x01]
   )
 
   /// Turns a light off at the ramp rate in cmd2. The Insteon Developer's Guide reserves cmd1
@@ -372,7 +353,6 @@ extension CommandDefinition {
     type: .standardDirect,
     command1: 0x2F,
     categories: [0x01, 0x02, 0x0E],
-    isSeenOnHardware: true,
     certainty: .conflicting,
     sources: [.shutterDeveloperNotes, .developersGuide]
   )
@@ -383,7 +363,6 @@ extension CommandDefinition {
     title: "Beep",
     type: .standardDirect,
     command1: 0x30,
-    isSeenOnHardware: true,
     certainty: .conflicting,
     sources: [.i3DeveloperDocumentation, .shutterDeveloperNotes, .developersGuide]
   )
