@@ -177,9 +177,17 @@ loopback or a private network as described below. A browser also sends it to oth
 the same host, whatever their port, so don't run one you don't trust there. A browser that asks
 for a browser page without signing in is sent to the form; any other request is answered 401.
 
+## Devices page
+
+The page at `/` lists the devices under their rooms, then those with no room, then those the
+service has never identified or had an answer from. Each row switches its device with On and Off,
+marking the side the cached state is on. More on a row holds the level, Read status, Identify, the
+name and room, and what the device is. The tabs at the top lead to the schedules page. With
+scripting on, a row moves as soon as its room changes or its device first answers.
+
 ## Device names
 
-Each card has a form to name the device and say which room it is in. The names are the service's
+Each device's row has a form, under More, to name it and say which room it is in. The names are the service's
 own: the device list and the browser page give them to every client, nothing is sent to the
 device, and no name comes from the Hub or from an Insteon account. `PUT
 /api/v1/devices/1A.2B.3C/label` with `{"name":"Tree lights","room":"Living room"}` does the same;

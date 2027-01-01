@@ -31,6 +31,30 @@ enum BrowserControls {
           card.id !== id || card.querySelector('script,iframe,object,embed')) throw new Error('Unexpected fragment');
       return card;
     };
+    // Puts a card under the heading it names, making or dropping headings as needed.
+    const file = card => {
+      const list = document.querySelector('main.devices');
+      if (!list) return false;
+      const { heading, order } = card.dataset;
+      const old = card.parentElement?.closest('section');
+      if (old?.dataset.order === order) return false;
+      const sections = Array.from(list.querySelectorAll('section'));
+      let section = sections.find(node => node.dataset.order === order);
+      if (!section) {
+        section = document.createElement('section');
+        section.dataset.order = order;
+        const title = document.createElement('h2');
+        title.textContent = heading;
+        section.append(title);
+        list.insertBefore(section, sections.find(node => node.dataset.order > order) || null);
+      }
+      section.append(card);
+      if (old && !old.querySelector('article[data-device-card]')) old.remove();
+      return Boolean(old);
+    };
+    // The control a person is on, by what it says: cards gain and lose controls.
+    const controlName = element => element.matches('summary') ? 'summary' :
+      element.closest('form')?.querySelector('button')?.textContent + '|' + (element.name || '');
     const install = (card, replacement, rememberedFocus = null, preserveFeedback = false) => {
       const x = window.scrollX, y = window.scrollY;
       if (card) {
@@ -52,16 +76,23 @@ enum BrowserControls {
         }
         const focus = card.contains(document.activeElement) ? document.activeElement :
           document.activeElement === document.body ? rememberedFocus : null;
-        const formIndex = focus ? Array.from(card.querySelectorAll('form')).indexOf(focus.closest('form')) : -1;
+        const focused = focus ? controlName(focus) : null;
         card.replaceWith(replacement);
-        if (formIndex >= 0) {
-          const form = replacement.querySelectorAll('form')[formIndex];
-          const next = focus.name ? form?.elements.namedItem(focus.name) : form?.querySelector('button');
+        const moved = file(replacement);
+        if (focused) {
+          const next = Array.from(replacement.querySelectorAll('summary, input:not([type="hidden"]), button'))
+            .find(element => controlName(element) === focused);
           next?.focus({ preventScroll: true });
+          // A control inside a closed More can't take focus.
+          if (moved && next && document.activeElement !== next) replacement.querySelector('summary')?.focus({ preventScroll: true });
         }
+        window.scrollTo(x, y);
+        // The row a person was using follows them to its new heading.
+        if (moved && focused) replacement.scrollIntoView({ block: 'nearest' });
+        return;
       } else {
         document.querySelector('[data-empty-devices]')?.remove();
-        document.querySelector('main.devices')?.append(replacement);
+        file(replacement);
       }
       window.scrollTo(x, y);
     };
