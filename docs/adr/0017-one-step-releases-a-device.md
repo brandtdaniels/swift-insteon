@@ -6,7 +6,7 @@ A person plugs a device in for a test. Being told it can be unplugged, and then 
 
 ## Decision
 
-Only `bench-record release` says a device may be unplugged. It is refused while a catalog item or a standing observation is open or was skipped, while an open pull request waits for a hardware run on the device's model, and until every link is gone from both sides and read back. Where GitHub can't be read it refuses.
+Only `bench-record release` says a device may be unplugged. It is refused while a catalog item or a standing observation is open or was skipped, except what a device's own controls send, which takes a person at the device and may be skipped; while an open pull request waits for a hardware run on the device's model, and until every link is gone from both sides and read back. Where GitHub can't be read it refuses.
 
 ## Consequences
 
@@ -18,4 +18,4 @@ Only `bench-record release` says a device may be unplugged. It is refused while 
 ## Sources
 
 - `Tools/BenchRecord` and its tests.
-- The maintainer's requirement that a device is learned completely before it is let go.
+- The maintainer's requirement that a device is learned completely before it is let go, without asking a person to operate each one.
