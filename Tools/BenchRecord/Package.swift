@@ -24,11 +24,21 @@ let package = Package(
     ),
     .executableTarget(
       name: "bench-record",
-      dependencies: ["BenchRecord", .product(name: "ArgumentParser", package: "swift-argument-parser")]
+      dependencies: [
+        "BenchRecord",
+        .product(name: "InsteonCLISupport", package: "swift-insteon"),
+        .product(name: "InsteonConfiguration", package: "swift-insteon"),
+        .product(name: "InsteonCore", package: "swift-insteon"),
+        .product(name: "ArgumentParser", package: "swift-argument-parser")
+      ]
     ),
     .testTarget(
       name: "BenchRecordTests",
-      dependencies: ["BenchRecord", .product(name: "InsteonDeviceCatalog", package: "swift-insteon")]
+      dependencies: [
+        "BenchRecord",
+        .product(name: "InsteonDeviceCatalog", package: "swift-insteon"),
+        .product(name: "InsteonProtocol", package: "swift-insteon")
+      ]
     )
   ]
 )
