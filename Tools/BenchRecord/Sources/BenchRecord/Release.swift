@@ -5,6 +5,8 @@ import InsteonDeviceCatalog
 public struct Observation: Equatable, Sendable {
   public let name: String
   public let asks: String
+  /// Only a person at the device can learn it, so skipping it holds nothing.
+  public var isSkippable = false
 }
 
 extension BenchRecord {
@@ -12,7 +14,7 @@ extension BenchRecord {
   /// not the catalog's items, so the report and the support record leave them out.
   public static let observations = [
     Observation(name: "observe/unlistedCommands", asks: "Every plausible command and flag value the catalog doesn't list"),
-    Observation(name: "observe/controller", asks: "What it sends when each of its controls, inputs or sensors is operated, by group"),
+    Observation(name: "observe/controller", asks: "What it sends when each of its controls, inputs or sensors is operated, by group", isSkippable: true),
     Observation(name: "observe/responder", asks: "What it does when each group it answers is sent, and how it answers the cleanups"),
     Observation(name: "observe/linkRecords", asks: "The records it and the modem keep when linked each way"),
     Observation(name: "observe/otherEffects", asks: "What else is seen or heard")
@@ -22,8 +24,8 @@ extension BenchRecord {
   public static let unlinked = "release/unlinked"
 
   /// The one step that says a device may be unplugged. It is refused while any catalog item,
-  /// observation or waiting pull request is open, anything testable was skipped, or the device is
-  /// still linked.
+  /// observation or waiting pull request is open, anything testable without a person at the device
+  /// was skipped, or the device is still linked.
   public func release(_ name: String, head: String, pending: [PendingRun], in catalog: DeviceCatalog) throws -> String {
     let device = try device(named: name)
     try requireHead(head)
@@ -50,8 +52,9 @@ extension BenchRecord {
     let names =
       device.items(in: catalog).filter { $0.kind != .offLimits }.map(\.name) + Self.observations.map(\.name)
       + pending.filter { $0.takes(device, in: catalog) }.map(\.name)
+    let skippable = Set(Self.observations.filter(\.isSkippable).map(\.name))
     return names
-      .filter { name in device.marks[name].map { $0.outcome == .skipped } ?? true }
+      .filter { name in device.marks[name].map { $0.outcome == .skipped && !skippable.contains(name) } ?? true }
       .map { "\(device.name): \($0)" }
   }
 

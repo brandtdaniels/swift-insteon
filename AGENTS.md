@@ -83,8 +83,8 @@ then apply:
   catalog's support record while any item is unmarked.
 - **A device is let go by one step.** Nobody is told a device may be unplugged unless
   `bench-record release` said so.
-- **A person is asked once.** What they plug in and press is one list that `bench-record ask`
-  prints.
+- **A person only plugs devices in.** Ask for no button press unless the owner wants one for a
+  particular problem. What they are asked to do is one list that `bench-record ask` prints.
 
 ## Review
 

@@ -44,6 +44,15 @@ struct ReleaseTests {
     #expect(throws: Never.self) { try record.report(head: Self.head, result: "Passed.", left: "As found.", in: BenchCatalog.catalog()) }
   }
 
+  @Test("what only a person at the device can learn may be skipped")
+  func skippedByHand() throws {
+    var record = try BenchCatalog.releasableRecord()
+    try record.mark(["observe/controller"], of: "sparkler", as: BenchMark(outcome: .skipped, note: "No press"), replacing: true, in: BenchCatalog.catalog())
+    try record.mark([BenchRecord.unlinked], of: "sparkler", as: BenchMark(outcome: .passed), in: BenchCatalog.catalog())
+
+    #expect(throws: Never.self) { try Self.release(record) }
+  }
+
   @Test("something that could be tested and was skipped holds it")
   func skipped() throws {
     var record = try BenchCatalog.releasableRecord()
