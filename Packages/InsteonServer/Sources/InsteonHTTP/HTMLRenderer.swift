@@ -85,28 +85,35 @@ enum HTMLRenderer {
   static func scenes(_ listing: SceneListing, devices: [ServiceDevice], formKey: String, notice: String?, error: String?) -> String {
     let hidden = "<input type=\"hidden\" name=\"formKey\" value=\"" + escape(formKey) + "\">"
     func name(_ address: InsteonAddress) -> String {
-      devices.first { $0.address == address }.map { $0.name ?? title(of: $0) + " " + address.description } ?? address.description
+      devices.first { $0.address == address }.map { device in
+        device.name.map { name in device.room.map { name + ", " + $0 } ?? name } ?? title(of: device) + " " + address.description
+      } ?? address.description
     }
     let rows = listing.scenes.map { scene in
-      var members: [String] = []
-      for member in scene.members.map({ name($0.address) }) where !members.contains(member) { members.append(member) }
+      // A keypad can respond with several buttons: one entry for each device.
+      var addresses: [InsteonAddress] = []
+      for member in scene.members where !addresses.contains(member.address) { addresses.append(member.address) }
+      let members = addresses.map(name)
       var controls = ""
       var from = ""
       switch scene.controller {
-      case .modem:
+      case .modem where !members.isEmpty:
         func button(_ action: String, _ label: String) -> String {
           "<form method=\"post\" action=\"/scenes/" + String(scene.number) + "\">" + hidden + "<input type=\"hidden\" name=\"action\" value=\"" + action + "\"><button type=\"submit\">" + label + "</button></form>"
         }
         controls = "<div class=\"switch\">" + button("on", "On") + button("off", "Off") + "</div>"
+      case .modem:
+        break
       case let .device(address):
         from = "<p class=\"state\">Run from " + escape(name(address)) + "</p>"
       }
-      let list = members.isEmpty ? "No devices" : members.joined(separator: ", ")
+      let list = members.isEmpty ? "No devices" : members.joined(separator: "; ")
       return "<article><div class=\"row\"><div class=\"grow\"><h3>Scene " + String(scene.number) + "</h3><p class=\"state\">" + escape(list) + "</p>" + from + "</div>" + controls + "</div></article>"
     }.joined(separator: "\n")
     let status = notice.map { "<p role=\"status\">" + escape($0) + "</p>" } ?? ""
     let alert = error.map { "<p role=\"alert\" class=\"error\">" + escape($0) + "</p>" } ?? ""
-    let partial = listing.isWhole ? "" : "<p>Some devices haven't been read, so this list may be incomplete.</p>"
+    let unread = !listing.unreadable.isEmpty || listing.isModemUnread
+    let partial = listing.isWhole ? "" : "<p>" + (unread ? "Some devices haven't been read" : "Some links are incomplete") + ", so this list may be incomplete.</p>"
     let body = """
     <h1>Scenes</h1>\(status)\(alert)\(partial)
     \(listing.scenes.isEmpty ? "<p>No scenes are known yet.</p>" : rows)

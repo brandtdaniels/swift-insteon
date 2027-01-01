@@ -15,16 +15,29 @@ struct SceneWebsite<Service: DeviceQuerying & SceneProviding>: Sendable {
 
   func page(_ request: Request) async throws -> Response {
     let query = request.uri.queryParameters
-    var error = query["error"].flatMap { APIErrorCode(rawValue: String($0)) }?.message
+    var error = query["error"].flatMap { APIErrorCode(rawValue: String($0)) }.map(Self.message)
     var notice: String?
     if let number = query["ran"].flatMap({ UInt8(String($0)) }) {
-      notice = "Scene " + String(number) + (query["complete"] == "no" ? " was sent, but the modem didn't report that every device got it. Check the devices." : " was sent.")
+      var doubts: [String] = []
+      if query["complete"] == "no" { doubts.append("the modem didn't report that every device got it") }
+      if let missed = query["missed"].flatMap({ Int(String($0)) }), missed > 0 { doubts.append(missed == 1 ? "1 device didn't confirm it and may not have changed" : String(missed) + " devices didn't confirm it and may not have changed") }
+      notice = "Scene " + String(number) + (doubts.isEmpty ? " was sent." : " was sent, but " + doubts.joined(separator: ", and ") + ". Check the devices.")
+      if query["saved"] == "no" { notice? += " Its snapshot could not be saved. Do not run it again just to retry storage." }
     }
     let devices: [ServiceDevice]
     do { devices = try await service.devices() }
     catch ServiceControlError.busy { devices = []; error = error ?? APIErrorCode.busy.message }
     let html = HTMLRenderer.scenes(await service.scenes(), devices: devices, formKey: forms.key, notice: notice, error: error)
     return Response(status: .ok, headers: [.contentType: "text/html; charset=utf-8"], body: .init(byteBuffer: ByteBuffer(string: html)))
+  }
+
+  /// The API's words for these name its routes and reads this page doesn't have.
+  private static func message(_ code: APIErrorCode) -> String {
+    switch code {
+    case .unknownScene: "That scene isn't known. Read the scenes from the devices again."
+    case .outcomeUnknown: "The modem didn't confirm the scene command, so it may or may not have been sent. Check the devices before trying again."
+    default: code.message
+    }
   }
 
   func run(_ request: Request, number: String?) async -> Response {
@@ -38,7 +51,11 @@ struct SceneWebsite<Service: DeviceQuerying & SceneProviding>: Sendable {
       default: throw HTTPInputError.invalid
       }
       let receipt = try await service.runScene(SceneCommand(number: group, action: action))
-      return "?ran=" + String(group) + (receipt.isComplete ? "" : "&complete=no")
+      var result = "?ran=" + String(group)
+      if !receipt.isComplete { result += "&complete=no" }
+      if !receipt.unacknowledged.isEmpty { result += "&missed=" + String(receipt.unacknowledged.count) }
+      if receipt.persistence == .failed { result += "&saved=no" }
+      return result
     }
   }
 
