@@ -18,8 +18,10 @@ import InsteonProtocol
 /// opens the connection again after a capped, jittered delay. A command is never repeated by a
 /// reconnection. A service made with a network leaves the connection to its host.
 public actor InsteonService: InsteonServiceAPI {
-  /// The devices whose links couldn't be repaired since a command to them last succeeded.
-  private var unrepairable: Set<InsteonAddress> = []
+  /// When a link repair last came to nothing, per device, until a command to it succeeds.
+  private var unrepairable: [InsteonAddress: Date] = [:]
+  /// How long a repair that came to nothing isn't tried again.
+  private static let repairCooldown: TimeInterval = 600
   private var network: any ServedNetwork
   private let opener: any ServedNetworkOpening
   private let reconnect: ReconnectPolicy
@@ -631,9 +633,10 @@ public actor InsteonService: InsteonServiceAPI {
 
   /// Executes an operation through InsteonCore and preserves its result if persistence fails.
   /// While the modem isn't connected it throws ``ServiceControlError/modemUnavailable(_:)``
-  /// before sending anything. A device that isn't identified or isn't linked to the modem throws
-  /// ``ServiceControlError/notIdentified`` or ``ServiceControlError/notLinked``. A failed
-  /// operation is never repeated.
+  /// before sending anything. A device that refuses as not linked, and that the modem holds records for, is linked
+  /// again and asked once more. A device that isn't identified or isn't linked to the modem throws
+  /// ``ServiceControlError/notIdentified`` or ``ServiceControlError/notLinked``. No other failed
+  /// operation is repeated.
   ///
   /// An address the service hasn't heard of is ``ServiceControlError/unknownDevice``, except to identify
   /// it with ``ServiceCommand/mayAddDevice`` on a network that gives out its databases: a device that
@@ -661,11 +664,11 @@ public actor InsteonService: InsteonServiceAPI {
         do {
           (outcome, status) = try await perform(command, on: device, of: network)
         } catch where Self.isNotLinked(error) {
-          unrepairable.insert(command.address)
+          unrepairable[command.address] = now()
           throw error
         }
       }
-      unrepairable.remove(command.address)
+      unrepairable[command.address] = nil
     } catch DeviceControlError.notLinked {
       throw ServiceControlError.notLinked
     } catch DeviceControlError.notIdentified {
@@ -726,27 +729,34 @@ public actor InsteonService: InsteonServiceAPI {
     return false
   }
 
-  /// Makes a refusing device's links to the modem again, when the modem still holds records for it. One that fails isn't
-  /// tried again until a command to the device succeeds, so a device that can't be repaired costs one try.
+  /// Makes a refusing device's links to the modem again, when the modem still holds records for it. One that comes to
+  /// nothing isn't tried again for ``repairCooldown``, so a device that can't be repaired doesn't hold up every command.
   ///
   /// - Returns: Whether a link was made, so the command is worth asking once more.
   private func repairLink(to address: InsteonAddress, on network: any ServedNetwork) async throws -> Bool {
-    guard network.servesDatabases, !unrepairable.contains(address) else { return false }
+    guard network.servesDatabases else { return false }
+    if let tried = unrepairable[address], now().timeIntervalSince(tried) < Self.repairCooldown { return false }
     let restored: ModemLinkRestoration?
     do {
       restored = try await network.restoreModemLink(address)
     } catch is CancellationError {
       throw CancellationError()
+    } catch ModemError.connectionClosed {
+      // A lost connection says nothing about the device, and is the caller's to hear.
+      throw ModemError.connectionClosed
     } catch {
-      unrepairable.insert(address)
+      unrepairable[address] = now()
       return false
     }
-    guard let restored, restored.linksMade > 0 else { return false }
+    guard let restored, restored.linksMade > 0 else {
+      unrepairable[address] = now()
+      return false
+    }
     // The copy of the device's database was forgotten when it was written. A read that fails leaves it unread.
     _ = try? await network.refreshDatabases(only: address)
     lastExchange = now()
     _ = await persist()
-    publish(.linkChanged(LinkChanged(device: address, source: .repair, outcome: restored.linksNotMade == 0 ? .applied : .incomplete, stepsMade: restored.linksMade, stepsNotMade: restored.linksNotMade, firedAt: now())))
+    publish(.linkChanged(LinkChanged(device: address, source: .repair, outcome: restored.isComplete ? .applied : .incomplete, stepsMade: restored.linksMade, stepsNotMade: restored.linksNotMade, firedAt: now())))
     return true
   }
 

@@ -12,11 +12,19 @@ public struct ModemLinkRestoration: Equatable, Sendable {
   /// How many links the modem holds records for that weren't made again.
   public let linksNotMade: Int
 
+  /// Whether every responder record made holds the link data the catalog gives. Otherwise it holds the level the
+  /// device happened to be at.
+  public let isLinkDataWritten: Bool
+
+  /// Whether every link was made with its link data.
+  public var isComplete: Bool { linksNotMade == 0 && isLinkDataWritten }
+
   /// Creates a restoration.
-  public init(linksMade: Int, linksNotMade: Int) {
+  public init(linksMade: Int, linksNotMade: Int, isLinkDataWritten: Bool = true) {
 
     self.linksMade = linksMade
     self.linksNotMade = linksNotMade
+    self.isLinkDataWritten = isLinkDataWritten
 
   }
 
@@ -33,7 +41,9 @@ extension DeviceLinkingCoordinator {
   /// legs, and only those the modem holds a record for, the ones with the modem as controller
   /// first. Each is made with Enter Linking Mode. Once the modem is the controller of a link, the
   /// responder record is written with the link data the catalog gives, since linking records the
-  /// level the device happens to be at. Scene links aren't restored.
+  /// level the device happens to be at. A device without legs also gets back each link it controls that the modem
+  /// holds a responder record for. Scene links aren't restored. That an i2CS device that lost the modem takes
+  /// Enter Linking Mode from it is unverified on hardware.
   ///
   /// - Parameter device: The device.
   /// - Returns: What was made, or `nil` if there's nothing to restore or no link can be made
@@ -54,9 +64,13 @@ extension DeviceLinkingCoordinator {
 
       }
 
-      let legs: [HubLinkingLeg] = HubLinkingLeg.legs(of: description, device: device) ?? [
-        HubLinkingLeg(device: device, index: 0, count: 1, modemRole: .controller, modemGroup: Self.defaultModemGroup, deviceGroup: Self.respondingDeviceGroup)
-      ]
+      // Without catalog legs: the modem controlling the device, and each group of the device the modem responds to.
+      let legs: [HubLinkingLeg] = HubLinkingLeg.legs(of: description, device: device) ?? (
+        [HubLinkingLeg(device: device, index: 0, count: 1, modemRole: .controller, modemGroup: Self.defaultModemGroup, deviceGroup: Self.respondingDeviceGroup)]
+          + held.filter { !$0.flags.contains(.controller) }.map { (record: AllLinkRecord) -> HubLinkingLeg in
+            HubLinkingLeg(device: device, index: 0, count: 1, modemRole: .responder, modemGroup: record.group, deviceGroup: record.group)
+          }
+      )
 
       let lost: [HubLinkingLeg] = legs.filter { (leg: HubLinkingLeg) -> Bool in
 
@@ -82,24 +96,13 @@ extension DeviceLinkingCoordinator {
 
       let linker: Linker = makeLinker()
       var made: Int = 0
+      var isLinkDataWritten: Bool = true
 
       for leg in usable {
 
         do {
 
           try await linker.linkModemFirst(device, modemRole: leg.modemRole, modemGroup: leg.modemGroup, deviceGroup: leg.deviceGroup)
-          await network.recordLinkChange(of: device, answered: true)
-
-          if leg.modemRole == .controller, let data = try? Self.responderData(description, device: device, deviceGroup: leg.deviceGroup) {
-
-            try await linker.link(AllLinkGroup(controller: .modem, number: leg.modemGroup, responders: [
-              .init(.device(device), data1: data[0], data2: data[1], data3: data[2])
-            ]))
-            await network.recordLinkChange(of: device, answered: true)
-
-          }
-
-          made += 1
 
         } catch let error as CancellationError {
 
@@ -113,9 +116,34 @@ extension DeviceLinkingCoordinator {
 
         }
 
+        // The link is made from here on, whatever happens to its data.
+        made += 1
+        await network.recordLinkChange(of: device, answered: true)
+
+        guard leg.modemRole == .controller else { continue }
+
+        do {
+
+          let data: [UInt8] = try Self.responderData(description, device: device, deviceGroup: leg.deviceGroup)
+
+          try await linker.link(AllLinkGroup(controller: .modem, number: leg.modemGroup, responders: [
+            .init(.device(device), data1: data[0], data2: data[1], data3: data[2])
+          ]))
+          await network.recordLinkChange(of: device, answered: true)
+
+        } catch let error as CancellationError {
+
+          throw error
+
+        } catch {
+
+          isLinkDataWritten = false
+
+        }
+
       }
 
-      return ModemLinkRestoration(linksMade: made, linksNotMade: lost.count - made)
+      return ModemLinkRestoration(linksMade: made, linksNotMade: lost.count - made, isLinkDataWritten: isLinkDataWritten)
 
     }
 

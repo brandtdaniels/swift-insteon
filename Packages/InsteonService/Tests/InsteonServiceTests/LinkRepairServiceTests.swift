@@ -121,6 +121,23 @@ struct LinkRepairServiceTests {
 
     #expect(await tries.next() == 2)
   }
+
+  @Test func saysTheRepairIsIncompleteWhenTheLinkDataCannotBeWritten() async throws {
+    let modem = await modem(records: added)
+    await modem.setBeforeOperation { operation in
+      if case let .extendedRequest(message) = operation, message.command.command1 == 0x2F { throw ModemError.deviceTimedOut(message.destination) }
+    }
+    let service = service(modem)
+    let events = await service.events()
+
+    let receipt = try await service.execute(ServiceCommand(address: lamp, action: .status))
+
+    #expect(receipt.isLinkRepaired)
+    var reader = events.makeAsyncIterator()
+    guard case let .linkChanged(changed)? = try await reader.next() else { Issue.record("expected a linkChanged event"); return }
+    #expect(changed.outcome == .incomplete)
+  }
+
 }
 
 private actor Counter {

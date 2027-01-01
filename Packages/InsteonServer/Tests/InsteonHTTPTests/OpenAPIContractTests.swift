@@ -241,7 +241,7 @@ struct OpenAPIContractTests {
       let status = DeviceStatus(group: 1, value: 128, allLinkDatabaseDelta: 0, reading: reading, isOn: true)
       for outcome in [CommandReceipt.Outcome.read, .acknowledged] {
         for persistence in [PersistenceOutcome.notConfigured, .saved, .failed] {
-          validate(try json(ReceiptDTO(CommandReceipt(address: address, outcome: outcome, status: outcome == .read ? status : nil, persistence: persistence))), as: "Receipt", in: document)
+          validate(try json(ReceiptDTO(CommandReceipt(address: address, outcome: outcome, status: outcome == .read ? status : nil, persistence: persistence, isLinkRepaired: outcome == .read))), as: "Receipt", in: document)
         }
       }
     }
@@ -396,6 +396,7 @@ struct OpenAPIContractTests {
       .sceneChanged(SceneChanged(number: 4, source: .api, outcome: .applied, stepsMade: 3, stepsNotMade: 0, firedAt: Date(timeIntervalSince1970: 1_800_000_000))),
       .sceneChanged(SceneChanged(number: 4, source: .api, outcome: .appliedUnverified, stepsMade: 3, stepsNotMade: 0, firedAt: Date(timeIntervalSince1970: 1_800_000_000))),
       .sceneChanged(SceneChanged(number: 4, source: .api, outcome: .incomplete, stepsMade: 1, stepsNotMade: 2, firedAt: Date(timeIntervalSince1970: 1_800_000_000))),
+      .linkChanged(LinkChanged(device: address, source: .repair, outcome: .applied, stepsMade: 2, stepsNotMade: 0, firedAt: Date(timeIntervalSince1970: 1_800_000_000))),
       .linkChanged(LinkChanged(device: address, source: .api, outcome: .applied, stepsMade: 3, stepsNotMade: 0, firedAt: Date(timeIntervalSince1970: 1_800_000_000))),
       .linkChanged(LinkChanged(device: address, source: .api, outcome: .appliedUnverified, stepsMade: 3, stepsNotMade: 0, firedAt: Date(timeIntervalSince1970: 1_800_000_000))),
       .linkChanged(LinkChanged(device: address, source: .api, outcome: .incomplete, stepsMade: 1, stepsNotMade: 3, firedAt: Date(timeIntervalSince1970: 1_800_000_000))),
