@@ -32513,6 +32513,22 @@
       ],
       "radio": "dual",
       "role": "both",
+      "settingsButtons": {
+        "buttons": [
+          "0x02",
+          "0x03",
+          "0x04",
+          "0x05",
+          "0x06",
+          "0x07",
+          "0x08",
+          "0x09"
+        ],
+        "verification": {
+          "note": "Buttons 0x01 to 0x08 are the KeypadLinc Line Developer Notes' buttons. 0x09, for the detached load, is read from the group's number, as no document describes it.",
+          "status": "inferred"
+        }
+      },
       "sources": [
         "HouseLinc Device Definitions (version 2.9.87)",
         "insteon.com product catalog",
@@ -32660,6 +32676,13 @@
           "subcategory": "0x19"
         }
       ],
+      "enterUnlinkingMode": {
+        "i2cs": "extended",
+        "verification": {
+          "note": "No document gives the form for this product. It's read as the extended form an i2CS device expects, and no device test of this product records it.",
+          "status": "inferred"
+        }
+      },
       "identities": [
         {
           "category": "0x00",
@@ -35865,6 +35888,13 @@
       ],
       "batteryPowered": true,
       "capabilities": [],
+      "enterUnlinkingMode": {
+        "i2cs": "extended",
+        "verification": {
+          "note": "No document gives the form for this product. It's read as the extended form an i2CS device expects, and no device test of this product records it.",
+          "status": "inferred"
+        }
+      },
       "groups": [
         {
           "name": "Scene A",
@@ -37179,6 +37209,13 @@
           "subcategory": "0x12"
         }
       ],
+      "enterUnlinkingMode": {
+        "i2cs": "extended",
+        "verification": {
+          "note": "No document gives the form for this product. It's read as the extended form an i2CS device expects, and no device test of this product records it.",
+          "status": "inferred"
+        }
+      },
       "groups": [
         {
           "name": "Cooling",
@@ -38969,6 +39006,13 @@
           "subcategory": "0x10"
         }
       ],
+      "enterUnlinkingMode": {
+        "i2cs": "extended",
+        "verification": {
+          "note": "No document gives the form for this product. It's read as the extended form an i2CS device expects, and no device test of this product records it.",
+          "status": "inferred"
+        }
+      },
       "groups": [
         {
           "name": "Scene 1",
@@ -39385,6 +39429,13 @@
           "subcategory": "0x12"
         }
       ],
+      "enterUnlinkingMode": {
+        "i2cs": "extended",
+        "verification": {
+          "note": "No document gives the form for this product. It's read as the extended form an i2CS device expects, and no device test of this product records it.",
+          "status": "inferred"
+        }
+      },
       "groups": [
         {
           "name": "Button B",
@@ -39785,6 +39836,13 @@
           "subcategory": "0x11"
         }
       ],
+      "enterUnlinkingMode": {
+        "i2cs": "extended",
+        "verification": {
+          "note": "No document gives the form for this product. It's read as the extended form an i2CS device expects, and no device test of this product records it.",
+          "status": "inferred"
+        }
+      },
       "groups": [
         {
           "name": "On/Off",
@@ -40624,6 +40682,13 @@
         }
       ],
       "description": "A battery-powered display that shows the power, monthly cost and monthly energy of up to three iMeters, and the room temperature.",
+      "enterUnlinkingMode": {
+        "i2cs": "extended",
+        "verification": {
+          "note": "No document gives the form for this product. It's read as the extended form an i2CS device expects, and no device test of this product records it.",
+          "status": "inferred"
+        }
+      },
       "groups": [
         {
           "name": "Meter 1",
@@ -48592,6 +48657,18 @@
       ],
       "radio": "dual",
       "role": "both",
+      "settingsButtons": {
+        "buttons": [
+          "0x02",
+          "0x03",
+          "0x04",
+          "0x05"
+        ],
+        "verification": {
+          "note": "The In-Line 0-10VDC Dimmer Developer Notes use groups 2 through 5 in D1 for the input lines. They aren't the numbers of the groups the inputs send to.",
+          "status": "documented"
+        }
+      },
       "sources": [
         "HouseLinc Device Definitions (version 2.9.87)",
         "insteon.com product catalog",
@@ -49016,6 +49093,11 @@
       ],
       "radio": "dual",
       "role": "responder",
+      "settingsButtons": {
+        "buttons": [
+          "0x02"
+        ]
+      },
       "sources": [
         "HouseLinc Device Definitions (version 2.9.87)",
         "insteon.com product catalog",
@@ -55646,6 +55728,22 @@
       ],
       "radio": "powerline",
       "role": "both",
+      "settingsButtons": {
+        "buttons": [
+          "0x02",
+          "0x03",
+          "0x04",
+          "0x05",
+          "0x06",
+          "0x07",
+          "0x08",
+          "0x09"
+        ],
+        "verification": {
+          "note": "The KeypadLinc Line Developer Notes give buttons 0x01 to 0x08, all of them listed because software can set either the 6 or the 8 button layout. 0x09, for the detached load, is read from the group's number, as no document describes it.",
+          "status": "inferred"
+        }
+      },
       "sources": [
         "HouseLinc Device Definitions (version 2.9.87)",
         "KeypadLinc Line Developer Notes",
@@ -56145,6 +56243,22 @@
       ],
       "radio": "powerline",
       "role": "both",
+      "settingsButtons": {
+        "buttons": [
+          "0x02",
+          "0x03",
+          "0x04",
+          "0x05",
+          "0x06",
+          "0x07",
+          "0x08",
+          "0x09"
+        ],
+        "verification": {
+          "note": "Buttons 0x01 to 0x08 are the KeypadLinc Line Developer Notes' buttons. 0x09, for the detached load, is read from the group's number, as no document describes it.",
+          "status": "inferred"
+        }
+      },
       "sources": [
         "HouseLinc Device Definitions (version 2.9.87)",
         "KeypadLinc Line Developer Notes",
@@ -56627,6 +56741,22 @@
       ],
       "radio": "powerline",
       "role": "both",
+      "settingsButtons": {
+        "buttons": [
+          "0x02",
+          "0x03",
+          "0x04",
+          "0x05",
+          "0x06",
+          "0x07",
+          "0x08",
+          "0x09"
+        ],
+        "verification": {
+          "note": "The KeypadLinc Line Developer Notes give buttons 0x01 to 0x08, all of them listed because software can set either the 6 or the 8 button layout. 0x09, for the detached load, is read from the group's number, as no document describes it.",
+          "status": "inferred"
+        }
+      },
       "sources": [
         "HouseLinc Device Definitions (version 2.9.87)",
         "KeypadLinc Line Developer Notes",
@@ -57113,6 +57243,22 @@
       ],
       "radio": "dual",
       "role": "both",
+      "settingsButtons": {
+        "buttons": [
+          "0x02",
+          "0x03",
+          "0x04",
+          "0x05",
+          "0x06",
+          "0x07",
+          "0x08",
+          "0x09"
+        ],
+        "verification": {
+          "note": "The KeypadLinc Line Developer Notes give buttons 0x01 to 0x08, all of them listed because software can set either the 6 or the 8 button layout. 0x09, for the detached load, is read from the group's number, as no document describes it.",
+          "status": "inferred"
+        }
+      },
       "sources": [
         "HouseLinc Device Definitions (version 2.9.87)",
         "insteon.com product catalog",
@@ -59706,6 +59852,11 @@
       ],
       "radio": "dual",
       "role": "both",
+      "settingsButtons": {
+        "buttons": [
+          "0x02"
+        ]
+      },
       "sources": [
         "HouseLinc Device Definitions (version 2.9.87)",
         "insteon.com product catalog",
@@ -60783,6 +60934,13 @@
     {
       "batteryPowered": true,
       "capabilities": [],
+      "enterUnlinkingMode": {
+        "i2cs": "extended",
+        "verification": {
+          "note": "No document gives the form for this product. It's read as the extended form an i2CS device expects, and no device test of this product records it.",
+          "status": "inferred"
+        }
+      },
       "groups": [
         {
           "name": "Height 1",
@@ -61170,6 +61328,13 @@
           "subcategory": "0x05"
         }
       ],
+      "enterUnlinkingMode": {
+        "i2cs": "extended",
+        "verification": {
+          "note": "No document gives the form for this product. It's read as the extended form an i2CS device expects, and no device test of this product records it.",
+          "status": "inferred"
+        }
+      },
       "groups": [
         {
           "name": "Motion",
@@ -61502,6 +61667,13 @@
         }
       ],
       "description": "A wireless, battery-powered door sensor that reports when the door opens or closes.",
+      "enterUnlinkingMode": {
+        "i2cs": "extended",
+        "verification": {
+          "note": "No document gives the form for this product. It's read as the extended form an i2CS device expects, and no device test of this product records it.",
+          "status": "inferred"
+        }
+      },
       "groups": [
         {
           "name": "Open/close",
@@ -61949,6 +62121,13 @@
           "subcategory": "0x07"
         }
       ],
+      "enterUnlinkingMode": {
+        "i2cs": "extended",
+        "verification": {
+          "note": "No document gives the form for this product. It's read as the extended form an i2CS device expects, and no device test of this product records it.",
+          "status": "inferred"
+        }
+      },
       "groups": [
         {
           "name": "Open/close",
@@ -62437,6 +62616,13 @@
         }
       ],
       "description": "A wireless, battery-powered motion sensor that can turn Insteon-controlled lights on when someone enters a room and off after they leave.",
+      "enterUnlinkingMode": {
+        "i2cs": "extended",
+        "verification": {
+          "note": "No document gives the form for this product. It's read as the extended form an i2CS device expects, and no device test of this product records it.",
+          "status": "inferred"
+        }
+      },
       "groups": [
         {
           "name": "Motion",
@@ -62832,6 +63018,13 @@
         }
       ],
       "description": "A wireless, battery-powered sensor recessed into a door frame that reports when the door opens or closes. It can trigger lights and other Insteon devices.",
+      "enterUnlinkingMode": {
+        "i2cs": "extended",
+        "verification": {
+          "note": "No document gives the form for this product. It's read as the extended form an i2CS device expects, and no device test of this product records it.",
+          "status": "inferred"
+        }
+      },
       "groups": [
         {
           "name": "Open/close",
@@ -63257,6 +63450,13 @@
           "subcategory": "0x08"
         }
       ],
+      "enterUnlinkingMode": {
+        "i2cs": "extended",
+        "verification": {
+          "note": "No document gives the form for this product. It's read as the extended form an i2CS device expects, and no device test of this product records it.",
+          "status": "inferred"
+        }
+      },
       "groups": [
         {
           "name": "Dry",
@@ -64312,6 +64512,13 @@
           "subcategory": "0x09"
         }
       ],
+      "enterUnlinkingMode": {
+        "i2cs": "extended",
+        "verification": {
+          "note": "No document gives the form for this product. It's read as the extended form an i2CS device expects, and no device test of this product records it.",
+          "status": "inferred"
+        }
+      },
       "identities": [
         {
           "category": "0x0F",
@@ -66118,6 +66325,21 @@
       "notes": [
         "In the 8-button layout groups 1 to 8 are buttons A to H, and in the 6-button layout group 1 is the On and Off buttons and groups 3 to 6 are buttons A to D. Software sets the layout, and Insteon's documents don't say which one it ships with."
       ],
+      "settingsButtons": {
+        "buttons": [
+          "0x02",
+          "0x03",
+          "0x04",
+          "0x05",
+          "0x06",
+          "0x07",
+          "0x08"
+        ],
+        "verification": {
+          "note": "No document this profile cites gives the values D1 takes. They're read from the group numbers.",
+          "status": "inferred"
+        }
+      },
       "sources": [
         "HouseLinc Device Definitions (version 2.9.87)",
         "Insteon Developer's Guide (2009)"
@@ -66731,6 +66953,21 @@
       "notes": [
         "In the 8-button layout groups 1 to 8 are buttons A to H, and in the 6-button layout group 1 is the On and Off buttons and groups 3 to 6 are buttons A to D. Software sets the layout, and Insteon's documents don't say which one it ships with."
       ],
+      "settingsButtons": {
+        "buttons": [
+          "0x02",
+          "0x03",
+          "0x04",
+          "0x05",
+          "0x06",
+          "0x07",
+          "0x08"
+        ],
+        "verification": {
+          "note": "No document this profile cites gives the values D1 takes. They're read from the group numbers.",
+          "status": "inferred"
+        }
+      },
       "sources": [
         "HouseLinc Device Definitions (version 2.9.87)",
         "Insteon Developer's Guide (2009)"
@@ -67008,6 +67245,21 @@
       "notes": [
         "In the 8-button layout groups 1 to 8 are buttons A to H, and in the 6-button layout group 1 is the On and Off buttons and groups 3 to 6 are buttons A to D. Software sets the layout, and Insteon's documents don't say which one it ships with."
       ],
+      "settingsButtons": {
+        "buttons": [
+          "0x02",
+          "0x03",
+          "0x04",
+          "0x05",
+          "0x06",
+          "0x07",
+          "0x08"
+        ],
+        "verification": {
+          "note": "No document this profile cites gives the values D1 takes. They're read from the group numbers.",
+          "status": "inferred"
+        }
+      },
       "sources": [
         "HouseLinc Device Definitions (version 2.9.87)",
         "Insteon Developer's Guide (2009)"
@@ -71742,6 +71994,13 @@
       ],
       "radio": "dual",
       "role": "both",
+      "settingsButtons": {
+        "buttons": [
+          "0x02",
+          "0x03",
+          "0x04"
+        ]
+      },
       "sources": [
         "i3 Keypad (Insteon Developer Documentation, December 2023)",
         "i3 Keypad (Insteon Developer Documentation, October 2025)",

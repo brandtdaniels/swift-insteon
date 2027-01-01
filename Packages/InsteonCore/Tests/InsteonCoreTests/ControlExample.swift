@@ -396,13 +396,14 @@ enum ControlExample {
 
   // MARK: - Profiles
 
-  static func profile(model: String, name: String, identity: ReportedIdentity, commands: CommandSet, groups: [DeviceProfile.Group]) -> DeviceProfile {
+  static func profile(model: String, name: String, identity: ReportedIdentity, commands: CommandSet, settingsButtons: [UInt8]? = nil, groups: [DeviceProfile.Group]) -> DeviceProfile {
 
     DeviceProfile(
       model: ProductModel(rawValue: model),
       name: name,
       identities: [DeviceIdentity(category: identity.category, subcategory: identity.subcategory)],
       commandSets: [CommandSetEntry(commandSet: commands.id, category: identity.category, subcategory: identity.subcategory)],
+      settingsButtons: settingsButtons,
       groups: groups
     )
 
@@ -428,10 +429,11 @@ enum ControlExample {
         DeviceProfile.Group(number: 1, name: "Button A", role: .both, type: "light"),
         DeviceProfile.Group(number: 2, name: "Detached load", role: .both, type: "light")
       ]),
-      profile(model: "9106", name: "Example Buttons", identity: buttonsIdentity, commands: buttonsCommands, groups: [
+      profile(model: "9106", name: "Example Buttons", identity: buttonsIdentity, commands: buttonsCommands, settingsButtons: [2, 3], groups: [
         DeviceProfile.Group(number: 1, name: "Button 1", role: .both, type: "light"),
         DeviceProfile.Group(number: 2, name: "Button 2", role: .controller),
-        DeviceProfile.Group(number: 3, name: "Button 3", role: .controller)
+        DeviceProfile.Group(number: 3, name: "Button 3", role: .controller),
+        DeviceProfile.Group(number: 4, name: "Scene only", role: .controller)
       ]),
       profile(model: "9107", name: "Example Guarded", identity: guardedIdentity, commands: guardedCommands, groups: [
         DeviceProfile.Group(number: 1, name: "Load", role: .both, type: "light")

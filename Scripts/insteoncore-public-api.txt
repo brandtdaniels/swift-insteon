@@ -129,6 +129,7 @@ case DeviceSettingError.missingValue(label:other:)
 case DeviceSettingError.needsConsent(label:effect:)
 case DeviceSettingError.neverWritten(label:)
 case DeviceSettingError.noCommandForState(label:isOn:)
+case DeviceSettingError.noSuchButton(_:label:)
 case DeviceSettingError.noSuchSetting(_:product:)
 case DeviceSettingError.notChanged(title:requested:reported:)
 case DeviceSettingError.notIdentified

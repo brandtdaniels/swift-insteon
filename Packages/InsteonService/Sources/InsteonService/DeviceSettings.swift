@@ -222,7 +222,7 @@ extension DeviceSettingError {
     case .notIdentified: .notIdentified
     case .settingsAbsent, .noSuchSetting: .unknownSetting
     case .isReading, .readOnly, .neverWritten, .needsConsent: .settingNotWritable
-    case .takesNoButton, .unreadableState, .noCommandForState, .unreadableValue, .valueOutOfRange, .missingValue, .unwritableValue, .leavesProgrammingLocked: .settingValueRefused
+    case .takesNoButton, .noSuchButton, .unreadableState, .noCommandForState, .unreadableValue, .valueOutOfRange, .missingValue, .unwritableValue, .leavesProgrammingLocked: .settingValueRefused
     case .engineRejected: .notLinked
     case .notChanged: nil
     }

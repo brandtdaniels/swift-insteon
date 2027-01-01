@@ -489,6 +489,10 @@ public enum DeviceSettingError: Error, Sendable {
   /// label.
   case takesNoButton(label: String)
 
+  /// The catalog gives the button no value of its own for the setting. The associated values
+  /// are the button and the setting's label.
+  case noSuchButton(UInt8, label: String)
+
   /// The text isn't a state for a flag, which is on or off. The associated values are the
   /// text and the flag's label.
   case unreadableState(String, label: String)

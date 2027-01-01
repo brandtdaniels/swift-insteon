@@ -354,7 +354,7 @@ enum OpenAPIDocument {
       ], required: ["key", "label", "section", "summary", "button", "kind", "choices", "minimum", "maximum", "unit", "isWritable", "isAdvanced", "isPerButton", "value", "raw", "defaultValue", "verification"]),
       "DeviceSettingRequest": Schema.object([
         "value": Schema.string(description: "The value as the listing shows it, such as `on`, `0.5 s`, `50%` or `0x1C`, of 1 through \(SettingInput.longestValue) characters without control characters or surrounding spaces."),
-        "button": Schema.integer(minimum: 1, maximum: 255, description: "The button or group, for a value that is per button. Without it the write is for button 1. A button for a setting of the whole device is `settingValueRefused`.")
+        "button": Schema.integer(minimum: 1, maximum: 255, description: "The button or group, for a value that is per button. Without it the write is for button 1. A button for a setting of the whole device, 255, or a button the Insteon device catalog gives the product no settings for is `settingValueRefused`. No per-button setting has been checked on a device.")
       ], required: ["value"], description: "The value to write. Any other field is refused."),
       "DeviceSettingWrite": Schema.object([
         "version": version,
