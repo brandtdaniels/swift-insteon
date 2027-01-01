@@ -26,8 +26,11 @@ Needed: <!-- "yes" when the change can alter what a device does (linking, settin
 catalog data the code acts on); otherwise "no" and why not, on this line. -->
 
 <!-- When needed, fill these in. CI keeps a ready pull request failing until "Head commit tested"
-names its head commit. The `bench-run` skill says how to run the test. -->
+names its head commit, and a needed test, in a draft too, names its models on the "Models:" line:
+product models separated by "; ", each with "(firmware 0xNN)" when the firmware matters, or "any".
+The `bench-run` skill says how to run the test. -->
 
+- Models:
 - Head commit tested:
 - Devices and firmware:
 - Plan and result:

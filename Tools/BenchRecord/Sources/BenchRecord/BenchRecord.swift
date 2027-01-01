@@ -179,6 +179,7 @@ public struct BenchRecord: Codable, Equatable {
     var lines = [
       "Needed: yes",
       "",
+      "- Models: \(devices.map { $0.modelEntry(in: catalog) }.joined(separator: "; "))",
       "- Head commit tested: \(commit)",
       "- Devices and firmware: \(identities.joined(separator: "; "))",
       "- Plan and result: \(result)"
@@ -295,7 +296,7 @@ public struct BenchRecord: Codable, Equatable {
     return index
   }
 
-  private static func hex(_ byte: UInt8) -> String {
+  static func hex(_ byte: UInt8) -> String {
     "0x" + String(format: "%02X", Int(byte))
   }
 }
