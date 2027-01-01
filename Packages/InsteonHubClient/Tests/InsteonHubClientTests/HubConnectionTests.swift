@@ -148,6 +148,29 @@ struct HubConnectionTests {
 
   }
 
+  @Test func aCommandIsntSentWhenTheClearIsntConfirmedAndLaterRepliesAreReadWhole() async throws {
+
+    let fake = FakeHub()
+    let connection = makeConnection(fake)
+    let message: [UInt8] = [0x02, 0x50, 0xAA, 0xBB, 0xCC, 0x11, 0x22, 0x33, 0x2B, 0x11, 0xFF]
+
+    try await connection.write([0x02, 0x77])
+    #expect(try await Self.firstChunk(of: connection.receive()) == [0x02, 0x77, 0x06])
+
+    await fake.loseNextClearResponses(1)
+    await #expect(throws: HubStoppedAnswering.self) { try await connection.write([0x02, 0x6D]) }
+    #expect(await fake.requests.filter { $0 == "GET /3" }.count == 1)
+
+    // The next request clears the buffer again, so what arrives after it is read from the start.
+    async let received = Self.firstChunk(of: connection.receive())
+    await clock.waitForSleeper(until: HubConnection.defaultPollInterval)
+    await fake.deliver(message)
+    clock.advance(by: HubConnection.defaultPollInterval)
+
+    #expect(try await received == message)
+
+  }
+
   @Test func retriesAFailedPoll() async throws {
 
     let fake = FakeHub(failingReads: 1)

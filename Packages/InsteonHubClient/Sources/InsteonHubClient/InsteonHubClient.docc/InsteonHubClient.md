@@ -38,9 +38,10 @@ clears the buffer, so replies from before the connection was made are ignored.
 
 The Hub starts its buffer over for every command it runs, so ``HubConnection`` reads the
 buffer just before each write and keeps what it finds, rather than losing replies that arrived
-between polls. It then clears the buffer before it sends the command: a command the Hub answers
-without running would otherwise leave the last exchange there to be read again, such as the
-report of an earlier link. A poll that fails, such as one that times out, is tried again at the next interval; the
+between polls. It then clears the buffer before it sends the command, since a command the Hub
+answered without running (inferred, unverified) would leave the last exchange there to be read
+again, such as the report of an earlier link. Bytes that arrive between that read and the clear
+are lost. A poll that fails, such as one that times out, is tried again at the next interval; the
 connection gives up after ``HubConnection/defaultFailureLimit`` failures in a row, or at once
 if the Hub answers with an error status such as `401`. Each request waits up to
 ``Hub/requestTimeout``, ``Hub/defaultRequestTimeout`` unless you pass another, so a Hub that

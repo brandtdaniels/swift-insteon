@@ -29,6 +29,8 @@ actor FakeHub: HTTPClient {
 
   private var ignoredWrites = 0
 
+  private var unansweredClears = 0
+
   /// The statuses the next requests are answered with, in order, before the script answers.
   private var scriptedStatuses: [Int] = []
 
@@ -81,6 +83,16 @@ actor FakeHub: HTTPClient {
   func ignoreNextWrites(_ count: Int) {
 
     ignoredWrites = count
+
+  }
+
+  /// Makes the next clears of the buffer happen but go unanswered, as when the Hub's response
+  /// is lost.
+  ///
+  /// - Parameter count: How many clears go unanswered.
+  func loseNextClearResponses(_ count: Int) {
+
+    unansweredClears = count
 
   }
 
@@ -154,6 +166,13 @@ actor FakeHub: HTTPClient {
       break
     case "/1":
       clear()
+
+      if unansweredClears > 0 {
+
+        unansweredClears -= 1
+        throw URLError(.timedOut)
+
+      }
     case "/buffstatus.xml":
       if failingReads > 0 {
 

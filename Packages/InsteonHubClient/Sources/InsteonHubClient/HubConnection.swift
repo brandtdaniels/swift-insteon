@@ -23,8 +23,8 @@ import InsteonProtocol
 /// Requests to the Hub go one at a time, and the first one clears the Hub's buffer so replies
 /// from before the connection was made are ignored. Each write first reads the bytes that
 /// arrived since the last poll, which the stream then delivers ahead of the command's reply,
-/// and then clears the buffer, so a command the Hub doesn't run isn't answered by an earlier
-/// exchange.
+/// and then clears the buffer, so a command the Hub didn't run wouldn't be answered by an
+/// earlier exchange. Bytes that arrive between that read and the clear are lost.
 ///
 /// A poll that fails, for example because a request timed out, is tried again at the next
 /// interval. The stream fails after ``HubConnection/defaultFailureLimit`` failed polls in a
@@ -153,13 +153,14 @@ public actor HubConnection: ModemConnection {
       try Task.checkCancellation()
 
       // Clear the buffer, so nothing read after the command is older than it. The Hub starts
-      // its buffer over for a command it runs, but one it answers without running would leave
-      // the last exchange there to be read again, such as the report of an earlier link. If the
-      // buffer can't be cleared, the command isn't sent. The next reply is read from the start
+      // its buffer over for a command it runs. A command it answered without running, which is
+      // inferred and unverified, would leave the last exchange to be read again, such as the
+      // report of an earlier link. If the clear isn't confirmed, the command isn't sent, and
+      // the next request clears again, since where the buffer stands isn't known. Bytes that
+      // arrive between the read and the clear are lost. The next reply is read from the start
       // even if the command's request fails, since the Hub may have received it anyway.
-      try await hub.clearBuffer()
-      hasAnswered = true
-      cursor.reset()
+      hasClearedBuffer = false
+      try await clearBufferIfNeeded()
 
       try await hub.write(bytes)
       hasAnswered = true
