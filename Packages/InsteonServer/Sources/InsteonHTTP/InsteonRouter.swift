@@ -43,6 +43,7 @@ func makeRegisteredRouter<Service: InsteonServiceAPI>(service: Service, authenti
   let forms = BrowserFormProtection()
   let website = DeviceWebsite(service: service, forms: forms)
   let scheduleSite = ScheduleWebsite(service: service, forms: forms)
+  let sceneSite = SceneWebsite(service: service, forms: forms, logger: logger)
 
   // The one place a route is registered. The switch is exhaustive, so an operation without a handler doesn't compile.
   func handler(for operation: APIOperation) -> @Sendable (Request, BasicRequestContext) async throws -> Response {
@@ -85,6 +86,9 @@ func makeRegisteredRouter<Service: InsteonServiceAPI>(service: Service, authenti
     case .browserCommand: { request, context in try await website.command(request, address: context.parameters.get("address")) }
     case .setDeviceLabel: { request, context in try await api.setLabel(request, address: context.parameters.get("address")) }
     case .browserSchedules: { request, _ in try await scheduleSite.page(request) }
+    case .browserScenes: { request, _ in try await sceneSite.page(request) }
+    case .browserRunScene: { request, context in await sceneSite.run(request, number: context.parameters.get("number")) }
+    case .browserRefreshScenes: { request, _ in await sceneSite.refresh(request) }
     case .browserAddSchedule: { request, _ in try await scheduleSite.add(request) }
     case .browserRemoveSchedule: { request, context in try await scheduleSite.remove(request, id: context.parameters.get("id")) }
     case .browserLabel: { request, context in try await website.name(request, address: context.parameters.get("address")) }

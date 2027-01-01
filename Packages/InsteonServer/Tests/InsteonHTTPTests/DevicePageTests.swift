@@ -114,8 +114,8 @@ struct DevicePageTests {
     let devices = HTMLRenderer.page(devices: [], formKey: "key")
     let schedules = HTMLRenderer.schedules([], devices: [], formKey: "key", newID: "web-1", timeZone: nil, loaded: true, error: nil)
 
-    #expect(devices.contains("<a href=\"/\" aria-current=\"page\">Devices</a><a href=\"/schedules\">Schedules</a>"))
-    #expect(schedules.contains("<a href=\"/\">Devices</a><a href=\"/schedules\" aria-current=\"page\">Schedules</a>"))
+    #expect(devices.contains("<a href=\"/\" aria-current=\"page\">Devices</a><a href=\"/scenes\">Scenes</a><a href=\"/schedules\">Schedules</a>"))
+    #expect(schedules.contains("<a href=\"/\">Devices</a><a href=\"/scenes\">Scenes</a><a href=\"/schedules\" aria-current=\"page\">Schedules</a>"))
     #expect(!schedules.contains("/controls.js"))
   }
 }
