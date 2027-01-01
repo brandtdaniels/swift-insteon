@@ -5,8 +5,8 @@ import RepoCheckSupport
 ///
 /// The description keeps the template's sections in order with no other `## ` heading, no section
 /// is empty, Hardware test says whether a test is needed, a test that's needed names the models it
-/// takes, a ready pull request that needs one names its head commit, and no attribution line is in it. HTML comments and fenced code blocks
-/// aren't read.
+/// takes, a ready pull request that needs one names its head commit, and no attribution line, em dash or
+/// en dash is in it. HTML comments and fenced code blocks aren't read.
 ///
 /// The Why job runs it. The description is the author's text, so it arrives in the environment and
 /// is only ever read as data.
@@ -73,6 +73,10 @@ public struct PullRequestDescriptionCheck: RepoCheck {
 
     if attribution.search(prose) != nil {
       problems.append(#"The description carries a "Generated with Claude Code" line, a "Requested by" line or a claude.ai session or project link. Take them out: pull request text carries no attribution lines."#)
+    }
+
+    if prose.unicodeScalars.contains(where: { $0 == "\u{2013}" || $0 == "\u{2014}" }) {
+      problems.append("The description has an em dash or en dash, which the squash commit would carry. Use a comma, a colon or a period.")
     }
 
     if found != Self.sections {

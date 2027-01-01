@@ -86,6 +86,11 @@ struct PullRequestDescriptionCheckTests {
     #expect(problems(description(before: line)).map { $0.hasPrefix("The description carries") } == [true])
   }
 
+  @Test("refuses an em dash or en dash", arguments: ["\u{2014}", "\u{2013}"])
+  func refusesDashes(dash: String) {
+    #expect(problems(description(why: "Slow \(dash) and stuck.")).map { $0.hasPrefix("The description has an em dash") } == [true])
+  }
+
   @Test("accepts attribution words quoted as code or used inside a sentence")
   func acceptsQuotedAttribution() {
     #expect(problems(description(why: "The job fails a `Requested by` line.")) == [])
