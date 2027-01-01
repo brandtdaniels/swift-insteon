@@ -5,11 +5,13 @@ import RepoCheckSupport
 ///
 /// A dated report, a results file or a status note goes stale, and a reader then follows it as a
 /// rule. Such things belong in a pull request. So no Markdown file is named for a report, results,
-/// status or a date, and none holds a date in its prose. A date inside a fenced code block is
-/// example data and passes.
+/// status or a date, and none holds a date in its prose or a project objective by its number, which
+/// changes as work finishes. A date inside a fenced code block is example data and passes.
 public struct TimelessDocsCheck: RepoCheck {
   private static let date = PythonPattern(
     python: #"\b20[0-9]{2}-[01][0-9]-[0-3][0-9]\b|\b(?:January|February|March|April|May|June|July|August|September|October|November|December|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)\.? [0-3]?[0-9](?:st|nd|rd|th)?,? 20[0-9]{2}\b"#)
+
+  private static let objective = PythonPattern(python: #"(?i)\bobjectives? #?[0-9]"#)
 
   private static let datedName = PythonPattern(python: #"20[0-9]{2}-?[01][0-9]-?[0-3][0-9]"#)
 
@@ -46,6 +48,12 @@ public struct TimelessDocsCheck: RepoCheck {
         if text.hasPrefix("```") || text.hasPrefix("~~~") {
           isInFence.toggle()
           continue
+        }
+
+        if !isInFence, Self.objective.search(String(line)) != nil {
+          failed = true
+          console.write("\(path):\(index + 1): names a project objective by its number")
+          console.write("  Instead, say what goes wrong without the work.")
         }
 
         if !isInFence, let found = Self.date.allMatches(in: String(line)).first(where: { $0 != Self.protocolDates[path] }) {

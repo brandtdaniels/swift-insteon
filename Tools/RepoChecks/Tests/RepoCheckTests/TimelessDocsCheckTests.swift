@@ -49,6 +49,14 @@ struct TimelessDocsCheckTests {
     #expect(result.output.contains("\(path): the name says"))
   }
 
+  @Test("refuses a project objective named by its number", arguments: ["Objective 3", "objective #3"])
+  func objective(name: String) throws {
+    let result = try run(["docs/guide.md": "This serves \(name).\n"])
+
+    #expect(result.status == .failed)
+    #expect(result.output.contains("docs/guide.md:1: names a project objective"))
+  }
+
   @Test("does not read what a build made")
   func builds() throws {
     let result = try run(["Packages/A/.build/checkouts/other/REPORT.md": "2027-01-15\n"])

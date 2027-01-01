@@ -11,7 +11,8 @@ does what the code expects. AGENTS.md, "Tests and hardware", says when one is ne
 ## Before the run
 
 1. Confirm with the owner which devices are on the bench and may be written. Use no other
-   device, and don't assume one is available because the catalog or a backup names it.
+   device, and don't assume one is available because the catalog or a backup names it. Find out
+   which are powered by reading them, not by asking.
 2. Build the pull request's head commit, then start the run's record beside the backups, outside
    the repository, and add each device by the identity it reported:
    `swift run --package-path Tools/BenchRecord bench-record start --record FILE`, then `add`.
@@ -20,6 +21,20 @@ does what the code expects. AGENTS.md, "Tests and hardware", says when one is ne
    should do and what result passes. Share it before any write.
 4. Back up each device's ALL-Link database and the modem's before the first write. Keep the
    backup and every output outside the repository; they hold addresses.
+
+## Asking the owner to plug in or press
+
+Each ask costs the owner a trip, so make one that covers everything.
+
+- Read each powered device's settings first, and have the run switch what it can: a load on a
+  dimmer stands in for a person's hand. Ask for nothing the run can do or learn itself.
+- Write every unit and step in one file and send what `bench-record ask FILE` prints, as it is. It
+  names each unit by its label's ID and model, and each press by its button, tap or hold, and how
+  often or how long. Ask for no optional press.
+- Start listening before saying so, and don't ask for a press before that.
+- Finish the review before the run, so that a changed head doesn't bring a unit back.
+- Ask before anything that makes a loud noise, such as sounding an alarm, even when the command
+  is one the run must cover. Leave it for a time the owner agrees to.
 
 ## With the server up
 

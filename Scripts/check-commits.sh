@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Refuses a commit that an AI tool authored or committed, or whose message credits one or links
-# its session. Anyone else's commits pass, from a fork too.
+# its session. Anyone else's commits pass, from a fork too. A message with an em dash or en dash is
+# refused from anyone.
 #
 #   Scripts/check-commits.sh BASE [HEAD]        the commits in BASE..HEAD, as CI runs it
 #   Scripts/check-commits.sh --commit-msg FILE  the commit being made, as .githooks/commit-msg does
@@ -36,6 +37,10 @@ message_problems() { # with the message on standard input
   fi
   if grep -qiE "^[^[:alnum:]]*(generated (with|by) \\[?($tools)([^a-z'-]|\$)|requested by \\*\\*)" <<< "$message"; then
     echo "carries an AI attribution line"
+  fi
+  # The dashes as bytes, so this file holds neither.
+  if grep -qF -e $'\xe2\x80\x93' -e $'\xe2\x80\x94' <<< "$message"; then
+    echo "has an em dash or en dash"
   fi
 }
 

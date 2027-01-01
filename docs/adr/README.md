@@ -19,3 +19,4 @@ One record for each decision that outlives its pull request. A record says what 
 - [The server downloads a catalog only when told to](0015-server-catalog-downloads-are-opt-in.md)
 - [The core defines commands, by the Insteon Developer's Guide's taxonomy](0016-core-defines-commands.md)
 - [One step says a device may be unplugged](0017-one-step-releases-a-device.md)
+- [A person is asked once, by label and button](0018-one-list-of-presses.md)

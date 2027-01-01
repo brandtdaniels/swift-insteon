@@ -83,6 +83,8 @@ then apply:
   catalog's support record while any item is unmarked.
 - **A device is let go by one step.** Nobody is told a device may be unplugged unless
   `bench-record release` said so.
+- **A person is asked once.** What they plug in and press is one list that `bench-record ask`
+  prints.
 
 ## Review
 
@@ -90,6 +92,8 @@ then apply:
   a screen, high for anything that writes. Rerun it on the head after a fix.
 - Verify a review claim against the current head before acting on it. A finding can be about a
   line already changed, or wrong.
+- Fix what a review finds in the same pull request, or in the next one. File an issue only for
+  work that waits on hardware or a decision, or is too large to do at once.
 - Never force-push; add a commit. Commit messages and pull request text carry no attribution
   lines: no "Generated with Claude Code" line, no "Requested by" line and no claude.ai session or
   project link, which the Why job fails.

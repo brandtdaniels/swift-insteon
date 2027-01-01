@@ -9,7 +9,7 @@ struct RepoCheckCommand: ParsableCommand {
     commandName: "repo-check",
     abstract: "Checks the repository against its rules.",
     discussion: "Each check exits with status 0 if it finds nothing and 1 if it finds a problem.",
-    subcommands: [AllCommand.self, AgentInstructionsCommand.self, WorkflowsCommand.self, TermsCommand.self, CLIThinCommand.self, AppThinCommand.self, ServerLayerCommand.self, CommandLayerCommand.self, InterfaceLayerCommand.self, GenericLibrariesCommand.self, DependenciesCommand.self, ConcurrencyCommand.self, CredentialsCommand.self, DeviceNeutralCommand.self, DeviceConditionalsCommand.self, DeviceVocabularyCommand.self, TimeLimitsCommand.self, PublicAPICommand.self, TimelessDocsCommand.self, AllowListGrowthCommand.self, CatalogManifestCommand.self, PullRequestDescriptionCommand.self]
+    subcommands: [AllCommand.self, AgentInstructionsCommand.self, WorkflowsCommand.self, TermsCommand.self, CLIThinCommand.self, AppThinCommand.self, ServerLayerCommand.self, CommandLayerCommand.self, InterfaceLayerCommand.self, GenericLibrariesCommand.self, DependenciesCommand.self, ConcurrencyCommand.self, CredentialsCommand.self, DeviceNeutralCommand.self, DeviceConditionalsCommand.self, DeviceVocabularyCommand.self, TimeLimitsCommand.self, PublicAPICommand.self, TimelessDocsCommand.self, PrivateDetailsCommand.self, AllowListGrowthCommand.self, CatalogManifestCommand.self, PullRequestDescriptionCommand.self]
   )
 }
 
@@ -407,5 +407,18 @@ struct CatalogManifestCommand: ParsableCommand {
       console.writeError(failure.message)
       throw ExitCode.failure
     }
+  }
+}
+
+struct PrivateDetailsCommand: ParsableCommand {
+  static let configuration = CommandConfiguration(
+    commandName: "private-details",
+    abstract: "Checks that the instructions name no person, home or owned device."
+  )
+
+  @OptionGroup var options: RootOptions
+
+  func run() throws {
+    try PrivateDetailsCheck().runAsCommand(options)
   }
 }
