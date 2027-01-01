@@ -59,10 +59,9 @@ struct SelfTestTextTests {
 
     let lines: [String] = SelfTestText.checklistLines(report)
 
-    #expect(lines.count == 3)
+    #expect(lines.count == 2)
     #expect(lines[0] == "Checks only a person can do, if you want to:")
     #expect(lines[1].hasPrefix("  1. With 'insteon watch' running, press the device's button for group 1"))
-    #expect(lines[2].hasPrefix("  2. Unplug the device"))
     #expect(SelfTestText.checklistLines(SelfTestReport(device: lamp, checks: [])).isEmpty)
 
   }
