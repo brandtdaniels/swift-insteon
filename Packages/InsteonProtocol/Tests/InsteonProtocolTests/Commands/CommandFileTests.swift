@@ -137,7 +137,7 @@ struct CommandFileTests {
     let file = try Self.file()
 
     // A change of format changes what this test has to read.
-    #expect(file.formatVersion == "0.2")
+    #expect(file.formatVersion == "0.3")
     #expect(file.commands.map(\.name).sorted() == CommandDefinition.all.map(\.name).sorted())
 
   }

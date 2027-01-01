@@ -104,7 +104,12 @@ struct CommandDefinitionTests {
 
   @Test func theGroupCommandsAreTheDefinedOnes() {
 
-    let defined = CommandDefinition.all.filter { $0.type == .allLink && $0.sources.contains(.developersGuide) }
+    // The Insteon Developer's Guide also reserves numbers that later documents define.
+    let defined = CommandDefinition.all.filter {
+
+      $0.type == .allLink && $0.certainty == .documented && $0.sources.contains(.developersGuide)
+
+    }
 
     #expect(Set(defined.map(\.command1)) == Set(AllLinkCommand.allCases.map(\.rawValue)))
 

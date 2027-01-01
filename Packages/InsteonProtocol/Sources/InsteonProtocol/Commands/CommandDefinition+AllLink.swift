@@ -11,7 +11,7 @@ extension CommandDefinition {
     command1: 0x06,
     toAddress: .groupReport,
     certainty: .inferred,
-    sources: [.i3DeveloperDocumentation]
+    sources: [.i3DeveloperDocumentation, .developersGuide]
   )
 
   /// Returns each responder in the group to the state it saved when it was linked.

@@ -10,7 +10,7 @@ Which commands a device takes depends on its product and its firmware.
 
 InsteonProtocol defines each command once, as a `CommandDefinition`. Names, message types, categories and required commands follow that document's command tables. A command missing there comes from a later product's document and says so. FX Commands, cmd1 `0xF0` and above, mean what each maker chooses, so the catalog holds them.
 
-A command's definition belongs to the core, not to a product's record. So that a core in another language sends the same bytes, the device catalog's `protocol/commands.json` lists the commands apart from its products, and the definitions are tested against a copy of it, which `Scripts/update-command-file.sh` refreshes. The catalog's profiles say which ones a product and a firmware version take and send, and what the values that differ by product mean, such as the flags of Set Operating Flags.
+A command's definition belongs to the core, not to a product's record. So that a core in another language sends the same bytes, the device catalog's `protocol/commands.json` lists the commands apart from its products, and the definitions are tested against a copy of it, which `Scripts/update-command-file.sh` refreshes. The test holds what a definition states: names, message types, bytes, To addresses, categories, engines and sources. The user data, replies and effects the file also gives are held by no test yet. The catalog's profiles say which ones a product and a firmware version take and send, and what the values that differ by product mean, such as the flags of Set Operating Flags.
 
 ## Consequences
 
