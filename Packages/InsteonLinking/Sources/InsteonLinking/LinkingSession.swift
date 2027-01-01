@@ -184,7 +184,8 @@ struct LinkingSession: Sendable {
 
     }
 
-    guard let link = reported else {
+    // The modem can report that its own linking mode timed out, which is no link.
+    guard let link = reported, !link.endedWithoutLink else {
 
       await leaveLinkingMode(cleanUp: {})
 
@@ -289,6 +290,13 @@ struct LinkingSession: Sendable {
           guard case let .allLinkingCompleted(link) = reply else {
 
             return nil
+
+          }
+
+          // The modem's own linking mode timed out, so no link is coming.
+          guard !link.endedWithoutLink else {
+
+            throw LinkingError.linkingTimedOut
 
           }
 

@@ -448,6 +448,12 @@ struct DeviceMonitorTests {
     #expect(ModemNotice(.allLinkingCompleted(link)) == .allLinkingCompleted(MonitorExample.sensor, group: 3, modemRole: link.mode?.name))
     #expect(ModemNotice(.allLinkCleanupFailed(group: 5, address: MonitorExample.sensor)) == .allLinkCleanupFailed(MonitorExample.sensor, group: 5))
     #expect(ModemNotice(.userReset) == .userReset)
+
+    // The modem's linking mode timing out is no completion to tell of.
+    var timedOut = link
+    timedOut.linkCode = 0xFE
+
+    #expect(ModemNotice(.allLinkingCompleted(timedOut)) == nil)
     #expect(ModemNotice(.negativeAcknowledgment) == nil)
     #expect(DeviceMonitor.replyKind(.negativeAcknowledgment) == "NAK")
 

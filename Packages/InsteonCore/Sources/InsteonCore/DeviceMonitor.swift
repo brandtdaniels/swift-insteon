@@ -365,7 +365,7 @@ public enum ModemNotice: Hashable, Sendable {
   init?(_ reply: ModemReply) {
 
     switch reply {
-    case let .allLinkingCompleted(link):
+    case let .allLinkingCompleted(link) where !link.endedWithoutLink:
       self = .allLinkingCompleted(link.address, group: Int(link.group.rawValue), modemRole: link.mode?.name)
     case let .buttonEvent(event):
       self = .buttonEvent(String(describing: event))

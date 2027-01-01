@@ -121,6 +121,44 @@ struct RemoteLinkingTests {
 
   }
 
+  // A Hub 2's modem reports its own linking mode timing out as a completion with code 0xFE.
+  @Test(arguments: [ManualLinkingRole.controller, .responder])
+  func aModemThatTimesOutMakesNoManualLink(_ role: ManualLinkingRole) async {
+
+    let modem = InMemoryModem()
+    let links = linker(modem)
+
+    await #expect(throws: LinkingError.linkingTimedOut) {
+
+      try await links.linkManually(as: role, group: 0x01, device: lamp) {
+
+        await modem.timeOutLinking(lastLinked: lamp)
+
+      }
+
+    }
+
+  }
+
+  @Test func aModemThatTimesOutWhileADeviceIsAwaitedMakesNoLink() async {
+
+    let modem = InMemoryModem()
+    let links = linker(modem)
+    await modem.setSilent(lamp)
+
+    await #expect(throws: LinkingError.linkingTimedOut) {
+
+      async let link = links.linkRemotely(lamp, modemRole: .controller, modemGroup: 0x04, deviceGroup: 0x00)
+      await clock.waitForSleeper(until: Linker.defaultRemoteLinkingTimeout)
+      await modem.timeOutLinking(lastLinked: lamp)
+      _ = try await link
+
+    }
+
+    #expect(await modem.linkingSteps.suffix(2) == [.cancel, .device(lamp, Command(command1: 0x08), isExtended: false)])
+
+  }
+
   @Test func takesTheModemAndDeviceOutOfLinkingModeBeforeACanceledLinkReturns() async throws {
 
     let modem = InMemoryModem()

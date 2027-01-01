@@ -2,7 +2,8 @@
 public struct AllLinkingCompleted: Hashable, Sendable {
 
   /// The link code the modem reports: `0x00` when it became a responder, `0x01` when it became
-  /// a controller, and `0xFF` when the link was deleted.
+  /// a controller, and `0xFF` when the link was deleted. A Hub 2's modem has also been seen to
+  /// report `0xFE` when its linking mode timed out with no link, which ``endedWithoutLink`` reads.
   public var linkCode: UInt8
 
   /// The ALL-Link group that was linked.
@@ -53,6 +54,18 @@ public struct AllLinkingCompleted: Hashable, Sendable {
   public var mode: AllLinkMode? {
 
     AllLinkMode(rawValue: linkCode)
+
+  }
+
+  /// Whether the modem is reporting that its linking mode timed out, so no link was made or
+  /// removed.
+  ///
+  /// Seen on a Hub 2 about 4 minutes after Start ALL-Linking with nothing pressed: link code
+  /// `0xFE`, group 0, the address of the device linked last, and no category, subcategory or
+  /// firmware version. No Insteon document checked says so, and other modems are unverified.
+  public var endedWithoutLink: Bool {
+
+    linkCode == 0xFE
 
   }
 
