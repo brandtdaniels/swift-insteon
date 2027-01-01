@@ -211,57 +211,78 @@ extension StandardDirectCommand: StandardCommandConvertible {
   /// The command's cmd1 and cmd2 bytes.
   public var command: Command {
 
+    definition.command(value)
+
+  }
+
+  /// The protocol's definition of the command.
+  public var definition: CommandDefinition {
+
+    switch self {
+    case .assignToAllLinkGroup: .assignToAllLinkGroup
+    case .deleteFromAllLinkGroup: .deleteFromAllLinkGroup
+    case .productDataRequest: .productDataRequest
+    case .exitLinkingMode: .exitLinkingMode
+    case .enterLinkingMode: .enterLinkingMode
+    case .enterUnlinkingMode: .enterUnlinkingMode
+    case .getEngineVersion: .getEngineVersion
+    case .ping: .ping
+    case .idRequest: .idRequest
+    case .on: .lightOn
+    case .fastOn: .lightOnFast
+    case .off: .lightOff
+    case .fastOff: .lightOffFast
+    case .brightenOneStep: .lightBrightenOneStep
+    case .dimOneStep: .lightDimOneStep
+    case .startManualChange: .lightStartManualChange
+    case .stopManualChange: .lightStopManualChange
+    case .statusRequest: .lightStatusRequest
+    case .getOperatingFlags: .getOperatingFlags
+    case .setOperatingFlags: .setOperatingFlags
+    case .instantChange: .lightInstantChange
+    case .remoteSetButtonTap: .remoteSetButtonTap
+    case .onAtRampRate: .lightOnAtRampRate
+    case .offAtRampRate: .lightOffAtRampRate
+    case .beep: .beep
+    }
+
+  }
+
+  /// The value the command carries in cmd2, or `0x00` when it carries none.
+  private var value: UInt8 {
+
     switch self {
     case let .assignToAllLinkGroup(group):
-      Command(command1: 0x01, command2: group.rawValue)
+      group.rawValue
     case let .deleteFromAllLinkGroup(group):
-      Command(command1: 0x02, command2: group.rawValue)
-    case .productDataRequest:
-      Command(command1: 0x03)
-    case .exitLinkingMode:
-      Command(command1: 0x08)
+      group.rawValue
     case let .enterLinkingMode(group):
-      Command(command1: 0x09, command2: group.rawValue)
+      group.rawValue
     case let .enterUnlinkingMode(group):
-      Command(command1: 0x0A, command2: group.rawValue)
-    case .getEngineVersion:
-      Command(command1: 0x0D)
-    case .ping:
-      Command(command1: 0x0F)
-    case .idRequest:
-      Command(command1: 0x10)
+      group.rawValue
     case let .on(level):
-      Command(command1: 0x11, command2: level)
+      level
     case let .fastOn(level):
-      Command(command1: 0x12, command2: level)
-    case .off:
-      Command(command1: 0x13)
-    case .fastOff:
-      Command(command1: 0x14)
-    case .brightenOneStep:
-      Command(command1: 0x15)
-    case .dimOneStep:
-      Command(command1: 0x16)
+      level
     case let .startManualChange(direction):
-      Command(command1: 0x17, command2: direction.rawValue)
-    case .stopManualChange:
-      Command(command1: 0x18)
+      direction.rawValue
     case let .statusRequest(variant):
-      Command(command1: 0x19, command2: variant)
+      variant
     case let .getOperatingFlags(request):
-      Command(command1: 0x1F, command2: request.rawValue)
+      request.rawValue
     case let .setOperatingFlags(flag):
-      Command(command1: 0x20, command2: flag)
+      flag
     case let .instantChange(level):
-      Command(command1: 0x21, command2: level)
+      level
     case let .remoteSetButtonTap(count):
-      Command(command1: 0x25, command2: count.rawValue)
+      count.rawValue
     case let .onAtRampRate(onLevel, rampRate):
-      Command(command1: 0x2E, command2: (onLevel & 0x0F) << 4 | (rampRate & 0x0F))
+      (onLevel & 0x0F) << 4 | (rampRate & 0x0F)
     case let .offAtRampRate(rampRate):
-      Command(command1: 0x2F, command2: rampRate & 0x0F)
-    case .beep:
-      Command(command1: 0x30)
+      rampRate & 0x0F
+    case .productDataRequest, .exitLinkingMode, .getEngineVersion, .ping, .idRequest, .off, .fastOff,
+         .brightenOneStep, .dimOneStep, .stopManualChange, .beep:
+      0x00
     }
 
   }
@@ -285,23 +306,12 @@ extension StandardDirectCommand {
   public var minimumEngine: InsteonEngine? {
 
     switch self {
-    case .assignToAllLinkGroup, .deleteFromAllLinkGroup, .getEngineVersion, .ping, .idRequest, .on,
-         .fastOn, .off, .fastOff, .brightenOneStep, .dimOneStep, .startManualChange,
-         .stopManualChange:
-      .i1
-    case let .statusRequest(variant):
-      switch variant {
-      case 0x00: .i1
-      case 0x01...0x04: .i2
-      default: nil
-      }
-    case let .getOperatingFlags(request):
-      request.rawValue <= OperatingFlagsRequest.signalToNoise.rawValue ? .i2 : nil
-    case .exitLinkingMode, .enterLinkingMode, .enterUnlinkingMode, .setOperatingFlags:
-      .i2
-    case .productDataRequest, .instantChange, .remoteSetButtonTap, .onAtRampRate, .offAtRampRate,
-         .beep:
+    case let .statusRequest(variant) where variant != 0x00:
+      variant <= 0x04 ? .i2 : nil
+    case let .getOperatingFlags(request) where request.rawValue > OperatingFlagsRequest.signalToNoise.rawValue:
       nil
+    default:
+      definition.minimumEngine
     }
 
   }
@@ -329,23 +339,14 @@ extension StandardDirectCommand {
   /// - Returns: The command's name, or `nil` if it has none here.
   public static func name(command1: UInt8) -> String? {
 
-    switch command1 {
-    case 0x03: "Product Data Request"
-    case 0x0D: "Get Insteon Engine Version"
-    case 0x0F: "Ping"
-    case 0x10: "ID Request"
-    case 0x11: "Light On"
-    case 0x12: "Light On Fast"
-    case 0x13: "Light Off"
-    case 0x14: "Light Off Fast"
-    case 0x15: "Light Brighten One Step"
-    case 0x16: "Light Dim One Step"
-    case 0x17: "Light Start Manual Change"
-    case 0x18: "Light Stop Manual Change"
-    case 0x19: "Light Status Request"
-    default: nil
-    }
+    commonDefinitions.first { $0.command1 == command1 }?.title
 
   }
+
+  private static let commonDefinitions: [CommandDefinition] = [
+    .productDataRequest, .getEngineVersion, .ping, .idRequest, .lightOn, .lightOnFast, .lightOff,
+    .lightOffFast, .lightBrightenOneStep, .lightDimOneStep, .lightStartManualChange,
+    .lightStopManualChange, .lightStatusRequest
+  ]
 
 }

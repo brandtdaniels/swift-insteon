@@ -31,7 +31,7 @@ public struct RadioRangeTest: Hashable, Sendable {
   public init?(_ message: ReceivedMessage) {
 
     guard
-      message.isStandardBroadcast(command1: 0x03),
+      message.isStandardBroadcast(command1: CommandDefinition.testRadio.command1),
       message.command.command2 == 0x00,
       message.destination == RadioRangeTest.destination
     else {

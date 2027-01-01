@@ -44,7 +44,7 @@ public struct DeviceStatusChanged: Hashable, Sendable {
   /// - Returns: `nil` unless the message is a standard-length broadcast with cmd1 `0x27`.
   public init?(_ message: ReceivedMessage) {
 
-    guard message.isStandardBroadcast(command1: 0x27) else {
+    guard message.isStandardBroadcast(command1: CommandDefinition.statusChanged.command1) else {
 
       return nil
 
