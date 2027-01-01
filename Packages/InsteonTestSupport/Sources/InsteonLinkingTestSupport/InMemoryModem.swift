@@ -606,6 +606,25 @@ public actor InMemoryModem: LinkingModem {
 
   }
 
+  /// Times out the modem's linking mode, as a real modem has been seen to: it leaves the mode
+  /// and reports a completion with link code `0xFE`, group 0 and the address of the device linked
+  /// last.
+  ///
+  /// - Parameter lastLinked: The address the report names.
+  public func timeOutLinking(lastLinked: InsteonAddress) {
+
+    linkingMode = nil
+
+    let report = AllLinkingCompleted(linkCode: 0xFE, group: 0, address: lastLinked, category: nil, subcategory: nil, firmwareVersion: nil)
+
+    for subscriber in subscribers.values {
+
+      subscriber.yield(.allLinkingCompleted(report))
+
+    }
+
+  }
+
   /// Replaces a device's records, by address.
   public func setDatabase(_ records: [UInt16: AllLinkRecord], of device: InsteonAddress) {
 

@@ -361,11 +361,12 @@ public enum ModemNotice: Hashable, Sendable {
   /// The modem received an X10 code, as it described it.
   case x10Received(String)
 
-  /// What the modem reported on its own, or `nil` for a reply to the host's commands.
+  /// What the modem reported on its own, or `nil` for a reply to the host's commands
+  /// or the modem's linking mode timing out.
   init?(_ reply: ModemReply) {
 
     switch reply {
-    case let .allLinkingCompleted(link):
+    case let .allLinkingCompleted(link) where !link.endedWithoutLink:
       self = .allLinkingCompleted(link.address, group: Int(link.group.rawValue), modemRole: link.mode?.name)
     case let .buttonEvent(event):
       self = .buttonEvent(String(describing: event))
