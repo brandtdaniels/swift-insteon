@@ -148,7 +148,7 @@ struct HubWireTraceTests {
 
     try await connection.write([0x02, 0x77])
 
-    #expect(await fake.requests == ["GET /1", "GET /buffstatus.xml", "GET /1", "GET /3"])
+    #expect(await fake.requests == ["GET /1", "GET /buffstatus.xml", "GET /3"])
     #expect(trace.events.isEmpty)
 
   }

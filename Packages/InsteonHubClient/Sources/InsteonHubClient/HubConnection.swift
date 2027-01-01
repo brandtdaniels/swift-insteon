@@ -21,10 +21,9 @@ import InsteonProtocol
 /// reading task, so it stops when that task is canceled.
 ///
 /// Requests to the Hub go one at a time, and the first one clears the Hub's buffer so replies
-/// from before the connection was made are ignored. Each write first reads the bytes that
-/// arrived since the last poll, which the stream then delivers ahead of the command's reply,
-/// and then clears the buffer, so a command the Hub didn't run wouldn't be answered by an
-/// earlier exchange. Bytes that arrive between that read and the command are lost.
+/// from before the connection was made are ignored. The Hub starts its buffer over for each
+/// command, so each write first reads the bytes that arrived since the last poll, which the
+/// stream then delivers ahead of the command's reply.
 ///
 /// A poll that fails, for example because a request timed out, is tried again at the next
 /// interval. The stream fails after ``HubConnection/defaultFailureLimit`` failed polls in a
@@ -152,16 +151,10 @@ public actor HubConnection: ModemConnection {
       // Canceling the read above is swallowed with its other errors, so check before writing.
       try Task.checkCancellation()
 
-      // Clear the buffer, so nothing read after the command is older than it. The Hub starts
-      // its buffer over for a command it runs. A command it answered without running, which is
-      // inferred and unverified, would leave the last exchange to be read again, such as the
-      // report of an earlier link. If the clear isn't confirmed, the command isn't sent, and
-      // the next request clears again, since where the buffer stands isn't known. Bytes that
-      // arrive between the read and the command are lost. The next reply is read from the start
-      // even if the command's request fails, since the Hub may have received it anyway.
-      hasClearedBuffer = false
-      try await clearBufferIfNeeded()
-      try Task.checkCancellation()
+      // Read the next reply from the start even if the request fails, since the Hub may have
+      // received the command anyway: a reply read twice parses, but one read from its middle
+      // doesn't.
+      cursor.reset()
 
       try await hub.write(bytes)
       hasAnswered = true
