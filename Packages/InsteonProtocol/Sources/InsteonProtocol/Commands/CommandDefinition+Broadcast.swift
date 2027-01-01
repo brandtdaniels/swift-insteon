@@ -71,6 +71,16 @@ extension CommandDefinition {
     requirement: .someDevices
   )
 
+  /// Says what the checksum of an i3 device's ALL-Link database is.
+  public static let databaseChecksum = CommandDefinition(
+    name: "databaseChecksum",
+    title: "Database Checksum",
+    type: .broadcast,
+    command1: 0x3A,
+    categories: [0x01],
+    sources: [.i3DeveloperDocumentation]
+  )
+
   /// Every command defined for a broadcast.
   static let broadcast: [CommandDefinition] = [
     .setButtonPressedResponder,
@@ -80,6 +90,7 @@ extension CommandDefinition {
     .heartbeat,
     .statusChanged,
     .saladDebugReport,
+    .databaseChecksum,
   ]
 
 }

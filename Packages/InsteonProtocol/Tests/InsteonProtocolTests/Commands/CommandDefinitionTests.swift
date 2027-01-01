@@ -70,11 +70,20 @@ struct CommandDefinitionTests {
   @Test(arguments: [CommandDefinition.MessageType.standardDirect, .extendedDirect, .allLink, .broadcast])
   func theDefinitionsCoverTheGuidesTables(_ type: CommandDefinition.MessageType) throws {
 
-    // A command whose definition isn't simply documented comes from a later document.
-    let defined = CommandDefinition.all.filter { $0.type == type && $0.certainty == .documented }
+    // The others come from later documents, or from numbers it reserves.
+    let defined = CommandDefinition.all.filter {
+
+      $0.type == type && $0.certainty == .documented && $0.sources.contains(.developersGuide)
+
+    }
 
     #expect(Set(defined.map(\.command1)) == Set(try #require(Self.assigned[type]).joined()))
-    #expect(defined.allSatisfy { $0.sources.contains(.developersGuide) })
+
+  }
+
+  @Test func noFXCommandIsDefined() {
+
+    #expect(CommandDefinition.all.allSatisfy { $0.command1 < 0xF0 })
 
   }
 
@@ -96,7 +105,7 @@ struct CommandDefinitionTests {
 
   @Test func theGroupCommandsAreTheDefinedOnes() {
 
-    let defined = CommandDefinition.all.filter { $0.type == .allLink && $0 != .successReport }
+    let defined = CommandDefinition.all.filter { $0.type == .allLink && $0.sources.contains(.developersGuide) }
 
     #expect(Set(defined.map(\.command1)) == Set(AllLinkCommand.allCases.map(\.rawValue)))
 

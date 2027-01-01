@@ -197,6 +197,83 @@ extension CommandDefinition {
     categories: [0x05]
   )
 
+  /// Light On with user data, where D1 selects the load of a product that has two.
+  public static let extendedLightOn = CommandDefinition(
+    name: "extendedLightOn",
+    title: "Light On",
+    type: .extendedDirect,
+    command1: 0x11,
+    categories: [0x01, 0x02],
+    sources: [.fanLincDeveloperNotes, .outletDeveloperNotes]
+  )
+
+  /// Light Off with user data, where D1 selects the load of a product that has two.
+  public static let extendedLightOff = CommandDefinition(
+    name: "extendedLightOff",
+    title: "Light Off",
+    type: .extendedDirect,
+    command1: 0x13,
+    categories: [0x01, 0x02],
+    sources: [.fanLincDeveloperNotes, .outletDeveloperNotes]
+  )
+
+  /// Set Operating Flags with user data, which carries a checksum. What each value of cmd2 means
+  /// depends on the product.
+  public static let extendedSetOperatingFlags = CommandDefinition(
+    name: "extendedSetOperatingFlags",
+    title: "Set Operating Flags",
+    type: .extendedDirect,
+    command1: 0x20,
+    sources: [.i3DeveloperDocumentation, .sirenDeveloperNotes, .thermostatDeveloperNotes, .wirelessThermostatDeveloperNotes]
+  )
+
+  /// Resets every property to its factory value. The document's heading gives cmd1 `0x34`; its
+  /// table and example give `0x36`.
+  public static let factoryReset = CommandDefinition(
+    name: "factoryReset",
+    title: "Factory Reset",
+    type: .extendedDirect,
+    command1: 0x36,
+    command2: 0x00,
+    categories: [0x01],
+    certainty: .conflicting,
+    sources: [.i3DeveloperDocumentation]
+  )
+
+  /// Reads or writes which meter an energy display shows in each of its groups. It has the cmd1 of
+  /// Read/Write ALL-Link Database, and no part in that database.
+  public static let meterID = CommandDefinition(
+    name: "meterID",
+    title: "Meter ID",
+    type: .extendedDirect,
+    command1: 0x2F,
+    command2: 0x01,
+    categories: [0x09],
+    sources: [.energyDisplayDeveloperNotes]
+  )
+
+  /// Sets how long each output of an input and output module stays on.
+  public static let setOutputTimers = CommandDefinition(
+    name: "setOutputTimers",
+    title: "Set Output Timers",
+    type: .extendedDirect,
+    command1: 0x4D,
+    command2: 0x00,
+    categories: [0x07],
+    sources: [.ezioAdvancedDetails]
+  )
+
+  /// Asks a power meter for its power and energy.
+  public static let getMeterStatus = CommandDefinition(
+    name: "getMeterStatus",
+    title: "Get iMeter Status",
+    type: .extendedDirect,
+    command1: 0x82,
+    command2: 0x00,
+    categories: [0x09],
+    sources: [.meterDeveloperNotes]
+  )
+
   /// Every command defined for an extended-length direct message.
   static let extendedDirect: [CommandDefinition] = [
     .productDataResponse,
@@ -219,6 +296,13 @@ extension CommandDefinition {
     .thermostatZoneTemperatureDown,
     .thermostatSetZoneCoolSetpoint,
     .thermostatSetZoneHeatSetpoint,
+    .extendedLightOn,
+    .extendedLightOff,
+    .extendedSetOperatingFlags,
+    .factoryReset,
+    .meterID,
+    .setOutputTimers,
+    .getMeterStatus,
   ]
 
 }

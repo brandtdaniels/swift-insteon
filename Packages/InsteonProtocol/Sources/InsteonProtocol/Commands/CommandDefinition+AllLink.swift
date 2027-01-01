@@ -90,6 +90,26 @@ extension CommandDefinition {
     command1: 0x21
   )
 
+  /// Sets night mode in every responder of a group.
+  public static let allLinkNightModeOn = CommandDefinition(
+    name: "allLinkNightModeOn",
+    title: "Night Mode On",
+    type: .allLink,
+    command1: 0x3B,
+    categories: [0x01],
+    sources: [.i3DeveloperDocumentation]
+  )
+
+  /// Clears night mode in every responder of a group.
+  public static let allLinkNightModeOff = CommandDefinition(
+    name: "allLinkNightModeOff",
+    title: "Night Mode Off",
+    type: .allLink,
+    command1: 0x3C,
+    categories: [0x01],
+    sources: [.i3DeveloperDocumentation]
+  )
+
   /// Every command defined for an ALL-Link broadcast and its cleanups.
   static let allLink: [CommandDefinition] = [
     .successReport,
@@ -102,6 +122,8 @@ extension CommandDefinition {
     .allLinkAlias4High,
     .allLinkAlias4Low,
     .allLinkAlias5,
+    .allLinkNightModeOn,
+    .allLinkNightModeOff,
   ]
 
 }
