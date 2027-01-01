@@ -11,7 +11,7 @@ public struct TimelessDocsCheck: RepoCheck {
   private static let date = PythonPattern(
     python: #"\b20[0-9]{2}-[01][0-9]-[0-3][0-9]\b|\b(?:January|February|March|April|May|June|July|August|September|October|November|December|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)\.? [0-3]?[0-9](?:st|nd|rd|th)?,? 20[0-9]{2}\b"#)
 
-  private static let objective = PythonPattern(python: #"\bObjectives? [0-9]"#)
+  private static let objective = PythonPattern(python: #"(?i)\bobjectives? #?[0-9]"#)
 
   private static let datedName = PythonPattern(python: #"20[0-9]{2}-?[01][0-9]-?[0-3][0-9]"#)
 
