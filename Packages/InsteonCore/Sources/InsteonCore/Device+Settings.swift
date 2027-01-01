@@ -7,8 +7,8 @@ import InsteonProtocol
 extension Device {
 
   /// Reads the device's settings the catalog describes: each Get Operating Flags request they
-  /// need, once, and an extended Get for button 1, then for each of the device's other groups
-  /// when a value is per button.
+  /// need, once, and an extended Get for button 1, then for each other button the
+  /// catalog says the device has settings for, when a value is per button.
   ///
   /// A request the device rejects or doesn't answer leaves its settings unreported, rather
   /// than failing the reading.
@@ -34,8 +34,9 @@ extension Device {
   }
 
   /// Reads items of the device's settings: each Get Operating Flags request they need, once,
-  /// and an extended Get for button 1, then for each of the device's other groups when a value
-  /// is per button. Nothing is sent for an item the catalog gives no way to read.
+  /// and an extended Get for button 1, then for each other button the catalog
+  /// says the device has settings for, when a value is per button.
+  /// Nothing is sent for an item the catalog gives no way to read.
   func read(_ items: [SettingItem], description: DeviceDescription, commands: CommandSet) async throws -> DeviceSettingsReading {
 
     var flags: [OperatingFlagsRequest: UInt8] = [:]
@@ -150,7 +151,9 @@ extension Device {
   ///   ``DeviceSettingError/neverWritten(label:)`` or
   ///   ``DeviceSettingError/leavesProgrammingLocked(label:)`` for a setting that isn't written,
   ///   or ``DeviceSettingError/notChanged(title:requested:reported:)`` when the device reports
-  ///   another value afterward; ``DeviceControlError/noSuchGroup(_:product:)`` for a button
+  ///   another value afterward; ``DeviceSettingError/noSuchButton(_:label:)`` for button
+  ///   `0x00` or `0xFF`, or one the catalog's `DeviceProfile.settingsButtons` leaves out,
+  ///   button 1 apart; ``DeviceControlError/noSuchGroup(_:product:)`` for a button
   ///   that isn't a group number; and the modem's errors.
   public func writeSetting(_ key: String, to text: String, button: Int? = nil, beforeSending: @Sendable () async -> Void = {}) async throws -> DeviceSettingChange {
 
@@ -193,7 +196,7 @@ extension Device {
     case let .flag(flag):
       change = try await write(flag, item: item, setting: setting, to: text, button: buttonNumber, description: description, commands: commands, others: others, beforeSending: beforeSending)
     case let .value(value):
-      change = try await write(value, item: item, setting: setting, to: text, button: buttonNumber, commands: commands, others: others, beforeSending: beforeSending)
+      change = try await write(value, item: item, setting: setting, to: text, button: buttonNumber, description: description, commands: commands, others: others, beforeSending: beforeSending)
     }
 
     if change.isConfirmed {

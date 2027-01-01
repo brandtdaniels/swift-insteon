@@ -27,6 +27,16 @@ enum LinkingExample {
 
   static let keypad = InsteonAddress(0x2A, 0x3B, 0x04)
 
+  /// A battery-powered device whose profile doesn't ask for Enter Unlinking Mode extended.
+  static let button = InsteonAddress(0x2A, 0x3B, 0x05)
+
+  static let buttonIdentity = ReportedIdentity(category: 0x10, subcategory: 0x5E, firmwareVersion: 0x41)
+
+  /// A device on mains power whose profile asks for it.
+  static let plug = InsteonAddress(0x2A, 0x3B, 0x06)
+
+  static let plugIdentity = ReportedIdentity(category: 0x07, subcategory: 0x5F, firmwareVersion: 0x41)
+
   static let keypadIdentity = ReportedIdentity(category: 0x00, subcategory: 0x5D, firmwareVersion: 0x41)
 
   /// A step on the device, and one on the other device that's left out of the device's steps.
@@ -57,6 +67,7 @@ enum LinkingExample {
       name: "Example Sensor",
       identities: [DeviceIdentity(category: 0x10, subcategory: 0x5B)],
       isBatteryPowered: true,
+      takesExtendedEnterUnlinkingMode: true,
       groups: [DeviceProfile.Group(number: 1, name: "Open", role: .controller)],
       lifecycle: lifecycle
     ),
@@ -76,6 +87,22 @@ enum LinkingExample {
         DeviceProfile.Group(number: 3, name: "Button C", role: .controller),
         DeviceProfile.Group(number: 4, name: "Button D", role: .controller)
       ],
+      lifecycle: lifecycle
+    ),
+    DeviceProfile(
+      model: "9205",
+      name: "Example Button",
+      identities: [DeviceIdentity(category: 0x10, subcategory: 0x5E)],
+      isBatteryPowered: true,
+      groups: [DeviceProfile.Group(number: 1, name: "Press", role: .controller)],
+      lifecycle: lifecycle
+    ),
+    DeviceProfile(
+      model: "9206",
+      name: "Example Plug",
+      identities: [DeviceIdentity(category: 0x07, subcategory: 0x5F)],
+      takesExtendedEnterUnlinkingMode: true,
+      groups: [DeviceProfile.Group(number: 1, name: "Sense", role: .controller)],
       lifecycle: lifecycle
     )
   ], commandSets: [
@@ -851,30 +878,53 @@ struct DeviceLinkingCoordinatorTests {
 
   }
 
-  @Test(.timeLimit(.minutes(1))) func sendsABatteryPoweredDeviceEnterUnlinkingModeExtended() async throws {
+  @Test(.timeLimit(.minutes(1))) func sendsEnterUnlinkingModeExtendedWhereTheProfileSaysTo() async throws {
+
+    let sent: [Bool] = try await self.enterUnlinkingModeForms(sentTo: LinkingExample.sensor, identity: LinkingExample.sensorIdentity)
+
+    #expect(sent == [true])
+
+  }
+
+  @Test(.timeLimit(.minutes(1))) func doesntTakeBatteryPowerToMeanTheExtendedForm() async throws {
+
+    let sent: [Bool] = try await self.enterUnlinkingModeForms(sentTo: LinkingExample.button, identity: LinkingExample.buttonIdentity)
+
+    #expect(sent == [false])
+
+  }
+
+  @Test(.timeLimit(.minutes(1))) func sendsTheExtendedFormToADeviceOnMainsPowerWhoseProfileSaysTo() async throws {
+
+    let sent: [Bool] = try await self.enterUnlinkingModeForms(sentTo: LinkingExample.plug, identity: LinkingExample.plugIdentity)
+
+    #expect(sent == [true])
+
+  }
+
+  /// Unlinks an i2CS device that controls the modem, and gives whether each Enter Unlinking
+  /// Mode it was sent was extended.
+  private func enterUnlinkingModeForms(sentTo device: InsteonAddress, identity: ReportedIdentity) async throws -> [Bool] {
 
     let modem = InMemoryModem()
-    let sensor: InsteonAddress = LinkingExample.sensor
-    await modem.setEngine(.i2cs, of: sensor)
-    await modem.setModemRecords([AllLinkRecord(flags: AllLinkRecordFlags(rawValue: 0xA2), group: 0x01, address: sensor)])
+    await modem.setEngine(.i2cs, of: device)
+    await modem.setModemRecords([AllLinkRecord(flags: AllLinkRecordFlags(rawValue: 0xA2), group: 0x01, address: device)])
     await modem.setRecordsLinks()
-    let network: DeviceNetwork = self.network(modem, identities: [sensor: LinkingExample.sensorIdentity])
+    let network: DeviceNetwork = self.network(modem, identities: [device: identity])
 
-    _ = try await network.linking.unlinkAll(sensor, observer: LinkingRecorder())
+    _ = try await network.linking.unlinkAll(device, observer: LinkingRecorder())
 
-    let extended: Bool = await modem.linkingSteps.contains { (step: InMemoryModem.LinkingStep) -> Bool in
+    return await modem.linkingSteps.compactMap { (step: InMemoryModem.LinkingStep) -> Bool? in
 
-      guard case let .device(device, command, isExtended) = step else {
+      guard case let .device(sentTo, command, isExtended) = step, sentTo == device, command.command1 == 0x0A else {
 
-        return false
+        return nil
 
       }
 
-      return device == sensor && command.command1 == 0x0A && isExtended
+      return isExtended
 
     }
-
-    #expect(extended)
 
   }
 

@@ -166,6 +166,16 @@ public struct DeviceProfile: Hashable, Sendable {
   /// shortly after it sends something.
   public var isBatteryPowered: Bool
 
+  /// Whether an i2CS device of the product takes Enter Unlinking Mode as an extended message,
+  /// rather than a standard one. The catalog's values are inferred: no document gives them.
+  public var takesExtendedEnterUnlinkingMode: Bool
+
+  /// The values besides `0x01` that D1 of an extended Get or Set takes, each holding its own
+  /// settings, when the command set keeps them per button. They're often the numbers of the
+  /// button's groups, but not always. `nil` if the catalog doesn't know them. The catalog marks
+  /// some lists inferred, such as those with a detached load's `0x09`, which isn't read here.
+  public var settingsButtons: [UInt8]?
+
   /// The product's ALL-Link groups.
   public var groups: [Group]
 
@@ -204,6 +214,9 @@ public struct DeviceProfile: Hashable, Sendable {
   ///   - radio: How the product communicates.
   ///   - role: The ALL-Link roles the product can take.
   ///   - isBatteryPowered: Whether the product runs on batteries.
+  ///   - takesExtendedEnterUnlinkingMode: Whether an i2CS device takes Enter Unlinking Mode
+  ///     extended.
+  ///   - settingsButtons: The values besides `0x01` that choose a button's settings.
   ///   - groups: The product's ALL-Link groups.
   ///   - capabilities: What the product can do.
   ///   - modemLinkData: For a modem, what the records it writes itself hold. Defaults to `nil`.
@@ -222,6 +235,8 @@ public struct DeviceProfile: Hashable, Sendable {
     radio: Radio? = nil,
     role: LinkRole? = nil,
     isBatteryPowered: Bool = false,
+    takesExtendedEnterUnlinkingMode: Bool = false,
+    settingsButtons: [UInt8]? = nil,
     groups: [Group] = [],
     capabilities: [DeviceCapability] = [],
     modemLinkData: ModemLinkData? = nil,
@@ -241,6 +256,8 @@ public struct DeviceProfile: Hashable, Sendable {
     self.radio = radio
     self.role = role
     self.isBatteryPowered = isBatteryPowered
+    self.takesExtendedEnterUnlinkingMode = takesExtendedEnterUnlinkingMode
+    self.settingsButtons = settingsButtons
     self.groups = groups
     self.capabilities = capabilities
     self.modemLinkData = modemLinkData
@@ -361,6 +378,8 @@ extension DeviceProfile: Decodable {
     case radio
     case role
     case batteryPowered
+    case enterUnlinkingMode
+    case settingsButtons
     case groups
     case capabilities
     case lifecycle
@@ -414,6 +433,18 @@ extension DeviceProfile: Decodable {
       )
 
     }
+
+  }
+
+  private struct EnterUnlinkingMode: Decodable {
+
+    let i2cs: String
+
+  }
+
+  private struct SettingsButtons: Decodable {
+
+    let buttons: [ProfileByte]
 
   }
 
@@ -496,6 +527,8 @@ extension DeviceProfile: Decodable {
       radio: try container.decodeIfPresent(String.self, forKey: .radio).flatMap(Radio.init(rawValue:)),
       role: try container.decodeIfPresent(String.self, forKey: .role).flatMap(LinkRole.init(rawValue:)),
       isBatteryPowered: try container.decodeIfPresent(Bool.self, forKey: .batteryPowered) ?? false,
+      takesExtendedEnterUnlinkingMode: try container.decodeIfPresent(EnterUnlinkingMode.self, forKey: .enterUnlinkingMode)?.i2cs == "extended",
+      settingsButtons: try container.decodeIfPresent(SettingsButtons.self, forKey: .settingsButtons)?.buttons.map(\.value),
       groups: try (container.decodeIfPresent([GroupEntry].self, forKey: .groups) ?? []).compactMap(\.group),
       capabilities: capabilities.compactMap(\.capability),
       modemLinkData: capabilities.lazy.compactMap(\.modemLinkData).first,

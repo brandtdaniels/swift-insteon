@@ -210,6 +210,7 @@ extension Device {
     setting: DeviceSetting,
     to text: String,
     button: UInt8?,
+    description: DeviceDescription,
     commands: CommandSet,
     others: OtherSettingsCheck,
     beforeSending: @Sendable () async -> Void
@@ -230,6 +231,17 @@ extension Device {
     }
 
     let target: UInt8 = button ?? 0x01
+
+    // Button 1 is always one, and 0x00 and 0xFF never are. A product whose buttons the catalog
+    // doesn't know isn't held to any other.
+    let listed: [UInt8]? = description.profile?.settingsButtons
+
+    if target == 0x00 || target == 0xFF || (target != 0x01 && listed?.contains(target) == false) {
+
+      throw DeviceSettingError.noSuchButton(target, label: item.label)
+
+    }
+
     let raw: UInt8
 
     do throws(SettingInputError) {

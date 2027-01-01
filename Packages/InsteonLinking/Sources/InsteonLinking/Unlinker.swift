@@ -109,6 +109,8 @@ public struct Unlinker: Sendable {
   ///   - modemRole: Whether the modem controls the device or responds to it.
   ///   - modemGroup: The modem's group in the link.
   ///   - deviceGroup: The device's group or button. Devices with only one group ignore it.
+  ///   - unlinkingMode: How the device is sent Enter Unlinking Mode when the modem responds.
+  ///     Defaults to ``UnlinkingModeMessage/standard``.
   ///   - linkingTimeout: How long to wait for the modem to report the link removed. Defaults to
   ///     `Linker.defaultRemoteLinkingTimeout`.
   /// - Throws: ``LinkingError/remoteLinkingUnsupported(_:)`` for an i1 device,
@@ -121,6 +123,7 @@ public struct Unlinker: Sendable {
     modemRole: ModemRole,
     modemGroup: AllLinkGroupNumber,
     deviceGroup: AllLinkGroupNumber,
+    unlinkingMode: UnlinkingModeMessage = .standard,
     timeout linkingTimeout: Duration = Linker.defaultRemoteLinkingTimeout
   ) async throws {
 
@@ -137,7 +140,9 @@ public struct Unlinker: Sendable {
         // The controller enters unlinking mode first and the responder joins it.
         deviceFirst: modemRole == .responder,
         expecting: .delete,
-        within: linkingTimeout
+        within: linkingTimeout,
+        // The controller role sends Enter Linking Mode, which is extended for i2CS.
+        extendsForI2cs: modemRole == .controller || unlinkingMode == .extendedForI2cs
       )
 
     } catch LinkingError.linkingTimedOut where hadResponderRecord {

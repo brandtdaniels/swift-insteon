@@ -469,10 +469,11 @@
             "section": "LEDs",
             "verification": {
               "firmware": [
+                "0x46",
                 "0x48"
               ],
-              "note": "Seen on a device running firmware 0x48: the extended Get reply held 0x3F (63) in D9 before any change, and followed each extended Set of the LED brightness: 0x40, then 0x3F again.",
-              "status": "observed"
+              "note": "The On/Off Module, Dual-Band Developer Notes give 0x11 through 0x7F. Seen on a device running firmware 0x48: the extended Get reply held 0x3F (63) in D9 before any change, and followed each extended Set of the LED brightness: 0x40, then 0x3F again. Seen on a device running firmware 0x46: D9 read 0x0F, below that range.",
+              "status": "conflicting"
             }
           }
         ],
@@ -784,9 +785,10 @@
           "section": "Communication",
           "verification": {
             "firmware": [
+              "0x46",
               "0x48"
             ],
-            "note": "The Insteon documents give it, but a device didn't do what was asked; the catalog keeps the documented value. Seen on a device running firmware 0x48: asked to turn on, the device kept reporting the flag off, in three bench runs.",
+            "note": "The Insteon documents give it, but a device didn't do what was asked; the catalog keeps the documented value. Seen on a device running firmware 0x48: asked to turn on, the device kept reporting the flag off, in three bench runs. Seen on two devices running firmware 0x46: asked to turn on, each reported the flag off, and asked to turn off, each reported it on.",
             "status": "conflicting"
           }
         }
@@ -23197,7 +23199,8 @@
         "Seen on a device running firmware 0x42: bits 2 to 5 and bit 7 of the flags always read 0.",
         "Seen on a device running firmware 0x42: before any change, the flags read 0x42: programming lock off, LED on transmit on and key beep off. The device was secondhand, so these may not be its factory settings, and the catalog gives no defaults.",
         "It sends Set Operating Flags as extended messages with a checksum in D14. Seen on a device running firmware 0x42: X10 (0x12, 0x13), error blink (0x14, 0x15) and cleanup report (0x16, 0x17) were acknowledged, but no Get Operating Flags reply and no byte of the extended Get reply changed with them, so they stay flag commands with no bit.",
-        "Seen on a device running firmware 0x42: the extended Get reply's data read 0x01 0x01 0x0F 0xEF 0x00 0x00 0x1C 0xFE 0x20 0x00 0x00 0x01 0x26 0xD1, and no flag change altered it. D12 and D13 changed between some reads with no flag change: later reads gave 0x02 0x4B, then 0x02 0x65, then 0x02 0x6F. They stayed the same across reads while the device was idle and only went up, and one on/off cycle of the load raised them by 10, so they look like they count the device's activity. D3 and D4 (0x0F 0xEF), D9 (0x20) and D12 and D13 aren't explained by any document.",
+        "Seen on a device running firmware 0x42: the extended Get reply's data read 0x01 0x01 0x0F 0xEF 0x00 0x00 0x1C 0xFE 0x20 0x00 0x00 0x01 0x26 0xD1, and no flag change altered it. A second device gave 0xE7 in D4. D12 and D13 changed between some reads with no flag change: later reads gave 0x02 0x4B, then 0x02 0x65, then 0x02 0x6F. They stayed the same across reads while the device was idle and only went up, and one on/off cycle of the load raised them by 10, so they look like they count the device's activity. D3 and D4 (0x0F 0xEF or 0xE7), D9 (0x20) and D12 and D13 aren't explained by any document.",
+        "Seen on a device running firmware 0x42: a standard-length Set Operating Flags (cmd1 0x20) with cmd2 0x0A or 0x0B was acknowledged, but Get Operating Flags read 0x42 after each, so an acknowledgment of the standard form doesn't show that a flag changed.",
         "The Outdoor ApplianceLinc with RF Developer Notes give no extended Set for the settings its Get reports.",
         "The Outdoor ApplianceLinc with RF Developer Notes say the device sends its Assign to ALL-Link Group broadcast on power-up and supports only responder links, whose on-level should be 0xFE and ramp rate 0x1F. Seen on a device running firmware 0x42: holding its SET button made it the controller of group 1, but tapping the button sent no group commands over that link. After 10 seconds without power, the load, which had been on, came back on, and no message from the device reached the modem in the 15 seconds after it was plugged back in.",
         "Seen on a device running firmware 0x42: with both of its ALL-Link database records removed and the modem's ALL-Link database empty, the device acknowledged Light Status Request, with cmd1 0x05 and cmd2 0xFF while the load was on. It answered Get Insteon Engine Version (cmd1 0x0D), Get Operating Flags (cmd1 0x1F, cmd2 0x00) and Ping with a NAK carrying cmd2 0xFF, and didn't answer ID Request. While unlinked, it also rejected Light On (cmd1 0x11) with a NAK carrying cmd2 0xFF. The operating flags (0x42), ramp rate (0x1C) and on-level (0xFE) read the same after it was unlinked and linked again.",
@@ -32510,6 +32513,22 @@
       ],
       "radio": "dual",
       "role": "both",
+      "settingsButtons": {
+        "buttons": [
+          "0x02",
+          "0x03",
+          "0x04",
+          "0x05",
+          "0x06",
+          "0x07",
+          "0x08",
+          "0x09"
+        ],
+        "verification": {
+          "note": "Buttons 0x01 to 0x08 are the KeypadLinc Line Developer Notes' buttons. 0x09, for the detached load, is read from the group's number, as no document describes it.",
+          "status": "inferred"
+        }
+      },
       "sources": [
         "HouseLinc Device Definitions (version 2.9.87)",
         "insteon.com product catalog",
@@ -32657,6 +32676,13 @@
           "subcategory": "0x19"
         }
       ],
+      "enterUnlinkingMode": {
+        "i2cs": "extended",
+        "verification": {
+          "note": "No document gives the form for this product. It's read as the extended form an i2CS device expects, and no device test of this product records it.",
+          "status": "inferred"
+        }
+      },
       "identities": [
         {
           "category": "0x00",
@@ -35687,6 +35713,9 @@
       },
       "model": "2423A5",
       "name": "Appliance Status Sensor",
+      "notes": [
+        "Seen on a device running firmware 0x30: it reported 0x07/0x09 and engine i2, and linking it from the modem with Enter Linking Mode did not complete."
+      ],
       "role": "controller",
       "sources": [
         "HouseLinc Device Definitions (version 2.9.87)",
@@ -35859,6 +35888,13 @@
       ],
       "batteryPowered": true,
       "capabilities": [],
+      "enterUnlinkingMode": {
+        "i2cs": "extended",
+        "verification": {
+          "note": "No document gives the form for this product. It's read as the extended form an i2CS device expects, and no device test of this product records it.",
+          "status": "inferred"
+        }
+      },
       "groups": [
         {
           "name": "Scene A",
@@ -37173,6 +37209,13 @@
           "subcategory": "0x12"
         }
       ],
+      "enterUnlinkingMode": {
+        "i2cs": "extended",
+        "verification": {
+          "note": "No document gives the form for this product. It's read as the extended form an i2CS device expects, and no device test of this product records it.",
+          "status": "inferred"
+        }
+      },
       "groups": [
         {
           "name": "Cooling",
@@ -38963,6 +39006,13 @@
           "subcategory": "0x10"
         }
       ],
+      "enterUnlinkingMode": {
+        "i2cs": "extended",
+        "verification": {
+          "note": "No document gives the form for this product. It's read as the extended form an i2CS device expects, and no device test of this product records it.",
+          "status": "inferred"
+        }
+      },
       "groups": [
         {
           "name": "Scene 1",
@@ -39379,6 +39429,13 @@
           "subcategory": "0x12"
         }
       ],
+      "enterUnlinkingMode": {
+        "i2cs": "extended",
+        "verification": {
+          "note": "No document gives the form for this product. It's read as the extended form an i2CS device expects, and no device test of this product records it.",
+          "status": "inferred"
+        }
+      },
       "groups": [
         {
           "name": "Button B",
@@ -39779,6 +39836,13 @@
           "subcategory": "0x11"
         }
       ],
+      "enterUnlinkingMode": {
+        "i2cs": "extended",
+        "verification": {
+          "note": "No document gives the form for this product. It's read as the extended form an i2CS device expects, and no device test of this product records it.",
+          "status": "inferred"
+        }
+      },
       "groups": [
         {
           "name": "On/Off",
@@ -40618,6 +40682,13 @@
         }
       ],
       "description": "A battery-powered display that shows the power, monthly cost and monthly energy of up to three iMeters, and the room temperature.",
+      "enterUnlinkingMode": {
+        "i2cs": "extended",
+        "verification": {
+          "note": "No document gives the form for this product. It's read as the extended form an i2CS device expects, and no device test of this product records it.",
+          "status": "inferred"
+        }
+      },
       "groups": [
         {
           "name": "Meter 1",
@@ -43212,7 +43283,7 @@
               "reason": "The flag was already clear, so no effect could be told apart."
             }
           ],
-          "observedWith": "A Hub 2 and the insteon command. Writable flags and values were written, read back and restored, and the rest only read; no physical effect was observed.",
+          "observedWith": "A Hub 2 and the insteon command, on three devices that gave the same results. Writable flags and values were written, read back and restored, the load commands were checked by reading the status back, and the rest were only read. The load itself wasn't watched.",
           "subcategory": "0x09",
           "supported": [
             "read/engineVersion",
@@ -43255,6 +43326,23 @@
             ]
           },
           "subcategory": "0x09"
+        },
+        {
+          "category": "0x02",
+          "engine": "i2",
+          "firmware": {
+            "only": [
+              "0x38"
+            ]
+          },
+          "subcategory": "0x09",
+          "verification": {
+            "firmware": [
+              "0x38"
+            ],
+            "note": "Seen on a device running firmware 0x38: Get Insteon Engine Version (cmd1 0x0D) was acknowledged with cmd2 0x01, i2.",
+            "status": "observed"
+          }
         }
       ],
       "groups": [
@@ -43525,6 +43613,118 @@
           "subcategory": "0x06"
         }
       ],
+      "commandSupport": [
+        {
+          "category": "0x02",
+          "firmware": "0x39",
+          "notSupported": [
+            {
+              "item": "flagCommand/cleanupReportOn",
+              "reason": "Acknowledged, and the flags read the same afterwards."
+            }
+          ],
+          "notTested": [
+            {
+              "item": "read/productData",
+              "reason": "No product key was reported; whether a data message followed wasn't recorded."
+            },
+            {
+              "item": "flag/programmingLock",
+              "reason": "Read, and off was written over off. Turning it on was not tested."
+            },
+            {
+              "item": "flag/cleanupReport",
+              "reason": "Not written, and no read of it was recorded."
+            },
+            {
+              "item": "command/lightOnFast",
+              "reason": "Sent only when no change could show."
+            },
+            {
+              "item": "flagCommand/cleanupReportOff",
+              "reason": "Acknowledged with no change to the flags, but the flag was never set first, so no effect could be told apart."
+            }
+          ],
+          "observedWith": "A Hub 2 and the insteon command, on one device, with a sweep of the command space. Writable flags and values were written, read back and restored, the load commands were checked by reading the status back, and the rest were only read. The load itself wasn't watched.",
+          "subcategory": "0x06",
+          "supported": [
+            "read/engineVersion",
+            "read/idRequest",
+            "read/ping",
+            "read/allLinkDatabase",
+            "flag/ledOnTransmit",
+            "flag/ledOff",
+            "flag/loadSense",
+            "reading/databaseDelta",
+            "value/x10HouseCode",
+            "value/x10UnitCode",
+            "value/signalToNoiseCount",
+            "value/signalToNoiseLastFailure",
+            "command/lightOn",
+            "command/lightOff",
+            "command/readStatus",
+            "command/lightOffFast",
+            "command/instantChange",
+            "command/onAtRampRate",
+            "command/offAtRampRate"
+          ]
+        },
+        {
+          "category": "0x02",
+          "firmware": "0x40",
+          "notSupported": [
+            {
+              "item": "flagCommand/cleanupReportOn",
+              "reason": "Acknowledged, and the flags read the same afterwards."
+            }
+          ],
+          "notTested": [
+            {
+              "item": "read/productData",
+              "reason": "No product key was reported; whether a data message followed wasn't recorded."
+            },
+            {
+              "item": "flag/programmingLock",
+              "reason": "Read, and off was written over off. Turning it on was not tested."
+            },
+            {
+              "item": "flag/cleanupReport",
+              "reason": "Not written, and no read of it was recorded."
+            },
+            {
+              "item": "command/lightOnFast",
+              "reason": "Sent only when no change could show."
+            },
+            {
+              "item": "flagCommand/cleanupReportOff",
+              "reason": "Acknowledged with no change to the flags, but the flag was never set first, so no effect could be told apart."
+            }
+          ],
+          "observedWith": "A Hub 2 and the insteon command, on one device, with a sweep of the command space. Writable flags and values were written, read back and restored, the load commands were checked by reading the status back, and the rest were only read. The load itself wasn't watched.",
+          "subcategory": "0x06",
+          "supported": [
+            "read/engineVersion",
+            "read/idRequest",
+            "read/ping",
+            "read/allLinkDatabase",
+            "flag/ledOnTransmit",
+            "flag/ledOff",
+            "flag/loadSense",
+            "reading/databaseDelta",
+            "value/x10HouseCode",
+            "value/x10UnitCode",
+            "value/signalToNoiseCount",
+            "value/signalToNoiseLastFailure",
+            "command/lightOn",
+            "command/lightOff",
+            "command/readStatus",
+            "command/lightOffFast",
+            "command/instantChange",
+            "command/onAtRampRate",
+            "command/offAtRampRate"
+          ]
+        }
+      ],
       "engines": [
         {
           "category": "0x02",
@@ -43537,6 +43737,25 @@
             ]
           },
           "subcategory": "0x06"
+        },
+        {
+          "category": "0x02",
+          "engine": "i2",
+          "firmware": {
+            "only": [
+              "0x39",
+              "0x40"
+            ]
+          },
+          "subcategory": "0x06",
+          "verification": {
+            "firmware": [
+              "0x39",
+              "0x40"
+            ],
+            "note": "Seen on devices running firmware 0x39 and 0x40: Get Insteon Engine Version (cmd1 0x0D) was acknowledged with cmd2 0x01, i2. On firmware 0x40 a Hub linked as controller of its group 0, read its ALL-Link database both unlinked and linked, and removed the link from both sides.",
+            "status": "observed"
+          }
         }
       ],
       "groups": [
@@ -43776,6 +43995,10 @@
       },
       "model": "2456S3E",
       "name": "Outdoor On/Off Module",
+      "notes": [
+        "Seen on a device running firmware 0x40: it reported 0x02/0x06 and no product key.",
+        "Seen on a device running firmware 0x39: it reported 0x02/0x06 and no product key, and answered Get Insteon Engine Version with 0x01 (i2). A modem linked as controller of its group 0 with Enter Linking Mode sent to the device, and unlinked it the same way, and the load obeyed group commands."
+      ],
       "sources": [
         "HouseLinc Device Definitions (version 2.9.87)",
         "Outdoor On/Off Module 2456S3E Owner's Manual",
@@ -44108,7 +44331,7 @@
             },
             {
               "item": "value/ledDimming",
-              "reason": "Read as 0x0F. An extended Set with D1 0x01 and D2 0x07, giving D3 0x7F and then 0x20, was acknowledged and the value read back unchanged. D1 0x00 was not tried and the LED's brightness was not watched."
+              "reason": "Inconclusive: extended Sets were acknowledged and the LED looked unchanged to a camera that could miss a small change. Which byte of the extended Get reply holds this value on this firmware was not confirmed."
             },
             {
               "item": "flagCommand/cleanupReportOff",
@@ -44149,6 +44372,75 @@
             "command/onAtRampRate",
             "command/offAtRampRate",
             "command/beep"
+          ]
+        },
+        {
+          "category": "0x01",
+          "firmware": "0x3B",
+          "notSupported": [
+            {
+              "item": "flagCommand/cleanupReportOn",
+              "reason": "Acknowledged, and the flags read the same afterwards."
+            }
+          ],
+          "notTested": [
+            {
+              "item": "read/allLinkDatabase",
+              "reason": "No result was reported for this firmware."
+            },
+            {
+              "item": "command/beep",
+              "reason": "Acknowledged. Nobody listened for the beep."
+            },
+            {
+              "item": "read/productData",
+              "reason": "No result was reported for this firmware."
+            },
+            {
+              "item": "flag/programmingLock",
+              "reason": "Read. Turning it on was not tested."
+            },
+            {
+              "item": "value/ledDimming",
+              "reason": "Read as 0x00. Writing it was not tried, and which byte of the extended Get reply holds it was not confirmed."
+            },
+            {
+              "item": "flagCommand/cleanupReportOff",
+              "reason": "Acknowledged with the flag already clear, so no effect could be told apart."
+            }
+          ],
+          "observedWith": "A Hub 2 and the insteon command. Writable flags and values were written, read back and restored, the load commands were checked by reading the status back, and the rest were only read.",
+          "subcategory": "0x0E",
+          "supported": [
+            "read/engineVersion",
+            "read/idRequest",
+            "read/ping",
+            "flag/ledOnTransmit",
+            "flag/resumeDim",
+            "flag/ledOff",
+            "flag/loadSense",
+            "flag/cleanupReport",
+            "reading/databaseDelta",
+            "reading/crcErrorCount",
+            "value/x10HouseCode",
+            "value/x10UnitCode",
+            "value/rampRate",
+            "value/onLevel",
+            "value/signalToNoiseThreshold",
+            "value/signalToNoiseCount",
+            "value/signalToNoiseLastFailure",
+            "command/lightOn",
+            "command/lightOff",
+            "command/readStatus",
+            "command/lightOnFast",
+            "command/lightOffFast",
+            "command/brightenOneStep",
+            "command/dimOneStep",
+            "command/startManualChange",
+            "command/stopManualChange",
+            "command/instantChange",
+            "command/onAtRampRate",
+            "command/offAtRampRate"
           ]
         }
       ],
@@ -48365,6 +48657,18 @@
       ],
       "radio": "dual",
       "role": "both",
+      "settingsButtons": {
+        "buttons": [
+          "0x02",
+          "0x03",
+          "0x04",
+          "0x05"
+        ],
+        "verification": {
+          "note": "The In-Line 0-10VDC Dimmer Developer Notes use groups 2 through 5 in D1 for the input lines. They aren't the numbers of the groups the inputs send to.",
+          "status": "documented"
+        }
+      },
       "sources": [
         "HouseLinc Device Definitions (version 2.9.87)",
         "insteon.com product catalog",
@@ -48789,6 +49093,11 @@
       ],
       "radio": "dual",
       "role": "responder",
+      "settingsButtons": {
+        "buttons": [
+          "0x02"
+        ]
+      },
       "sources": [
         "HouseLinc Device Definitions (version 2.9.87)",
         "insteon.com product catalog",
@@ -55419,6 +55728,22 @@
       ],
       "radio": "powerline",
       "role": "both",
+      "settingsButtons": {
+        "buttons": [
+          "0x02",
+          "0x03",
+          "0x04",
+          "0x05",
+          "0x06",
+          "0x07",
+          "0x08",
+          "0x09"
+        ],
+        "verification": {
+          "note": "The KeypadLinc Line Developer Notes give buttons 0x01 to 0x08, all of them listed because software can set either the 6 or the 8 button layout. 0x09, for the detached load, is read from the group's number, as no document describes it.",
+          "status": "inferred"
+        }
+      },
       "sources": [
         "HouseLinc Device Definitions (version 2.9.87)",
         "KeypadLinc Line Developer Notes",
@@ -55918,6 +56243,22 @@
       ],
       "radio": "powerline",
       "role": "both",
+      "settingsButtons": {
+        "buttons": [
+          "0x02",
+          "0x03",
+          "0x04",
+          "0x05",
+          "0x06",
+          "0x07",
+          "0x08",
+          "0x09"
+        ],
+        "verification": {
+          "note": "Buttons 0x01 to 0x08 are the KeypadLinc Line Developer Notes' buttons. 0x09, for the detached load, is read from the group's number, as no document describes it.",
+          "status": "inferred"
+        }
+      },
       "sources": [
         "HouseLinc Device Definitions (version 2.9.87)",
         "KeypadLinc Line Developer Notes",
@@ -56400,6 +56741,22 @@
       ],
       "radio": "powerline",
       "role": "both",
+      "settingsButtons": {
+        "buttons": [
+          "0x02",
+          "0x03",
+          "0x04",
+          "0x05",
+          "0x06",
+          "0x07",
+          "0x08",
+          "0x09"
+        ],
+        "verification": {
+          "note": "The KeypadLinc Line Developer Notes give buttons 0x01 to 0x08, all of them listed because software can set either the 6 or the 8 button layout. 0x09, for the detached load, is read from the group's number, as no document describes it.",
+          "status": "inferred"
+        }
+      },
       "sources": [
         "HouseLinc Device Definitions (version 2.9.87)",
         "KeypadLinc Line Developer Notes",
@@ -56886,6 +57243,22 @@
       ],
       "radio": "dual",
       "role": "both",
+      "settingsButtons": {
+        "buttons": [
+          "0x02",
+          "0x03",
+          "0x04",
+          "0x05",
+          "0x06",
+          "0x07",
+          "0x08",
+          "0x09"
+        ],
+        "verification": {
+          "note": "The KeypadLinc Line Developer Notes give buttons 0x01 to 0x08, all of them listed because software can set either the 6 or the 8 button layout. 0x09, for the detached load, is read from the group's number, as no document describes it.",
+          "status": "inferred"
+        }
+      },
       "sources": [
         "HouseLinc Device Definitions (version 2.9.87)",
         "insteon.com product catalog",
@@ -58204,6 +58577,92 @@
           }
         }
       ],
+      "commandSupport": [
+        {
+          "category": "0x02",
+          "firmware": "0x42",
+          "notSupported": [
+            {
+              "item": "read/productData",
+              "reason": "Acknowledged, but no product data followed."
+            }
+          ],
+          "notTested": [
+            {
+              "item": "flag/programmingLock",
+              "reason": "Turning it on was not tested."
+            },
+            {
+              "item": "flagCommand/radioOff",
+              "reason": "Left out: it can cut the device off."
+            },
+            {
+              "item": "flagCommand/radioOn",
+              "reason": "Not sent."
+            },
+            {
+              "item": "flagCommand/powerLineOff",
+              "reason": "Left out: it can cut the device off."
+            },
+            {
+              "item": "flagCommand/powerLineOn",
+              "reason": "Not sent."
+            },
+            {
+              "item": "flagCommand/x10Off",
+              "reason": "Not sent."
+            },
+            {
+              "item": "flagCommand/x10On",
+              "reason": "Not sent."
+            },
+            {
+              "item": "flagCommand/errorBlinkOff",
+              "reason": "Not sent."
+            },
+            {
+              "item": "flagCommand/errorBlinkOn",
+              "reason": "Not sent."
+            },
+            {
+              "item": "flagCommand/cleanupReportOff",
+              "reason": "Not sent."
+            },
+            {
+              "item": "flagCommand/cleanupReportOn",
+              "reason": "Not sent."
+            },
+            {
+              "item": "flagCommand/checksumOff",
+              "reason": "Not sent."
+            },
+            {
+              "item": "flagCommand/checksumOn",
+              "reason": "Not sent."
+            }
+          ],
+          "observedWith": "A Hub 2 and the insteon command, on two devices that gave the same results. The two flags were written and restored, the load commands were checked by reading the status back, the extended values were only read, and Beep was acknowledged by both and heard from one.",
+          "subcategory": "0x38",
+          "supported": [
+            "read/engineVersion",
+            "read/idRequest",
+            "read/ping",
+            "read/allLinkDatabase",
+            "flag/ledOnTransmit",
+            "flag/keyBeepOff",
+            "reading/databaseDelta",
+            "value/rampRate",
+            "value/onLevel",
+            "command/lightOn",
+            "command/lightOnFast",
+            "command/lightOff",
+            "command/lightOffFast",
+            "command/readStatus",
+            "command/instantChange",
+            "command/beep"
+          ]
+        }
+      ],
       "description": "A weather-resistant plug-in relay module for switching outdoor lights and appliances on and off remotely. It is rated NEMA 3R and works from -4 to 122 degrees Fahrenheit.",
       "engines": [
         {
@@ -58542,6 +59001,70 @@
             "note": "Seen on a device running firmware 0x48: the operating flags, the ALL-Link database delta, the extended Get reply's X10 address and LED brightness, Beep and the load's on and off levels behaved as this command set gives; the command set's notes list where Get Operating Flags and the extended Get reply differed.",
             "status": "observed"
           }
+        }
+      ],
+      "commandSupport": [
+        {
+          "category": "0x02",
+          "firmware": "0x46",
+          "notSupported": [
+            {
+              "item": "flag/smartHops",
+              "reason": "Reads back the opposite of what was asked: after on it reads off, and after off it reads on."
+            }
+          ],
+          "notTested": [
+            {
+              "item": "read/allLinkDatabase",
+              "reason": "No result of reading it was reported."
+            },
+            {
+              "item": "flag/programmingLock",
+              "reason": "Turning it on was not tested."
+            },
+            {
+              "item": "flag/radioOff",
+              "reason": "Left out: the bench doesn't send it."
+            },
+            {
+              "item": "flag/powerLineOff",
+              "reason": "Left out: the bench doesn't send it."
+            },
+            {
+              "item": "value/ledBrightness",
+              "reason": "Read as 0x0F, below the documented range, so no other value was written. The same value sent back by extended Set was acknowledged."
+            },
+            {
+              "item": "extended/triggerGroup",
+              "reason": "Left out: the bench doesn't send it."
+            }
+          ],
+          "observedWith": "A Hub 2 and the insteon command, on two devices that gave the same results. Writable flags and values were written, read back and restored, the load commands were checked by reading the status back, and the rest were only read. Beep was acknowledged by both and heard from one.",
+          "subcategory": "0x37",
+          "supported": [
+            "read/engineVersion",
+            "read/idRequest",
+            "read/productData",
+            "read/ping",
+            "flag/ledOnTransmit",
+            "flag/ledOff",
+            "flag/keyBeep",
+            "flag/applicationRetries",
+            "flag/x10Off",
+            "flag/errorBlink",
+            "flag/cleanupReport",
+            "reading/databaseDelta",
+            "reading/crcErrorCount",
+            "reading/signalToNoiseFailureCount",
+            "value/x10HouseCode",
+            "value/x10UnitCode",
+            "command/lightOn",
+            "command/lightOnFast",
+            "command/lightOff",
+            "command/lightOffFast",
+            "command/readStatus",
+            "command/beep"
+          ]
         }
       ],
       "description": "A plug-in relay module that switches lamps, fans, space heaters, and other small appliances on and off remotely. It handles loads of up to 15 amps or 1,800 W.",
@@ -59329,6 +59852,11 @@
       ],
       "radio": "dual",
       "role": "both",
+      "settingsButtons": {
+        "buttons": [
+          "0x02"
+        ]
+      },
       "sources": [
         "HouseLinc Device Definitions (version 2.9.87)",
         "insteon.com product catalog",
@@ -60406,6 +60934,13 @@
     {
       "batteryPowered": true,
       "capabilities": [],
+      "enterUnlinkingMode": {
+        "i2cs": "extended",
+        "verification": {
+          "note": "No document gives the form for this product. It's read as the extended form an i2CS device expects, and no device test of this product records it.",
+          "status": "inferred"
+        }
+      },
       "groups": [
         {
           "name": "Height 1",
@@ -60793,6 +61328,13 @@
           "subcategory": "0x05"
         }
       ],
+      "enterUnlinkingMode": {
+        "i2cs": "extended",
+        "verification": {
+          "note": "No document gives the form for this product. It's read as the extended form an i2CS device expects, and no device test of this product records it.",
+          "status": "inferred"
+        }
+      },
       "groups": [
         {
           "name": "Motion",
@@ -61125,6 +61667,13 @@
         }
       ],
       "description": "A wireless, battery-powered door sensor that reports when the door opens or closes.",
+      "enterUnlinkingMode": {
+        "i2cs": "extended",
+        "verification": {
+          "note": "No document gives the form for this product. It's read as the extended form an i2CS device expects, and no device test of this product records it.",
+          "status": "inferred"
+        }
+      },
       "groups": [
         {
           "name": "Open/close",
@@ -61572,6 +62121,13 @@
           "subcategory": "0x07"
         }
       ],
+      "enterUnlinkingMode": {
+        "i2cs": "extended",
+        "verification": {
+          "note": "No document gives the form for this product. It's read as the extended form an i2CS device expects, and no device test of this product records it.",
+          "status": "inferred"
+        }
+      },
       "groups": [
         {
           "name": "Open/close",
@@ -62060,6 +62616,13 @@
         }
       ],
       "description": "A wireless, battery-powered motion sensor that can turn Insteon-controlled lights on when someone enters a room and off after they leave.",
+      "enterUnlinkingMode": {
+        "i2cs": "extended",
+        "verification": {
+          "note": "No document gives the form for this product. It's read as the extended form an i2CS device expects, and no device test of this product records it.",
+          "status": "inferred"
+        }
+      },
       "groups": [
         {
           "name": "Motion",
@@ -62455,6 +63018,13 @@
         }
       ],
       "description": "A wireless, battery-powered sensor recessed into a door frame that reports when the door opens or closes. It can trigger lights and other Insteon devices.",
+      "enterUnlinkingMode": {
+        "i2cs": "extended",
+        "verification": {
+          "note": "No document gives the form for this product. It's read as the extended form an i2CS device expects, and no device test of this product records it.",
+          "status": "inferred"
+        }
+      },
       "groups": [
         {
           "name": "Open/close",
@@ -62880,6 +63450,13 @@
           "subcategory": "0x08"
         }
       ],
+      "enterUnlinkingMode": {
+        "i2cs": "extended",
+        "verification": {
+          "note": "No document gives the form for this product. It's read as the extended form an i2CS device expects, and no device test of this product records it.",
+          "status": "inferred"
+        }
+      },
       "groups": [
         {
           "name": "Dry",
@@ -63935,6 +64512,13 @@
           "subcategory": "0x09"
         }
       ],
+      "enterUnlinkingMode": {
+        "i2cs": "extended",
+        "verification": {
+          "note": "No document gives the form for this product. It's read as the extended form an i2CS device expects, and no device test of this product records it.",
+          "status": "inferred"
+        }
+      },
       "identities": [
         {
           "category": "0x0F",
@@ -65741,6 +66325,21 @@
       "notes": [
         "In the 8-button layout groups 1 to 8 are buttons A to H, and in the 6-button layout group 1 is the On and Off buttons and groups 3 to 6 are buttons A to D. Software sets the layout, and Insteon's documents don't say which one it ships with."
       ],
+      "settingsButtons": {
+        "buttons": [
+          "0x02",
+          "0x03",
+          "0x04",
+          "0x05",
+          "0x06",
+          "0x07",
+          "0x08"
+        ],
+        "verification": {
+          "note": "No document this profile cites gives the values D1 takes. They're read from the group numbers.",
+          "status": "inferred"
+        }
+      },
       "sources": [
         "HouseLinc Device Definitions (version 2.9.87)",
         "Insteon Developer's Guide (2009)"
@@ -66354,6 +66953,21 @@
       "notes": [
         "In the 8-button layout groups 1 to 8 are buttons A to H, and in the 6-button layout group 1 is the On and Off buttons and groups 3 to 6 are buttons A to D. Software sets the layout, and Insteon's documents don't say which one it ships with."
       ],
+      "settingsButtons": {
+        "buttons": [
+          "0x02",
+          "0x03",
+          "0x04",
+          "0x05",
+          "0x06",
+          "0x07",
+          "0x08"
+        ],
+        "verification": {
+          "note": "No document this profile cites gives the values D1 takes. They're read from the group numbers.",
+          "status": "inferred"
+        }
+      },
       "sources": [
         "HouseLinc Device Definitions (version 2.9.87)",
         "Insteon Developer's Guide (2009)"
@@ -66631,6 +67245,21 @@
       "notes": [
         "In the 8-button layout groups 1 to 8 are buttons A to H, and in the 6-button layout group 1 is the On and Off buttons and groups 3 to 6 are buttons A to D. Software sets the layout, and Insteon's documents don't say which one it ships with."
       ],
+      "settingsButtons": {
+        "buttons": [
+          "0x02",
+          "0x03",
+          "0x04",
+          "0x05",
+          "0x06",
+          "0x07",
+          "0x08"
+        ],
+        "verification": {
+          "note": "No document this profile cites gives the values D1 takes. They're read from the group numbers.",
+          "status": "inferred"
+        }
+      },
       "sources": [
         "HouseLinc Device Definitions (version 2.9.87)",
         "Insteon Developer's Guide (2009)"
@@ -71365,6 +71994,13 @@
       ],
       "radio": "dual",
       "role": "both",
+      "settingsButtons": {
+        "buttons": [
+          "0x02",
+          "0x03",
+          "0x04"
+        ]
+      },
       "sources": [
         "i3 Keypad (Insteon Developer Documentation, December 2023)",
         "i3 Keypad (Insteon Developer Documentation, October 2025)",
@@ -71644,6 +72280,1019 @@
         "Insteon Developer's Guide (2009)",
         "Insteon Firmware Update i2CS Developer Notes"
       ]
+    }
+  ],
+  "messages": [
+    {
+      "command1": "0x01",
+      "description": "Tells a responder to join the sender's group, during SET button linking.",
+      "effect": "link",
+      "form": "standard",
+      "fromEngine": "i1",
+      "idempotent": true,
+      "name": "assignToAllLinkGroup",
+      "parameter": {
+        "description": "The ALL-Link group. A device with one group ignores it.",
+        "name": "group"
+      },
+      "sender": "controller",
+      "sources": [
+        "Insteon Developer's Guide (2009)"
+      ],
+      "title": "Assign to ALL-Link Group",
+      "type": "direct"
+    },
+    {
+      "command1": "0x02",
+      "description": "Tells a responder to leave the sender's group.",
+      "effect": "destructive",
+      "form": "standard",
+      "fromEngine": "i1",
+      "idempotent": true,
+      "name": "deleteFromAllLinkGroup",
+      "parameter": {
+        "description": "The ALL-Link group. A device with one group ignores it.",
+        "name": "group"
+      },
+      "sender": "controller",
+      "sources": [
+        "Insteon Developer's Guide (2009)"
+      ],
+      "title": "Delete from ALL-Link Group",
+      "type": "direct"
+    },
+    {
+      "command1": "0x03",
+      "command2": "0x00",
+      "description": "Asks for the device's product data. Not every device answers.",
+      "effect": "readOnly",
+      "form": "standard",
+      "idempotent": true,
+      "name": "productDataRequest",
+      "reply": "productDataResponse",
+      "seenOn": [
+        {
+          "category": "0x02",
+          "firmware": "0x46",
+          "subcategory": "0x37"
+        },
+        {
+          "category": "0x02",
+          "firmware": "0x48",
+          "subcategory": "0x37"
+        }
+      ],
+      "sender": "controller",
+      "sources": [
+        "Insteon Developer's Guide (2009)"
+      ],
+      "supportItem": "read/productData",
+      "title": "Product Data Request",
+      "type": "direct"
+    },
+    {
+      "command1": "0x03",
+      "command2": "0x04",
+      "data": [
+        {
+          "byte": 1,
+          "description": "The alias command's cmd1.",
+          "name": "allLinkCommand"
+        },
+        {
+          "byte": 2,
+          "description": "The substitute's cmd1.",
+          "name": "substituteCommand1"
+        },
+        {
+          "byte": 3,
+          "description": "The substitute's cmd2.",
+          "name": "substituteCommand2"
+        },
+        {
+          "byte": 4,
+          "description": "0x01 when the substitute is an extended message, whose user data follows in its own message; 0x00 otherwise.",
+          "name": "extendedSubstitute"
+        }
+      ],
+      "description": "Sets the direct command a responder carries out in place of an ALL-Link alias command.",
+      "effect": "configuration",
+      "form": "extended",
+      "idempotent": true,
+      "integrity": "checksum",
+      "name": "setAllLinkCommandAlias",
+      "sender": "controller",
+      "sources": [
+        "Insteon Developer's Guide (2009)"
+      ],
+      "title": "Set ALL-Link Command Alias",
+      "type": "direct"
+    },
+    {
+      "command1": "0x03",
+      "command2": "0x05",
+      "data": [
+        {
+          "bytes": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12,
+            13,
+            14
+          ],
+          "description": "The substitute's D1 through D14.",
+          "name": "substituteData"
+        }
+      ],
+      "description": "Carries D1 through D14 of an extended substitute, after Set ALL-Link Command Alias.",
+      "effect": "configuration",
+      "form": "extended",
+      "idempotent": true,
+      "integrity": "none",
+      "name": "setAllLinkCommandAliasExtendedData",
+      "sender": "controller",
+      "sources": [
+        "Insteon Developer's Guide (2009)"
+      ],
+      "title": "Set ALL-Link Command Alias Extended Data",
+      "type": "direct"
+    },
+    {
+      "command1": "0x08",
+      "command2": "0x00",
+      "description": "Takes the device out of linking or unlinking mode.",
+      "effect": "link",
+      "form": "standard",
+      "idempotent": true,
+      "name": "exitLinkingMode",
+      "sender": "controller",
+      "sources": [
+        "i3 Paddle/Dial (Insteon Developer Documentation, October 2025)",
+        "Insteon Developer's Guide (2009)"
+      ],
+      "title": "Exit Linking Mode",
+      "type": "direct",
+      "verification": {
+        "note": "The i3 Paddle/Dial (Insteon Developer Documentation, October 2025) gives cmd1 0x08 as Exit Link Mode; the Insteon Developer's Guide (2009) reserves cmd1 0x04 to 0x08 (Direct Commands, Chapter 8, printed pages 126 and 127). The catalog uses Exit Linking Mode.",
+        "status": "conflicting"
+      }
+    },
+    {
+      "command1": "0x09",
+      "description": "Puts the device into linking mode for a group, as holding its SET button does.",
+      "effect": "link",
+      "extendedFrom": "i2cs",
+      "form": "standard",
+      "fromEngine": "i2",
+      "idempotent": true,
+      "name": "enterLinkingMode",
+      "parameter": {
+        "description": "The ALL-Link group. A device with one group ignores it.",
+        "name": "group"
+      },
+      "seenOn": [
+        {
+          "category": "0x02",
+          "firmware": "0x39",
+          "subcategory": "0x06"
+        },
+        {
+          "category": "0x02",
+          "firmware": "0x42",
+          "subcategory": "0x38"
+        },
+        {
+          "category": "0x07",
+          "firmware": "0x41",
+          "subcategory": "0x00"
+        }
+      ],
+      "sender": "controller",
+      "sources": [
+        "Insteon Developer's Guide (2009)",
+        "Insteon Firmware Update i2CS Developer Notes"
+      ],
+      "title": "Enter Linking Mode",
+      "type": "direct"
+    },
+    {
+      "command1": "0x0A",
+      "description": "Puts the device into unlinking mode for a group. Whether an i2CS device takes it as a standard or an extended message depends on the product.",
+      "effect": "link",
+      "form": "standard",
+      "fromEngine": "i2",
+      "idempotent": true,
+      "name": "enterUnlinkingMode",
+      "parameter": {
+        "description": "The ALL-Link group. A device with one group ignores it.",
+        "name": "group"
+      },
+      "seenOn": [
+        {
+          "category": "0x02",
+          "firmware": "0x48",
+          "subcategory": "0x37"
+        },
+        {
+          "category": "0x02",
+          "firmware": "0x42",
+          "subcategory": "0x38"
+        }
+      ],
+      "sender": "controller",
+      "sources": [
+        "Insteon Developer's Guide (2009)"
+      ],
+      "title": "Enter Unlinking Mode",
+      "type": "direct"
+    },
+    {
+      "command1": "0x0D",
+      "command2": "0x00",
+      "description": "Asks which Insteon engine the device runs; the acknowledgment's cmd2 names it.",
+      "effect": "readOnly",
+      "form": "standard",
+      "fromEngine": "i1",
+      "idempotent": true,
+      "name": "getEngineVersion",
+      "reply": "acknowledgment",
+      "replyValue": {
+        "description": "0x00 for i1, 0x01 for i2, 0x02 for i2CS.",
+        "name": "engine"
+      },
+      "seenOn": [
+        {
+          "category": "0x01",
+          "firmware": "0x3B",
+          "subcategory": "0x0E"
+        },
+        {
+          "category": "0x01",
+          "firmware": "0x41",
+          "subcategory": "0x0E"
+        },
+        {
+          "category": "0x02",
+          "firmware": "0x39",
+          "subcategory": "0x06"
+        },
+        {
+          "category": "0x02",
+          "firmware": "0x40",
+          "subcategory": "0x06"
+        },
+        {
+          "category": "0x02",
+          "firmware": "0x38",
+          "subcategory": "0x09"
+        },
+        {
+          "category": "0x02",
+          "firmware": "0x46",
+          "subcategory": "0x37"
+        },
+        {
+          "category": "0x02",
+          "firmware": "0x48",
+          "subcategory": "0x37"
+        },
+        {
+          "category": "0x02",
+          "firmware": "0x42",
+          "subcategory": "0x38"
+        },
+        {
+          "category": "0x07",
+          "firmware": "0x41",
+          "subcategory": "0x00"
+        },
+        {
+          "category": "0x07",
+          "firmware": "0x30",
+          "subcategory": "0x09"
+        },
+        {
+          "category": "0x10",
+          "firmware": "0x34",
+          "subcategory": "0x02"
+        }
+      ],
+      "sender": "controller",
+      "sources": [
+        "Insteon Developer's Guide (2009)",
+        "Insteon Firmware Update i2CS Developer Notes"
+      ],
+      "supportItem": "read/engineVersion",
+      "title": "Get Insteon Engine Version",
+      "type": "direct"
+    },
+    {
+      "command1": "0x0F",
+      "command2": "0x00",
+      "description": "Checks that the device answers.",
+      "effect": "readOnly",
+      "form": "standard",
+      "fromEngine": "i1",
+      "idempotent": true,
+      "name": "ping",
+      "reply": "acknowledgment",
+      "seenOn": [
+        {
+          "category": "0x01",
+          "firmware": "0x3B",
+          "subcategory": "0x0E"
+        },
+        {
+          "category": "0x01",
+          "firmware": "0x41",
+          "subcategory": "0x0E"
+        },
+        {
+          "category": "0x02",
+          "firmware": "0x39",
+          "subcategory": "0x06"
+        },
+        {
+          "category": "0x02",
+          "firmware": "0x40",
+          "subcategory": "0x06"
+        },
+        {
+          "category": "0x02",
+          "firmware": "0x38",
+          "subcategory": "0x09"
+        },
+        {
+          "category": "0x02",
+          "firmware": "0x46",
+          "subcategory": "0x37"
+        },
+        {
+          "category": "0x02",
+          "firmware": "0x42",
+          "subcategory": "0x38"
+        }
+      ],
+      "sender": "controller",
+      "sources": [
+        "Insteon Developer's Guide (2009)"
+      ],
+      "supportItem": "read/ping",
+      "title": "Ping",
+      "type": "direct"
+    },
+    {
+      "command1": "0x10",
+      "command2": "0x00",
+      "description": "Asks the device to identify itself with a SET Button Pressed broadcast.",
+      "effect": "readOnly",
+      "form": "standard",
+      "fromEngine": "i1",
+      "idempotent": true,
+      "name": "idRequest",
+      "reply": "setButtonPressedResponder",
+      "seenOn": [
+        {
+          "category": "0x01",
+          "firmware": "0x3B",
+          "subcategory": "0x0E"
+        },
+        {
+          "category": "0x01",
+          "firmware": "0x41",
+          "subcategory": "0x0E"
+        },
+        {
+          "category": "0x02",
+          "firmware": "0x39",
+          "subcategory": "0x06"
+        },
+        {
+          "category": "0x02",
+          "firmware": "0x40",
+          "subcategory": "0x06"
+        },
+        {
+          "category": "0x02",
+          "firmware": "0x38",
+          "subcategory": "0x09"
+        },
+        {
+          "category": "0x02",
+          "firmware": "0x46",
+          "subcategory": "0x37"
+        },
+        {
+          "category": "0x02",
+          "firmware": "0x48",
+          "subcategory": "0x37"
+        },
+        {
+          "category": "0x02",
+          "firmware": "0x42",
+          "subcategory": "0x38"
+        },
+        {
+          "category": "0x07",
+          "firmware": "0x41",
+          "subcategory": "0x00"
+        },
+        {
+          "category": "0x07",
+          "firmware": "0x30",
+          "subcategory": "0x09"
+        },
+        {
+          "category": "0x10",
+          "firmware": "0x34",
+          "subcategory": "0x02"
+        }
+      ],
+      "sender": "controller",
+      "sources": [
+        "Insteon Developer's Guide (2009)"
+      ],
+      "supportItem": "read/idRequest",
+      "title": "ID Request",
+      "type": "direct"
+    },
+    {
+      "command1": "0x2F",
+      "command2": "0x00",
+      "data": [
+        {
+          "bytes": [
+            3,
+            4
+          ],
+          "description": "The record's address; 0x0000 is the first record.",
+          "name": "address"
+        },
+        {
+          "byte": 5,
+          "description": "0x01 for the record at the address, 0x00 for every record.",
+          "name": "recordCount"
+        }
+      ],
+      "description": "Reads one record of the device's ALL-Link database, or all of them.",
+      "effect": "readOnly",
+      "fixed": [
+        {
+          "byte": 2,
+          "value": "0x00"
+        }
+      ],
+      "form": "extended",
+      "fromEngine": "i2",
+      "idempotent": true,
+      "integrity": "checksum",
+      "name": "readAllLinkDatabase",
+      "reply": "allLinkRecordResponse",
+      "seenOn": [
+        {
+          "category": "0x01",
+          "firmware": "0x41",
+          "subcategory": "0x0E"
+        },
+        {
+          "category": "0x02",
+          "firmware": "0x39",
+          "subcategory": "0x06"
+        },
+        {
+          "category": "0x02",
+          "firmware": "0x40",
+          "subcategory": "0x06"
+        },
+        {
+          "category": "0x02",
+          "firmware": "0x38",
+          "subcategory": "0x09"
+        },
+        {
+          "category": "0x02",
+          "firmware": "0x42",
+          "subcategory": "0x38"
+        }
+      ],
+      "sender": "controller",
+      "sources": [
+        "Insteon Developer's Guide (2009)"
+      ],
+      "supportItem": "read/allLinkDatabase",
+      "title": "Read ALL-Link Database",
+      "type": "direct"
+    },
+    {
+      "command1": "0x2F",
+      "command2": "0x00",
+      "data": [
+        {
+          "bytes": [
+            3,
+            4
+          ],
+          "description": "The record's address.",
+          "name": "address"
+        },
+        {
+          "bytes": [
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12,
+            13
+          ],
+          "description": "The record's 8 bytes.",
+          "name": "record"
+        }
+      ],
+      "description": "Writes one record of the device's ALL-Link database.",
+      "effect": "destructive",
+      "fixed": [
+        {
+          "byte": 2,
+          "value": "0x02"
+        },
+        {
+          "byte": 5,
+          "value": "0x08"
+        }
+      ],
+      "form": "extended",
+      "fromEngine": "i2",
+      "idempotent": true,
+      "integrity": "checksum",
+      "name": "writeAllLinkDatabase",
+      "sender": "controller",
+      "sources": [
+        "Insteon Developer's Guide (2009)"
+      ],
+      "title": "Write ALL-Link Database",
+      "type": "direct"
+    },
+    {
+      "command1": "0x03",
+      "command2": "0x00",
+      "data": [
+        {
+          "bytes": [
+            2,
+            3,
+            4
+          ],
+          "description": "The Insteon product key.",
+          "name": "productKey"
+        },
+        {
+          "byte": 5,
+          "description": "The device category.",
+          "name": "category"
+        },
+        {
+          "byte": 6,
+          "description": "The device subcategory.",
+          "name": "subcategory"
+        }
+      ],
+      "description": "The device's answer to Product Data Request.",
+      "form": "extended",
+      "name": "productDataResponse",
+      "seenOn": [
+        {
+          "category": "0x02",
+          "firmware": "0x46",
+          "subcategory": "0x37"
+        },
+        {
+          "category": "0x02",
+          "firmware": "0x48",
+          "subcategory": "0x37"
+        }
+      ],
+      "sender": "device",
+      "sources": [
+        "Insteon Developer's Guide (2009)"
+      ],
+      "title": "Product Data Response",
+      "type": "direct"
+    },
+    {
+      "command1": "0x2F",
+      "command2": "0x00",
+      "data": [
+        {
+          "bytes": [
+            3,
+            4
+          ],
+          "description": "The record's address.",
+          "name": "address"
+        },
+        {
+          "bytes": [
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12,
+            13
+          ],
+          "description": "The record's 8 bytes.",
+          "name": "record"
+        }
+      ],
+      "description": "One record of the device's ALL-Link database.",
+      "fixed": [
+        {
+          "byte": 2,
+          "value": "0x01"
+        }
+      ],
+      "form": "extended",
+      "name": "allLinkRecordResponse",
+      "seenOn": [
+        {
+          "category": "0x01",
+          "firmware": "0x41",
+          "subcategory": "0x0E"
+        },
+        {
+          "category": "0x02",
+          "firmware": "0x39",
+          "subcategory": "0x06"
+        },
+        {
+          "category": "0x02",
+          "firmware": "0x40",
+          "subcategory": "0x06"
+        },
+        {
+          "category": "0x02",
+          "firmware": "0x38",
+          "subcategory": "0x09"
+        },
+        {
+          "category": "0x02",
+          "firmware": "0x42",
+          "subcategory": "0x38"
+        }
+      ],
+      "sender": "device",
+      "sources": [
+        "Insteon Developer's Guide (2009)"
+      ],
+      "title": "ALL-Link Database Record Response",
+      "type": "direct"
+    },
+    {
+      "command1": "0x01",
+      "description": "A device identifies itself: held into linking mode as a responder, or answering ID Request.",
+      "form": "standard",
+      "name": "setButtonPressedResponder",
+      "seenOn": [
+        {
+          "category": "0x01",
+          "firmware": "0x3B",
+          "subcategory": "0x0E"
+        },
+        {
+          "category": "0x01",
+          "firmware": "0x41",
+          "subcategory": "0x0E"
+        },
+        {
+          "category": "0x02",
+          "firmware": "0x39",
+          "subcategory": "0x06"
+        },
+        {
+          "category": "0x02",
+          "firmware": "0x40",
+          "subcategory": "0x06"
+        },
+        {
+          "category": "0x02",
+          "firmware": "0x38",
+          "subcategory": "0x09"
+        },
+        {
+          "category": "0x02",
+          "firmware": "0x46",
+          "subcategory": "0x37"
+        },
+        {
+          "category": "0x02",
+          "firmware": "0x48",
+          "subcategory": "0x37"
+        },
+        {
+          "category": "0x02",
+          "firmware": "0x42",
+          "subcategory": "0x38"
+        },
+        {
+          "category": "0x07",
+          "firmware": "0x41",
+          "subcategory": "0x00"
+        },
+        {
+          "category": "0x07",
+          "firmware": "0x30",
+          "subcategory": "0x09"
+        },
+        {
+          "category": "0x10",
+          "firmware": "0x34",
+          "subcategory": "0x02"
+        }
+      ],
+      "sender": "device",
+      "sources": [
+        "Insteon Developer's Guide (2009)"
+      ],
+      "title": "SET Button Pressed, Responder",
+      "toAddress": "identity",
+      "type": "broadcast"
+    },
+    {
+      "command1": "0x02",
+      "description": "A device identifies itself and links as a controller.",
+      "form": "standard",
+      "name": "setButtonPressedController",
+      "sender": "device",
+      "sources": [
+        "Insteon Developer's Guide (2009)"
+      ],
+      "title": "SET Button Pressed, Controller",
+      "toAddress": "identity",
+      "type": "broadcast"
+    },
+    {
+      "command1": "0x03",
+      "description": "A dual-band device shows the phase it is on, to devices in radio range.",
+      "form": "standard",
+      "name": "testPowerlinePhase",
+      "parameter": {
+        "description": "0x00 for phase A, 0x01 for phase B.",
+        "name": "phase"
+      },
+      "sender": "device",
+      "sources": [
+        "Insteon Developer's Guide (2009)"
+      ],
+      "title": "Test Powerline Phase",
+      "toAddress": "identity",
+      "type": "broadcast"
+    },
+    {
+      "command1": "0x03",
+      "command2": "0x00",
+      "description": "An i3 device shows which devices are within radio range of it.",
+      "form": "standard",
+      "name": "testRadio",
+      "sender": "device",
+      "sources": [
+        "i3 Paddle/Dial (Insteon Developer Documentation, October 2025)"
+      ],
+      "title": "Test RF",
+      "toAddress": "zero",
+      "type": "broadcast",
+      "verification": {
+        "note": "The document gives cmd1 0x03 and cmd2 0x00 and no To address. 00.00.00, which tells it from Test Powerline Phase, hasn't been seen on a device.",
+        "status": "inferred"
+      }
+    },
+    {
+      "command1": "0x04",
+      "description": "A battery-powered device shows it still works.",
+      "form": "standard",
+      "name": "heartbeat",
+      "parameter": {
+        "description": "The battery level, on a scale that depends on the device.",
+        "name": "batteryLevel"
+      },
+      "sender": "device",
+      "sources": [
+        "Insteon Developer's Guide (2009)"
+      ],
+      "title": "Heartbeat",
+      "toAddress": "identity",
+      "type": "broadcast"
+    },
+    {
+      "command1": "0x06",
+      "description": "A controller ends a group command: the command, the member count and the group are in the To address.",
+      "form": "standard",
+      "name": "successReport",
+      "parameter": {
+        "description": "How many members didn't acknowledge their cleanup.",
+        "name": "failedCleanups"
+      },
+      "seenOn": [
+        {
+          "category": "0x02",
+          "firmware": "0x48",
+          "subcategory": "0x37"
+        }
+      ],
+      "sender": "device",
+      "sources": [
+        "i3 Paddle/Dial (Insteon Developer Documentation, October 2025)"
+      ],
+      "title": "Cleanup Report",
+      "toAddress": "groupReport",
+      "type": "allLinkBroadcast",
+      "verification": {
+        "note": "The document gives cmd1 0x06, the failed cleanup count in cmd2 and the group. That the To address holds the command and the member count too isn't in it.",
+        "status": "inferred"
+      }
+    },
+    {
+      "command1": "0x27",
+      "description": "A device says its status changed, once an operating flag enables it.",
+      "form": "standard",
+      "name": "statusChanged",
+      "sender": "device",
+      "sources": [
+        "Insteon Developer's Guide (2009)"
+      ],
+      "title": "Device Status Changed",
+      "toAddress": "identity",
+      "type": "broadcast"
+    },
+    {
+      "command1": "0x11",
+      "description": "Each responder in the group returns to the state it saved when it was linked.",
+      "effect": "actuation",
+      "form": "standard",
+      "idempotent": true,
+      "name": "allLinkRecall",
+      "seenOn": [
+        {
+          "category": "0x02",
+          "firmware": "0x48",
+          "subcategory": "0x37"
+        },
+        {
+          "category": "0x07",
+          "firmware": "0x30",
+          "subcategory": "0x09"
+        }
+      ],
+      "sender": "controller",
+      "sources": [
+        "Insteon Developer's Guide (2009)"
+      ],
+      "title": "ALL-Link Recall",
+      "toAddress": "group",
+      "type": "allLinkBroadcast"
+    },
+    {
+      "command1": "0x12",
+      "description": "An alias command; lighting controls carry out Light On Fast.",
+      "effect": "actuation",
+      "form": "standard",
+      "idempotent": true,
+      "name": "allLinkAlias2High",
+      "sender": "controller",
+      "sources": [
+        "Insteon Developer's Guide (2009)"
+      ],
+      "title": "ALL-Link Alias 2 High",
+      "toAddress": "group",
+      "type": "allLinkBroadcast"
+    },
+    {
+      "command1": "0x13",
+      "description": "An alias command; lighting controls carry out Light Off.",
+      "effect": "actuation",
+      "form": "standard",
+      "idempotent": true,
+      "name": "allLinkAlias1Low",
+      "seenOn": [
+        {
+          "category": "0x02",
+          "firmware": "0x48",
+          "subcategory": "0x37"
+        },
+        {
+          "category": "0x07",
+          "firmware": "0x30",
+          "subcategory": "0x09"
+        }
+      ],
+      "sender": "controller",
+      "sources": [
+        "Insteon Developer's Guide (2009)"
+      ],
+      "title": "ALL-Link Alias 1 Low",
+      "toAddress": "group",
+      "type": "allLinkBroadcast"
+    },
+    {
+      "command1": "0x14",
+      "description": "An alias command; lighting controls carry out Light Off Fast.",
+      "effect": "actuation",
+      "form": "standard",
+      "idempotent": true,
+      "name": "allLinkAlias2Low",
+      "sender": "controller",
+      "sources": [
+        "Insteon Developer's Guide (2009)"
+      ],
+      "title": "ALL-Link Alias 2 Low",
+      "toAddress": "group",
+      "type": "allLinkBroadcast"
+    },
+    {
+      "command1": "0x15",
+      "description": "An alias command; lighting controls carry out Light Brighten One Step.",
+      "effect": "actuation",
+      "form": "standard",
+      "idempotent": false,
+      "name": "allLinkAlias3High",
+      "sender": "controller",
+      "sources": [
+        "Insteon Developer's Guide (2009)"
+      ],
+      "title": "ALL-Link Alias 3 High",
+      "toAddress": "group",
+      "type": "allLinkBroadcast"
+    },
+    {
+      "command1": "0x16",
+      "description": "An alias command; lighting controls carry out Light Dim One Step.",
+      "effect": "actuation",
+      "form": "standard",
+      "idempotent": false,
+      "name": "allLinkAlias3Low",
+      "sender": "controller",
+      "sources": [
+        "Insteon Developer's Guide (2009)"
+      ],
+      "title": "ALL-Link Alias 3 Low",
+      "toAddress": "group",
+      "type": "allLinkBroadcast"
+    },
+    {
+      "command1": "0x17",
+      "description": "An alias command; lighting controls carry out Light Start Manual Change.",
+      "effect": "actuation",
+      "form": "standard",
+      "idempotent": false,
+      "name": "allLinkAlias4High",
+      "sender": "controller",
+      "sources": [
+        "Insteon Developer's Guide (2009)"
+      ],
+      "title": "ALL-Link Alias 4 High",
+      "toAddress": "group",
+      "type": "allLinkBroadcast"
+    },
+    {
+      "command1": "0x18",
+      "description": "An alias command; lighting controls carry out Light Stop Manual Change.",
+      "effect": "actuation",
+      "form": "standard",
+      "idempotent": true,
+      "name": "allLinkAlias4Low",
+      "sender": "controller",
+      "sources": [
+        "Insteon Developer's Guide (2009)"
+      ],
+      "title": "ALL-Link Alias 4 Low",
+      "toAddress": "group",
+      "type": "allLinkBroadcast"
+    },
+    {
+      "command1": "0x21",
+      "description": "An alias command; lighting controls carry out Light Instant Change.",
+      "effect": "actuation",
+      "form": "standard",
+      "idempotent": true,
+      "name": "allLinkAlias5",
+      "sender": "controller",
+      "sources": [
+        "Insteon Developer's Guide (2009)"
+      ],
+      "title": "ALL-Link Alias 5",
+      "toAddress": "group",
+      "type": "allLinkBroadcast"
     }
   ]
 }
