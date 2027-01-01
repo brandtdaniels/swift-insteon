@@ -72203,6 +72203,11 @@
       "seenOn": [
         {
           "category": "0x02",
+          "firmware": "0x39",
+          "subcategory": "0x06"
+        },
+        {
+          "category": "0x02",
           "firmware": "0x42",
           "subcategory": "0x38"
         },
