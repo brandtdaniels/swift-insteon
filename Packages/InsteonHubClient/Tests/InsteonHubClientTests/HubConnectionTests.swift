@@ -46,8 +46,9 @@ struct HubConnectionTests {
 
     try await makeConnection(fake).write([0x02, 0x77])
 
-    // The buffer is read before the write, since writing starts it over.
-    #expect(await fake.requests == ["GET /1", "GET /buffstatus.xml", "GET /3"])
+    // The buffer is read before the write and then cleared, so nothing read after the command
+    // is older than it.
+    #expect(await fake.requests == ["GET /1", "GET /buffstatus.xml", "GET /1", "GET /3"])
 
   }
 
@@ -121,6 +122,29 @@ struct HubConnectionTests {
     clock.advance(by: HubConnection.defaultPollInterval)
 
     #expect(try await received == message + [0x02, 0x6D, 0x06])
+
+  }
+
+  @Test func aCommandTheHubIgnoresDoesntBringBackEarlierReplies() async throws {
+
+    let fake = FakeHub()
+    let connection = makeConnection(fake)
+    let completed: [UInt8] = [0x02, 0x53, 0x01, 0x01, 0xAA, 0xBB, 0xCC, 0x01, 0x20, 0x41]
+    let message: [UInt8] = [0x02, 0x50, 0xAA, 0xBB, 0xCC, 0x11, 0x22, 0x33, 0x2B, 0x11, 0xFF]
+
+    // A link's report is read once, and stays in the Hub's buffer.
+    try await connection.write([0x02, 0x64, 0x01, 0x01])
+    await fake.deliver(completed)
+
+    // Each new stream reads the buffer right away.
+    #expect(try await Self.firstChunk(of: connection.receive()) == [0x02, 0x64, 0x01, 0x01, 0x06] + completed)
+
+    // The Hub answers the next command without running it.
+    await fake.ignoreNextWrites(1)
+    try await connection.write([0x02, 0x64, 0x01, 0x01])
+    await fake.deliver(message)
+
+    #expect(try await Self.firstChunk(of: connection.receive()) == message)
 
   }
 

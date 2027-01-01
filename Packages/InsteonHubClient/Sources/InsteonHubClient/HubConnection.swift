@@ -21,9 +21,10 @@ import InsteonProtocol
 /// reading task, so it stops when that task is canceled.
 ///
 /// Requests to the Hub go one at a time, and the first one clears the Hub's buffer so replies
-/// from before the connection was made are ignored. The Hub starts its buffer over for each
-/// command, so each write first reads the bytes that arrived since the last poll, which the
-/// stream then delivers ahead of the command's reply.
+/// from before the connection was made are ignored. Each write first reads the bytes that
+/// arrived since the last poll, which the stream then delivers ahead of the command's reply,
+/// and then clears the buffer, so a command the Hub doesn't run isn't answered by an earlier
+/// exchange.
 ///
 /// A poll that fails, for example because a request timed out, is tried again at the next
 /// interval. The stream fails after ``HubConnection/defaultFailureLimit`` failed polls in a
@@ -151,9 +152,13 @@ public actor HubConnection: ModemConnection {
       // Canceling the read above is swallowed with its other errors, so check before writing.
       try Task.checkCancellation()
 
-      // Read the next reply from the start even if the request fails, since the Hub may have
-      // received the command anyway: a reply read twice parses, but one read from its middle
-      // doesn't.
+      // Clear the buffer, so nothing read after the command is older than it. The Hub starts
+      // its buffer over for a command it runs, but one it answers without running would leave
+      // the last exchange there to be read again, such as the report of an earlier link. If the
+      // buffer can't be cleared, the command isn't sent. The next reply is read from the start
+      // even if the command's request fails, since the Hub may have received it anyway.
+      try await hub.clearBuffer()
+      hasAnswered = true
       cursor.reset()
 
       try await hub.write(bytes)

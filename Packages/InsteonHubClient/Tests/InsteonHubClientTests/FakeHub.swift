@@ -27,6 +27,8 @@ actor FakeHub: HTTPClient {
 
   private var failingWrites = 0
 
+  private var ignoredWrites = 0
+
   /// The statuses the next requests are answered with, in order, before the script answers.
   private var scriptedStatuses: [Int] = []
 
@@ -69,6 +71,16 @@ actor FakeHub: HTTPClient {
   func failNextWrites(_ count: Int) {
 
     failingWrites = count
+
+  }
+
+  /// Makes the Hub answer the next commands written without running them: nothing reaches the
+  /// modem and the buffer isn't started over, so it still holds the last exchange.
+  ///
+  /// - Parameter count: How many commands are ignored.
+  func ignoreNextWrites(_ count: Int) {
+
+    ignoredWrites = count
 
   }
 
@@ -124,6 +136,13 @@ actor FakeHub: HTTPClient {
 
         failingWrites -= 1
         throw URLError(.timedOut)
+
+      }
+
+      if ignoredWrites > 0 {
+
+        ignoredWrites -= 1
+        break
 
       }
 
