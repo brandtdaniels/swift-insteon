@@ -27,6 +27,17 @@ public struct RecordFile: Sendable {
     self.url = url
   }
 
+  /// Refuses a file that holds private facts and sits in a git repository.
+  static func requireOutsideRepository(_ url: URL, _ instead: String) throws {
+    var directory = url.deletingLastPathComponent().resolvingSymlinksInPath()
+    while directory.path != "/" {
+      guard !FileManager.default.fileExists(atPath: directory.appendingPathComponent(".git").path) else {
+        throw BenchFailure.refused("\(url.path) is in a git repository. \(instead)")
+      }
+      directory.deleteLastPathComponent()
+    }
+  }
+
   /// Writes a new record, and refuses to replace one.
   public func create(_ record: BenchRecord) throws {
     guard !FileManager.default.fileExists(atPath: url.path) else {
@@ -58,13 +69,7 @@ public struct RecordFile: Sendable {
   }
 
   func write(_ record: BenchRecord) throws {
-    var directory = url.deletingLastPathComponent().resolvingSymlinksInPath()
-    while directory.path != "/" {
-      guard !FileManager.default.fileExists(atPath: directory.appendingPathComponent(".git").path) else {
-        throw BenchFailure.refused("\(url.path) is in a git repository. Keep the record outside, with the backups.")
-      }
-      directory.deleteLastPathComponent()
-    }
+    try Self.requireOutsideRepository(url, "Keep the record outside, with the backups.")
 
     let encoder = JSONEncoder()
     encoder.outputFormatting = [.prettyPrinted, .sortedKeys]

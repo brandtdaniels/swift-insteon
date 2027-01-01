@@ -95,6 +95,10 @@ Cite each document by its own title, never as "the guide" alone.
 
 American English. Name no third-party projects. Every public declaration has a DocC comment.
 
+The instructions (AGENTS.md, this file, the skills and the decision records) name no person, home
+or owned device; `repo-check private-details` checks it. `repo-check timeless-docs` refuses a
+date or a numbered project objective in any Markdown file.
+
 Say what's true, not when it became true: no "now", "currently", "previously", "no longer",
 "newly", or "new" for a change, such as "a new option". The prose outlives the change it
 would date.

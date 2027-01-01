@@ -8,7 +8,7 @@ struct BenchRecordCommand: AsyncParsableCommand {
   static let configuration = CommandConfiguration(
     commandName: "bench-record",
     abstract: "Keeps the record of a bench run. release alone says a device may be unplugged.",
-    subcommands: [Start.self, Add.self, List.self, Mark.self, Unlink.self, Release.self, Report.self, Support.self, Live.self]
+    subcommands: [AskCommand.self, Start.self, Add.self, List.self, Mark.self, Unlink.self, Release.self, Report.self, Support.self, Live.self]
   )
 }
 
@@ -95,6 +95,35 @@ private func gitHub(_ path: String) throws -> Data {
   return data
 }
 
+struct AskCommand: ParsableCommand {
+  static let configuration = CommandConfiguration(
+    commandName: "ask",
+    abstract: "Prints the one message that asks a person for every unit and press.",
+    discussion: """
+      The file is JSON, kept outside the repository because it holds the units' IDs:
+
+        {"units": [{"model": "9701", "id": "1A.2B.3C", "steps": [
+          {"plugIn": true},
+          {"press": "SET", "gesture": "hold", "seconds": 3},
+          {"wait": 60},
+          {"press": "SET", "gesture": "tap", "times": 2},
+          {"powerCycle": 10}
+        ]}]}
+
+      "gesture" is "tap" or "doubleTap" with "times", or "hold" with "seconds". "also" says anything
+      else in words, and asks for no press.
+      """
+  )
+
+  @Argument(help: "The file of units and steps.")
+  var file: String
+
+  func run() throws {
+    print(try Ask(contentsOf: URL(fileURLWithPath: file)).list())
+    FileHandle.standardError.write(Data("This holds the units' IDs: send it to the person, and keep it out of pull requests.\n".utf8))
+  }
+}
+
 struct Start: ParsableCommand {
   static let configuration = CommandConfiguration(abstract: "Starts a record for the repository's head commit.")
 
@@ -145,6 +174,9 @@ struct Add: ParsableCommand {
       let catalog = try record.loadCatalog()
       try record.add(added, undescribed: undescribed, in: catalog)
       print("Adding \(device): \(record.unresolved(of: [added], in: catalog).count) items and \(BenchRecord.observations.count) observations to mark.")
+      if let untested = try BenchRecord.untestedInCatalog(added, data: Data(contentsOf: URL(fileURLWithPath: record.catalog))) {
+        print("The catalog records a test of this identity and firmware, with \(untested) items not tested. Ask for another unit of it only for those or for a pull request that waits for a run.")
+      }
     }
   }
 }

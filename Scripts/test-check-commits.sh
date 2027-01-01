@@ -91,6 +91,9 @@ expect refused "a session trailer" -- -m "Change" -m "Claude-Session: https://ex
 expect refused "a session link" -- -m "Change" -m "https://claude.ai/code/session_1"
 expect refused "a generated-by line" -- -m "Change" -m "Generated with [Claude Code](https://example.com)"
 
+expect refused "an em dash in the message" -- -m $'Change \xe2\x80\x94 more'
+expect refused "an en dash in the message" -- -m "Change" -m $'1\xe2\x80\x932'
+
 # Commits from before the script stay, even in a range that reaches them.
 git -C "$repo" reset -q --hard "$base"
 check "$start" "$old" > /dev/null 2>&1 && { echo "not refused: a range with no script at its base" >&2; failed=1; }

@@ -15,7 +15,7 @@ A rule held in one assistant's memory or one tool's files doesn't reach another 
 
 - A check is code to maintain.
 - No CI workflow runs an agent, and the repository holds no agent hooks.
-- Not built: agents that take issues on their own (the `ai-factory` label only marks candidates), and a check that refuses dated report files ([#272](https://github.com/brandtdaniels/swift-insteon/issues/272)).
+- Not built: agents that take issues on their own (the `ai-factory` label only marks candidates).
 
 ## Sources
 
