@@ -1,6 +1,6 @@
 {
   "catalog": "catalog.json",
   "devices": 151,
-  "sha256": "7cc37018c9377b60463afa8e7e6b604c7917ec5565e82cf0b4c9ccec9bdef669",
-  "version": "0.13.0"
+  "sha256": "47b4e756e83e5cf69cbd0d49e169119e026bf60f0f786e86387fff5a2c9e5e6b",
+  "version": "0.14.0"
 }
