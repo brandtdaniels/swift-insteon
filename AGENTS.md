@@ -133,5 +133,6 @@ then apply:
 ## Catalog updates
 
 The package bundles a copy of the catalog as a fallback and downloads newer catalogs of the same
-MAJOR.MINOR at run time. Refresh the bundled copy with `Scripts/update-device-catalog.sh`. A new
+MAJOR.MINOR at run time. Refresh the bundled copy with `Scripts/update-device-catalog.sh`, which also
+refreshes the command file the core is tested against. A new
 MAJOR.MINOR needs a package change that reads it.
