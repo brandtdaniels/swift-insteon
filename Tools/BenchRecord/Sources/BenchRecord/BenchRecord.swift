@@ -280,7 +280,7 @@ public struct BenchRecord: Codable, Equatable {
     return mark.outcome == .differed && !mark.putBack
   }
 
-  private func requireHead(_ head: String) throws {
+  func requireHead(_ head: String) throws {
     guard head == commit else {
       throw BenchFailure.refused("The run tested \(commit) and the head is \(head). A run on another commit doesn't count.")
     }

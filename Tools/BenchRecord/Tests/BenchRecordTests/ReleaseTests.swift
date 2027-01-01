@@ -8,7 +8,7 @@ struct ReleaseTests {
   private static let head = BenchCatalog.commit
 
   private static func release(_ record: BenchRecord, pending: [PendingRun] = []) throws -> String {
-    try record.release("sparkler", pending: pending, in: BenchCatalog.catalog())
+    try record.release("sparkler", head: head, pending: pending, in: BenchCatalog.catalog())
   }
 
   private static func waiting(_ models: String, tested: String = "", needed: String = "yes", number: Int = 7) throws -> [PendingRun] {
@@ -73,7 +73,7 @@ struct ReleaseTests {
     }
   }
 
-  @Test("a pull request waiting on the model holds it", arguments: ["9701", "9702; 9701 (firmware 0x40, 0x41)", "any"])
+  @Test("a pull request waiting on the model holds it", arguments: ["9701", "9702; 9701 (firmware 0x40, 0x41)", "any", "Any", "0x01/0x7B", "9702, 9701", "`9702`", "9702."])
   func pendingRun(models: String) throws {
     let pending = try Self.waiting(models)
     let record = try BenchCatalog.releasableRecord()
@@ -84,7 +84,7 @@ struct ReleaseTests {
     }
   }
 
-  @Test("one for another model or firmware doesn't", arguments: ["9702", "9701 (firmware 0x42)", "0x01/0x7B"])
+  @Test("one for another model or firmware doesn't", arguments: ["9702", "9701 (firmware 0x42)", "0x01/0x7C"])
   func otherModel(models: String) throws {
     #expect(throws: Never.self) { try Self.release(BenchCatalog.releasableRecord(), pending: Self.waiting(models)) }
   }
@@ -92,6 +92,21 @@ struct ReleaseTests {
   @Test("one whose models can't be read holds it")
   func unreadable() throws {
     #expect(throws: BenchFailure.self) { try Self.release(BenchCatalog.releasableRecord(), pending: Self.waiting("")) }
+  }
+
+  @Test("only a section that says no run is needed is left out", arguments: ["", "<!-- yes or no -->", "**Needed:** yes"])
+  func unreadSection(needed: String) throws {
+    let page: [[String: Any]] = [["number": 7, "body": "## Hardware test\n\n\(needed)\n", "head": ["sha": Self.head]]]
+    let waiting = try PendingRun.waiting(in: JSONSerialization.data(withJSONObject: page), repository: "invented/sparks")
+
+    #expect(waiting.count == 1)
+  }
+
+  @Test("a run that no longer counts doesn't release")
+  func movedHead() throws {
+    #expect(throws: BenchFailure.self) {
+      try BenchCatalog.releasableRecord().release("sparkler", head: "fedcba98", pending: [], in: BenchCatalog.catalog())
+    }
   }
 
   @Test("a run on the head, or none needed, isn't waiting")

@@ -24,8 +24,9 @@ extension BenchRecord {
   /// The one step that says a device may be unplugged. It is refused while any catalog item,
   /// observation or waiting pull request is open, anything testable was skipped, or the device is
   /// still linked.
-  public func release(_ name: String, pending: [PendingRun], in catalog: DeviceCatalog) throws -> String {
+  public func release(_ name: String, head: String, pending: [PendingRun], in catalog: DeviceCatalog) throws -> String {
     let device = try device(named: name)
+    try requireHead(head)
     var open = openBeforeUnlink(of: device, pending: pending, in: catalog)
     if device.marks[Self.unlinked] == nil {
       open.append("\(name): \(Self.unlinked)")
@@ -37,7 +38,7 @@ extension BenchRecord {
   }
 
   /// Everything but the unlink that holds a device, each as `DEVICE: ITEM`.
-  func openBeforeUnlink(of device: BenchDevice, pending: [PendingRun], in catalog: DeviceCatalog) -> [String] {
+  public func openBeforeUnlink(of device: BenchDevice, pending: [PendingRun], in catalog: DeviceCatalog) -> [String] {
     let names =
       device.items(in: catalog).filter { $0.kind != .offLimits }.map(\.name) + Self.observations.map(\.name)
       + pending.filter { $0.takes(device, in: catalog) }.map(\.name)
@@ -83,12 +84,14 @@ public struct PendingRun: Equatable, Sendable {
     try JSONDecoder().decode([Pull].self, from: page).compactMap { pull -> PendingRun? in
       let body = (pull.body ?? "").replacingOccurrences(of: "\r\n", with: "\n")
         .replacing(#/<!--(?s:.*?)-->/#, with: "")
-      guard let start = body.firstRange(of: #/(?m)^## Hardware test[ \t]*$/#) else {
-        return nil
+        .replacing(#/(?ms)^(?:```|~~~).*?^(?:```|~~~)[ \t]*$/#, with: "")
+      // Only a section that says a run isn't needed lets a device go: one that can't be read holds it.
+      var section = body[body.startIndex..<body.startIndex]
+      if let start = body.firstRange(of: #/(?m)^## Hardware test[ \t]*$/#) {
+        let rest = body[start.upperBound...]
+        section = rest[..<(rest.firstRange(of: #/(?m)^## /#)?.lowerBound ?? rest.endIndex)]
       }
-      let rest = body[start.upperBound...]
-      let section = rest[..<(rest.firstRange(of: #/(?m)^## /#)?.lowerBound ?? rest.endIndex)]
-      guard section.firstMatch(of: #/(?i)Needed:[ \t]*[*_]*yes/#) != nil else {
+      guard section.firstMatch(of: #/(?i)Needed:[ \t*_]*no\b/#) == nil else {
         return nil
       }
       let tested = section.firstMatch(of: #/(?im)^[-*][ \t]+Head commit tested:.*?\b([0-9a-f]{7,40})\b/#)
@@ -96,7 +99,11 @@ public struct PendingRun: Equatable, Sendable {
         return nil
       }
       let line = section.firstMatch(of: #/(?im)^[-*][ \t]+Models:[ \t]*(.*)$/#).map { $0.1.trimmingCharacters(in: .whitespaces) } ?? ""
-      let models = line.isEmpty || line == "any" ? nil : line.components(separatedBy: ";").map { $0.trimmingCharacters(in: .whitespaces) }
+      // The grammar the Why job holds the line to. Anything else, `any` among it, holds every device.
+      let entries = line.components(separatedBy: ";").map { $0.trimmingCharacters(in: .whitespaces) }
+      let entry = #/([0-9A-Z]+(-[0-9A-Z]+)*|0x[0-9A-F]{2}/0x[0-9A-F]{2})( \(firmware 0x[0-9A-F]{2}(, 0x[0-9A-F]{2})*\))?/#.ignoresCase()
+      let isList = line.lowercased() != "any" && entries.allSatisfy { $0.wholeMatch(of: entry) != nil }
+      let models = isList ? entries : nil
       return PendingRun(name: "\(prefix)\(repository)#\(pull.number)", models: models)
     }
   }
@@ -105,11 +112,15 @@ public struct PendingRun: Equatable, Sendable {
     guard let models else {
       return true
     }
-    let own = String(device.modelEntry(in: catalog).prefix { $0 != " " })
+    // Its product's model, or its category and subcategory: the line may name it either way.
+    let own = [
+      String(device.modelEntry(in: catalog).prefix { $0 != " " }),
+      "\(BenchRecord.hex(device.category))/\(BenchRecord.hex(device.subcategory))"
+    ]
     return models.contains { entry in
       let model = String(entry.prefix { $0 != " " })
       let firmware = entry.dropFirst(model.count)
-      return model.caseInsensitiveCompare(own) == .orderedSame
+      return own.contains { model.caseInsensitiveCompare($0) == .orderedSame }
         && (firmware.isEmpty || firmware.localizedCaseInsensitiveContains(BenchRecord.hex(device.firmware)))
     }
   }

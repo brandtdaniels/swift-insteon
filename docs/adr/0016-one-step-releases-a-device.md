@@ -12,7 +12,8 @@ Only `bench-record release` says a device may be unplugged. It is refused while 
 
 - The record can't stop anyone saying something without running it. The `bench-run` skill holds that part.
 - A test this bench can't run is set aside as `untestable`, with why.
-- A pull request whose "Models:" line can't be read holds every device.
+- A pull request whose Hardware test section or "Models:" line can't be read holds every device.
+- It reads the repositories whose pull requests name models: this package's and the catalog's.
 
 ## Sources
 

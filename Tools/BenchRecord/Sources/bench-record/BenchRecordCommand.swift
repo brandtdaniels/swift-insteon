@@ -56,7 +56,8 @@ private func pendingRuns(of repository: String) throws -> [PendingRun] {
   }
   let owner = parts[parts.count - 2]
   let own = parts[parts.count - 1].replacingOccurrences(of: ".git", with: "")
-  let names = Set([own, "swift-insteon", "insteon-device-catalog", "insteon-remote"])
+  // The repositories whose pull requests name device models.
+  let names = Set([own, "swift-insteon", "insteon-device-catalog"])
 
   return try names.sorted().flatMap { name in
     var runs: [PendingRun] = []
@@ -164,7 +165,7 @@ struct List: ParsableCommand {
       print("\(device.name):")
       for item in device.items(in: catalog) {
         let mark = device.marks[item.name]
-        if open, mark != nil || item.kind == .offLimits {
+        if open, mark.map({ $0.outcome != .skipped }) ?? false || item.kind == .offLimits {
           continue
         }
         let state = item.kind == .offLimits ? "off limits, never send it" : mark?.outcome.rawValue ?? "open"
@@ -172,8 +173,9 @@ struct List: ParsableCommand {
         print("  \(item.name)\(item.kind == .setting ? " (put back\(guarded))" : ""): \(state)")
       }
       let observed = BenchRecord.observations.map { ($0.name, " (\($0.asks))") } + [(BenchRecord.unlinked, "")]
-      for (name, asks) in observed where !open || device.marks[name] == nil {
-        print("  \(name)\(asks): \(device.marks[name]?.outcome.rawValue ?? "open")")
+      for (name, asks) in observed where !open || device.marks[name] == nil || device.marks[name]?.outcome == .skipped {
+        let note = device.marks[name]?.note.map { ", \($0)" } ?? ""
+        print("  \(name)\(asks): \(device.marks[name]?.outcome.rawValue ?? "open")\(note)")
       }
     }
   }
@@ -208,7 +210,7 @@ struct Mark: ParsableCommand {
     try options.file.update { record in
       let catalog = try record.loadCatalog()
       try record.mark(items, of: device, as: BenchMark(outcome: outcome, note: note, putBack: putBack), replacing: replace, in: catalog)
-      print("Marking \(items.count) \(outcome.rawValue). \(record.unresolved(of: [try record.device(named: device)], in: catalog).count) open on \(device).")
+      print("Marking \(items.count) \(outcome.rawValue). \(record.openBeforeUnlink(of: try record.device(named: device), pending: [], in: catalog).count) open on \(device) before its unlink.")
     }
   }
 }
@@ -239,7 +241,8 @@ struct Release: ParsableCommand {
 
   func run() throws {
     let record = try options.file.read()
-    print(try record.release(device, pending: pendingRuns(of: record.repository), in: record.loadCatalog()))
+    let head = try cleanHead(of: record.repository)
+    print(try record.release(device, head: head, pending: pendingRuns(of: record.repository), in: record.loadCatalog()))
   }
 }
 
