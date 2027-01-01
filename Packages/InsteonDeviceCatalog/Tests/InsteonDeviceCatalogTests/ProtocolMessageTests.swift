@@ -134,9 +134,16 @@ struct ProtocolMessageTests {
       address: InsteonAddress(0x1A, 0x2B, 0x3C)
     )
 
-    for (name, request) in [("readAllLinkDatabase", AllLinkDatabaseRequest.readAll), ("writeAllLinkDatabase", .write(record, address: 0x0FFF))] {
+    for (name, request, positions) in [
+      ("readAllLinkDatabase", AllLinkDatabaseRequest.readAll, [2]),
+      ("writeAllLinkDatabase", .write(record, address: 0x0FFF), [2, 5]),
+    ] {
 
-      for fixed in try Self.message(name).fixedBytes {
+      let fixedBytes = try Self.message(name).fixedBytes
+
+      #expect(fixedBytes.map(\.position) == positions, "\(name)")
+
+      for fixed in fixedBytes {
 
         #expect(request.userData[fixed.position] == fixed.value, "\(name) D\(fixed.position)")
 
