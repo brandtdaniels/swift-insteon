@@ -65,7 +65,7 @@ public struct Heartbeat: Hashable, Sendable {
   /// - Returns: `nil` unless the message is a standard-length broadcast with cmd1 `0x04`.
   public init?(_ message: ReceivedMessage) {
 
-    guard message.isStandardBroadcast(command1: 0x04) else {
+    guard message.isStandardBroadcast(command1: CommandDefinition.heartbeat.command1) else {
 
       return nil
 

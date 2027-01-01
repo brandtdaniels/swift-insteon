@@ -24,7 +24,8 @@ import RepoCheckSupport
 ///
 /// It reads every Swift source under `Packages` and `Apps`, so a new package or app is read by
 /// default, apart from tests, the catalog's reader (but for `category`) and the demo network, whose
-/// invented catalog has to name its commands. The words in ``protocolNames``, ``protocolMembers``
+/// invented catalog has to name its commands. ``commandDefinitions`` is read only for `category`, since
+/// the protocol names its own commands there, as the Insteon Developer's Guide does. The words in ``protocolNames``, ``protocolMembers``
 /// and ``modemCategories`` are the protocol's own. There is no allow-list and no exemption
 /// comment: a finding fails.
 public struct DeviceVocabularyCheck: RepoCheck {
@@ -38,6 +39,10 @@ public struct DeviceVocabularyCheck: RepoCheck {
 
   /// The packages whose catalog is invented.
   static let fixturePackages = ["Packages/InsteonDemo/"]
+
+  /// Where the protocol defines its commands, some of which share a name with a product or a
+  /// group kind the catalog has.
+  static let commandDefinitions = "Packages/InsteonProtocol/Sources/InsteonProtocol/Commands/"
 
   /// The names in the catalog that are the protocol's or an interface's own: the standard
   /// commands of the Insteon Developer's Guide, what the libraries talk through, the key of a
@@ -164,6 +169,8 @@ public struct DeviceVocabularyCheck: RepoCheck {
             }
             continue
           }
+
+          if path.hasPrefix(Self.commandDefinitions) { continue }
 
           if let name = (kind?.search(code) ?? (isLibrary ? button?.search(code) : nil))?.group(1) {
             report("group-kind", ".\(name)", "ask what the group's type does, such as its actions and state, not what kind it is")

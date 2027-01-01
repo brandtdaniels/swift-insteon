@@ -7,7 +7,7 @@
 public struct SuccessReport: Hashable, Sendable {
 
   /// The cmd1 of a Success Report: `0x06`.
-  public static let command1: UInt8 = 0x06
+  public static let command1 = CommandDefinition.successReport.command1
 
   /// The controller that sent the group command.
   public var controller: InsteonAddress

@@ -88,6 +88,16 @@ struct DeviceVocabularyCheckTests {
     #expect(try Fixture().rules(of: code) == ["group-kind"])
   }
 
+  @Test("lets the protocol's command definitions use a name the catalog has too, and nothing else there")
+  func commandDefinitions() throws {
+    let definitions = "Packages/InsteonProtocol/Sources/InsteonProtocol/Commands/S.swift"
+    let beside = "Packages/InsteonProtocol/Sources/InsteonProtocol/Messages/S.swift"
+    let code = #"static let all = [define(name: "startPump", title: "Garden Pump Control"), .pump]"#
+    #expect(try Fixture().rules(of: code, at: definitions) == [])
+    #expect(try Fixture().rules(of: code, at: beside) == ["group-kind", "catalog-name", "product-name"])
+    #expect(try Fixture().rules(of: "if device.category == .gardenControl {}", at: definitions) == ["category"])
+  }
+
   @Test("tells a kind on a line of its own from a property of the line before")
   func linesOfTheirOwn() throws {
     #expect(try Fixture().rules(of: "let kinds: [Kind] = [\n  .pump,\n  .pumping\n]") == ["group-kind", "group-kind"])

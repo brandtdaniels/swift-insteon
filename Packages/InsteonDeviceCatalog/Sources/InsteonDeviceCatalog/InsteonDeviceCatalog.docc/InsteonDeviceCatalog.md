@@ -40,11 +40,6 @@ if profile.event(group: 0x02, command1: 0x11) == "wet" {
 print(profile.heartbeatInterval ?? .zero)
 ```
 
-The catalog also defines the messages that belong to Insteon itself, such as Enter Linking Mode
-and a heartbeat, as ``ProtocolMessage``, with the devices each has been seen to work on. The
-library encodes and reads those messages itself, and a test holds its bytes to the bundled
-copy's.
-
 ``DeviceCatalogUpdater`` keeps an app's copy current: it reads the published manifest, goes on
 only if its ``DeviceCatalogVersion`` has the same MAJOR.MINOR as the copy the package ships
 with, ``DeviceCatalog/bundledVersion()``, downloads the catalog only when the manifest's
@@ -145,10 +140,6 @@ dimming for dimmable lighting control, as ``DeviceCatalog/categoryFallback(for:)
 
 - ``DeviceCatalog``
 - ``DeviceCatalogError``
-
-### The protocol's messages
-
-- ``ProtocolMessage``
 
 ### Describing a device
 
