@@ -9,8 +9,9 @@ extension CommandDefinition {
     title: "Cleanup Report",
     type: .allLink,
     command1: 0x06,
+    toAddress: .groupReport,
     certainty: .inferred,
-    sources: [.i3DeveloperDocumentation]
+    sources: [.i3DeveloperDocumentation, .developersGuide]
   )
 
   /// Returns each responder in the group to the state it saved when it was linked.
@@ -19,6 +20,7 @@ extension CommandDefinition {
     title: "ALL-Link Recall",
     type: .allLink,
     command1: 0x11,
+    toAddress: .group,
     requirement: .allDevices,
     minimumEngine: .i1
   )
@@ -28,7 +30,8 @@ extension CommandDefinition {
     name: "allLinkAlias2High",
     title: "ALL-Link Alias 2 High",
     type: .allLink,
-    command1: 0x12
+    command1: 0x12,
+    toAddress: .group
   )
 
   /// An alias command; lighting controls carry out Light Off.
@@ -36,7 +39,8 @@ extension CommandDefinition {
     name: "allLinkAlias1Low",
     title: "ALL-Link Alias 1 Low",
     type: .allLink,
-    command1: 0x13
+    command1: 0x13,
+    toAddress: .group
   )
 
   /// An alias command; lighting controls carry out Light Off Fast.
@@ -44,7 +48,8 @@ extension CommandDefinition {
     name: "allLinkAlias2Low",
     title: "ALL-Link Alias 2 Low",
     type: .allLink,
-    command1: 0x14
+    command1: 0x14,
+    toAddress: .group
   )
 
   /// An alias command; lighting controls carry out Light Brighten One Step.
@@ -52,7 +57,8 @@ extension CommandDefinition {
     name: "allLinkAlias3High",
     title: "ALL-Link Alias 3 High",
     type: .allLink,
-    command1: 0x15
+    command1: 0x15,
+    toAddress: .group
   )
 
   /// An alias command; lighting controls carry out Light Dim One Step.
@@ -60,7 +66,8 @@ extension CommandDefinition {
     name: "allLinkAlias3Low",
     title: "ALL-Link Alias 3 Low",
     type: .allLink,
-    command1: 0x16
+    command1: 0x16,
+    toAddress: .group
   )
 
   /// An alias command; lighting controls carry out Light Start Manual Change.
@@ -68,7 +75,8 @@ extension CommandDefinition {
     name: "allLinkAlias4High",
     title: "ALL-Link Alias 4 High",
     type: .allLink,
-    command1: 0x17
+    command1: 0x17,
+    toAddress: .group
   )
 
   /// An alias command; lighting controls carry out Light Stop Manual Change.
@@ -76,7 +84,8 @@ extension CommandDefinition {
     name: "allLinkAlias4Low",
     title: "ALL-Link Alias 4 Low",
     type: .allLink,
-    command1: 0x18
+    command1: 0x18,
+    toAddress: .group
   )
 
   /// An alias command; lighting controls carry out Light Instant Change.
@@ -84,7 +93,8 @@ extension CommandDefinition {
     name: "allLinkAlias5",
     title: "ALL-Link Alias 5",
     type: .allLink,
-    command1: 0x21
+    command1: 0x21,
+    toAddress: .group
   )
 
   /// Sets night mode in every responder of a group.
@@ -93,6 +103,7 @@ extension CommandDefinition {
     title: "Night Mode On",
     type: .allLink,
     command1: 0x3B,
+    toAddress: .group,
     categories: [0x01],
     sources: [.i3DeveloperDocumentation]
   )
@@ -103,6 +114,7 @@ extension CommandDefinition {
     title: "Night Mode Off",
     type: .allLink,
     command1: 0x3C,
+    toAddress: .group,
     categories: [0x01],
     sources: [.i3DeveloperDocumentation]
   )

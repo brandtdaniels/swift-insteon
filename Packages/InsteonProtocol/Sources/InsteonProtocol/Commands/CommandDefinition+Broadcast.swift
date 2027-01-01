@@ -9,6 +9,7 @@ extension CommandDefinition {
     title: "SET Button Pressed Responder",
     type: .broadcast,
     command1: 0x01,
+    toAddress: .identity,
     requirement: .someDevices
   )
 
@@ -19,6 +20,7 @@ extension CommandDefinition {
     title: "SET Button Pressed Controller",
     type: .broadcast,
     command1: 0x02,
+    toAddress: .identity,
     requirement: .someDevices
   )
 
@@ -51,6 +53,7 @@ extension CommandDefinition {
     title: "Heartbeat",
     type: .broadcast,
     command1: 0x04,
+    toAddress: .identity,
     categories: [0x00],
     requirement: .someDevices
   )
@@ -60,7 +63,8 @@ extension CommandDefinition {
     name: "statusChanged",
     title: "Device Status Changed",
     type: .broadcast,
-    command1: 0x27
+    command1: 0x27,
+    toAddress: .identity
   )
 
   /// Reports where a SALad program being debugged is. Only devices that run SALad need it.
