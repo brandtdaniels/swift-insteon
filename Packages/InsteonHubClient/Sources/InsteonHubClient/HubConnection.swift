@@ -24,7 +24,7 @@ import InsteonProtocol
 /// from before the connection was made are ignored. Each write first reads the bytes that
 /// arrived since the last poll, which the stream then delivers ahead of the command's reply,
 /// and then clears the buffer, so a command the Hub didn't run wouldn't be answered by an
-/// earlier exchange. Bytes that arrive between that read and the clear are lost.
+/// earlier exchange. Bytes that arrive between that read and the command are lost.
 ///
 /// A poll that fails, for example because a request timed out, is tried again at the next
 /// interval. The stream fails after ``HubConnection/defaultFailureLimit`` failed polls in a
@@ -157,10 +157,11 @@ public actor HubConnection: ModemConnection {
       // inferred and unverified, would leave the last exchange to be read again, such as the
       // report of an earlier link. If the clear isn't confirmed, the command isn't sent, and
       // the next request clears again, since where the buffer stands isn't known. Bytes that
-      // arrive between the read and the clear are lost. The next reply is read from the start
+      // arrive between the read and the command are lost. The next reply is read from the start
       // even if the command's request fails, since the Hub may have received it anyway.
       hasClearedBuffer = false
       try await clearBufferIfNeeded()
+      try Task.checkCancellation()
 
       try await hub.write(bytes)
       hasAnswered = true
