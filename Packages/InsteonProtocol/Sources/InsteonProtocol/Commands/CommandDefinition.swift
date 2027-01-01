@@ -8,6 +8,9 @@
 /// Flash LED for lighting, Sprinkler Get Program Request for irrigation and I/O Output On for
 /// sensors and actuators.
 ///
+/// The Insteon device catalog's `protocol/commands.json` lists the same commands for a core in any
+/// language, and the definitions are tested against a copy of it.
+///
 /// A definition says what a command is, not which devices take it. That depends on the product
 /// and its firmware, and comes from the Insteon device catalog. So do the meanings of values that
 /// differ by product, such as the flags of Set Operating Flags.
@@ -70,6 +73,17 @@ public struct CommandDefinition: Hashable, Sendable {
 
   }
 
+  /// What a broadcast's To address holds, where that tells it from a command with the same bytes.
+  public enum ToAddress: Hashable, Sendable {
+
+    /// The sender's category, subcategory and firmware version.
+    case identity
+
+    /// `00.00.00`.
+    case zero
+
+  }
+
   /// An Insteon document that defines commands.
   public enum Source: Hashable, Sendable {
 
@@ -126,6 +140,9 @@ public struct CommandDefinition: Hashable, Sendable {
   /// Its cmd2, or `nil` when cmd2 carries a value or isn't read.
   public let command2: UInt8?
 
+  /// What the broadcast's To address holds, or `nil` when the bytes alone name the command.
+  public let toAddress: ToAddress?
+
   /// The categories its source defines it for, or `nil` for every category.
   ///
   /// A product in another category takes the command too where the product's own documents say so.
@@ -138,11 +155,12 @@ public struct CommandDefinition: Hashable, Sendable {
   /// the product.
   public let minimumEngine: InsteonEngine?
 
+  /// The earliest engine that takes the standard command only as an extended one, with the same
+  /// cmd1 and cmd2 and a checksum, or `nil` when none does.
+  public let extendedFrom: InsteonEngine?
+
   /// Whether its source says not to use it.
   public let isDeprecated: Bool
-
-  /// Whether a bench run has seen it work on at least one device.
-  public let isSeenOnHardware: Bool
 
   /// How sure the definition is.
   public let certainty: Certainty
@@ -156,11 +174,12 @@ public struct CommandDefinition: Hashable, Sendable {
     type: MessageType,
     command1: UInt8,
     command2: UInt8? = nil,
+    toAddress: ToAddress? = nil,
     categories: Set<DeviceCategory>? = nil,
     requirement: Requirement = .optional,
     minimumEngine: InsteonEngine? = nil,
+    extendedFrom: InsteonEngine? = nil,
     isDeprecated: Bool = false,
-    isSeenOnHardware: Bool = false,
     certainty: Certainty = .documented,
     sources: [Source] = [.developersGuide]
   ) {
@@ -170,11 +189,12 @@ public struct CommandDefinition: Hashable, Sendable {
     self.type = type
     self.command1 = command1
     self.command2 = command2
+    self.toAddress = toAddress
     self.categories = categories
     self.requirement = requirement
     self.minimumEngine = minimumEngine
+    self.extendedFrom = extendedFrom
     self.isDeprecated = isDeprecated
-    self.isSeenOnHardware = isSeenOnHardware
     self.certainty = certainty
     self.sources = sources
 

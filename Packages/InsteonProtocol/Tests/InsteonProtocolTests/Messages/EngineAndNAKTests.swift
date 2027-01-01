@@ -26,7 +26,7 @@ struct EngineAndNAKTests {
     (.enterUnlinkingMode(group: 0x01), .i2),
     (.statusRequest(variant: 0x00), .i1),
     (.statusRequest(variant: 0x02), .i2),
-    (.exitLinkingMode, .i2),
+    (.exitLinkingMode, nil),
     (.getOperatingFlags(.operatingFlags), .i2),
     (.getOperatingFlags(.signalToNoise), .i2),
     (.getOperatingFlags(0x05), nil),

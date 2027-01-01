@@ -9,8 +9,7 @@ extension CommandDefinition {
     title: "SET Button Pressed Responder",
     type: .broadcast,
     command1: 0x01,
-    requirement: .someDevices,
-    isSeenOnHardware: true
+    requirement: .someDevices
   )
 
   /// Identifies a device that only controls, which the Insteon Developer's Guide requires of such a
@@ -28,7 +27,8 @@ extension CommandDefinition {
     name: "testPowerlinePhase",
     title: "Test Powerline Phase",
     type: .broadcast,
-    command1: 0x03
+    command1: 0x03,
+    toAddress: .identity
   )
 
   /// Shows which devices are in radio range of an i3 device. It has the cmd1 and cmd2 of Test
@@ -39,6 +39,7 @@ extension CommandDefinition {
     type: .broadcast,
     command1: 0x03,
     command2: 0x00,
+    toAddress: .zero,
     certainty: .inferred,
     sources: [.i3DeveloperDocumentation]
   )

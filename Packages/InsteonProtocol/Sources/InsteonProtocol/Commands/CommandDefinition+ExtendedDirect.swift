@@ -10,8 +10,7 @@ extension CommandDefinition {
     type: .extendedDirect,
     command1: 0x03,
     command2: 0x00,
-    requirement: .someDevices,
-    isSeenOnHardware: true
+    requirement: .someDevices
   )
 
   /// Answers FX Username Request. Only devices that take FX Commands need it.
@@ -76,8 +75,7 @@ extension CommandDefinition {
     type: .extendedDirect,
     command1: 0x2E,
     categories: [0x00, 0x01, 0x02],
-    minimumEngine: .i2,
-    isSeenOnHardware: true
+    minimumEngine: .i2
   )
 
   /// Reads or writes a record of the device's ALL-Link database, or carries one in answer. D2 says
@@ -89,8 +87,7 @@ extension CommandDefinition {
     command1: 0x2F,
     command2: 0x00,
     requirement: .someDevices,
-    minimumEngine: .i2,
-    isSeenOnHardware: true
+    minimumEngine: .i2
   )
 
   /// Makes the device send an ALL-Link command to one of its groups.

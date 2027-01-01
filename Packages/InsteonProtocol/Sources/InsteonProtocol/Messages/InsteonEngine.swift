@@ -7,7 +7,7 @@
 ///
 /// ```swift
 /// if let engine = InsteonEngine(rawValue: acknowledgment.command.command2),
-///    let minimum = StandardDirectCommand.exitLinkingMode.minimumEngine,
+///    let minimum = StandardDirectCommand.enterLinkingMode(group: 0x01).minimumEngine,
 ///    engine >= minimum {
 ///   // Every device with this engine supports the command.
 /// }

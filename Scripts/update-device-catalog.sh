@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Replaces InsteonDeviceCatalog's copy of the Insteon device catalog and its manifest with the
-# published ones, after checking the catalog against the SHA-256 in the manifest.
+# published ones, after checking the catalog against the SHA-256 in the manifest. Then it runs
+# Scripts/update-command-file.sh, so each refresh also tests the core against the command file.
 #
 # The package reads only catalogs with the MAJOR.MINOR of the copy it ships with, so a new
 # MAJOR.MINOR is a change of format: check the package's decoding against it before shipping.
@@ -57,3 +58,5 @@ echo "Updated $resources/catalog.json and manifest.json to version $version"
 if [ -n "$previous" ] && [ "${previous%.*}" != "${version%.*}" ]; then
   echo "The catalog's MAJOR.MINOR changed from ${previous%.*} to ${version%.*}: check that the package reads the new format." >&2
 fi
+
+Scripts/update-command-file.sh

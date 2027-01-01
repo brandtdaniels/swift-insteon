@@ -49,6 +49,7 @@ let package = Package(
       name: "InsteonProtocolTests",
       dependencies: ["InsteonProtocol"],
       path: "Packages/InsteonProtocol/Tests/InsteonProtocolTests",
+      resources: [.copy("Resources")],
       swiftSettings: memberImportVisibility
     ),
 

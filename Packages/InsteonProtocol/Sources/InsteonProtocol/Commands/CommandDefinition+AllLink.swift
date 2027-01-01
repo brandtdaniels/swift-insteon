@@ -9,7 +9,6 @@ extension CommandDefinition {
     title: "Cleanup Report",
     type: .allLink,
     command1: 0x06,
-    isSeenOnHardware: true,
     certainty: .inferred,
     sources: [.i3DeveloperDocumentation]
   )
@@ -21,8 +20,7 @@ extension CommandDefinition {
     type: .allLink,
     command1: 0x11,
     requirement: .allDevices,
-    minimumEngine: .i1,
-    isSeenOnHardware: true
+    minimumEngine: .i1
   )
 
   /// An alias command; lighting controls carry out Light On Fast.
@@ -38,8 +36,7 @@ extension CommandDefinition {
     name: "allLinkAlias1Low",
     title: "ALL-Link Alias 1 Low",
     type: .allLink,
-    command1: 0x13,
-    isSeenOnHardware: true
+    command1: 0x13
   )
 
   /// An alias command; lighting controls carry out Light Off Fast.
