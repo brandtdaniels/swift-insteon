@@ -38,8 +38,8 @@ public struct SceneMembershipChange: Hashable, Sendable {
     ///
     /// - Parameters:
     ///   - device: The device.
-    ///   - onLevel: The on-level, or `nil` for full on.
-    ///   - rampRate: The ramp rate, or `nil` for 0.5 s.
+    ///   - onLevel: The on-level, or `nil` for the catalog's default.
+    ///   - rampRate: The ramp rate, or `nil` for the catalog's default.
     ///   - group: The device's own group that answers the scene, or `nil` for its main group.
     ///     Defaults to `nil`.
     public init(device: InsteonAddress, onLevel: UInt8?, rampRate: UInt8?, group: UInt8? = nil) {
