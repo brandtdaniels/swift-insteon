@@ -28,6 +28,10 @@ public struct DeviceCatalog: Hashable, Sendable {
   /// Every command set, in the order they were given.
   public let commandSets: [CommandSet]
 
+  /// The messages that belong to Insteon itself rather than to one product family, in the
+  /// order they were given.
+  public let messages: [ProtocolMessage]
+
   /// The indexes in ``profiles`` of the profiles with an identity for each category and
   /// subcategory.
   private let index: [Key: [Int]]
@@ -67,7 +71,8 @@ public struct DeviceCatalog: Hashable, Sendable {
   /// - Parameters:
   ///   - profiles: The profiles.
   ///   - commandSets: The command sets the profiles name. Defaults to none.
-  public init(profiles: [DeviceProfile], commandSets: [CommandSet] = []) {
+  ///   - messages: The protocol's messages. Defaults to none.
+  public init(profiles: [DeviceProfile], commandSets: [CommandSet] = [], messages: [ProtocolMessage] = []) {
 
     var index: [Key: [Int]] = [:]
 
@@ -83,6 +88,7 @@ public struct DeviceCatalog: Hashable, Sendable {
 
     self.profiles = profiles
     self.commandSets = commandSets
+    self.messages = messages
     self.index = index
 
   }
@@ -104,7 +110,7 @@ public struct DeviceCatalog: Hashable, Sendable {
 
     let contents = try JSONDecoder().decode(Contents.self, from: json)
 
-    self.init(profiles: contents.devices, commandSets: contents.commandSets)
+    self.init(profiles: contents.devices, commandSets: contents.commandSets, messages: contents.messages)
 
   }
 
@@ -169,6 +175,16 @@ public struct DeviceCatalog: Hashable, Sendable {
 
   }
 
+  /// The protocol message with a name.
+  ///
+  /// - Parameter name: The name, such as `"ping"`.
+  /// - Returns: The message, or `nil` if the catalog has none with that name.
+  public func message(named name: String) -> ProtocolMessage? {
+
+    messages.first { $0.name == name }
+
+  }
+
   /// The command set with an identifier.
   ///
   /// - Parameter id: The identifier, such as `"keypadLinc"`.
@@ -210,6 +226,7 @@ public struct DeviceCatalog: Hashable, Sendable {
 
       case devices
       case commandSets
+      case messages
 
     }
 
@@ -217,12 +234,15 @@ public struct DeviceCatalog: Hashable, Sendable {
 
     let commandSets: [CommandSet]
 
+    let messages: [ProtocolMessage]
+
     init(from decoder: any Decoder) throws {
 
       let container = try decoder.container(keyedBy: CodingKeys.self)
 
       devices = try container.decode([DeviceProfile].self, forKey: .devices)
       commandSets = try container.decodeIfPresent([CommandSet].self, forKey: .commandSets) ?? []
+      messages = try container.decodeIfPresent([ProtocolMessage].self, forKey: .messages) ?? []
 
     }
 
