@@ -18,3 +18,4 @@ One record for each decision that outlives its pull request. A record says what 
 - [A device test covers every command, for one firmware version](0014-device-tests-cover-every-command.md)
 - [The server downloads a catalog only when told to](0015-server-catalog-downloads-are-opt-in.md)
 - [The core defines commands, by the Insteon Developer's Guide's taxonomy](0016-core-defines-commands.md)
+- [One step says a device may be unplugged](0017-one-step-releases-a-device.md)

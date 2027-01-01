@@ -94,10 +94,21 @@ enum BenchCatalog {
   }
 
   /// The record with every item of its device marked passed, and put back where that's needed.
-  static func finishedRecord() throws -> BenchRecord {
+  static func finishedRecord(observed: Bool = true) throws -> BenchRecord {
     var record = try record()
     let items = try record.device(named: "sparkler").items(in: catalog()).filter { $0.kind != .offLimits }
     try record.mark(items.map(\.name), of: "sparkler", as: BenchMark(outcome: .passed, putBack: true), in: catalog())
+    if observed {
+      let seen = BenchMark(outcome: .passed, note: "Seen")
+      try record.mark(BenchRecord.observations.map(\.name), of: "sparkler", as: seen, in: catalog())
+    }
+    return record
+  }
+
+  /// The finished record with the device's links removed.
+  static func releasableRecord() throws -> BenchRecord {
+    var record = try finishedRecord()
+    try record.mark([BenchRecord.unlinked], of: "sparkler", as: BenchMark(outcome: .passed), in: catalog())
     return record
   }
 }

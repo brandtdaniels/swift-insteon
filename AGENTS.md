@@ -81,6 +81,8 @@ then apply:
 - **A device test covers every command**, recorded per firmware version, with nothing carried
   from one version to another. `bench-record` refuses its report, its unlink step and the
   catalog's support record while any item is unmarked.
+- **A device is let go by one step.** Nobody is told a device may be unplugged unless
+  `bench-record release` said so.
 
 ## Review
 

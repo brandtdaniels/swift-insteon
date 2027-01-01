@@ -62,8 +62,19 @@ The health route reports the Hub or modem only. It says ready while no device an
   nothing is carried from another version. `bench-record list` gives what to test on each device;
   `bench-record mark` each item as it's done. Mark `unsupported` only what a device that was reached
   refused or did nothing with; no answer is `differed`.
-- Unlink or remove a device only after `bench-record unlink` gives the step. It refuses while an
-  item is open.
+- Before letting a device go, mark the observations `bench-record list` shows under `observe/`,
+  each with what was seen.
+
+## Letting a device go
+
+- Only `bench-record release` says a device may be unplugged. Don't tell anyone it may be until
+  that command says so, and quote what it printed.
+- It is refused while a catalog item or observation is open or was skipped, while an open pull
+  request waits for a run on the device's model, or while the device is linked.
+- Unlink or remove a device only after `bench-record unlink` gives the step, which asks for all of
+  that but the unlink. Then read both sides back, mark `release/unlinked` and run `release`.
+- Run each waiting pull request's test while the device is here. Where this bench can't, mark it
+  `untestable` with why.
 
 ## After the run
 

@@ -10,13 +10,13 @@ struct BenchRecordTests {
     record.devices[0].marks["value/lingerTime"] = nil
 
     #expect(throws: BenchFailure.unresolved(["sparkler: value/lingerTime"])) {
-      try record.unlinkStep(for: "sparkler", head: BenchCatalog.commit, in: BenchCatalog.catalog())
+      try record.unlinkStep(for: "sparkler", head: BenchCatalog.commit, pending: [], in: BenchCatalog.catalog())
     }
   }
 
   @Test("the unlink step is given once every item is marked, off-limits items aside")
   func unlinkGiven() throws {
-    let step = try BenchCatalog.finishedRecord().unlinkStep(for: "sparkler", head: BenchCatalog.commit, in: BenchCatalog.catalog())
+    let step = try BenchCatalog.finishedRecord().unlinkStep(for: "sparkler", head: BenchCatalog.commit, pending: [], in: BenchCatalog.catalog())
 
     #expect(step.contains("insteon unlink ADDRESS --all"))
   }
@@ -26,7 +26,7 @@ struct BenchRecordTests {
     var record = try BenchCatalog.finishedRecord()
     try record.add(BenchDevice(name: "second", category: 0x01, subcategory: 0x7C, firmware: 0x41), undescribed: true, in: BenchCatalog.catalog())
 
-    #expect(throws: Never.self) { try record.unlinkStep(for: "sparkler", head: BenchCatalog.commit, in: BenchCatalog.catalog()) }
+    #expect(throws: Never.self) { try record.unlinkStep(for: "sparkler", head: BenchCatalog.commit, pending: [], in: BenchCatalog.catalog()) }
     #expect(throws: BenchFailure.self) {
       try record.report(head: BenchCatalog.commit, result: "Passed.", left: "As found.", in: BenchCatalog.catalog())
     }
@@ -51,7 +51,7 @@ struct BenchRecordTests {
     let mark = BenchMark(outcome: .differed, note: "Read back 0x00")
     try record.mark(["flag/sparkle"], of: "sparkler", as: mark, replacing: true, in: BenchCatalog.catalog())
 
-    let step = try record.unlinkStep(for: "sparkler", head: BenchCatalog.commit, in: BenchCatalog.catalog())
+    let step = try record.unlinkStep(for: "sparkler", head: BenchCatalog.commit, pending: [], in: BenchCatalog.catalog())
     let report = try record.report(head: BenchCatalog.commit, result: "Differed.", left: "One flag changed.", in: BenchCatalog.catalog())
 
     #expect(step.hasPrefix("Not put back, so tell the owner first:\n  flag/sparkle\n"))
@@ -70,7 +70,7 @@ struct BenchRecordTests {
   @Test("the unlink step is refused when the head moved from the commit the run tests")
   func unlinkOnAnotherHead() throws {
     #expect(throws: BenchFailure.self) {
-      try BenchCatalog.finishedRecord().unlinkStep(for: "sparkler", head: "fedcba98", in: BenchCatalog.catalog())
+      try BenchCatalog.finishedRecord().unlinkStep(for: "sparkler", head: "fedcba98", pending: [], in: BenchCatalog.catalog())
     }
   }
 
