@@ -653,20 +653,23 @@ public actor InsteonService: InsteonServiceAPI {
     let device = network.operations(of: command.address)
     let outcome: CommandReceipt.Outcome
     let status: DeviceStatus?
-    var linkRepaired = false
+    var linkRepair: ApplyOutcome?
     do {
       do {
         (outcome, status) = try await perform(command, on: device, of: network)
       } catch where command.action != .identify && Self.isNotLinked(error) {
         // The device refused the command, so it did nothing and asking once more repeats nothing.
-        guard try await repairLink(to: command.address, on: network) else { throw error }
-        linkRepaired = true
+        guard let restored = try await repairLink(to: command.address, on: network) else { throw error }
+        linkRepair = restored.isComplete ? .applied : .incomplete
+        // Reported after the command is asked again, and whatever comes of it, since the links are written.
         do {
           (outcome, status) = try await perform(command, on: device, of: network)
-        } catch where Self.isNotLinked(error) {
-          unrepairable[command.address] = now()
+        } catch {
+          if Self.isNotLinked(error) { unrepairable[command.address] = now() }
+          await report(restored, of: command.address, on: network)
           throw error
         }
+        await report(restored, of: command.address, on: network)
       }
       unrepairable[command.address] = nil
     } catch DeviceControlError.notLinked {
@@ -688,7 +691,7 @@ public actor InsteonService: InsteonServiceAPI {
     if command.action != .identify || network.servesDatabases { deviceAnswered(command.address) }
     lastExchange = now()
     let saved = await persist()
-    let receipt = CommandReceipt(address: command.address, outcome: outcome, status: status, persistence: saved, isLinkRepaired: linkRepaired)
+    let receipt = CommandReceipt(address: command.address, outcome: outcome, status: status, persistence: saved, linkRepair: linkRepair)
     // No suspension between publishing and releasing admission in defer. A subscriber
     // can query the updated cache as soon as its actor call is served.
     publish(.commandCompleted(command, receipt))
@@ -732,32 +735,41 @@ public actor InsteonService: InsteonServiceAPI {
   /// Makes a refusing device's links to the modem again, when the modem still holds records for it. One that comes to
   /// nothing isn't tried again for ``repairCooldown``, so a device that can't be repaired doesn't hold up every command.
   ///
-  /// - Returns: Whether a link was made, so the command is worth asking once more.
-  private func repairLink(to address: InsteonAddress, on network: any ServedNetwork) async throws -> Bool {
-    guard network.servesDatabases else { return false }
-    if let tried = unrepairable[address], now().timeIntervalSince(tried) < Self.repairCooldown { return false }
+  /// - Returns: What was made, when a link was, so the command is worth asking once more.
+  private func repairLink(to address: InsteonAddress, on network: any ServedNetwork) async throws -> ModemLinkRestoration? {
+    guard network.servesDatabases else { return nil }
+    if let tried = unrepairable[address], now().timeIntervalSince(tried) < Self.repairCooldown { return nil }
     let restored: ModemLinkRestoration?
     do {
       restored = try await network.restoreModemLink(address)
     } catch is CancellationError {
       throw CancellationError()
-    } catch ModemError.connectionClosed {
-      // A lost connection says nothing about the device, and is the caller's to hear.
-      throw ModemError.connectionClosed
+    } catch let error as ModemError {
+      // Only what the device did says it can't be repaired. The modem's and the connection's failures may pass.
+      switch error {
+      case .deviceRejected, .deviceTimedOut: unrepairable[address] = now()
+      case .connectionClosed: throw error
+      default: break
+      }
+      return nil
     } catch {
       unrepairable[address] = now()
-      return false
+      return nil
     }
     guard let restored, restored.linksMade > 0 else {
       unrepairable[address] = now()
-      return false
+      return nil
     }
+    return restored
+  }
+
+  /// Reads the repaired device's database again, saves, and says what was made.
+  private func report(_ restored: ModemLinkRestoration, of address: InsteonAddress, on network: any ServedNetwork) async {
     // The copy of the device's database was forgotten when it was written. A read that fails leaves it unread.
     _ = try? await network.refreshDatabases(only: address)
     lastExchange = now()
     _ = await persist()
     publish(.linkChanged(LinkChanged(device: address, source: .repair, outcome: restored.isComplete ? .applied : .incomplete, stepsMade: restored.linksMade, stepsNotMade: restored.linksNotMade, firedAt: now())))
-    return true
   }
 
   // MARK: Device settings

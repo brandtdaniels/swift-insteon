@@ -8,7 +8,7 @@ struct WireReceipt: Decodable {
   let outcome: String
   let status: Status?
   let persistence: String
-  let linkRepaired: Bool?
+  let linkRepair: String?
 
   struct Status: Decodable {
     let group: Int?
@@ -31,7 +31,7 @@ struct WireReceipt: Decodable {
     guard let persistence = PersistenceOutcome(wireName: self.persistence) else { throw ConnectionPathError.badResponse }
     // A status accompanies a read, and only a read.
     if status != nil, outcome != .read { throw ConnectionPathError.badResponse }
-    return CommandReceipt(address: address, outcome: outcome, status: try status.map(Self.deviceStatus), persistence: persistence, isLinkRepaired: linkRepaired ?? false)
+    return CommandReceipt(address: address, outcome: outcome, status: try status.map(Self.deviceStatus), persistence: persistence, linkRepair: linkRepair.map { $0 == "applied" ? .applied : .incomplete })
   }
 
   /// The service's status carries no ALL-Link database delta, so the delta is 0 here.

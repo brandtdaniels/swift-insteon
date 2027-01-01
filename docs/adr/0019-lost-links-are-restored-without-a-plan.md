@@ -10,7 +10,7 @@ When a device refuses a command as not linked and the modem's ALL-Link database 
 
 ## Consequences
 
-- A device the modem holds no record for is never linked.
+- A device the modem holds no record for, or whose identity the service does not hold, is never linked.
 - The command is asked a second time only after a refusal, which says the device did nothing, so nothing is repeated.
 - A repair that comes to nothing is not tried again for ten minutes, or until a command to that device succeeds.
 - Any client that may send a command, and any schedule, can cause these writes, without the `admin` scope.

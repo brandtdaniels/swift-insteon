@@ -116,16 +116,18 @@ public struct CommandReceipt: Equatable, Sendable {
   public let status: DeviceStatus?
   /// The independent outcome of saving the learned network state.
   public let persistence: PersistenceOutcome
-  /// Whether the device refused the command as not linked, and the service made its links again and asked once more.
-  public let isLinkRepaired: Bool
+  /// What making the device's links again came to, when it refused the command as not linked and the service linked it
+  /// and asked once more, or `nil` when no link was made. Anything but ``ApplyOutcome/applied`` says a link or its
+  /// link data is missing.
+  public let linkRepair: ApplyOutcome?
 
   /// Creates a receipt without formatting the status for a user interface or wire protocol.
-  public init(address: InsteonAddress, outcome: Outcome, status: DeviceStatus?, persistence: PersistenceOutcome = .notConfigured, isLinkRepaired: Bool = false) {
+  public init(address: InsteonAddress, outcome: Outcome, status: DeviceStatus?, persistence: PersistenceOutcome = .notConfigured, linkRepair: ApplyOutcome? = nil) {
     self.address = address
     self.outcome = outcome
     self.status = status
     self.persistence = persistence
-    self.isLinkRepaired = isLinkRepaired
+    self.linkRepair = linkRepair
   }
 }
 
@@ -138,7 +140,7 @@ public protocol DeviceQuerying: Sendable {
 /// The command role of an Insteon service.
 public protocol DeviceCommanding: Sendable {
   /// Executes an explicit operation. It isn't retried, except once after the service repaired the link of a device
-  /// that refused it, which ``CommandReceipt/isLinkRepaired`` says.
+  /// that refused it, which ``CommandReceipt/linkRepair`` says.
   func execute(_ command: ServiceCommand) async throws -> CommandReceipt
 }
 

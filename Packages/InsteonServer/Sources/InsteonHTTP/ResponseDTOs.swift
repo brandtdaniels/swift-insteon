@@ -204,13 +204,13 @@ struct ReceiptDTO: Encodable {
   let outcome: String
   let status: StatusDTO?
   let persistence: String
-  /// Present only when `true`.
-  let linkRepaired: Bool?
+  /// Present only when links were made again.
+  let linkRepair: String?
   init(_ receipt: CommandReceipt) {
     address = receipt.address.description
     outcome = (receipt.outcome == .acknowledged ? ReceiptOutcome.acknowledged : .read).rawValue
     status = receipt.status.map(StatusDTO.init)
-    linkRepaired = receipt.isLinkRepaired ? true : nil
+    linkRepair = receipt.linkRepair.map { $0 == .applied ? "applied" : "incomplete" }
     persistence = PersistenceName(receipt.persistence).rawValue
   }
 }

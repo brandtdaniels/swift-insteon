@@ -104,13 +104,11 @@ extension DeviceLinkingCoordinator {
 
           try await linker.linkModemFirst(device, modemRole: leg.modemRole, modemGroup: leg.modemGroup, deviceGroup: leg.deviceGroup)
 
-        } catch let error as CancellationError {
-
-          throw error
-
         } catch {
 
-          guard made > 0 else { throw error }
+          // A link to another device is the caller's to hear. Otherwise the links already made are returned, so they
+          // are reported, even when the task is canceled.
+          guard made > 0, Self.reportedLink(in: error) == nil else { throw error }
 
           break
 
@@ -130,10 +128,6 @@ extension DeviceLinkingCoordinator {
             .init(.device(device), data1: data[0], data2: data[1], data3: data[2])
           ]))
           await network.recordLinkChange(of: device, answered: true)
-
-        } catch let error as CancellationError {
-
-          throw error
 
         } catch {
 

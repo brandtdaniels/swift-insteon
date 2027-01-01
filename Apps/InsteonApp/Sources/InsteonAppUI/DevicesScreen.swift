@@ -123,7 +123,9 @@ public final class DevicesScreen<Network: DeviceQuerying & DeviceCommanding> {
       } else {
         await refresh(row.id)
       }
-      if receipt.isLinkRepaired, notice == nil { notice = "\(current.title) had lost its link, so it was linked again." }
+      if let repair = receipt.linkRepair, notice == nil {
+        notice = repair == .applied ? "\(current.title) had lost its link, so it was linked again." : "\(current.title) had lost its link and was linked again only in part."
+      }
     } catch is CancellationError {
       return
     } catch {

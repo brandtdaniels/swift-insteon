@@ -241,7 +241,7 @@ struct OpenAPIContractTests {
       let status = DeviceStatus(group: 1, value: 128, allLinkDatabaseDelta: 0, reading: reading, isOn: true)
       for outcome in [CommandReceipt.Outcome.read, .acknowledged] {
         for persistence in [PersistenceOutcome.notConfigured, .saved, .failed] {
-          validate(try json(ReceiptDTO(CommandReceipt(address: address, outcome: outcome, status: outcome == .read ? status : nil, persistence: persistence, isLinkRepaired: outcome == .read))), as: "Receipt", in: document)
+          validate(try json(ReceiptDTO(CommandReceipt(address: address, outcome: outcome, status: outcome == .read ? status : nil, persistence: persistence, linkRepair: outcome == .read ? .incomplete : nil))), as: "Receipt", in: document)
         }
       }
     }

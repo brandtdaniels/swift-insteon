@@ -403,7 +403,7 @@ enum OpenAPIDocument {
         "outcome": Schema.string(enum: ReceiptOutcome.allCases.map(\.rawValue)),
         "status": Schema.ref("Status"),
         "persistence": Schema.ref("Persistence"),
-        "linkRepaired": ["type": "boolean", "const": true, "description": "Present when the device refused the command as not linked, so the service made its links with the modem again and asked once more. Unverified on hardware."]
+        "linkRepair": Schema.string(enum: ["applied", "incomplete"], description: "Present when the device refused the command as not linked, so the service made its links with the modem again and asked once more. `incomplete` says a link or its link data is missing: plan an add for the device. Unverified on hardware.")
       ], required: ["version", "address", "outcome", "persistence"], description: "An acknowledged control is not a status reading."),
       "Persistence": Schema.string(enum: PersistenceName.allCases.map(\.rawValue), description: "Whether the snapshot was saved, independent of the device result."),
       "Device": Schema.object([

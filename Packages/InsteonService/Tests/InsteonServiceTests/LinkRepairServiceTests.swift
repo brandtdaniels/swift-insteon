@@ -73,7 +73,7 @@ struct LinkRepairServiceTests {
 
     let receipt = try await service.execute(ServiceCommand(address: lamp, action: .status))
 
-    #expect(receipt.isLinkRepaired)
+    #expect(receipt.linkRepair == .applied)
     #expect(receipt.outcome == .read)
     #expect(await linkingCommands(modem) == 2)
     var reader = events.makeAsyncIterator()
@@ -132,7 +132,7 @@ struct LinkRepairServiceTests {
 
     let receipt = try await service.execute(ServiceCommand(address: lamp, action: .status))
 
-    #expect(receipt.isLinkRepaired)
+    #expect(receipt.linkRepair == .incomplete)
     var reader = events.makeAsyncIterator()
     guard case let .linkChanged(changed)? = try await reader.next() else { Issue.record("expected a linkChanged event"); return }
     #expect(changed.outcome == .incomplete)
