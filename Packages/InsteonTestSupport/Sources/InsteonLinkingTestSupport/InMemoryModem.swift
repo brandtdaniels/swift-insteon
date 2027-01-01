@@ -606,7 +606,7 @@ public actor InMemoryModem: LinkingModem {
 
   }
 
-  /// Times out the modem's linking mode, as a Hub 2's modem has been seen to: it leaves the mode
+  /// Times out the modem's linking mode, as a real modem has been seen to: it leaves the mode
   /// and reports a completion with link code `0xFE`, group 0 and the address of the device linked
   /// last.
   ///

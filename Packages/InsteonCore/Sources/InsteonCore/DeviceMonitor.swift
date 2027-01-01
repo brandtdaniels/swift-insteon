@@ -361,7 +361,8 @@ public enum ModemNotice: Hashable, Sendable {
   /// The modem received an X10 code, as it described it.
   case x10Received(String)
 
-  /// What the modem reported on its own, or `nil` for a reply to the host's commands.
+  /// What the modem reported on its own, or `nil` for a reply to the host's commands
+  /// or the modem's linking mode timing out.
   init?(_ reply: ModemReply) {
 
     switch reply {

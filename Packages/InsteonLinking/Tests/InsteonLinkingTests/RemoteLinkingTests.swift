@@ -121,7 +121,7 @@ struct RemoteLinkingTests {
 
   }
 
-  // A Hub 2's modem reports its own linking mode timing out as a completion with code 0xFE.
+  // A modem can report its own linking mode timing out as a completion with code 0xFE.
   @Test(arguments: [ManualLinkingRole.controller, .responder])
   func aModemThatTimesOutMakesNoManualLink(_ role: ManualLinkingRole) async {
 
