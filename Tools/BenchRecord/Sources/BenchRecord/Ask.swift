@@ -11,29 +11,41 @@ import InsteonProtocol
 /// The file holds the units' IDs, so it belongs outside the repository, and what it prints goes to
 /// the person and never into a pull request.
 public struct Ask: Equatable, Sendable {
+  /// One thing the person does with a unit.
   public enum Step: Equatable, Sendable {
+    /// Plug it in.
     case plugIn
+    /// Press the button the unit names so.
     case press(button: String, Gesture)
+    /// Wait before the next step.
     case wait(seconds: Int)
+    /// Unplug it for this long, then plug it back in.
     case powerCycle(seconds: Int)
     /// Something else to do. It asks for no press: a press is always a `press` step.
     case also(String)
   }
 
+  /// How a button is pressed.
   public enum Gesture: Equatable, Sendable {
+    /// Single taps.
     case tap(times: Int)
+    /// Pairs of quick taps.
     case doubleTap(times: Int)
+    /// Kept down for this long.
     case hold(seconds: Int)
   }
 
+  /// One unit and what is done with it.
   public struct Unit: Equatable, Sendable {
     /// The model as the unit's label prints it.
     public let model: String
     /// The Insteon ID as the unit's label prints it.
     public let id: InsteonAddress
+    /// What is done with it, in order.
     public let steps: [Step]
   }
 
+  /// The units, in the order the person gets them.
   public let units: [Unit]
 
   /// Reads the list from a file that is outside any git repository.
@@ -122,7 +134,7 @@ public struct Ask: Equatable, Sendable {
     if step.plugIn == true { return .plugIn }
     if let seconds = step.wait, seconds > 0 { return .wait(seconds: seconds) }
     if let seconds = step.powerCycle, seconds > 0 { return .powerCycle(seconds: seconds) }
-    let asksForAPress = #"(?i)\b(press|tap|hold|push|click|button|double[ -]?tap)"#
+    let asksForAPress = #"(?i)\b(press(es|ed|ing)?|(double[ -]?)?(tap(s|ped|ping)?|click(s|ed|ing)?)|hold(s|ing)?|held|push(es|ed|ing)?|toggl(e|es|ed|ing)|flip(s|ped|ping)?|buttons?)\b"#
     if let text = step.also, isCell(text), text.range(of: asksForAPress, options: .regularExpression) == nil {
       return .also(text)
     }

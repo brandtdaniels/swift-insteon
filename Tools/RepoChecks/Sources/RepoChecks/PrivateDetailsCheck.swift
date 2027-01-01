@@ -9,11 +9,12 @@ import RepoCheckSupport
 /// records hold none of these.
 ///
 /// No file names the owner: the name is read from the author of the first commit, and each word of
-/// it is refused. A name of one word, such as a login, isn't read as a person's name.
+/// it is refused. A name of one word, such as a login, isn't read as a person's name, and a shallow
+/// clone, which doesn't hold the first commit, refuses no name and says so.
 public struct PrivateDetailsCheck: RepoCheck {
   private static let details: [(pattern: PythonPattern, what: String)] = [
-    (PythonPattern(python: #"\b[0-9A-F]{2}\.[0-9A-F]{2}\.[0-9A-F]{2}\b"#), "a device's address"),
-    (PythonPattern(python: #"(?:/Users/|/home/)[A-Za-z0-9._-]+|(?<![\w`])~/[\w.]"#), "a folder in someone's home"),
+    (PythonPattern(python: #"\b[0-9A-Fa-f]{2}\.[0-9A-Fa-f]{2}\.[0-9A-Fa-f]{2}\b"#), "a device's address"),
+    (PythonPattern(python: #"(?:/Users/|/home/)[A-Za-z0-9._-]+|(?<!\w)~/[\w.]"#), "a folder in someone's home"),
     (PythonPattern(python: #"[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}"#), "an email address"),
   ]
 
@@ -29,6 +30,9 @@ public struct PrivateDetailsCheck: RepoCheck {
     let names = words.count < 2 ? [] : words.filter { $0.count > 2 }
     var found: [String] = []
     var count = 0
+    if words.isEmpty {
+      console.write("The first commit isn't known, so no name is looked for.")
+    }
 
     for path in try TimelessDocsCheck.markdownFiles(under: root) where Self.isInstructions(path) {
       count += 1
@@ -51,12 +55,17 @@ public struct PrivateDetailsCheck: RepoCheck {
     return ["AGENTS.md", "CLAUDE.md", "CONVENTIONS.md"].contains(name) || path.hasPrefix(".agents/skills/") || path.hasPrefix("docs/adr/")
   }
 
-  /// The first commit's author, as `git log` gives it.
+  /// The first commit's author, or `nil` where git has no full history to say.
   public static func firstAuthor(of root: URL) -> String? {
+    guard git(["rev-parse", "--is-shallow-repository"], in: root) == "false" else { return nil }
+    return git(["log", "--first-parent", "--max-parents=0", "--format=%an", "HEAD"], in: root)
+  }
+
+  private static func git(_ arguments: [String], in root: URL) -> String? {
     let process = Process()
     let output = Pipe()
     process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
-    process.arguments = ["git", "-C", root.path, "log", "--first-parent", "--max-parents=0", "--format=%an", "HEAD"]
+    process.arguments = ["git", "-C", root.path] + arguments
     process.standardOutput = output
     process.standardError = FileHandle.nullDevice
     guard (try? process.run()) != nil else { return nil }

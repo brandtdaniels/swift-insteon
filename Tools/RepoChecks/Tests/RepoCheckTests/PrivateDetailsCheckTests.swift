@@ -27,7 +27,7 @@ struct PrivateDetailsCheckTests {
   @Test(
     "refuses a person, home or device in the instructions",
     arguments: [
-      "Ask Robin first.", "Ask Example first.", "The plug 1A.2B.3C is the test one.", "See /Users/robin/bench.", "See /home/robin.", "Records go in ~/bench.",
+      "Ask Robin first.", "Ask Example first.", "The plug 1A.2B.3C is the test one.", "See /Users/robin/bench.", "See /home/robin.", "Records go in ~/bench.", "Keep them in `~/Documents/bench`.", "The plug 1a.2b.3c is the test one.",
       "Write to robin@example.com."
     ])
   func named(line: String) throws {

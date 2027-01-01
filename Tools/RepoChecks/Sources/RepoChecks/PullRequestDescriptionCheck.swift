@@ -5,8 +5,9 @@ import RepoCheckSupport
 ///
 /// The description keeps the template's sections in order with no other `## ` heading, no section
 /// is empty, Hardware test says whether a test is needed, a test that's needed names the models it
-/// takes, a ready pull request that needs one names its head commit, and no attribution line, em dash or
-/// en dash is in it. HTML comments and fenced code blocks aren't read.
+/// takes, a ready pull request that needs one names its head commit, and no attribution line is in it.
+/// HTML comments and fenced code blocks aren't read for those. The title and the whole description,
+/// which a squash commit's message can carry, hold no em dash or en dash.
 ///
 /// The Why job runs it. The description is the author's text, so it arrives in the environment and
 /// is only ever read as data.
@@ -18,17 +19,21 @@ public struct PullRequestDescriptionCheck: RepoCheck {
   /// The head commit's full hash.
   public var headCommit: String
 
-  public init(body: String, isDraft: Bool, headCommit: String) {
+  /// The title.
+  public var title: String
+
+  public init(title: String = "", body: String, isDraft: Bool, headCommit: String) {
+    self.title = title
     self.body = body
     self.isDraft = isDraft
     self.headCommit = headCommit
   }
 
-  /// The pull request the job's environment describes, in `PR_BODY`, `PR_DRAFT` and `HEAD_SHA`.
+  /// The pull request the job's environment describes, in `PR_TITLE`, `PR_BODY`, `PR_DRAFT` and `HEAD_SHA`.
   ///
   /// A missing variable reads as an empty string, so a job that passes none fails.
   public init(environment: [String: String]) {
-    self.init(body: environment["PR_BODY"] ?? "", isDraft: environment["PR_DRAFT"] == "true", headCommit: environment["HEAD_SHA"] ?? "")
+    self.init(title: environment["PR_TITLE"] ?? "", body: environment["PR_BODY"] ?? "", isDraft: environment["PR_DRAFT"] == "true", headCommit: environment["HEAD_SHA"] ?? "")
   }
 
   static let sections = ["Why", "What changes", "Checks", "Hardware test", "Open decisions"]
@@ -75,8 +80,8 @@ public struct PullRequestDescriptionCheck: RepoCheck {
       problems.append(#"The description carries a "Generated with Claude Code" line, a "Requested by" line or a claude.ai session or project link. Take them out: pull request text carries no attribution lines."#)
     }
 
-    if prose.unicodeScalars.contains(where: { $0 == "\u{2013}" || $0 == "\u{2014}" }) {
-      problems.append("The description has an em dash or en dash, which the squash commit would carry. Use a comma, a colon or a period.")
+    if (title + body).unicodeScalars.contains(where: { $0 == "\u{2013}" || $0 == "\u{2014}" }) {
+      problems.append("The title or description has an em dash or en dash, which the squash commit would carry. Use a comma, a colon or a period.")
     }
 
     if found != Self.sections {

@@ -174,8 +174,8 @@ struct Add: ParsableCommand {
       let catalog = try record.loadCatalog()
       try record.add(added, undescribed: undescribed, in: catalog)
       print("Adding \(device): \(record.unresolved(of: [added], in: catalog).count) items and \(BenchRecord.observations.count) observations to mark.")
-      if try BenchRecord.isRecorded(added, inCatalog: Data(contentsOf: URL(fileURLWithPath: record.catalog))) {
-        print("The catalog already records a test of this identity and firmware. Don't ask for another unit of it unless a pull request waits for a run.")
+      if let untested = try BenchRecord.untestedInCatalog(added, data: Data(contentsOf: URL(fileURLWithPath: record.catalog))) {
+        print("The catalog records a test of this identity and firmware, with \(untested) items not tested. Ask for another unit of it only for those or for a pull request that waits for a run.")
       }
     }
   }

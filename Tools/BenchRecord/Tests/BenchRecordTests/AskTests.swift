@@ -35,6 +35,7 @@ struct AskTests {
       #"{"also": "Press the button"}"#,
       #"{"also": "Tap it twice"}"#,
       #"{"also": "Hold it down"}"#,
+      #"{"also": "Flip the paddle up twice"}"#,
       #"{"plugIn": true, "wait": 3}"#,
       #"{"wait": 3, "seconds": 3}"#,
       #"{}"#
@@ -42,6 +43,11 @@ struct AskTests {
   )
   func vague(step: String) {
     #expect(throws: BenchFailure.self) { try Self.list(Self.unit(step)) }
+  }
+
+  @Test("words that only look like a press pass", arguments: ["Tape the label back on", "Put it in the lamp holder"])
+  func notAPress(text: String) throws {
+    #expect(try Self.list(Self.unit(#"{"also": "\#(text)"}"#)).contains(text))
   }
 
   @Test("a unit without its ID or model, twice in the list, or with no steps is refused")
@@ -73,11 +79,11 @@ struct AskTests {
 
 @Suite("Units the catalog already records")
 struct RecordedTests {
-  private static let catalog = Data(#"{"devices": [{"commandSupport": [{"category": "0x01", "subcategory": "0x7B", "firmware": "0x41"}]}, {}]}"#.utf8)
+  private static let catalog = Data(#"{"devices": [{"commandSupport": [{"category": "0x01", "subcategory": "0x7B", "firmware": "0x41", "notTested": [{}, {}]}]}, {}]}"#.utf8)
 
   @Test("the same identity on the same firmware is recorded, and another firmware isn't")
   func byFirmware() throws {
-    #expect(try BenchRecord.isRecorded(BenchDevice(name: "a", category: 0x01, subcategory: 0x7B, firmware: 0x41), inCatalog: Self.catalog))
-    #expect(try !BenchRecord.isRecorded(BenchDevice(name: "b", category: 0x01, subcategory: 0x7B, firmware: 0x42), inCatalog: Self.catalog))
+    #expect(try BenchRecord.untestedInCatalog(BenchDevice(name: "a", category: 0x01, subcategory: 0x7B, firmware: 0x41), data: Self.catalog) == 2)
+    #expect(try BenchRecord.untestedInCatalog(BenchDevice(name: "b", category: 0x01, subcategory: 0x7B, firmware: 0x42), data: Self.catalog) == nil)
   }
 }

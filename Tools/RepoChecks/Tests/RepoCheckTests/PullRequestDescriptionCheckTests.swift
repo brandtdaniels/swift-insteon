@@ -88,7 +88,13 @@ struct PullRequestDescriptionCheckTests {
 
   @Test("refuses an em dash or en dash", arguments: ["\u{2014}", "\u{2013}"])
   func refusesDashes(dash: String) {
-    #expect(problems(description(why: "Slow \(dash) and stuck.")).map { $0.hasPrefix("The description has an em dash") } == [true])
+    let refused = { (found: [String]) in found.map { $0.hasPrefix("The title or description has an em dash") } == [true] }
+
+    #expect(refused(problems(description(why: "Slow \(dash) and stuck."))))
+    #expect(refused(problems(description(why: "Fails with:\n```\nslow \(dash) stuck\n```"))))
+    #expect(
+      refused(PullRequestDescriptionCheck(title: "Ask once \(dash) by label", body: description(), isDraft: true, headCommit: "").problems())
+    )
   }
 
   @Test("accepts attribution words quoted as code or used inside a sentence")
