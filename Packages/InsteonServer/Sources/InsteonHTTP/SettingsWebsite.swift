@@ -30,7 +30,8 @@ struct SettingsWebsite<Service: DeviceQuerying & DeviceSettingsManaging>: Sendab
       error = error ?? read.message
     }
     let changed = query["key"].map(String.init)
-    let label = listing?.entries.first { $0.setting.key == changed }?.setting.label
+    let button = query["button"].flatMap { Int(String($0)) }
+    let label = listing?.entries.first { $0.setting.key == changed }.map { entry in entry.setting.label + (button.map { ", button " + String($0) } ?? "") }
     let notice = query["result"].flatMap { Self.notice(String($0), setting: label, alsoChanged: query["also"].flatMap { Int(String($0)) } ?? 0, isSaved: query["saved"] != "no") }
     let html = HTMLRenderer.settings(listing, address: address, device: device, formKey: forms.key, notice: notice, error: error, changed: changed)
     let response = Response(status: .ok, headers: [.contentType: "text/html; charset=utf-8"], body: .init(byteBuffer: ByteBuffer(string: html)))
@@ -59,6 +60,7 @@ struct SettingsWebsite<Service: DeviceQuerying & DeviceSettingsManaging>: Sendab
       case .notChanged: logger.warning("device setting not changed", metadata: metadata)
       }
       var result = "?result=" + DeviceSettingOutcomeName(receipt.outcome).rawValue + "&key=" + key
+      if let button { result += "&button=" + String(button) }
       if !receipt.alsoChanged.isEmpty { result += "&also=" + String(receipt.alsoChanged.count) }
       if receipt.persistence == .failed { result += "&saved=no" }
       return Response(status: .seeOther, headers: [.location: page + result])

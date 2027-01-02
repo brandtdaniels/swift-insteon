@@ -189,6 +189,72 @@ enum HTMLRenderer {
     return layout(title: "Settings", tab: .devices, script: false, body: body)
   }
 
+  /// What removing a device would delete, and the form that agrees to it; or, after that form, what
+  /// came of it. `plan` is nil when there is a result to show or the plan couldn't be made.
+  static func removal(_ plan: LinkPlan?, address: InsteonAddress, device: ServiceDevice?, cascade: Bool, formKey: String, notice: String?, error: String?, offersRead: Bool) -> String {
+    let path = "/devices/" + escape(address.description) + "/remove"
+    let hidden = "<input type=\"hidden\" name=\"formKey\" value=\"" + escape(formKey) + "\">"
+    let kept = cascade ? "<input type=\"hidden\" name=\"cascade\" value=\"1\">" : ""
+    func readForm(all: Bool) -> String {
+      let extra = all ? "<input type=\"hidden\" name=\"all\" value=\"1\">" : ""
+      return "<form method=\"post\" action=\"" + path + "/read\">" + hidden + kept + extra + "<button type=\"submit\">" + (all ? "Read every device's links" : "Read its links") + "</button></form>"
+    }
+    func paragraph(_ text: String) -> String { "<p>" + escape(text) + "</p>" }
+    func list(_ scenes: [LinkPlanScene]) -> String {
+      (scenes.count == 1 ? "scene " : "scenes ") + scenes.map { String($0.number) }.joined(separator: ", ")
+    }
+    func records(_ count: Int, from owner: String) -> String {
+      "Deletes " + String(count) + (count == 1 ? " link record" : " link records") + " from " + owner + "."
+    }
+    var content = ""
+    var needsRead = offersRead
+    var needsEvery = false
+    if let plan {
+      let codes = Set(plan.warnings.map(\.code))
+      if codes.contains(.scenesMayBeIncomplete) {
+        content += paragraph("Not every device's links could be read, so it may leave scenes that aren't listed here.")
+        needsRead = true
+        needsEvery = true
+      }
+      if let refusal = plan.refusals.first {
+        switch refusal.code {
+        case .deviceInScenes:
+          content += paragraph("This device is in " + list(plan.scenes) + ". Removing it can also take it out of the scenes the modem controls. Scenes another device controls stay as they are.")
+            + "<p><a href=\"" + path + "?cascade=1\">Show what that would delete</a></p>"
+        case .databaseNotCached:
+          content += paragraph("The links haven't been read yet. Reading them changes nothing.")
+          needsRead = true
+        default:
+          content += paragraph("It can't be removed here. " + (refusal.detail ?? "The links don't allow a safe removal."))
+          needsRead = true
+        }
+      } else if plan.isEmpty {
+        content += paragraph("The modem holds no link with this device, so there is nothing to remove.")
+      } else {
+        let modem = plan.steps.filter { $0.target == .modem }.count
+        content += paragraph(records(modem, from: "the modem")) + paragraph(records(plan.steps.count - modem, from: "the device"))
+        let removed = plan.scenes.filter(\.isRemoved), left = plan.scenes.filter { !$0.isRemoved }
+        if !removed.isEmpty { content += paragraph("The device leaves " + list(removed) + ".") }
+        if !left.isEmpty { content += paragraph("It stays in " + list(left) + ", which the modem doesn't control.") }
+        if !plan.orphans.isEmpty { content += paragraph("Links to devices the modem doesn't know stay on the device.") }
+        content += paragraph("To control it again, it has to be linked again.")
+        content += "<form method=\"post\" action=\"" + path + "\">" + hidden + kept + "<input type=\"hidden\" name=\"planId\" value=\"" + escape(plan.id ?? "") + "\">"
+          + "<label><input type=\"checkbox\" name=\"sure\" value=\"1\" required> Delete these records</label><button type=\"submit\">Remove</button></form>"
+      }
+    }
+    if needsRead { content += readForm(all: needsEvery) }
+    // A result stands alone, so this asks what is left.
+    if notice != nil { content += "<p><a href=\"" + path + "\">Check again</a></p>" }
+    let title = device.map { $0.name ?? Self.title(of: $0) } ?? address.description
+    let status = notice.map { "<p role=\"status\">" + escape($0) + "</p>" } ?? ""
+    let alert = error.map { "<p role=\"alert\" class=\"error\">" + escape($0) + "</p>" } ?? ""
+    let body = """
+    <p><a href="/">Devices</a></p><h1>Remove \(escape(title))</h1>\(status)\(alert)
+    \(content)
+    """
+    return layout(title: "Remove device", tab: .devices, script: false, body: body)
+  }
+
   /// The schedules page. Times are in the network's time zone.
   static func schedules(_ entries: [ScheduleEntry], devices: [ServiceDevice], formKey: String, newID: String, timeZone: TimeZone?, loaded: Bool, error: String?) -> String {
     let hidden = "<input type=\"hidden\" name=\"formKey\" value=\"" + escape(formKey) + "\">"
@@ -300,7 +366,7 @@ enum HTMLRenderer {
     return """
     <article id="device-\(escape(device.address.description))" data-device-card data-heading="\(escape(section(of: device).heading))" data-order="\(escape(section(of: device).order))"><div class="row"><div class="grow"><h3>\(escape(device.name ?? title(of: device)))</h3><p class="state">\(escape(summary))</p></div>\(toggle)</div>
     <details\(error == nil ? "" : " open")><summary>More</summary>\(room)\(product)<code>\(escape(device.address.description))</code>
-    <p>Cached: \(escape(value))</p><small>Last answered: \(escape(answered))</small>\(level)<p><a href=\"\(path)/settings\">Settings</a></p>\(form("status", "Read status"))\(form("identify", "Identify"))\(naming)</details><div data-feedback>\(alert)\(status)</div></article>
+    <p>Cached: \(escape(value))</p><small>Last answered: \(escape(answered))</small>\(level)<p><a href=\"\(path)/settings\">Settings</a></p><p><a href=\"\(path)/remove\">Remove device</a></p>\(form("status", "Read status"))\(form("identify", "Identify"))\(naming)</details><div data-feedback>\(alert)\(status)</div></article>
     """
   }
 
