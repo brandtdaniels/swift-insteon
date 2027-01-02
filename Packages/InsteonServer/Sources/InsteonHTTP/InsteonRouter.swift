@@ -46,6 +46,7 @@ func makeRegisteredRouter<Service: InsteonServiceAPI>(service: Service, authenti
   let sceneSite = SceneWebsite(service: service, forms: forms)
   let settingsSite = SettingsWebsite(service: service, forms: forms, logger: logger)
   let sceneEditSite = SceneEditWebsite(service: service, forms: forms, logger: logger, now: now)
+  let serverSite = ServerWebsite(service: service, forms: forms)
   let removalSite = RemovalWebsite(service: service, forms: forms, logger: logger, now: now)
 
   // The one place a route is registered. The switch is exhaustive, so an operation without a handler doesn't compile.
@@ -96,6 +97,7 @@ func makeRegisteredRouter<Service: InsteonServiceAPI>(service: Service, authenti
     case .browserWriteSetting: { request, context in try await settingsSite.write(request, address: context.parameters.get("address")) }
     case .browserSceneEditor: { request, context in try await sceneEditSite.page(request, number: context.parameters.get("number")) }
     case .browserApplyScene: { request, context in try await sceneEditSite.apply(request, number: context.parameters.get("number")) }
+    case .browserServer: { _, _ in await serverSite.page() }
     case .browserRemoval: { request, context in try await removalSite.page(request, address: context.parameters.get("address")) }
     case .browserRemoveDevice: { request, context in try await removalSite.remove(request, address: context.parameters.get("address")) }
     case .browserReadLinks: { request, context in try await removalSite.read(request, address: context.parameters.get("address")) }
