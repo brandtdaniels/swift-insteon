@@ -82,7 +82,7 @@ enum HTMLRenderer {
 
   /// The scenes page. A scene the modem controls has On and Off; one a device controls runs only
   /// from that device.
-  static func scenes(_ listing: SceneListing, devices: [ServiceDevice], formKey: String, notice: String?, error: String?) -> String {
+  static func scenes(_ listing: SceneListing, devices: [ServiceDevice], newNumber: UInt8?, formKey: String, notice: String?, error: String?) -> String {
     let hidden = "<input type=\"hidden\" name=\"formKey\" value=\"" + escape(formKey) + "\">"
     func name(_ address: InsteonAddress) -> String {
       devices.first { $0.address == address }.map { device in
@@ -108,7 +108,8 @@ enum HTMLRenderer {
         from = "<p class=\"state\">Run from " + escape(name(address)) + "</p>"
       }
       let list = members.isEmpty ? "No devices" : members.joined(separator: "; ")
-      return "<article><div class=\"row\"><div class=\"grow\"><h3>Scene " + String(scene.number) + "</h3><p class=\"state\">" + escape(list) + "</p>" + from + "</div>" + controls + "</div></article>"
+      let edit = scene.isWritable ? "<p><a href=\"/scenes/" + String(scene.number) + "/edit\">Change devices</a></p>" : ""
+      return "<article><div class=\"row\"><div class=\"grow\"><h3>Scene " + String(scene.number) + "</h3><p class=\"state\">" + escape(list) + "</p>" + from + edit + "</div>" + controls + "</div></article>"
     }.joined(separator: "\n")
     let status = notice.map { "<p role=\"status\">" + escape($0) + "</p>" } ?? ""
     let alert = error.map { "<p role=\"alert\" class=\"error\">" + escape($0) + "</p>" } ?? ""
@@ -117,10 +118,77 @@ enum HTMLRenderer {
     let body = """
     <h1>Scenes</h1>\(status)\(alert)\(partial)
     \(listing.scenes.isEmpty ? "<p>No scenes are known yet.</p>" : rows)
+    \(newNumber.map { "<p><a href=\"/scenes/" + String($0) + "/edit\">New scene</a></p>" } ?? "")
     <form method="post" action="/scenes">\(hidden)<p><button type="submit">Read scenes from devices</button></p></form>
     <p><small>Reading asks each device in turn and can take a few minutes. Nothing is changed.</small></p>
     """
     return layout(title: "Scenes", tab: .scenes, script: false, body: body)
+  }
+
+  /// A scene the modem controls: its devices, each with a way out, a way to add one, and what a chosen
+  /// change would write with the form that agrees to it.
+  static func sceneEditor(_ number: UInt8, listing: SceneListing, members: SceneDevices, devices: [ServiceDevice], plan: SceneMembershipPlan?, formKey: String, notice: String?, error: String?) -> String {
+    let path = "/scenes/" + String(number) + "/edit"
+    let hidden = "<input type=\"hidden\" name=\"formKey\" value=\"" + escape(formKey) + "\">"
+    func name(_ address: InsteonAddress) -> String {
+      devices.first { $0.address == address }.map { device in
+        device.name.map { name in device.room.map { name + ", " + $0 } ?? name } ?? title(of: device) + " " + address.description
+      } ?? address.description
+    }
+    func paragraph(_ text: String) -> String { "<p>" + escape(text) + "</p>" }
+    var content = ""
+    if let plan {
+      let codes = Set(plan.warnings.map(\.code))
+      if let refusal = plan.refusals.first {
+        switch refusal.code {
+        case .databaseNotCached: content += paragraph("The links haven't been read yet. Read the scenes from the devices on the Scenes page.")
+        case .notIdentified: content += paragraph("This device hasn't been identified. Press Identify on its row under Devices.")
+        default: content += paragraph("That change can't be made. " + (refusal.detail ?? "The links don't allow it."))
+        }
+      } else if plan.isEmpty {
+        content += paragraph("Nothing to change.")
+      } else {
+        let deletes = plan.steps.filter(\.isRemoval).count
+        let writes = plan.steps.filter { !$0.isRemoval && !$0.isEndMarker }.count
+        if writes > 0 { content += paragraph("Writes " + String(writes) + (writes == 1 ? " link record." : " link records.")) }
+        if deletes > 0 { content += paragraph("Deletes " + String(deletes) + (deletes == 1 ? " link record." : " link records.")) }
+        if codes.contains(.unverifiedLinkData) { content += paragraph("The catalog doesn't say what one value of this link should be, so 0 is written. This is unverified.") }
+        if plan.steps.contains(where: { $0.risks.contains(.rejectsModemOnceUnlinked) }) {
+          content += paragraph("A device will stop answering the modem after this change. Controlling it again means linking it again with its SET button.")
+        }
+        content += paragraph("This can take a minute.")
+        content += "<form method=\"post\" action=\"" + path + "\">" + hidden + "<input type=\"hidden\" name=\"planId\" value=\"" + escape(plan.id) + "\">"
+          + "<label><input type=\"checkbox\" name=\"sure\" value=\"1\" required> Make this change</label><button type=\"submit\">Change scene</button></form>"
+      }
+      content += "<p><a href=\"" + path + "\">Cancel</a></p>"
+    }
+    let ofModem = listing.scenes.contains { $0.number == number && $0.controller == .modem }
+    if !ofModem && listing.scenes.contains(where: { $0.number == number }) {
+      content += paragraph("Another device controls this scene, so it can't be changed here.")
+    } else if plan == nil {
+      func row(_ address: InsteonAddress, _ note: String?, removes: Bool) -> String {
+        let remove = removes ? "<a href=\"" + path + "?remove=" + escape(address.description) + "\">Remove from scene</a>" : ""
+        return "<article><div class=\"row\"><div class=\"grow\"><h3>" + escape(name(address)) + "</h3>" + (note.map { "<p class=\"state\">" + escape($0) + "</p>" } ?? "") + "</div>" + remove + "</div></article>"
+      }
+      content += members.linked.map { row($0, nil, removes: true) }.joined()
+      content += members.partlyLinked.map { row($0, "Only partly linked. Add it again to finish the link.", removes: true) }.joined()
+      content += members.unread.map { row($0, "Its links haven't been read.", removes: false) }.joined()
+      if members == SceneDevices() { content += paragraph("No devices yet.") }
+      if !listing.unreadable.isEmpty || listing.isModemUnread { content += paragraph("Some devices haven't been read, so this list may be incomplete.") }
+      // A device only partly linked stays here, so its link can be finished.
+      let others = devices.filter { !members.linked.contains($0.address) && !members.unread.contains($0.address) && $0.canTurnOnAndOff }
+      if !others.isEmpty {
+        let options = others.map { "<option value=\"" + escape($0.address.description) + "\">" + escape(name($0.address)) + "</option>" }.joined()
+        content += "<form method=\"get\" action=\"" + path + "\"><label>Add <select name=\"add\">" + options + "</select></label><button type=\"submit\">Add to scene</button></form>"
+      }
+    }
+    let status = notice.map { "<p role=\"status\">" + escape($0) + "</p>" } ?? ""
+    let alert = error.map { "<p role=\"alert\" class=\"error\">" + escape($0) + "</p>" } ?? ""
+    let body = """
+    <p><a href="/scenes">Scenes</a></p><h1>Scene \(number)</h1>\(status)\(alert)
+    \(content)
+    """
+    return layout(title: "Scene " + String(number), tab: .scenes, script: false, body: body)
   }
 
   /// One device's settings. The control each one takes follows the kind the catalog gives it.
@@ -242,7 +310,7 @@ enum HTMLRenderer {
         if !removed.isEmpty { content += paragraph("The device leaves " + list(removed) + ".") }
         if !left.isEmpty { content += paragraph("It stays in " + list(left) + ", which the modem doesn't control.") }
         if !plan.orphans.isEmpty { content += paragraph("Links to devices the modem doesn't know stay on the device.") }
-        content += paragraph("To control it again, it has to be linked again.")
+        content += paragraph("To control it again, it has to be linked again. Removing can take a minute.")
         content += "<form method=\"post\" action=\"" + path + "\">" + hidden + kept + "<input type=\"hidden\" name=\"planId\" value=\"" + escape(plan.id ?? "") + "\">"
           + "<label><input type=\"checkbox\" name=\"sure\" value=\"1\" required> Delete these records</label><button type=\"submit\">Remove</button></form>"
       }

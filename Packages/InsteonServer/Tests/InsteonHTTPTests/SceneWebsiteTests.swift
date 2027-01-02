@@ -91,13 +91,13 @@ struct SceneWebsiteTests {
   @Test func twoDevicesWithOneNameAreBothListed() {
     let devices = [lamp, keypad].map { ServiceDevice(address: $0, productName: nil, canTurnOnAndOff: true, canDim: false, value: nil, lastAnsweredAt: nil, isIdentified: true, name: "Lamp", room: $0 == lamp ? "Den" : "Hall") }
     let members = [lamp, keypad, lamp].map { SceneListing.Member(address: $0, data: [0xFF, 0x1F, 0x01]) }
-    let html = HTMLRenderer.scenes(SceneListing(scenes: [SceneListing.Scene(number: 3, controller: .modem, members: members)]), devices: devices, formKey: "key", notice: nil, error: nil)
+    let html = HTMLRenderer.scenes(SceneListing(scenes: [SceneListing.Scene(number: 3, controller: .modem, members: members)]), devices: devices, newNumber: nil, formKey: "key", notice: nil, error: nil)
 
     #expect(html.contains("<p class=\"state\">Lamp, Den; Lamp, Hall</p>"))
   }
 
   @Test func aSceneWithNoDevicesHasNoButtons() {
-    let html = HTMLRenderer.scenes(SceneListing(scenes: [SceneListing.Scene(number: 3, controller: .modem, members: [])]), devices: [], formKey: "key", notice: nil, error: nil)
+    let html = HTMLRenderer.scenes(SceneListing(scenes: [SceneListing.Scene(number: 3, controller: .modem, members: [])]), devices: [], newNumber: nil, formKey: "key", notice: nil, error: nil)
 
     #expect(html.contains("No devices"))
     #expect(!html.contains("action=\"/scenes/3\""))
@@ -130,11 +130,11 @@ struct SceneWebsiteTests {
 
   @Test func aListingThatIsNotWholeSaysSo() {
     let partial = SceneListing(scenes: [], unreadable: [lamp])
-    let html = HTMLRenderer.scenes(partial, devices: [], formKey: "key", notice: nil, error: nil)
+    let html = HTMLRenderer.scenes(partial, devices: [], newNumber: nil, formKey: "key", notice: nil, error: nil)
 
     #expect(html.contains("so this list may be incomplete"))
     #expect(html.contains("Some devices haven"))
-    let halves = HTMLRenderer.scenes(SceneListing(scenes: [], unlisted: [lamp]), devices: [], formKey: "key", notice: nil, error: nil)
+    let halves = HTMLRenderer.scenes(SceneListing(scenes: [], unlisted: [lamp]), devices: [], newNumber: nil, formKey: "key", notice: nil, error: nil)
     #expect(halves.contains("Some links are incomplete"))
   }
 }

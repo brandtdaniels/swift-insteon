@@ -543,7 +543,7 @@ actor FakeService: InsteonServiceAPI {
   private(set) var linkRequests: [LinkChange] = []
   var linkReceipt: LinkPlanReceipt?
   let linkFailure: (any Error)?
-  let membershipReceipt: SceneMembershipPlanReceipt?
+  var membershipReceipt: SceneMembershipPlanReceipt?
   let membershipFailure: (any Error)?
   /// What the catalog says each member's bytes mean, and what the service was asked.
   let memberMeanings: [InsteonAddress: LinkDataMeaning]
@@ -629,6 +629,8 @@ actor FakeService: InsteonServiceAPI {
     sceneReads += 1
     return scenes
   }
+  func unusedSceneNumber() async -> UInt8? { (1...254).first { number in !scenes.scenes.contains { $0.number == number } } }
+  func sceneDevices(_ number: UInt8) async -> SceneDevices { SceneDevices(linked: scenes.scenes.first { $0.number == number && $0.controller == .modem }?.members.map(\.address) ?? []) }
   func refreshScenes(device: InsteonAddress?) async throws -> SceneListing {
     refreshes += 1
     refreshedDevices.append(device)
@@ -647,6 +649,7 @@ actor FakeService: InsteonServiceAPI {
     guard let linkReceipt else { throw ServiceControlError.databasesUnavailable }
     return linkReceipt
   }
+  func scriptMembershipPlan(_ receipt: SceneMembershipPlanReceipt) { membershipReceipt = receipt }
   func planSceneMembership(_ change: SceneMembershipChange) async throws -> SceneMembershipPlanReceipt {
     membershipRequests.append(change)
     if let membershipFailure { throw membershipFailure }
