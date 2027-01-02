@@ -10,7 +10,10 @@ struct ServerWebsite<Service: HealthReporting & ScheduleManaging>: Sendable {
   let forms: BrowserFormProtection
 
   func page() async -> Response {
-    let html = HTMLRenderer.server(await service.health(), timeZone: await service.scheduleTimeZone(), formKey: forms.key)
+    // Schedules that can't be read don't run, whatever zone the computer has.
+    var schedulesRead = true
+    do { _ = try await service.schedules() } catch { schedulesRead = false }
+    let html = HTMLRenderer.server(await service.health(), timeZone: await service.scheduleTimeZone(), schedulesRead: schedulesRead, formKey: forms.key)
     return Response(status: .ok, headers: [.contentType: "text/html; charset=utf-8"], body: .init(byteBuffer: ByteBuffer(string: html)))
   }
 }

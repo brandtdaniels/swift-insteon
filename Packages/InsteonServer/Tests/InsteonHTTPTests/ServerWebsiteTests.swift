@@ -36,6 +36,12 @@ struct ServerWebsiteTests {
     #expect(html.contains("could not be saved"))
   }
 
+  @Test func schedulesThatCannotBeReadSayNoneRun() {
+    let html = HTMLRenderer.server(health(.connected), timeZone: TimeZone(identifier: "America/Denver"), schedulesRead: false, formKey: "key")
+    #expect(html.contains("so none run"))
+    #expect(!html.contains("used for schedules"))
+  }
+
   @Test func aHealthyServerSaysSo() {
     let html = HTMLRenderer.server(health(.connected), timeZone: nil, formKey: "key")
     #expect(html.contains("Connected"))

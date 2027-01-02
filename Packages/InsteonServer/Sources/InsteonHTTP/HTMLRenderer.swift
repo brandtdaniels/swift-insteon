@@ -192,13 +192,17 @@ enum HTMLRenderer {
   }
 
   /// How the server is doing, and signing out.
-  static func server(_ health: ServiceHealth, timeZone: TimeZone?, formKey: String) -> String {
+  static func server(_ health: ServiceHealth, timeZone: TimeZone?, schedulesRead: Bool = true, formKey: String) -> String {
     func row(_ title: String, _ text: String) -> String { "<article><h3>" + escape(title) + "</h3><p class=\"state\">" + escape(text) + "</p></article>" }
-    var content = row("Connection", health.modem.cause?.notice ?? "Connected")
+    var content = row("Connection", health.modem.cause?.status ?? "Connected")
     let silent = health.unansweredDevices
     if silent > 0 { content += row("Devices", String(silent) + (silent == 1 ? " device didn't answer" : " devices didn't answer") + " the last time.") }
-    content += row("Time zone", timeZone.map { $0.identifier + ", used for schedules." } ?? "The network's time zone isn't available on this computer, so schedules don't run.")
-    if health.persistence == .failed { content += row("Storage", "What the server learned could not be saved, so a restart forgets it.") }
+    if schedulesRead {
+      content += row("Time zone", timeZone.map { $0.identifier + ", used for schedules." } ?? "The network's time zone isn't available on this computer, so schedules don't run.")
+    } else {
+      content += row("Schedules", "The saved schedules couldn't be read, so none run.")
+    }
+    if health.persistence == .failed { content += row("Storage", "The latest changes could not be saved. A restart before a later save works would lose them.") }
     let body = """
     <h1>Settings</h1>\(content)
     <form method="post" action="/logout"><input type="hidden" name="formKey" value="\(escape(formKey))"><p><button type="submit">Sign out</button></p></form>

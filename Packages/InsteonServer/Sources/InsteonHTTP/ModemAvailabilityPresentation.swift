@@ -27,6 +27,18 @@ extension ModemUnavailability {
     }
   }
 
+  /// What the Settings tab says, which lists no devices.
+  var status: String {
+    switch self {
+    case .connecting: "Connecting to the Hub or modem."
+    case .hubUnreachable: "The Hub is unreachable. The service keeps retrying. Check that it is powered on and on the same network."
+    case .credentialsRejected: "The Hub rejected its user name and password. Check INSTEON_HUB_USERNAME and INSTEON_HUB_PASSWORD, then restart the service."
+    case .hubErrorStatus: "The Hub is answering with errors. The service keeps retrying."
+    case .modemUnreachable: "The modem is not answering. The service keeps retrying. Check that it is connected and powered."
+    case .connectionLost: "The connection to the Hub or modem was lost. The service keeps retrying."
+    }
+  }
+
   /// What pages and event streams say while device information may be out of date.
   public var notice: String {
     switch self {
