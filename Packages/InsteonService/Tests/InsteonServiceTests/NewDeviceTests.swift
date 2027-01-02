@@ -53,29 +53,37 @@ struct NewDeviceTests {
     #expect(devices.map(\.isIdentified) == [false])
   }
 
-  @Test func anOperationIsNotRefusedForTheIdentificationBehindAConnectionAndStopsIt() async throws {
+  @Test func anOperationWaitsForTheQuestionOnItsWayAndTheRestAreAskedAfterIt() async throws {
+    let fan = InsteonAddress(0x4D, 0x5E, 0x6F)
     let modem = await modem()
+    await modem.setModemRecords([lamp, fan].map { AllLinkRecord(flags: AllLinkRecordFlags(rawValue: 0xE2), group: AllLinkGroupNumber(rawValue: 1), address: $0, data1: 0, data2: 0, data3: 0) })
+    await modem.setIdentity(SetButtonPressed(sender: fan, role: .responder, category: 0x01, subcategory: 0x7D, firmwareVersion: 0x45))
     let asked = AsyncStream<Void>.makeStream()
-    let stopped = AsyncStream<Void>.makeStream()
-    // The device is slow to answer: its first message waits until something stops it.
+    let answer = AsyncStream<Void>.makeStream()
+    // The first device is slow: nothing reaches a device until the test lets it answer.
     await modem.setBeforeOperation { operation in
       guard case .standardRequest = operation else { return }
-      let never = AsyncStream<Void>.makeStream()
       asked.continuation.yield()
-      for await _ in never.stream {}
-      stopped.continuation.yield()
-      try Task.checkCancellation()
+      for await _ in answer.stream {}
     }
     let opener = ScriptedOpener([.connect(ScriptedLink(modem: modem))])
     let service = InsteonService(network: DeviceNetwork.offline(catalog: ProductCatalog.madeUpFallback, snapshot: NetworkSnapshot(), hub: nil), opener: opener)
+    let events = await service.events()
     try await withThrowingTaskGroup(of: Void.self) { group in
       let hostStopped = AsyncStream<Void>.makeStream()
       group.addTask { _ = try await service.run { for await _ in hostStopped.stream {} } }
       var asking = asked.stream.makeAsyncIterator()
       _ = await asking.next()
-      await #expect(throws: ServiceControlError.unknownScene) { try await service.runScene(SceneCommand(number: 200, action: .on)) }
-      var stopping = stopped.stream.makeAsyncIterator()
-      _ = await stopping.next()
+      group.addTask {
+        await #expect(throws: ServiceControlError.unknownScene) { try await service.runScene(SceneCommand(number: 200, action: .on)) }
+      }
+      answer.continuation.finish()
+      var identified: Set<InsteonAddress> = []
+      for try await event in events {
+        if case let .identified(address, _) = event { identified.insert(address) }
+        if identified.count == 2 { break }
+      }
+      #expect(identified == [lamp, fan])
       hostStopped.continuation.finish()
       try await group.waitForAll()
     }

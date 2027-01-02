@@ -21,3 +21,4 @@ One record for each decision that outlives its pull request. A record says what 
 - [One step says a device may be unplugged](0017-one-step-releases-a-device.md)
 - [A person is asked once, by label and button](0018-one-list-of-presses.md)
 - [The service restores a lost link without a plan](0019-lost-links-are-restored-without-a-plan.md)
+- [The service asks a new device what it is](0020-the-service-asks-a-new-device-what-it-is.md)

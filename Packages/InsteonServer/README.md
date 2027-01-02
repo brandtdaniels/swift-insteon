@@ -109,7 +109,7 @@ swift run --package-path Packages/InsteonServer insteon-server
 ```
 
 Open `http://127.0.0.1:8080/` on that computer. Log in as `insteon` using the separate gateway
-password. The listener opens at once and serves the saved device list while the Hub's ALL-Link database is read. Use Identify on an unknown device
+password. The listener opens at once and serves the saved device list while the Hub's ALL-Link database is read. The server then asks each listed device that has no identity yet what it is, which changes nothing on it. Use Identify on a device that didn't answer
 to learn its capabilities, then Read status, On or Off. A percentage field is shown only when
 the main group dims. Device names and controls come from the catalog through InsteonCore.
 
