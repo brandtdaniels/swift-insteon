@@ -123,6 +123,72 @@ enum HTMLRenderer {
     return layout(title: "Scenes", tab: .scenes, script: false, body: body)
   }
 
+  /// One device's settings. The control each one takes follows the kind the catalog gives it.
+  static func settings(_ listing: DeviceSettingsListing?, address: InsteonAddress, device: ServiceDevice?, formKey: String, notice: String?, error: String?, changed: String? = nil) -> String {
+    let path = "/devices/" + escape(address.description) + "/settings"
+    let hidden = "<input type=\"hidden\" name=\"formKey\" value=\"" + escape(formKey) + "\">"
+    func row(_ entry: DeviceSettingsReading.Entry) -> String {
+      let setting = entry.setting
+      let label = setting.label + (entry.button.map { ", button " + String($0) } ?? "")
+      var fields = hidden + "<input type=\"hidden\" name=\"key\" value=\"" + escape(setting.key) + "\">"
+      if let button = entry.button { fields += "<input type=\"hidden\" name=\"button\" value=\"" + String(button) + "\">" }
+      // A name the catalog isn't sure of may not be what the write does, so the person says so first.
+      let isUnsure = setting.verification == "inferred" || setting.verification == "conflicting"
+      let confirm = isUnsure ? "<label><input type=\"checkbox\" name=\"sure\" value=\"1\" required> Change it anyway</label>" : ""
+      func form(_ inside: String) -> String { "<form method=\"post\" action=\"" + path + "\">" + fields + confirm + inside + "</form>" }
+      let name = "aria-label=\"" + escape(label) + "\""
+      let save = "<button type=\"submit\">Save</button>"
+      var control = ""
+      if setting.isWritable {
+        switch setting.control {
+        case .toggle:
+          control = "<div class=\"switch\">" + DeviceSettingsListing.toggleChoices.map { choice in
+            let pressed = entry.text.map { " aria-pressed=\"" + String($0 == choice) + "\"" } ?? ""
+            return form("<input type=\"hidden\" name=\"value\" value=\"" + choice + "\"><button type=\"submit\"" + pressed + ">" + choice + "</button>")
+          }.joined() + "</div>"
+        case let .choice(names):
+          let unknown = entry.text.map(names.contains) == true ? "" : "<option value=\"\" selected disabled>Choose</option>"
+          let options = names.map { "<option" + ($0 == entry.text ? " selected" : "") + ">" + escape($0) + "</option>" }.joined()
+          control = form("<select name=\"value\" required " + name + ">" + unknown + options + "</select>" + save)
+        case .buttons, .number, .byte:
+          control = form("<input name=\"value\" value=\"" + escape(entry.text ?? "") + "\" maxlength=\"" + String(SettingInput.longestValue) + "\" autocomplete=\"off\" required " + name + ">" + save)
+        case .reading:
+          break
+        }
+      }
+      let value = entry.text ?? "Not reported"
+      func range(_ low: String, _ high: String, _ unit: String?) -> String { "Takes " + low + " to " + high + (unit.map { " " + $0 } ?? "") }
+      var takes: String?
+      if setting.isWritable {
+        switch setting.control {
+        case let .number(bounds?, unit): takes = range(String(format: "%g", bounds.lowerBound), String(format: "%g", bounds.upperBound), unit)
+        case let .number(nil, unit): takes = unit.map { "In " + $0 }
+        case let .byte(bounds?): takes = range(String(format: "0x%02X", bounds.lowerBound), String(format: "0x%02X", bounds.upperBound), nil)
+        case .buttons: takes = "Button numbers, such as 1, 3"
+        default: break
+        }
+      }
+      let notes = [setting.summary, "Now: " + value, takes, isUnsure ? "Unverified: the catalog is not sure of this setting" : nil].compactMap { $0 }
+      return "<article><h3>" + escape(label) + "</h3>" + notes.map { "<p class=\"state\">" + escape($0) + "</p>" }.joined() + control + "</article>"
+    }
+    let title = device.map { $0.name ?? Self.title(of: $0) } ?? address.description
+    let entries = listing?.entries ?? []
+    var content = entries.filter { !$0.setting.isAdvanced }.map(row).joined(separator: "\n")
+    let advanced = entries.filter(\.setting.isAdvanced).map(row).joined(separator: "\n")
+    // The setting just changed is in view, not behind a closed section.
+    let open = entries.contains { $0.setting.isAdvanced && $0.setting.key == changed } ? " open" : ""
+    if !advanced.isEmpty { content += "<details" + open + "><summary>Advanced</summary>" + advanced + "</details>" }
+    if let listing, listing.entries.isEmpty { content = "<p>The catalog lists no settings for this device.</p>" }
+    if listing?.deviceAnswered == false { content = "<p>The device didn't answer, so its values are unknown.</p>" + content }
+    let status = notice.map { "<p role=\"status\">" + escape($0) + "</p>" } ?? ""
+    let alert = error.map { "<p role=\"alert\" class=\"error\">" + escape($0) + "</p>" } ?? ""
+    let body = """
+    <p><a href="/#device-\(escape(address.description))">Devices</a></p><h1>\(escape(title)) settings</h1>\(status)\(alert)
+    \(content)
+    """
+    return layout(title: "Settings", tab: .devices, script: false, body: body)
+  }
+
   /// The schedules page. Times are in the network's time zone.
   static func schedules(_ entries: [ScheduleEntry], devices: [ServiceDevice], formKey: String, newID: String, timeZone: TimeZone?, loaded: Bool, error: String?) -> String {
     let hidden = "<input type=\"hidden\" name=\"formKey\" value=\"" + escape(formKey) + "\">"
@@ -234,7 +300,7 @@ enum HTMLRenderer {
     return """
     <article id="device-\(escape(device.address.description))" data-device-card data-heading="\(escape(section(of: device).heading))" data-order="\(escape(section(of: device).order))"><div class="row"><div class="grow"><h3>\(escape(device.name ?? title(of: device)))</h3><p class="state">\(escape(summary))</p></div>\(toggle)</div>
     <details\(error == nil ? "" : " open")><summary>More</summary>\(room)\(product)<code>\(escape(device.address.description))</code>
-    <p>Cached: \(escape(value))</p><small>Last answered: \(escape(answered))</small>\(level)\(form("status", "Read status"))\(form("identify", "Identify"))\(naming)</details><div data-feedback>\(alert)\(status)</div></article>
+    <p>Cached: \(escape(value))</p><small>Last answered: \(escape(answered))</small>\(level)<p><a href=\"\(path)/settings\">Settings</a></p>\(form("status", "Read status"))\(form("identify", "Identify"))\(naming)</details><div data-feedback>\(alert)\(status)</div></article>
     """
   }
 

@@ -3,7 +3,6 @@ import Hummingbird
 import HTTPTypes
 import InsteonCore
 import InsteonService
-import Logging
 
 /// The browser's scenes page: the scenes with their devices, On and Off for each the modem controls,
 /// and a button that reads them from the devices again. The service judges every request, as it does
@@ -11,7 +10,6 @@ import Logging
 struct SceneWebsite<Service: DeviceQuerying & SceneProviding>: Sendable {
   let service: Service
   let forms: BrowserFormProtection
-  let logger: Logger
 
   func page(_ request: Request) async throws -> Response {
     let query = request.uri.queryParameters
