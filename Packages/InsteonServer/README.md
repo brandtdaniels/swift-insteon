@@ -211,6 +211,12 @@ how many link records the change writes and deletes, as `POST /api/v1/scenes/{nu
 and writes nothing. Ticking the box applies that plan once, and the page says whether every step was
 made and read back, made but not read back, or only partly made.
 
+## Settings tab
+
+Says whether the modem is connected and, if not, why, how many devices did not answer the last time,
+the time zone schedules run in or that the schedules could not be read, and warns when the latest
+changes could not be saved. It signs the browser out. It asks no hardware anything.
+
 ## Settings page
 
 More on a device's row leads to its settings. Opening the page asks the device for them, as `GET
@@ -302,6 +308,7 @@ scope, command all devices known by this service. Per-device permissions aren't 
 | GET, POST | `/scenes` | The browser's scenes page, and reading the scenes from the devices again from its form |
 | POST | `/scenes/{number}` | Turn a scene on or off from its form |
 | GET, POST | `/scenes/{number}/edit` | A scene's devices, and changing them from the page's form |
+| GET | `/settings` | The browser's Settings tab |
 | GET, POST | `/devices/1A.2B.3C/settings` | The browser's page of one device's settings, and changing one from its form |
 | GET, POST | `/devices/1A.2B.3C/remove` | What removing a device would delete, and removing it from the page's form |
 | POST | `/devices/1A.2B.3C/remove/read` | Read the device's links again from the removal page |

@@ -8,7 +8,7 @@ import InsteonCore
 enum HTMLRenderer {
   /// The pages a person moves between with the tabs.
   private enum Tab: String, CaseIterable {
-    case devices = "Devices", scenes = "Scenes", schedules = "Schedules"
+    case devices = "Devices", scenes = "Scenes", schedules = "Schedules", settings = "Settings"
     var path: String { self == .devices ? "/" : "/" + rawValue.lowercased() }
   }
 
@@ -191,6 +191,25 @@ enum HTMLRenderer {
     return layout(title: "Scene " + String(number), tab: .scenes, script: false, body: body)
   }
 
+  /// How the server is doing, and signing out.
+  static func server(_ health: ServiceHealth, timeZone: TimeZone?, schedulesRead: Bool = true, formKey: String) -> String {
+    func row(_ title: String, _ text: String) -> String { "<article><h3>" + escape(title) + "</h3><p class=\"state\">" + escape(text) + "</p></article>" }
+    var content = row("Connection", health.modem.cause?.status ?? "Connected")
+    let silent = health.unansweredDevices
+    if silent > 0 { content += row("Devices", String(silent) + (silent == 1 ? " device didn't answer" : " devices didn't answer") + " the last time.") }
+    if schedulesRead {
+      content += row("Time zone", timeZone.map { $0.identifier + ", used for schedules." } ?? "The network's time zone isn't available on this computer, so schedules don't run.")
+    } else {
+      content += row("Schedules", "The saved schedules couldn't be read, so none run.")
+    }
+    if health.persistence == .failed { content += row("Storage", "The latest changes could not be saved. A restart before a later save works would lose them.") }
+    let body = """
+    <h1>Settings</h1>\(content)
+    <form method="post" action="/logout"><input type="hidden" name="formKey" value="\(escape(formKey))"><p><button type="submit">Sign out</button></p></form>
+    """
+    return layout(title: "Settings", tab: .settings, script: false, body: body)
+  }
+
   /// One device's settings. The control each one takes follows the kind the catalog gives it.
   static func settings(_ listing: DeviceSettingsListing?, address: InsteonAddress, device: ServiceDevice?, formKey: String, notice: String?, error: String?, changed: String? = nil) -> String {
     let path = "/devices/" + escape(address.description) + "/settings"
@@ -254,7 +273,7 @@ enum HTMLRenderer {
     <p><a href="/#device-\(escape(address.description))">Devices</a></p><h1>\(escape(title)) settings</h1>\(status)\(alert)
     \(content)
     """
-    return layout(title: "Settings", tab: .devices, script: false, body: body)
+    return layout(title: "Device settings", tab: .devices, script: false, body: body)
   }
 
   /// What removing a device would delete, and the form that agrees to it; or, after that form, what
