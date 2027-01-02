@@ -32,6 +32,11 @@ public actor InsteonService: InsteonServiceAPI {
   private let throughHub: Bool
   private let persistence: (any SnapshotPersisting)?
   private var busy = false
+  /// Whether a new device is being asked what it is, behind a connection.
+  private var identifying = false
+  /// Wakes the operation waiting for that device's answer, and the asking waiting for the operation.
+  private var identificationEnded: AsyncStream<Void>.Continuation?
+  private var gateReleased: AsyncStream<Void>.Continuation?
   private var running = false
   private var subscriptions: [WeakCommandSubscription] = []
   private let runID: String
@@ -301,8 +306,8 @@ public actor InsteonService: InsteonServiceAPI {
   /// partway saves a checkpoint of what it read, then throws the original error.
   public func refreshScenes(device: InsteonAddress? = nil) async throws -> SceneListing {
     guard !busy else { throw ServiceControlError.busy }
-    busy = true
-    defer { busy = false }
+    try await holdGate()
+    defer { releaseGate() }
     if case let .unavailable(cause) = connection { throw ServiceControlError.modemUnavailable(cause) }
     do {
       let network = network
@@ -363,8 +368,8 @@ public actor InsteonService: InsteonServiceAPI {
   /// repeated, and publishes no event.
   public func runScene(_ command: SceneCommand) async throws -> SceneReceipt {
     guard !busy else { throw ServiceControlError.busy }
-    busy = true
-    defer { busy = false }
+    try await holdGate()
+    defer { releaseGate() }
     if case let .unavailable(cause) = connection { throw ServiceControlError.modemUnavailable(cause) }
     guard let scene = await listing().scenes.first(where: { $0.number == command.number && $0.isWritable }) else { throw ServiceControlError.unknownScene }
     guard !scene.members.isEmpty else { throw ServiceControlError.sceneEmpty }
@@ -471,8 +476,10 @@ public actor InsteonService: InsteonServiceAPI {
     }
     guard let core = plan.databasePlan else { throw ServiceControlError.planNotApplicable }
     guard !busy else { throw ServiceControlError.busy }
-    busy = true
-    defer { busy = false }
+    try await holdGate()
+    defer { releaseGate() }
+    // The connection may have dropped while the gate waited.
+    if case let .unavailable(cause) = connection { throw ServiceControlError.modemUnavailable(cause) }
     let result: DatabaseLinkResult
     var interruption: LinkApplication.Interruption?
     do {
@@ -564,8 +571,10 @@ public actor InsteonService: InsteonServiceAPI {
     }
     // The coordinator judges the consent again, so no front end can skip it.
     guard !busy else { throw ServiceControlError.busy }
-    busy = true
-    defer { busy = false }
+    try await holdGate()
+    defer { releaseGate() }
+    // The connection may have dropped while the gate waited.
+    if case let .unavailable(cause) = connection { throw ServiceControlError.modemUnavailable(cause) }
     let result: SceneMembershipResult
     var interruption: SceneMembershipApplication.Interruption?
     do {
@@ -651,8 +660,8 @@ public actor InsteonService: InsteonServiceAPI {
   /// answers joins the list, so it can then be read and planned.
   public func execute(_ command: ServiceCommand) async throws -> CommandReceipt {
     guard !busy else { throw ServiceControlError.busy }
-    busy = true
-    defer { busy = false }
+    try await holdGate()
+    defer { releaseGate() }
     let network = network
     let isKnown = Self.addresses(in: await network.snapshot()).contains(command.address)
     guard isKnown || (command.action == .identify && command.mayAddDevice && network.servesDatabases) else { throw ServiceControlError.unknownDevice }
@@ -785,8 +794,8 @@ public actor InsteonService: InsteonServiceAPI {
 
   public func deviceSettings(of address: InsteonAddress) async throws -> DeviceSettingsListing {
     guard !busy else { throw ServiceControlError.busy }
-    busy = true
-    defer { busy = false }
+    try await holdGate()
+    defer { releaseGate() }
     let network = network
     guard Self.addresses(in: await network.snapshot()).contains(address) else { throw ServiceControlError.unknownDevice }
     guard network.servesSettings else { throw ServiceControlError.settingsUnavailable }
@@ -818,8 +827,8 @@ public actor InsteonService: InsteonServiceAPI {
 
   public func writeDeviceSetting(_ request: DeviceSettingRequest) async throws -> DeviceSettingReceipt {
     guard !busy else { throw ServiceControlError.busy }
-    busy = true
-    defer { busy = false }
+    try await holdGate()
+    defer { releaseGate() }
     let network = network
     guard Self.addresses(in: await network.snapshot()).contains(request.address) else { throw ServiceControlError.unknownDevice }
     guard network.servesSettings else { throw ServiceControlError.settingsUnavailable }
@@ -891,7 +900,7 @@ public actor InsteonService: InsteonServiceAPI {
   public func checkpoint() async throws -> PersistenceOutcome {
     guard !busy else { throw ServiceControlError.busy }
     busy = true
-    defer { busy = false }
+    defer { releaseGate() }
     return await persist()
   }
 
@@ -1346,6 +1355,8 @@ public actor InsteonService: InsteonServiceAPI {
     // A Hub that reports its clock lets the service say when it differs; the service never sets it.
     hubClock = await candidate.reportedLocalTime().map { ($0, now()) }
     await connected(to: candidate)
+    // Behind the events, so what devices report is heard meanwhile.
+    async let _: Void = identifyNewDevices(on: candidate)
     switch changes {
     case let .heard(events):
       for await event in events {
@@ -1360,6 +1371,85 @@ public actor InsteonService: InsteonServiceAPI {
       }
     }
     try Task.checkCancellation()
+  }
+
+  /// The listed devices that haven't said what they are, such as one linked while the service was stopped. A network that
+  /// gives out no databases has only its own records to identify one from.
+  private func unidentified(on network: any ServedNetwork) async -> [InsteonAddress] {
+    guard network.servesDatabases else { return [] }
+    var found: [InsteonAddress] = []
+    for address in Self.addresses(in: await network.snapshot()) {
+      if await network.registeredDevice(address) == nil { found.append(address) }
+    }
+    return found
+  }
+
+  /// Takes the admission gate, which the caller has found free. A question already on its way to a new device is
+  /// answered first, so the operation's messages don't cross it.
+  private func holdGate() async throws {
+    busy = true
+    guard identifying else { return }
+    let (ended, continuation) = AsyncStream<Void>.makeStream()
+    identificationEnded = continuation
+    for await _ in ended {}
+    // A canceled caller's wait ends early, and it sends nothing.
+    if Task.isCancelled {
+      releaseGate()
+      throw CancellationError()
+    }
+  }
+
+  private func releaseGate() {
+    busy = false
+    gateReleased?.finish()
+  }
+
+  private func finishIdentifying() {
+    identifying = false
+    identificationEnded?.finish()
+  }
+
+  /// Asks each new device what it is once a connection is up, one at a time, which changes nothing on it. It never holds
+  /// the admission gate, so nothing is refused for it: it waits while an operation does. A device that doesn't answer stays
+  /// listed as unidentified until the next connection.
+  private func identifyNewDevices(on candidate: any ServedNetwork) async {
+    for address in await unidentified(on: candidate) {
+      while busy, !Task.isCancelled {
+        let (released, continuation) = AsyncStream<Void>.makeStream()
+        gateReleased = continuation
+        for await _ in released {}
+      }
+      guard !shuttingDown, !Task.isCancelled else { break }
+      identifying = true
+      // The operation may have identified it.
+      guard await candidate.registeredDevice(address) == nil else {
+        finishIdentifying()
+        continue
+      }
+      var lost = false
+      do {
+        try await cancelableRead { try await candidate.identifyDevice(address) }
+        // A device can answer without saying what it is, as an i2CS device that isn't linked does.
+        deviceAnswered(address)
+        lastExchange = now()
+      } catch ModemError.deviceTimedOut {
+        unanswered.insert(address)
+      } catch ModemError.deviceRejected {
+        deviceAnswered(address)
+      } catch {
+        // Anything else is the modem's or the connection's trouble, which the next device would meet too.
+        lost = true
+      }
+      // Saved while an operation still waits, so no later save is overtaken by this one.
+      if !lost {
+        if let device = await candidate.registeredDevice(address) {
+          publish(.identified(address, productName: device.info.displayName))
+        }
+        _ = await persist()
+      }
+      finishIdentifying()
+      if lost { break }
+    }
   }
 
   private func deviceAnswered(_ address: InsteonAddress) {
