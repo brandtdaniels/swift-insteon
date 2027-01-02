@@ -27,8 +27,10 @@ struct ErrorContractServeTests: ServingTests {
   }
 
   /// Starts a server connected to a modem the test controls.
-  private func connected(identified: Bool = true) async throws -> (server: RunningServer, link: HubLink) {
+  /// `failing` is set before the server starts, so what it asks of the device on connecting fails the same way.
+  private func connected(identified: Bool = true, failing error: ModemError? = nil) async throws -> (server: RunningServer, link: HubLink) {
     let link = HubLink()
+    if let error { await link.modem.fail(device, with: error) }
     let server = try await start(try scratch(identified: identified), openModem: opener(ScriptedHubOpener([.connect(link)])))
     _ = await server.code("modem_connected")
     return (server, link)
@@ -90,8 +92,7 @@ struct ErrorContractServeTests: ServingTests {
   }
 
   @Test func aDeviceThatIsNotLinkedToTheModemRejectsItAndNothingChanges() async throws {
-    let (server, link) = try await connected(identified: false)
-    await link.modem.fail(device, with: ModemError.deviceRejected(device, .notLinked))
+    let (server, link) = try await connected(identified: false, failing: .deviceRejected(device, .notLinked))
     expect(try await command(server, "on"), 409, "notLinked", sent: false)
     expect(try await command(server, "status"), 409, "notLinked", sent: false)
     #expect(await link.modem.levels.isEmpty)
@@ -101,8 +102,7 @@ struct ErrorContractServeTests: ServingTests {
   // MARK: The identity is unknown
 
   @Test func anUnidentifiedDeviceThatDoesNotAnswerIsNotIdentifiedForControlsAndForReads() async throws {
-    let (server, link) = try await connected(identified: false)
-    await link.modem.fail(device, with: ModemError.deviceTimedOut(device))
+    let (server, link) = try await connected(identified: false, failing: .deviceTimedOut(device))
     // A control is not "unsupported": the device's type is simply unknown.
     expect(try await command(server, "on"), 409, "notIdentified", sent: false)
     expect(try await command(server, "off"), 409, "notIdentified", sent: false)
