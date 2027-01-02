@@ -306,7 +306,7 @@ public actor InsteonService: InsteonServiceAPI {
   /// partway saves a checkpoint of what it read, then throws the original error.
   public func refreshScenes(device: InsteonAddress? = nil) async throws -> SceneListing {
     guard !busy else { throw ServiceControlError.busy }
-    await holdGate()
+    try await holdGate()
     defer { releaseGate() }
     if case let .unavailable(cause) = connection { throw ServiceControlError.modemUnavailable(cause) }
     do {
@@ -368,7 +368,7 @@ public actor InsteonService: InsteonServiceAPI {
   /// repeated, and publishes no event.
   public func runScene(_ command: SceneCommand) async throws -> SceneReceipt {
     guard !busy else { throw ServiceControlError.busy }
-    await holdGate()
+    try await holdGate()
     defer { releaseGate() }
     if case let .unavailable(cause) = connection { throw ServiceControlError.modemUnavailable(cause) }
     guard let scene = await listing().scenes.first(where: { $0.number == command.number && $0.isWritable }) else { throw ServiceControlError.unknownScene }
@@ -476,8 +476,10 @@ public actor InsteonService: InsteonServiceAPI {
     }
     guard let core = plan.databasePlan else { throw ServiceControlError.planNotApplicable }
     guard !busy else { throw ServiceControlError.busy }
-    await holdGate()
+    try await holdGate()
     defer { releaseGate() }
+    // The connection may have dropped while the gate waited.
+    if case let .unavailable(cause) = connection { throw ServiceControlError.modemUnavailable(cause) }
     let result: DatabaseLinkResult
     var interruption: LinkApplication.Interruption?
     do {
@@ -569,8 +571,10 @@ public actor InsteonService: InsteonServiceAPI {
     }
     // The coordinator judges the consent again, so no front end can skip it.
     guard !busy else { throw ServiceControlError.busy }
-    await holdGate()
+    try await holdGate()
     defer { releaseGate() }
+    // The connection may have dropped while the gate waited.
+    if case let .unavailable(cause) = connection { throw ServiceControlError.modemUnavailable(cause) }
     let result: SceneMembershipResult
     var interruption: SceneMembershipApplication.Interruption?
     do {
@@ -656,7 +660,7 @@ public actor InsteonService: InsteonServiceAPI {
   /// answers joins the list, so it can then be read and planned.
   public func execute(_ command: ServiceCommand) async throws -> CommandReceipt {
     guard !busy else { throw ServiceControlError.busy }
-    await holdGate()
+    try await holdGate()
     defer { releaseGate() }
     let network = network
     let isKnown = Self.addresses(in: await network.snapshot()).contains(command.address)
@@ -790,7 +794,7 @@ public actor InsteonService: InsteonServiceAPI {
 
   public func deviceSettings(of address: InsteonAddress) async throws -> DeviceSettingsListing {
     guard !busy else { throw ServiceControlError.busy }
-    await holdGate()
+    try await holdGate()
     defer { releaseGate() }
     let network = network
     guard Self.addresses(in: await network.snapshot()).contains(address) else { throw ServiceControlError.unknownDevice }
@@ -823,7 +827,7 @@ public actor InsteonService: InsteonServiceAPI {
 
   public func writeDeviceSetting(_ request: DeviceSettingRequest) async throws -> DeviceSettingReceipt {
     guard !busy else { throw ServiceControlError.busy }
-    await holdGate()
+    try await holdGate()
     defer { releaseGate() }
     let network = network
     guard Self.addresses(in: await network.snapshot()).contains(request.address) else { throw ServiceControlError.unknownDevice }
@@ -895,7 +899,7 @@ public actor InsteonService: InsteonServiceAPI {
   /// Saves a snapshot through the same admission gate as operations. Storage failure is data.
   public func checkpoint() async throws -> PersistenceOutcome {
     guard !busy else { throw ServiceControlError.busy }
-    await holdGate()
+    busy = true
     defer { releaseGate() }
     return await persist()
   }
@@ -1382,12 +1386,17 @@ public actor InsteonService: InsteonServiceAPI {
 
   /// Takes the admission gate, which the caller has found free. A question already on its way to a new device is
   /// answered first, so the operation's messages don't cross it.
-  private func holdGate() async {
+  private func holdGate() async throws {
     busy = true
     guard identifying else { return }
     let (ended, continuation) = AsyncStream<Void>.makeStream()
     identificationEnded = continuation
     for await _ in ended {}
+    // A canceled caller's wait ends early, and it sends nothing.
+    if Task.isCancelled {
+      releaseGate()
+      throw CancellationError()
+    }
   }
 
   private func releaseGate() {
@@ -1404,7 +1413,6 @@ public actor InsteonService: InsteonServiceAPI {
   /// the admission gate, so nothing is refused for it: it waits while an operation does. A device that doesn't answer stays
   /// listed as unidentified until the next connection.
   private func identifyNewDevices(on candidate: any ServedNetwork) async {
-    var found = false
     for address in await unidentified(on: candidate) {
       while busy, !Task.isCancelled {
         let (released, continuation) = AsyncStream<Void>.makeStream()
@@ -1421,19 +1429,26 @@ public actor InsteonService: InsteonServiceAPI {
       var lost = false
       do {
         try await cancelableRead { try await candidate.identifyDevice(address) }
-      } catch is CancellationError {
+      } catch ModemError.deviceTimedOut {
+        unanswered.insert(address)
+      } catch ModemError.deviceRejected {
+        deviceAnswered(address)
+      } catch {
+        // Anything else is the modem's or the connection's trouble, which the next device would meet too.
         lost = true
-      } catch ModemError.connectionClosed {
-        lost = true
-      } catch {}
+      }
+      // Saved while an operation still waits, so no later save is overtaken by this one.
+      if !lost {
+        if let device = await candidate.registeredDevice(address) {
+          deviceAnswered(address)
+          lastExchange = now()
+          publish(.identified(address, productName: device.info.displayName))
+        }
+        _ = await persist()
+      }
       finishIdentifying()
       if lost { break }
-      guard let device = await candidate.registeredDevice(address) else { continue }
-      deviceAnswered(address)
-      publish(.identified(address, productName: device.info.displayName))
-      found = true
     }
-    if found { _ = await persist() }
   }
 
   private func deviceAnswered(_ address: InsteonAddress) {

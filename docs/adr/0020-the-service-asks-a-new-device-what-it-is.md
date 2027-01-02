@@ -16,6 +16,7 @@ a network that gives out no databases.
 
 ## Consequences
 
-The service sends a message to a device that nobody asked for. The first operation after a connection
-can wait as long as one silent device takes to be given up on. A device that doesn't answer is asked
-again on the next connection.
+The service sends a message to a device that nobody asked for. While the devices are being asked, an
+operation that sends anything can wait as long as one silent device takes to be given up on. A device
+that doesn't answer counts as silent and is asked again on the next connection. Trouble with the modem
+ends the asking until then.
