@@ -42,8 +42,8 @@ extension DeviceLinkingCoordinator {
   /// first. Each is made with Enter Linking Mode. Once the modem is the controller of a link, the
   /// responder record is written with the link data the catalog gives, since linking records the
   /// level the device happens to be at. A device without legs also gets back each link it controls that the modem
-  /// holds a responder record for. Scene links aren't restored. That an i2CS device that lost the modem takes
-  /// Enter Linking Mode from it is unverified on hardware.
+  /// holds a responder record for. Scene links aren't restored. An i2CS on/off module running firmware 0x48
+  /// that had lost the modem took Enter Linking Mode from it; other devices are unverified.
   ///
   /// - Parameter device: The device.
   /// - Returns: What was made, or `nil` if there's nothing to restore or no link can be made
@@ -106,9 +106,22 @@ extension DeviceLinkingCoordinator {
 
         } catch {
 
-          // A link to another device is the caller's to hear. Otherwise the links already made are returned, so they
-          // are reported, even when the task is canceled.
-          guard made > 0, Self.reportedLink(in: error) == nil else { throw error }
+          // The modem may have linked another device while it waited, whose records changed too.
+          if let reported = Self.reportedLink(in: error) {
+
+            await network.recordLinkChange(of: reported.address, answered: true)
+
+            // Its report names the device, as the turn records it when the error goes on.
+            if let identity = ReportedIdentity(reported) {
+
+              await network.registry.record(identity, for: reported.address)
+
+            }
+
+          }
+
+          // The links already made are returned, so they are reported, even when the task is canceled.
+          guard made > 0 else { throw error }
 
           break
 
@@ -132,6 +145,9 @@ extension DeviceLinkingCoordinator {
         } catch {
 
           isLinkDataWritten = false
+
+          // A canceled task and a closed connection end the repair here.
+          if error is CancellationError || (error as? ModemError) == .connectionClosed { break }
 
         }
 

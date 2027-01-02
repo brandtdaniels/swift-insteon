@@ -138,6 +138,17 @@ struct LinkRepairServiceTests {
     #expect(changed.outcome == .incomplete)
   }
 
+  @Test func makesNoFurtherLinkOnceTheModemsConnectionCloses() async throws {
+    let modem = await modem(records: added)
+    await modem.setBeforeOperation { operation in
+      if case let .extendedRequest(message) = operation, message.command.command1 == 0x2F { throw ModemError.connectionClosed }
+    }
+
+    _ = try? await service(modem).execute(ServiceCommand(address: lamp, action: .status))
+
+    #expect(await linkingCommands(modem) == 1)
+  }
+
 }
 
 private actor Counter {

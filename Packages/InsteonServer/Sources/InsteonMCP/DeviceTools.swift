@@ -135,6 +135,7 @@ public struct DeviceTools: Sendable {
     guard let answer else { return MCPToolResult("The service's answer couldn't be read." + (reads ? "" : Self.unknownOutcome), isError: true) }
     var result: [String: Any] = ["device": device.name ?? device.address, "outcome": answer["outcome"] ?? "unknown"]
     result["status"] = answer["status"]
+    result["linkRepair"] = answer["linkRepair"]
     if !reads { result["note"] = "The device acknowledged the command. Its state wasn't read back." }
     return MCPToolResult(Self.json(result))
   }

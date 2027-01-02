@@ -16,7 +16,8 @@ When a device refuses a command as not linked and the modem's ALL-Link database 
 - Any client that may send a command, and any schedule, can cause these writes, without the `admin` scope.
 - A device that was factory reset while the modem kept its records is linked again at the next command.
 - Scene links are not restored, and a Hub Pro is never written.
-- Whether an i2CS device takes a remote link from a modem it has forgotten is unverified on hardware.
+- An i2CS on/off module running firmware 0x48 took a remote link from a modem it had forgotten. Other devices are unverified.
+- That module answered a status request without a link, so a status request does not always show the loss.
 
 ## Sources
 

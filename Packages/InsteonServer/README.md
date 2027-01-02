@@ -470,7 +470,7 @@ the service. The assistant starts it and talks to it on standard input and outpu
 | `turn_on`, `turn_off` | Switches one device, with an optional `level` in percent for `turn_on`. | `control` |
 
 A device is given by its name, by its room and name, or by its address. A name two devices share
-switches neither. A command is sent once: when no answer says whether it arrived, the tool says so
+switches neither. A command is sent once. The one exception is a refusal that sets off a repair, which writes link records (see [Lost links](#lost-links)). When no answer says whether it arrived, the tool says so
 and asks the assistant to read the state before anything else.
 
 Build it, and give it a client of its own, which can be revoked without touching any other:
@@ -1136,7 +1136,7 @@ A client with the `admin` scope can ask what adding a device to the network or r
 
 ### Lost links
 
-When a device refuses a command (status, On or Off) as not linked to the modem, and the modem's ALL-Link database still holds records for it, the service links the two again with Enter Linking Mode, asks once more and answers with `linkRepair`: `applied`, or `incomplete` when a link or its link data is missing. The service must hold the device's identity. If the command then fails, only the `linkChanged` event reports the repair. It needs no button press and no consent, and it writes the catalog's link data into the device. It does nothing for a device the modem holds no record for, such as a removed one, and through a Hub Pro. A repair that fails leaves the `notLinked` refusal, and isn't tried again for ten minutes, or until a command to that device succeeds. Any client that may send the command can cause a repair, without the `admin` scope. Scene links aren't restored: apply the scene again. That an i2CS device that lost the modem takes a remote link is unverified on hardware.
+When a device refuses a command (status, On or Off) as not linked to the modem, and the modem's ALL-Link database still holds records for it, the service links the two again with Enter Linking Mode, asks once more and answers with `linkRepair`: `applied`, or `incomplete` when a link or its link data is missing. The service must hold the device's identity. If the command then fails, only the `linkChanged` event reports the repair. It needs no button press and no consent, and it writes the catalog's link data into the device. It does nothing for a device the modem holds no record for, such as a removed one, and through a Hub Pro. A repair that fails leaves the `notLinked` refusal, and isn't tried again for ten minutes, or until a command to that device succeeds. Any client that may send the command can cause a repair, without the `admin` scope. Scene links aren't restored: apply the scene again. This was seen working on an i2CS on/off module running firmware 0x48, which had lost its records of the modem; other devices are unverified. That module still answered a status request without a link, so only On or Off set off the repair. To finish an `incomplete` repair, stop the server, which holds the modem, link the device again with `insteon link ADDRESS` and start the server again: planning an add leaves records already there as they are.
 
 ### Planning a device's addition or removal
 
