@@ -2,13 +2,14 @@ import Foundation
 import InsteonScheduling
 import InsteonService
 import InsteonProtocol
+import InsteonCore
 
 /// Swift-rendered pages and device fragments, enhanced by a local browser helper.
 enum HTMLRenderer {
   /// The pages a person moves between with the tabs.
   private enum Tab: String, CaseIterable {
-    case devices = "Devices", schedules = "Schedules"
-    var path: String { self == .devices ? "/" : "/schedules" }
+    case devices = "Devices", scenes = "Scenes", schedules = "Schedules"
+    var path: String { self == .devices ? "/" : "/" + rawValue.lowercased() }
   }
 
   /// The plain style every signed-in page uses: flat full-width rows with dividers, and controls that look
@@ -77,6 +78,49 @@ enum HTMLRenderer {
     <p><small>Local or encrypted private access. This service does not use the Hub's cloud connection.</small></p></footer>
     """
     return layout(title: "Insteon network", tab: .devices, script: true, body: body)
+  }
+
+  /// The scenes page. A scene the modem controls has On and Off; one a device controls runs only
+  /// from that device.
+  static func scenes(_ listing: SceneListing, devices: [ServiceDevice], formKey: String, notice: String?, error: String?) -> String {
+    let hidden = "<input type=\"hidden\" name=\"formKey\" value=\"" + escape(formKey) + "\">"
+    func name(_ address: InsteonAddress) -> String {
+      devices.first { $0.address == address }.map { device in
+        device.name.map { name in device.room.map { name + ", " + $0 } ?? name } ?? title(of: device) + " " + address.description
+      } ?? address.description
+    }
+    let rows = listing.scenes.map { scene in
+      // A keypad can respond with several buttons: one entry for each device.
+      var addresses: [InsteonAddress] = []
+      for member in scene.members where !addresses.contains(member.address) { addresses.append(member.address) }
+      let members = addresses.map(name)
+      var controls = ""
+      var from = ""
+      switch scene.controller {
+      case .modem where !members.isEmpty:
+        func button(_ action: String, _ label: String) -> String {
+          "<form method=\"post\" action=\"/scenes/" + String(scene.number) + "\">" + hidden + "<input type=\"hidden\" name=\"action\" value=\"" + action + "\"><button type=\"submit\">" + label + "</button></form>"
+        }
+        controls = "<div class=\"switch\">" + button("on", "On") + button("off", "Off") + "</div>"
+      case .modem:
+        break
+      case let .device(address):
+        from = "<p class=\"state\">Run from " + escape(name(address)) + "</p>"
+      }
+      let list = members.isEmpty ? "No devices" : members.joined(separator: "; ")
+      return "<article><div class=\"row\"><div class=\"grow\"><h3>Scene " + String(scene.number) + "</h3><p class=\"state\">" + escape(list) + "</p>" + from + "</div>" + controls + "</div></article>"
+    }.joined(separator: "\n")
+    let status = notice.map { "<p role=\"status\">" + escape($0) + "</p>" } ?? ""
+    let alert = error.map { "<p role=\"alert\" class=\"error\">" + escape($0) + "</p>" } ?? ""
+    let unread = !listing.unreadable.isEmpty || listing.isModemUnread
+    let partial = listing.isWhole ? "" : "<p>" + (unread ? "Some devices haven't been read" : "Some links are incomplete") + ", so this list may be incomplete.</p>"
+    let body = """
+    <h1>Scenes</h1>\(status)\(alert)\(partial)
+    \(listing.scenes.isEmpty ? "<p>No scenes are known yet.</p>" : rows)
+    <form method="post" action="/scenes">\(hidden)<p><button type="submit">Read scenes from devices</button></p></form>
+    <p><small>Reading asks each device in turn and can take a few minutes. Nothing is changed.</small></p>
+    """
+    return layout(title: "Scenes", tab: .scenes, script: false, body: body)
   }
 
   /// The schedules page. Times are in the network's time zone.

@@ -195,6 +195,14 @@ an absent or empty field removes it. Names are kept in `gateway-names.json` besi
 (mode 600); a file the server can't read stops it before it listens, and is left as it is. A backup
 carries each name, not the room.
 
+## Scenes page
+
+`/scenes` lists the scenes the service holds, by number, with the devices that respond to each, and
+says when the list may be incomplete. A scene the modem controls has On and Off; one a device
+controls runs only from that device. A run that the modem didn't report as reaching every device
+says so, and does not change the states on the devices page. Read scenes from devices reads them
+again, as `POST /api/v1/scenes/refresh` does.
+
 ## Schedules page
 
 `/schedules`, linked from the page, lists the schedules with their next runs, adds one (on or off,
@@ -267,6 +275,8 @@ scope, command all devices known by this service. Per-device permissions aren't 
 | POST | `/logout` | Forget this browser's session |
 | GET, POST | `/schedules` | The browser's schedules page, and adding a schedule from its form |
 | POST | `/schedules/{id}/delete` | Remove a schedule from its form |
+| GET, POST | `/scenes` | The browser's scenes page, and reading the scenes from the devices again from its form |
+| POST | `/scenes/{number}` | Turn a scene on or off from its form |
 | GET | `/api/v1/devices` | `{ "version": 1, "devices": [...], "stale": false, "cause": null }`; doesn't poll hardware. `stale` is `true`, with the `cause`, while the Hub or modem is away. The list holds every address the service knows, including each one the modem's records name; a modem that kept records from an earlier network names devices that answer nothing. Each device has `isIdentified`, whether the service holds the identity it reported. `?answered=true` lists only the devices the service has identified or had an answer from, and `?answered=false`, like no parameter, lists them all; any other value, or the parameter given twice, is `invalidQuery` (400) |
 | GET | `/api/v1/health` | Readiness, modem state, ages; sends nothing to hardware (see Staying up) |
 | POST | `/api/v1/devices/1A.2B.3C/commands` | Identify, read status, On or Off for a known device's main group; an `admin` Identify also takes a new address |
