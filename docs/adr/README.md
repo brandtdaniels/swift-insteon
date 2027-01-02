@@ -20,3 +20,4 @@ One record for each decision that outlives its pull request. A record says what 
 - [The core defines commands, by the Insteon Developer's Guide's taxonomy](0016-core-defines-commands.md)
 - [One step says a device may be unplugged](0017-one-step-releases-a-device.md)
 - [A person is asked once, by label and button](0018-one-list-of-presses.md)
+- [The service restores a lost link without a plan](0019-lost-links-are-restored-without-a-plan.md)

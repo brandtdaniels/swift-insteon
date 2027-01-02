@@ -537,6 +537,7 @@ func DeviceLinkingCoordinator.planDatabaseLink(_:relayState:)
 func DeviceLinkingCoordinator.planDatabaseUnlink(_:removingOrphans:)
 func DeviceLinkingCoordinator.planRelayLink(_:recording:observer:)
 func DeviceLinkingCoordinator.remove(_:scan:forceModemSide:timeout:observer:)
+func DeviceLinkingCoordinator.restoreModemLink(_:)
 func DeviceLinkingCoordinator.unlink(_:as:group:timeout:observer:)
 func DeviceLinkingCoordinator.unlinkAll(_:timeout:observer:)
 func DeviceMonitor.changes(includingRaw:)
@@ -724,6 +725,7 @@ init LinkRecord(isController:isInUse:group:address:data:memoryAddress:hasIntactC
 init LinkedDevice(link:device:leg:)
 init ModemDatabaseEntry(record:device:)
 init ModemDeviceOperations(_:)
+init ModemLinkRestoration(linksMade:linksNotMade:isLinkDataWritten:)
 init ModemScene(group:)
 init ModemTransferWriter(modem:plan:)
 init ModemTransferWriter(network:plan:)
@@ -806,6 +808,9 @@ let HubProDevice.address
 let HubProNetwork.registry
 let JSONFileDeviceRegistryStore.fileURL
 let ModemDeviceOperations.device
+let ModemLinkRestoration.isLinkDataWritten
+let ModemLinkRestoration.linksMade
+let ModemLinkRestoration.linksNotMade
 let ModemSession.hub
 let NetworkBackup.checksum
 let NetworkBackup.createdAt
@@ -974,6 +979,7 @@ struct LocalHubSearch
 struct ManualTransfer
 struct ModemDatabaseEntry
 struct ModemDeviceOperations
+struct ModemLinkRestoration
 struct ModemScene
 struct ModemSession
 struct ModemTransferWriter
@@ -1383,6 +1389,7 @@ var ManualTransfer.type
 var ModemDatabaseEntry.device
 var ModemDatabaseEntry.record
 var ModemDeviceOperations.address
+var ModemLinkRestoration.isComplete
 var ModemScene.group
 var NetworkBackupCheck.UnreadableDevice.address
 var NetworkBackupCheck.UnreadableDevice.unreadable

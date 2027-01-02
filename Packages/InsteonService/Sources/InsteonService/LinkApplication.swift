@@ -71,6 +71,8 @@ public struct LinkChanged: Equatable, Sendable {
   public enum Source: Equatable, Sendable {
     /// A client's request to apply a link plan.
     case api
+    /// The service made again the links a device had lost, when it refused a command.
+    case repair
   }
 
   /// The device whose links were written.

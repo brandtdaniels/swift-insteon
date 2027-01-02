@@ -1124,6 +1124,10 @@ These tune how long a scene run waits and how often a Hub is polled. The standar
 
 A client with the `admin` scope can ask what adding a device to the network or removing it would write, before anything is written, and then apply the plan. Planning reads the cache and the catalog and writes and sends nothing, so it never takes the admission gate and works while the modem is away. Applying a plan writes, and needs consent that names the plan.
 
+### Lost links
+
+When a device refuses a command (status, On or Off) as not linked to the modem, and the modem's ALL-Link database still holds records for it, the service links the two again with Enter Linking Mode, asks once more and answers with `linkRepair`: `applied`, or `incomplete` when a link or its link data is missing. The service must hold the device's identity. If the command then fails, only the `linkChanged` event reports the repair. It needs no button press and no consent, and it writes the catalog's link data into the device. It does nothing for a device the modem holds no record for, such as a removed one, and through a Hub Pro. A repair that fails leaves the `notLinked` refusal, and isn't tried again for ten minutes, or until a command to that device succeeds. Any client that may send the command can cause a repair, without the `admin` scope. Scene links aren't restored: apply the scene again. That an i2CS device that lost the modem takes a remote link is unverified on hardware.
+
 ### Planning a device's addition or removal
 
 `POST /api/v1/links/plans` (`admin`, with `X-Insteon-Request: 1` and `Content-Type: application/json`) takes `{"action": "add", "device": "1A.2B.3C", "method": "database"}` and, for a removal, an optional boolean `cascade` (below), and nothing else, at most 8 KiB. `action` is `add` or `remove`, and `device` is the device's address. `method` says how the links are made: `database` writes the ALL-Link records of the device and the modem directly, for a device that answers the modem and whose database can be read and written remotely, as `insteon link ADDRESS --database --dry-run` plans them. The SET button and linking mode are not methods of this route. Any other body is `invalidLinkRequest` (400), and an address that is not an Insteon address is `invalidAddress`. A Hub Pro gives out no ALL-Link databases, so a plan on one is `databasesUnavailable` (422).
@@ -1192,7 +1196,7 @@ The answer is one of three, with each step's `outcome` (`written`, `writtenOnRet
 
 With an `Idempotency-Key`, a repeat of the same apply returns the recorded answer with `Idempotent-Replay: true` and writes nothing. Only an answer that may have written something is recorded (`applied`, `appliedUnverified` and `incomplete`); a refusal that sent nothing is not, so a retry after a `busy` or a `deviceNotAnswering` runs again. A key used for another plan or another consent is `idempotencyKeyReused`.
 
-Either answer publishes a numbered `linkChanged` event on `/api/v1/events`, a kind of its own: it is neither a `scene` run nor a `sceneMembership` change. It carries the device as `address`, `source` (`api`), `outcome` (`applied`, `appliedUnverified` or `incomplete`), `stepsMade`, `stepsNotMade` and `firedAt`.
+Either answer publishes a numbered `linkChanged` event on `/api/v1/events`, a kind of its own: it is neither a `scene` run nor a `sceneMembership` change. It carries the device as `address`, `source` (`api`), `outcome` (`applied`, `appliedUnverified` or `incomplete`), `stepsMade`, `stepsNotMade` and `firedAt`. Links the service makes again on its own (see Lost links) publish the same event with `source` `repair`, counting links as steps.
 
 ```sh
 curl -s -X POST -H "Authorization: Bearer $(cat admin.token)" -H "X-Insteon-Request: 1" -H "Content-Type: application/json" -H "Idempotency-Key: link-1" -d '{"consent":{"writeLinkRecords":true,"readFingerprint":"sha256:..."}}' $BASE/api/v1/links/plans/sha256:.../apply
