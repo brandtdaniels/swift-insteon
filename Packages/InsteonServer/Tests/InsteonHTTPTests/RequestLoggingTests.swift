@@ -255,6 +255,8 @@ private actor ScriptedService: InsteonServiceAPI {
   func applySceneMembership(scene: UInt8, planId: String, consent: DatabaseLinkConsent) async throws -> SceneMembershipApplication { throw ServiceControlError.unknownPlan }
   func deviceSettings(of address: InsteonAddress) async throws -> DeviceSettingsListing { throw ServiceControlError.settingsUnavailable }
   func writeDeviceSetting(_ request: DeviceSettingRequest) async throws -> DeviceSettingReceipt { throw ServiceControlError.settingsUnavailable }
+  func unusedSceneNumber() async -> UInt8? { nil }
+  func sceneDevices(_ number: UInt8) async -> SceneDevices { SceneDevices() }
   func meaning(ofMemberData data: [UInt8], of device: InsteonAddress, group: UInt8) async -> LinkDataMeaning? { nil }
   func networkBackup() async -> NetworkBackup { NetworkBackup(createdAt: Date(timeIntervalSince1970: 1_800_000_000), source: .service, modem: nil, devices: []) }
   func schedules() async throws -> [ScheduleEntry] { [] }

@@ -385,6 +385,14 @@ public protocol SceneProviding: Sendable {
   /// as unreadable and the listing is not whole.
   func scenes() async -> SceneListing
 
+  /// The number a new scene can take: the lowest that no record of any cached database uses,
+  /// including the groups ``scenes()`` leaves out, or `nil` when the modem's database isn't held.
+  func unusedSceneNumber() async -> UInt8?
+
+  /// The devices of the modem's scene with this number, by the cached records a change can add or
+  /// remove, including those only partly linked and those not read.
+  func sceneDevices(_ number: UInt8) async -> SceneDevices
+
   /// Reads the ALL-Link databases of the modem and of each device from the hardware, one request
   /// at a time, and lists the scenes from what was read. It only reads: nothing is written to the
   /// modem or to a device. A device that doesn't answer is listed as unreadable, and the listing

@@ -272,6 +272,14 @@ public actor InsteonService: InsteonServiceAPI {
     await listing()
   }
 
+  public func unusedSceneNumber() async -> UInt8? {
+    await networkBackup().unusedSceneNumber
+  }
+
+  public func sceneDevices(_ number: UInt8) async -> SceneDevices {
+    await networkBackup().sceneDevices(number)
+  }
+
   /// The listing of the cached databases, with the reason the last refresh left each unreadable
   /// device unread in place of "not cached".
   private func listing() async -> SceneListing {

@@ -203,6 +203,14 @@ controls runs only from that device. A run that the modem didn't report as reach
 says so, and does not change the states on the devices page. Read scenes from devices reads them
 again, as `POST /api/v1/scenes/refresh` does.
 
+## Scene page
+
+Change devices, under a scene the modem controls on the Scenes page, lists its devices. New scene
+opens an empty one on the lowest number nothing controls. Choosing a device to add or remove shows
+how many link records the change writes and deletes, as `POST /api/v1/scenes/{number}/plans` does,
+and writes nothing. Ticking the box applies that plan once, and the page says whether every step was
+made and read back, made but not read back, or only partly made.
+
 ## Settings page
 
 More on a device's row leads to its settings. Opening the page asks the device for them, as `GET
@@ -293,6 +301,7 @@ scope, command all devices known by this service. Per-device permissions aren't 
 | POST | `/schedules/{id}/delete` | Remove a schedule from its form |
 | GET, POST | `/scenes` | The browser's scenes page, and reading the scenes from the devices again from its form |
 | POST | `/scenes/{number}` | Turn a scene on or off from its form |
+| GET, POST | `/scenes/{number}/edit` | A scene's devices, and changing them from the page's form |
 | GET, POST | `/devices/1A.2B.3C/settings` | The browser's page of one device's settings, and changing one from its form |
 | GET, POST | `/devices/1A.2B.3C/remove` | What removing a device would delete, and removing it from the page's form |
 | POST | `/devices/1A.2B.3C/remove/read` | Read the device's links again from the removal page |

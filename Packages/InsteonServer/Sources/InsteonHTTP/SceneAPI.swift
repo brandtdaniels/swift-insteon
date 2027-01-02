@@ -118,7 +118,7 @@ struct SceneAPI<Service: SceneProviding>: Sendable {
   }
 
   /// What stopped an apply, without the description a modem error carries.
-  private static func name(of interruption: SceneMembershipApplication.Interruption?) -> String {
+  static func name(of interruption: SceneMembershipApplication.Interruption?) -> String {
     switch interruption {
     case .canceled?: "canceled"
     case .failed?: "failed"

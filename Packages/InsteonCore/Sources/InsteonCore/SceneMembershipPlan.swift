@@ -179,6 +179,13 @@ public struct SceneMembershipStep: Hashable, Sendable {
 
   }
 
+  /// Whether the step only moves the end of a database, and so writes no link.
+  public var isEndMarker: Bool {
+
+    kind == .markEndOfDatabase
+
+  }
+
   init(kind: Kind, endpoint: LinkEndpoint, record: LinkRecord, risks: [Risk] = []) {
 
     self.kind = kind

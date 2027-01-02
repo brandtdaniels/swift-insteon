@@ -25,7 +25,7 @@ struct SceneWebsite<Service: DeviceQuerying & SceneProviding>: Sendable {
     let devices: [ServiceDevice]
     do { devices = try await service.devices() }
     catch ServiceControlError.busy { devices = []; error = error ?? APIErrorCode.busy.message }
-    let html = HTMLRenderer.scenes(await service.scenes(), devices: devices, formKey: forms.key, notice: notice, error: error)
+    let html = HTMLRenderer.scenes(await service.scenes(), devices: devices, newNumber: await service.unusedSceneNumber(), formKey: forms.key, notice: notice, error: error)
     return Response(status: .ok, headers: [.contentType: "text/html; charset=utf-8"], body: .init(byteBuffer: ByteBuffer(string: html)))
   }
 
