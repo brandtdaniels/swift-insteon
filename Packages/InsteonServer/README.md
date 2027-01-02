@@ -203,6 +203,13 @@ controls runs only from that device. A run that the modem didn't report as reach
 says so, and does not change the states on the devices page. Read scenes from devices reads them
 again, as `POST /api/v1/scenes/refresh` does.
 
+## Settings page
+
+More on a device's row leads to its settings. Opening the page asks the device for them, as `GET
+/api/v1/devices/{address}/settings` does, and shows each with the control its kind takes. A form
+writes one setting and says whether the device reported the new value, did not report it, or
+reported another, and how many other settings changed with it.
+
 ## Schedules page
 
 `/schedules`, linked from the page, lists the schedules with their next runs, adds one (on or off,
@@ -277,6 +284,7 @@ scope, command all devices known by this service. Per-device permissions aren't 
 | POST | `/schedules/{id}/delete` | Remove a schedule from its form |
 | GET, POST | `/scenes` | The browser's scenes page, and reading the scenes from the devices again from its form |
 | POST | `/scenes/{number}` | Turn a scene on or off from its form |
+| GET, POST | `/devices/1A.2B.3C/settings` | The browser's page of one device's settings, and changing one from its form |
 | GET | `/api/v1/devices` | `{ "version": 1, "devices": [...], "stale": false, "cause": null }`; doesn't poll hardware. `stale` is `true`, with the `cause`, while the Hub or modem is away. The list holds every address the service knows, including each one the modem's records name; a modem that kept records from an earlier network names devices that answer nothing. Each device has `isIdentified`, whether the service holds the identity it reported. `?answered=true` lists only the devices the service has identified or had an answer from, and `?answered=false`, like no parameter, lists them all; any other value, or the parameter given twice, is `invalidQuery` (400) |
 | GET | `/api/v1/health` | Readiness, modem state, ages; sends nothing to hardware (see Staying up) |
 | POST | `/api/v1/devices/1A.2B.3C/commands` | Identify, read status, On or Off for a known device's main group; an `admin` Identify also takes a new address |
