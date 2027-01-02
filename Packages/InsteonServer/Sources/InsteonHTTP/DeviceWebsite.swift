@@ -24,7 +24,12 @@ actor DeviceWebsite<Service: DeviceQuerying & DeviceCommanding & HealthReporting
   }
 
   func index(_ request: Request) async throws -> Response {
-    let notice = request.uri.queryParameters["notice"] == "persistence-failed" ? "The device operation completed, but its snapshot could not be saved. Do not repeat the control just to retry storage." : nil
+    let notice = switch request.uri.queryParameters["notice"].map(String.init) {
+    case "persistence-failed": "The device operation completed, but its snapshot could not be saved. Do not repeat the control just to retry storage."
+    case "link-repaired": linkRepairNotice(.applied)
+    case "link-partly-repaired": linkRepairNotice(.incomplete)
+    default: nil as String?
+    }
     var failure = request.uri.queryParameters["error"].flatMap { BrowserCommandFailure(rawValue: String($0)) }
     let failedAddress = request.uri.queryParameters["device"].flatMap { InsteonAddress(String($0))?.description }
     do {
@@ -80,11 +85,12 @@ actor DeviceWebsite<Service: DeviceQuerying & DeviceCommanding & HealthReporting
     do {
       let receipt = try await service.execute(command)
       if fragment {
-        let notice = receipt.persistence == .failed ? "The device operation completed, but its snapshot could not be saved. Do not repeat the control just to retry storage." : nil
+        let notice = receipt.persistence == .failed ? "The device operation completed, but its snapshot could not be saved. Do not repeat the control just to retry storage."
+          : receipt.linkRepair.map(linkRepairNotice)
         return await cardResponse(address: command.address, notice: notice)
       }
       let address = command.address.description
-      let location = receipt.persistence == .failed ? "/?notice=persistence-failed&device=" + address : "/"
+      let location = receipt.persistence == .failed ? "/?notice=persistence-failed&device=" + address : receipt.linkRepair.map { "/?notice=\($0 == .applied ? "link-repaired" : "link-partly-repaired")&device=" + address } ?? "/"
       return Response(status: .seeOther, headers: [.location: location + "#device-" + address])
     } catch {
       let failure = BrowserCommandFailure(error, action: command.action)
@@ -204,3 +210,7 @@ private enum BrowserCommandFailure: String {
 
   var status: HTTPResponse.Status { code.status }
 }
+private func linkRepairNotice(_ outcome: ApplyOutcome) -> String {
+  outcome == .applied ? "The device had lost its link, so it was linked again and then answered." : "The device had lost its link. It was linked again only in part, so add the device again to finish."
+}
+

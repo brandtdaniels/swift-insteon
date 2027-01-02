@@ -201,8 +201,9 @@ enum ServiceEventFrame {
       case "linkChanged":
         // Links were written, in whole or in part, so a client that shows a device's links reads them again. Another
         // client of the same service learns of the change here.
-        guard source == "api", let stepsMade, let stepsNotMade, let fired = firedAt.flatMap(Self.date), let outcome = Self.linkOutcome(outcome), let device = try device() else { return nil }
-        return .linkChanged(LinkChanged(device: device, source: .api, outcome: outcome, stepsMade: stepsMade, stepsNotMade: stepsNotMade, firedAt: fired))
+        let started: LinkChanged.Source? = source == "api" ? .api : source == "repair" ? .repair : nil
+        guard let started, let stepsMade, let stepsNotMade, let fired = firedAt.flatMap(Self.date), let outcome = Self.linkOutcome(outcome), let device = try device() else { return nil }
+        return .linkChanged(LinkChanged(device: device, source: started, outcome: outcome, stepsMade: stepsMade, stepsNotMade: stepsNotMade, firedAt: fired))
       case "settingChanged":
         // A device's setting was written, so a client that shows its settings reads them again. The event carries no value.
         // An outcome this library has no case for is `unknown`: the setting may not hold the requested value.

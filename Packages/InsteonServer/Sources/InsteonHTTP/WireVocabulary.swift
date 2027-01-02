@@ -75,6 +75,11 @@ enum SceneSourceName: String, CaseIterable, Sendable {
   case api
 }
 
+/// Marks a change of links the service made to restore what a device had lost.
+enum LinkSourceName: String, CaseIterable, Sendable {
+  case repair
+}
+
 /// The kinds of control a device's setting takes.
 enum SettingKindName: String, CaseIterable, Sendable {
   case toggle, choice, buttons, number, byte, reading

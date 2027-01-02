@@ -43,7 +43,8 @@ asks the layer below for a field or a method.
 ## Flow rules
 
 These come up in review again and again. A write that changes a device's records goes plan,
-then apply:
+then apply. The one exception is the service restoring a link a device lost
+([ADR 0019](docs/adr/0019-lost-links-are-restored-without-a-plan.md)).
 
 - **Plan then apply, with consent.** The plan reads and reports; it writes nothing. The apply
   takes the consent the plan gave, including its read fingerprint, and re-reads the hardware
