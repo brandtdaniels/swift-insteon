@@ -111,6 +111,13 @@ extension DeviceLinkingCoordinator {
 
             await network.recordLinkChange(of: reported.address, answered: true)
 
+            // Its report names the device, as the turn records it when the error goes on.
+            if let identity = ReportedIdentity(reported) {
+
+              await network.registry.record(identity, for: reported.address)
+
+            }
+
           }
 
           // The links already made are returned, so they are reported, even when the task is canceled.
