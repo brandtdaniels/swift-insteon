@@ -18,7 +18,12 @@ struct RemovalWebsite<Service: DeviceQuerying & LinkManaging & SceneProviding>: 
     guard let address = address.flatMap(InsteonAddress.init) else { throw HTTPInputError.invalidAddress }
     let query = request.uri.queryParameters
     var error = query["error"].flatMap { APIErrorCode(rawValue: String($0)) }.map(Self.message)
-    if query["unread"] == "1" { error = "The links couldn't all be read. Check that the device has power, then try again." }
+    switch query["unread"] {
+    case "device": error = "The device's links couldn't be read. Check that it has power, then try again."
+    case "modem": error = "The modem's links couldn't be read. Try again."
+    case "others": error = "Some other devices' links still couldn't be read, so the list of scenes may be short."
+    default: break
+    }
     let cascade = query["cascade"] == "1"
     // The name is a courtesy: a busy list leaves the address in its place.
     let device = try? await service.devices().first { $0.address == address }
@@ -64,7 +69,7 @@ struct RemovalWebsite<Service: DeviceQuerying & LinkManaging & SceneProviding>: 
       switch application.outcome {
       case .applied: outcome = "applied"; logger.info("link applied", metadata: metadata)
       case .appliedUnverified: outcome = "appliedUnverified"; logger.warning("link applied without confirmation", metadata: metadata)
-      case .incomplete: outcome = "incomplete"; logger.warning("link apply incomplete", metadata: metadata)
+      case .incomplete: outcome = "incomplete"; logger.warning("link apply incomplete", metadata: metadata.merging(["interruption": "\(LinkAPI<Service>.name(of: application.interruption))"]) { $1 })
       }
       if !application.isCacheReloaded { logger.warning("link apply left the cache stale") }
       var result = "?result=" + outcome + "&made=" + String(application.result.madeSteps.count) + "&total=" + String(application.result.steps.count)
@@ -88,8 +93,11 @@ struct RemovalWebsite<Service: DeviceQuerying & LinkManaging & SceneProviding>: 
       let fields = try await forms.fields(request, allowing: ["cascade", "all"])
       cascade = fields["cascade"] == "1" ? "&cascade=1" : ""
       let listing = try await service.refreshScenes(device: fields["all"] == "1" ? nil : address)
-      // A device that didn't answer leaves the page where it was, so it says why.
-      var query = listing.isModemUnread || listing.unreadable.contains(address) ? "&unread=1" : ""
+      // A device that didn't answer leaves the page where it was, so it says why. One that rejects the
+      // modem has nothing more to say, as after an i2CS device's removal.
+      let isSilent: (InsteonAddress) -> Bool = { listing.unreadable.contains($0) && listing.unreadableReason(of: $0) != .rejectedModem }
+      var query = listing.isModemUnread ? "&unread=modem" : isSilent(address) ? "&unread=device"
+        : fields["all"] == "1" && listing.unreadable.contains(where: isSilent) ? "&unread=others" : ""
       query += cascade
       return Response(status: .seeOther, headers: [.location: query.isEmpty ? page : page + "?" + query.dropFirst()])
     } catch is CancellationError {

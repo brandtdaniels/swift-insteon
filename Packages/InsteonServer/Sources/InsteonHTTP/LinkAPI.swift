@@ -75,7 +75,7 @@ struct LinkAPI<Service: LinkManaging>: Sendable {
   }
 
   /// What stopped an apply, without the description a modem error carries.
-  private static func name(of interruption: LinkApplication.Interruption?) -> String {
+  static func name(of interruption: LinkApplication.Interruption?) -> String {
     switch interruption {
     case .canceled?: "canceled"
     case .failed?: "failed"

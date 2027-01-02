@@ -108,7 +108,17 @@ struct RemovalWebsiteTests {
     try await app.test(.router) { client in
       let key = try formKey(try await page(client, "/scenes"))
       let response = try await client.execute(uri: path + "/read", method: .post, headers: form, body: ByteBuffer(string: "cascade=1&formKey=" + key))
-      #expect(response.headers[.location] == path + "?unread=1&cascade=1")
+      #expect(response.headers[.location] == path + "?unread=device&cascade=1")
+    }
+  }
+
+  @Test func aDeviceThatRejectsTheModemIsNotBlamedForNotAnswering() async throws {
+    let service = FakeService(scenes: SceneListing(scenes: [], unreadable: [LinkPlanExample.lamp], unreadableReasons: [LinkPlanExample.lamp: .rejectedModem]))
+    let app = Application(responder: makeInsteonRouter(service: service, authentication: try HTTPAuthentication(password: password)).buildResponder())
+    try await app.test(.router) { client in
+      let key = try formKey(try await page(client, "/scenes"))
+      let response = try await client.execute(uri: path + "/read", method: .post, headers: form, body: ByteBuffer(string: "formKey=" + key))
+      #expect(response.headers[.location] == path)
     }
   }
 

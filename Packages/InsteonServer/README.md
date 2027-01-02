@@ -213,7 +213,7 @@ marked unverified and asks for a tick before it writes.
 
 ## Removal page
 
-Remove device, under More on a device's row, shows what removing it would delete from the Hub's
+Remove device, under More on a device's row, shows what removing it would delete from the modem's
 link records and from the device's, as `POST /api/v1/links/plans` with `remove` does. Opening the
 page writes nothing. Ticking the box and pressing Remove applies that plan once. The page says
 whether every record was deleted and read back, deleted but not read back, or only partly deleted.

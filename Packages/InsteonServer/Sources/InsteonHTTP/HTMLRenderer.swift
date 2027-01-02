@@ -197,7 +197,7 @@ enum HTMLRenderer {
     let kept = cascade ? "<input type=\"hidden\" name=\"cascade\" value=\"1\">" : ""
     func readForm(all: Bool) -> String {
       let extra = all ? "<input type=\"hidden\" name=\"all\" value=\"1\">" : ""
-      return "<form method=\"post\" action=\"" + path + "/read\">" + hidden + kept + extra + "<button type=\"submit\">" + (all ? "Read every device's links" : "Read its links") + "</button></form>"
+      return "<form method=\"post\" action=\"" + path + "/read\">" + hidden + kept + extra + "<button type=\"submit\">" + (all ? "Read every device's links" : "Read its links") + "</button></form>" + (all ? "<p class=\"state\">Reading every device can take a few minutes.</p>" : "")
     }
     func paragraph(_ text: String) -> String { "<p>" + escape(text) + "</p>" }
     func list(_ scenes: [LinkPlanScene]) -> String {
@@ -216,6 +216,9 @@ enum HTMLRenderer {
         needsRead = true
         needsEvery = true
       }
+      if codes.contains(.scenesMayIncludeHubLink) {
+        content += paragraph("The catalog doesn't say how this device links, so a scene listed here may be its own link with the modem.")
+      }
       if let refusal = plan.refusals.first {
         switch refusal.code {
         case .deviceInScenes:
@@ -232,7 +235,9 @@ enum HTMLRenderer {
         content += paragraph("The modem holds no link with this device, so there is nothing to remove.")
       } else {
         let modem = plan.steps.filter { $0.target == .modem }.count
-        content += paragraph(records(modem, from: "the modem")) + paragraph(records(plan.steps.count - modem, from: "the device"))
+        for (count, owner) in [(modem, "the modem"), (plan.steps.count - modem, "the device")] where count > 0 {
+          content += paragraph(records(count, from: owner))
+        }
         let removed = plan.scenes.filter(\.isRemoved), left = plan.scenes.filter { !$0.isRemoved }
         if !removed.isEmpty { content += paragraph("The device leaves " + list(removed) + ".") }
         if !left.isEmpty { content += paragraph("It stays in " + list(left) + ", which the modem doesn't control.") }
