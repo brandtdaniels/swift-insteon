@@ -1429,6 +1429,9 @@ public actor InsteonService: InsteonServiceAPI {
       var lost = false
       do {
         try await cancelableRead { try await candidate.identifyDevice(address) }
+        // A device can answer without saying what it is, as an i2CS device that isn't linked does.
+        deviceAnswered(address)
+        lastExchange = now()
       } catch ModemError.deviceTimedOut {
         unanswered.insert(address)
       } catch ModemError.deviceRejected {
@@ -1440,8 +1443,6 @@ public actor InsteonService: InsteonServiceAPI {
       // Saved while an operation still waits, so no later save is overtaken by this one.
       if !lost {
         if let device = await candidate.registeredDevice(address) {
-          deviceAnswered(address)
-          lastExchange = now()
           publish(.identified(address, productName: device.info.displayName))
         }
         _ = await persist()
