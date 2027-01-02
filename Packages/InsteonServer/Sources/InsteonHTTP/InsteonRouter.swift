@@ -44,7 +44,7 @@ func makeRegisteredRouter<Service: InsteonServiceAPI>(service: Service, authenti
   let website = DeviceWebsite(service: service, forms: forms)
   let scheduleSite = ScheduleWebsite(service: service, forms: forms)
   let sceneSite = SceneWebsite(service: service, forms: forms)
-  let settingsSite = SettingsWebsite(service: service, forms: forms)
+  let settingsSite = SettingsWebsite(service: service, forms: forms, logger: logger)
 
   // The one place a route is registered. The switch is exhaustive, so an operation without a handler doesn't compile.
   func handler(for operation: APIOperation) -> @Sendable (Request, BasicRequestContext) async throws -> Response {

@@ -370,8 +370,10 @@ enum APIOperation: String, CaseIterable, Sendable {
     case .getBackup: codes += [.notificationRulesNotSaved, .routeRegistrationsNotSaved, .schedulesNotSaved, .deviceNamesNotSaved]
     case .setDeviceLabel: codes += [.invalidAddress, .invalidDeviceName, .unknownDevice, .deviceNamesNotSaved, .apiMarkerMissing, .unsupportedMediaType, .bodyTooLarge, .requestRejected]
     case .browserLabel: codes += [.invalidAddress, .invalidCommand, .invalidDeviceName, .formKeyInvalid, .unsupportedMediaType, .bodyTooLarge, .unknownDevice, .deviceNamesNotSaved]
-    case .browserSchedules, .browserScenes, .browserSettings: break
-    case .browserRunScene, .browserRefreshScenes, .browserWriteSetting: codes += [.bodyTooLarge]
+    case .browserSchedules, .browserScenes: break
+    case .browserSettings: codes += [.invalidAddress]
+    case .browserRunScene, .browserRefreshScenes: codes += [.bodyTooLarge]
+    case .browserWriteSetting: codes += [.invalidAddress, .bodyTooLarge]
     case .browserAddSchedule, .browserRemoveSchedule: codes += [.bodyTooLarge]
     case .browserCard:
       codes += [.invalidAddress, .unknownDevice, .busy]

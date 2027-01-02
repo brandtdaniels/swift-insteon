@@ -53,7 +53,7 @@ enum BrowserControls {
       return Boolean(old);
     };
     // The control a person is on, by what it says: cards gain and lose controls.
-    const controlName = element => element.matches('summary') ? 'summary' :
+    const controlName = element => element.matches('summary') ? 'summary' : element.matches('a') ? 'a|' + element.getAttribute('href') :
       element.closest('form')?.querySelector('button')?.textContent + '|' + (element.name || '');
     const install = (card, replacement, rememberedFocus = null, preserveFeedback = false) => {
       const x = window.scrollX, y = window.scrollY;
@@ -80,7 +80,7 @@ enum BrowserControls {
         card.replaceWith(replacement);
         const moved = file(replacement);
         if (focused) {
-          const next = Array.from(replacement.querySelectorAll('summary, input:not([type="hidden"]), button'))
+          const next = Array.from(replacement.querySelectorAll('a, summary, input:not([type="hidden"]), button'))
             .find(element => controlName(element) === focused);
           next?.focus({ preventScroll: true });
           // A control inside a closed More can't take focus.

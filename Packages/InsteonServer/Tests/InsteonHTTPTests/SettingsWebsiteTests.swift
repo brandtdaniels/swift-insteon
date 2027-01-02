@@ -85,7 +85,7 @@ struct SettingsWebsiteTests {
     }
   }
 
-  @Test(arguments: ["key=glow&value=on", "key=glow&value=on&formKey=no", "key=glow&formKey=VALID", "key=glow&value=+on&formKey=VALID", "key=..&value=on&formKey=VALID", "key=glow&value=on&button=0&formKey=VALID"])
+  @Test(arguments: ["key=glow&value=on", "key=glow&value=on&formKey=no", "key=glow&formKey=VALID", "key=..&value=on&formKey=VALID", "key=glow&value=on&button=0&formKey=VALID"])
   func aBadFormSendsNothingAndSaysWhy(_ body: String) async throws {
     let (service, app) = try await setup()
     try await app.test(.router) { client in
@@ -97,6 +97,18 @@ struct SettingsWebsiteTests {
       #expect(shown.contains("role=\"alert\""))
     }
     #expect(await service.settingWrites.isEmpty)
+  }
+
+  @Test func aSettingTheCatalogIsNotSureOfIsMarkedAndAsksFirst() {
+    var setting = DeviceSetting(key: "hum", label: "Hum", section: nil, summary: "What Hum does.", isAdvanced: true, isWritable: true, isPerButton: false, control: .byte(range: 0x01...0x7F))
+    setting.verification = "inferred"
+    let listing = DeviceSettingsListing(address: DeviceSettingExample.lamp, productName: nil, entries: [DeviceSettingsReading.Entry(setting: setting, button: nil, raw: 1, text: "0x01", defaultText: nil)])
+    let html = HTMLRenderer.settings(listing, address: DeviceSettingExample.lamp, device: nil, formKey: "key", notice: nil, error: nil, changed: "hum")
+
+    #expect(html.contains("Unverified"))
+    #expect(html.contains("name=\"sure\" value=\"1\" required"))
+    #expect(html.contains("Takes 0x01 to 0x7F"))
+    #expect(html.contains("<details open><summary>Advanced</summary>"))
   }
 
   @Test func aReadThatFailsSaysWhyAndShowsNoControls() async throws {

@@ -208,7 +208,8 @@ again, as `POST /api/v1/scenes/refresh` does.
 More on a device's row leads to its settings. Opening the page asks the device for them, as `GET
 /api/v1/devices/{address}/settings` does, and shows each with the control its kind takes. A form
 writes one setting and says whether the device reported the new value, did not report it, or
-reported another, and how many other settings changed with it.
+reported another, and how many other settings changed with it. A setting the catalog marks `inferred` or `conflicting` is
+marked unverified and asks for a tick before it writes.
 
 ## Schedules page
 
