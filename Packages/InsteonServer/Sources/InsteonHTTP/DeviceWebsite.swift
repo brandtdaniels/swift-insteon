@@ -211,6 +211,6 @@ private enum BrowserCommandFailure: String {
   var status: HTTPResponse.Status { code.status }
 }
 private func linkRepairNotice(_ outcome: ApplyOutcome) -> String {
-  outcome == .applied ? "The device had lost its link, so it was linked again and then answered." : "The device had lost its link. It was linked again only in part, so add the device again to finish."
+  outcome == .applied ? "The device had lost its link, so it was linked again and then answered." : "The device had lost its link. It was linked again only in part, so turn it fully on and link it again to finish."
 }
 

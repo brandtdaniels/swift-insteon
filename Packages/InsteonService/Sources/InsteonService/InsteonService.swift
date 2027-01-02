@@ -663,6 +663,7 @@ public actor InsteonService: InsteonServiceAPI {
         linkRepair = restored.isComplete ? .applied : .incomplete
         // Reported after the command is asked again, and whatever comes of it, since the links are written.
         do {
+          try Task.checkCancellation()
           (outcome, status) = try await perform(command, on: device, of: network)
         } catch {
           if Self.isNotLinked(error) { unrepairable[command.address] = now() }
