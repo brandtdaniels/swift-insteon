@@ -211,6 +211,14 @@ writes one setting and says whether the device reported the new value, did not r
 reported another, and how many other settings changed with it. A setting the catalog marks `inferred` or `conflicting` is
 marked unverified and asks for a tick before it writes.
 
+## Removal page
+
+Remove device, under More on a device's row, shows what removing it would delete from the modem's
+link records and from the device's, as `POST /api/v1/links/plans` with `remove` does. Opening the
+page writes nothing. Ticking the box and pressing Remove applies that plan once. The page says
+whether every record was deleted and read back, deleted but not read back, or only partly deleted.
+A device in scenes is removed only after a second step that names them.
+
 ## Schedules page
 
 `/schedules`, linked from the page, lists the schedules with their next runs, adds one (on or off,
@@ -286,6 +294,8 @@ scope, command all devices known by this service. Per-device permissions aren't 
 | GET, POST | `/scenes` | The browser's scenes page, and reading the scenes from the devices again from its form |
 | POST | `/scenes/{number}` | Turn a scene on or off from its form |
 | GET, POST | `/devices/1A.2B.3C/settings` | The browser's page of one device's settings, and changing one from its form |
+| GET, POST | `/devices/1A.2B.3C/remove` | What removing a device would delete, and removing it from the page's form |
+| POST | `/devices/1A.2B.3C/remove/read` | Read the device's links again from the removal page |
 | GET | `/api/v1/devices` | `{ "version": 1, "devices": [...], "stale": false, "cause": null }`; doesn't poll hardware. `stale` is `true`, with the `cause`, while the Hub or modem is away. The list holds every address the service knows, including each one the modem's records name; a modem that kept records from an earlier network names devices that answer nothing. Each device has `isIdentified`, whether the service holds the identity it reported. `?answered=true` lists only the devices the service has identified or had an answer from, and `?answered=false`, like no parameter, lists them all; any other value, or the parameter given twice, is `invalidQuery` (400) |
 | GET | `/api/v1/health` | Readiness, modem state, ages; sends nothing to hardware (see Staying up) |
 | POST | `/api/v1/devices/1A.2B.3C/commands` | Identify, read status, On or Off for a known device's main group; an `admin` Identify also takes a new address |

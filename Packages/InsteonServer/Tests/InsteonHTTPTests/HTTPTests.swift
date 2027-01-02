@@ -541,7 +541,7 @@ actor FakeService: InsteonServiceAPI {
   private(set) var membershipRequests: [SceneMembershipChange] = []
   /// The link changes the service was asked to plan, what it answers and the error it answers with instead.
   private(set) var linkRequests: [LinkChange] = []
-  let linkReceipt: LinkPlanReceipt?
+  var linkReceipt: LinkPlanReceipt?
   let linkFailure: (any Error)?
   let membershipReceipt: SceneMembershipPlanReceipt?
   let membershipFailure: (any Error)?
@@ -640,6 +640,7 @@ actor FakeService: InsteonServiceAPI {
     if let sceneFailure { throw sceneFailure }
     return sceneReceipt ?? SceneReceipt(scene: command.number, action: command.action, acknowledged: [], unacknowledged: [], isComplete: true, responderCount: 0, persistence: persistence)
   }
+  func scriptLinkPlan(_ receipt: LinkPlanReceipt) { linkReceipt = receipt }
   func planLink(_ change: LinkChange) async throws -> LinkPlanReceipt {
     linkRequests.append(change)
     if let linkFailure { throw linkFailure }

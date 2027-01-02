@@ -405,6 +405,10 @@ struct DeviceSettingsTests {
 
     #expect(try commands.raw(for: offMask, parsing: "1,3") == 0x05)
     #expect(try commands.raw(for: offMask, parsing: "none") == 0x00)
+    // What the reading shows is accepted back.
+    #expect(try commands.raw(for: offMask, parsing: commands.text(for: offMask, raw: 0x05)) == 0x05)
+    #expect(try commands.raw(for: offMask, parsing: "buttons 1, 3, 5") == 0x15)
+    #expect(try commands.raw(for: offMask, parsing: commands.text(for: offMask, raw: 0x00)) == 0x00)
 
     #expect(throws: SettingInputError.outOfRange("offMask")) {
 

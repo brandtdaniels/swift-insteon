@@ -465,7 +465,8 @@ extension CommandSet {
   /// Reads the text someone gave for a value as the byte to write.
   ///
   /// The text can be a byte in hexadecimal, such as `0x1C`; a label of the value's table, such
-  /// as `0.5 s`, or a duration the table has; buttons such as `1,3`, or `none`; or a number,
+  /// as `0.5 s`, or a duration the table has; buttons such as `1,3` or `buttons 1, 3`, or `none`
+  /// or `no buttons`; or a number,
   /// in the value's unit, with or without the unit, such as `50%` or `50`. Case and spaces
   /// don't matter. A byte or number outside the value's range is refused.
   ///
@@ -508,7 +509,9 @@ extension CommandSet {
 
     if value.kind == .buttons {
 
-      return try Self.buttonMask(compact, value: value, text: text)
+      // ``text(for:raw:)`` writes "buttons 1, 3" and "no buttons", which read back as they are.
+      let list = compact == "nobuttons" ? "none" : compact.hasPrefix("buttons") ? String(compact.dropFirst("buttons".count)) : compact
+      return try Self.buttonMask(list, value: value, text: text)
 
     }
 
